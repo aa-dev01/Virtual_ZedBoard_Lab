@@ -1,0 +1,278 @@
+#include "sim/session.hpp"
+#include <algorithm>
+#include <limits>
+
+namespace vzlab {
+namespace {
+constexpr ActorId host_id = 1, source_id = 2, rtl_id = 3, rom_id = 4, flop_id = 5, hop_id = 6, loop_id = 7;
+sc_core::sc_time ps(uint64_t ticks) { return sc_core::sc_time::from_value(ticks); }
+void require_time_add(uint64_t a, uint64_t b) {
+    if (b > UINT64_MAX - a) throw Error("simulation time overflow");
+}
+}
+
+class ClockReset final : public sc_core::sc_module {
+public:
+    SC_HAS_PROCESS(ClockReset);
+    ClockReset(sc_core::sc_module_name name, Net& clock, Net& reset, const Config& config)
+        : sc_module(name), clock_(clock), reset_(reset), config_(config) {
+        clock_driver_ = clock_.bind(source_id, DriveMode::push_pull, Logic::known(0));
+        // Establish an inactive level before explicitly asserting reset in the
+        // t=0 setup barrier. Verilator's first eval is not itself a reset edge.
+        reset_driver_ = reset_.bind(source_id, DriveMode::push_pull, Logic::known(1));
+        SC_THREAD(clock_thread);
+        SC_THREAD(reset_thread);
+    }
+    void start() { start_.notify(sc_core::SC_ZERO_TIME); }
+    void reset(Logic value) { reset_.drive(reset_driver_, source_id, value); }
+    uint64_t next_edge() const { return next_edge_; }
+private:
+    void clock_thread() {
+        wait(start_);
+        if (!config_.clock_enabled) return;
+        bool high = false;
+        for (;;) {
+            require_time_add(now_ps(), config_.half_period_ps);
+            next_edge_ = now_ps() + config_.half_period_ps;
+            wait(ps(config_.half_period_ps));
+            high = !high;
+            clock_.drive(clock_driver_, source_id, Logic::known(high));
+        }
+    }
+    void reset_thread() { wait(start_); wait(ps(config_.reset_release_ps)); reset(Logic::known(1)); }
+    Net& clock_;
+    Net& reset_;
+    Config config_;
+    sc_core::sc_event start_;
+    DriverHandle clock_driver_{}, reset_driver_{};
+    uint64_t next_edge_{UINT64_MAX};
+};
+
+class Rom final : public sc_core::sc_module {
+public:
+    SC_HAS_PROCESS(Rom);
+    Rom(sc_core::sc_module_name name, Net& address, Net& data)
+        : sc_module(name), address_(address), data_(data) {
+        driver_ = data_.bind(rom_id, DriveMode::push_pull, Logic::known(0, 8));
+        SC_METHOD(evaluate); sensitive << address_.changed_event(); dont_initialize();
+    }
+private:
+    void evaluate() {
+        const auto address = address_.binary();
+        data_.drive(driver_, rom_id, Logic::known((address * 13 + 7) & 255, 8));
+    }
+    Net& address_; Net& data_; DriverHandle driver_{};
+};
+
+class ExternalFlop final : public sc_core::sc_module {
+public:
+    SC_HAS_PROCESS(ExternalFlop);
+    ExternalFlop(sc_core::sc_module_name name, Net& clock, Net& reset, Net& address, Net& output)
+        : sc_module(name), clock_(clock), reset_(reset), address_(address), output_(output) {
+        driver_ = output_.bind(flop_id, DriveMode::push_pull, Logic::known(0));
+        SC_METHOD(evaluate); sensitive << clock_.changed_event() << reset_.changed_event(); dont_initialize();
+    }
+private:
+    void evaluate() {
+        const bool high = clock_.binary();
+        if (!reset_.binary()) output_.drive(driver_, flop_id, Logic::known(0));
+        else if (high && !previous_high_)
+            output_.drive(driver_, flop_id, Logic::known(address_.binary() & 1));
+        previous_high_ = high;
+    }
+    Net& clock_; Net& reset_; Net& address_; Net& output_;
+    DriverHandle driver_{}; bool previous_high_{};
+};
+
+class ClockHop final : public sc_core::sc_module {
+public:
+    SC_HAS_PROCESS(ClockHop);
+    ClockHop(sc_core::sc_module_name name, Net& source, Net& destination)
+        : sc_module(name), source_(source), destination_(destination) {
+        driver_ = destination_.bind(hop_id, DriveMode::push_pull, Logic::known(0));
+        SC_METHOD(evaluate); sensitive << source_.changed_event(); dont_initialize();
+    }
+private:
+    void evaluate() { destination_.drive(driver_, hop_id, source_.read()); }
+    Net& source_; Net& destination_; DriverHandle driver_{};
+};
+
+class RtlAdapter final : public sc_core::sc_module {
+public:
+    SC_HAS_PROCESS(RtlAdapter);
+    RtlAdapter(sc_core::sc_module_name name, Session& session, CompiledModel& model, const Config& config)
+        : sc_module(name), s_(session), model_(model), config_(config) {
+        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
+            NetId::stim_capture, NetId::sda_read, NetId::sync_count};
+        for (size_t i = 0; i < std::size(outputs); ++i) {
+            const auto id = outputs[i];
+            drivers_[i] = s_.net(id).bind(rtl_id, DriveMode::push_pull,
+                                         Logic::known(0, s_.net(id).read().width));
+        }
+        sda_driver_ = s_.net(NetId::sda).bind(rtl_id, DriveMode::open_drain, Logic::released());
+        SC_METHOD(evaluate);
+        for (auto id : {clock_id(), NetId::reset_n, NetId::rom_data, NetId::external_ff,
+                        NetId::stimulus, NetId::sda, NetId::pull_low})
+            sensitive << s_.net(id).changed_event();
+        dont_initialize();
+    }
+    uint64_t evaluations() const { return evaluations_; }
+private:
+    NetId clock_id() const { return config_.broken == Broken::skew_clock ? NetId::skew_clk : NetId::clk; }
+    void evaluate() {
+        if (config_.broken == Broken::one_eval && last_time_ == now_ps()) return;
+        last_time_ = now_ps();
+        auto get = [this](NetId id) { return static_cast<uint8_t>(s_.net(id).binary()); };
+        const auto clk = get(clock_id());
+        auto reset = get(NetId::reset_n);
+        // Negative control: suppress only the mid-cycle asynchronous reset activation.
+        if (config_.broken == Broken::no_async_reset && now_ps() > 0 && clk == previous_clk_ && !reset && previous_reset_)
+            return;
+        previous_clk_ = clk; previous_reset_ = reset;
+        vzlab_model_inputs in{clk, reset, get(NetId::rom_data), get(NetId::external_ff),
+            get(NetId::stimulus), get(NetId::sda), get(NetId::pull_low)};
+        auto out = model_.eval(now_ps(), in);
+        ++evaluations_;
+        const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
+            out.stim_capture, out.sda_read, out.sync_count};
+        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
+            NetId::stim_capture, NetId::sda_read, NetId::sync_count};
+        for (size_t i = 0; i < std::size(outputs); ++i)
+            s_.net(outputs[i]).drive(drivers_[i], rtl_id,
+                Logic::known(values[i], s_.net(outputs[i]).read().width));
+        s_.net(NetId::sda).drive(sda_driver_, rtl_id,
+            out.sda_oe ? Logic::known(out.sda_o) : Logic::released());
+    }
+    Session& s_; CompiledModel& model_; Config config_;
+    std::array<DriverHandle, 7> drivers_{};
+    DriverHandle sda_driver_{};
+    uint64_t last_time_{UINT64_MAX}, evaluations_{};
+    uint8_t previous_clk_{}, previous_reset_{};
+};
+
+class Inverter final : public sc_core::sc_module {
+public:
+    SC_HAS_PROCESS(Inverter);
+    Inverter(sc_core::sc_module_name name, Net& wire, bool oscillate)
+        : sc_module(name), wire_(wire), oscillate_(oscillate) {
+        driver_ = wire_.bind(loop_id, DriveMode::push_pull, Logic::known(0));
+        SC_METHOD(evaluate); sensitive << wire_.changed_event(); dont_initialize();
+    }
+private:
+    void evaluate() { wire_.drive(driver_, loop_id, Logic::known(oscillate_ ? !wire_.binary() : 0)); }
+    Net& wire_; bool oscillate_; DriverHandle driver_{};
+};
+
+Session::Session(const std::filesystem::path& path, Config config)
+    : config_(config), capture_(config.trace), guard_(config.activity_budget), model_(path) {
+    if (sc_core::sc_start_of_simulation_invoked())
+        throw Error("SystemC graph replacement requires a fresh worker process");
+    if (sc_core::sc_get_time_resolution() != sc_core::sc_time(1, sc_core::SC_PS))
+        throw Error("set 1 ps SystemC resolution before constructing Session");
+    if (config_.half_period_ps < 2 || config_.reset_release_ps == 0 ||
+        config_.reset_release_ps >= config_.half_period_ps || config_.activity_budget == 0)
+        throw Error("invalid clock/reset/activity configuration");
+    const char* names[]{"clk", "reset_n", "rom_data", "external_ff", "stimulus", "pull_low", "sda",
+        "addr", "comb", "captured", "cross_capture", "stim_capture", "sda_read", "sync_count", "skew_clk", "loop"};
+    for (unsigned i = 0; i < std::size(names); ++i) {
+        const bool wide = i == 2 || i == 7 || i == 8 || i == 9 || i == 13;
+        const auto pull = i == 6 ? config_.sda_pull : Pull::none;
+        nets_.push_back(std::make_unique<Net>(names[i], static_cast<uint16_t>(i), wide ? 8 : 1, pull, guard_, capture_));
+    }
+    stimulus_driver_ = net(NetId::stimulus).bind(host_id, DriveMode::push_pull, Logic::known(0));
+    pull_driver_ = net(NetId::pull_low).bind(host_id, DriveMode::push_pull, Logic::known(0));
+    external_sda_driver_ = net(NetId::sda).bind(host_id, DriveMode::push_pull, Logic::released());
+    sources_ = std::make_unique<ClockReset>("sources", net(NetId::clk), net(NetId::reset_n), config_);
+    if (config_.broken == Broken::skew_clock)
+        hop_ = std::make_unique<ClockHop>("broken_clock_hop", net(NetId::clk), net(NetId::skew_clk));
+    auto devices = [this] {
+        rom_ = std::make_unique<Rom>("external_rom", net(NetId::addr), net(NetId::rom_data));
+        flop_ = std::make_unique<ExternalFlop>("external_flop", net(NetId::clk), net(NetId::reset_n),
+                                             net(NetId::addr), net(NetId::external_ff));
+    };
+    if (config_.devices_first) devices();
+    adapter_ = std::make_unique<RtlAdapter>("rtl_adapter", *this, model_, config_);
+    if (!config_.devices_first) devices();
+    inverter_ = std::make_unique<Inverter>("loop_probe", net(NetId::loop), config_.oscillate);
+}
+Session::~Session() = default;
+void Session::check_live() const {
+    guard_.check_owner();
+    if (faulted_) throw Error("simulation session is faulted; restart the worker process");
+}
+void Session::settle() {
+    while (sc_core::sc_pending_activity_at_current_time()) sc_core::sc_start(sc_core::SC_ZERO_TIME);
+}
+Snapshot Session::initialize() {
+    check_live();
+    if (initialized_) throw Error("session is already initialized");
+    try {
+        // All actors and initial drives exist before entering the kernel.
+        sc_core::sc_start(sc_core::SC_ZERO_TIME);
+        settle();
+        sources_->reset(Logic::known(0));
+        settle(); // Explicit reset edge, with clocks still disabled.
+        sources_->start();
+        settle();
+        initialized_ = true;
+        return publish();
+    } catch (...) { faulted_ = true; throw; }
+}
+void Session::schedule(uint64_t time, Input target, Logic value) {
+    check_live();
+    value.validate();
+    if (value.width != 1) throw Error("external fixture input width must be 1");
+    if (time <= now_ps()) throw Error("external admission must be scheduled after the committed boundary");
+    commands_[time].push_back({target, value});
+}
+void Session::apply(const Command& c) {
+    switch (c.target) {
+    case Input::stimulus: net(NetId::stimulus).drive(stimulus_driver_, host_id, c.value); break;
+    case Input::pull_low: net(NetId::pull_low).drive(pull_driver_, host_id, c.value); break;
+    case Input::external_sda: net(NetId::sda).drive(external_sda_driver_, host_id, c.value); break;
+    case Input::reset_n: sources_->reset(c.value); break;
+    }
+}
+void Session::advance_to(uint64_t horizon) {
+    if (horizon < now_ps()) throw Error("cannot run backwards");
+    if (horizon > now_ps()) sc_core::sc_start(ps(horizon - now_ps()), sc_core::SC_RUN_TO_TIME);
+}
+Snapshot Session::run_until(uint64_t target) {
+    check_live();
+    if (!initialized_) throw Error("initialize the session before running");
+    if (target < now_ps()) throw Error("cannot run backwards");
+    try {
+        while (!commands_.empty() && commands_.begin()->first <= target) {
+            const auto horizon = commands_.begin()->first;
+            advance_to(horizon);
+            if (config_.broken != Broken::pre_edge) settle();
+            // Operational post-edge barrier: kernel clock work has finished BEFORE any drive is staged.
+            auto batch = std::move(commands_.begin()->second);
+            commands_.erase(commands_.begin());
+            for (const auto& c : batch) apply(c);
+            settle();
+        }
+        advance_to(target);
+        settle();
+        return publish();
+    } catch (...) { faulted_ = true; throw; }
+}
+Snapshot Session::publish() {
+    if (sc_core::sc_pending_activity_at_current_time()) throw Error("attempt to publish an unsettled boundary");
+    capture_.commit();
+    auto get = [this](NetId id) { return static_cast<uint8_t>(net(id).binary()); };
+    snapshot_ = {{now_ps(), local_delta(), 0}, ++boundary_, get(NetId::addr), get(NetId::rom_data),
+        get(NetId::comb), get(NetId::captured), get(NetId::external_ff), get(NetId::cross_capture),
+        get(NetId::stim_capture), get(NetId::reset_n), get(NetId::sync_count), get(NetId::sda),
+        get(NetId::sda_read), true, true};
+    return snapshot_;
+}
+Snapshot Session::snapshot() const { check_live(); if (!initialized_) throw Error("no settled snapshot yet"); return snapshot_; }
+Snapshot Session::pause() { check_live(); if (!initialized_) throw Error("not initialized"); return publish(); }
+Snapshot Session::step_edge() {
+    check_live();
+    if (!config_.clock_enabled) throw Error("clock is disabled");
+    return run_until(sources_->next_edge());
+}
+uint64_t Session::eval_count() const { return adapter_->evaluations(); }
+} // namespace vzlab

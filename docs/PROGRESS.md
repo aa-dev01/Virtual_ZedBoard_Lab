@@ -1,0 +1,125 @@
+# Project progress — 21 October 2026
+
+## Current milestone
+
+**Phase 1A is implemented and tested in the user's Fedora 44 WSL2 installation.**
+Project: `/home/abdullah/projects/Virtual_ZedBoard_Lab`.
+The v2.1 amendment in `Virtual_ZedBoard_New_Chat_Prompt.md` takes precedence over
+the older architecture and audit. Original documents remain unchanged.
+
+Implemented: real Verilator-generated RTL behind a private opaque model module;
+SystemC time ownership and kernel clock/reset sources; deferred four-state
+resolution; external combinational ROM and clocked flop; repeated settling;
+explicit post-edge external admission; settled snapshots; bounded run/edge step/
+pause/resume; open-drain triples; unknown/contention diagnostics; passive loop
+guard; canonical timestamped CSV; batch and interactive headless CLI.
+
+The startup profile explicitly establishes reset inactive, asserts it at time zero,
+settles, then enables future clock progression. Inspection of the actual generated
+Verilator code showed that its first eval initializes reset-edge history to the
+present input, so merely starting with reset low could let default-zero storage
+hide a missing reset. Backend storage is intentionally all-one at power-up; the
+new tests prove actual reset and explicit initialization establish valid state.
+This is a declared fixture reset sequence, not host initialization of RTL registers.
+
+Another observed kernel detail: the initial SystemC channel update and its first
+evaluation/update share native delta count zero. Capture reserves a distinct
+initialization ordinal so raw startup transitions retain their ordering.
+Construction-order traces now match byte for byte.
+
+## Executed verification
+
+Final evidence run: **2026-10-21 15:34 Europe/Berlin**.
+
+| Profile | CTest result | Observed elapsed test time |
+|---|---|---|
+| headless-debug | 30/30 passed | 0.21 s |
+| release | 30/30 passed | 0.21 s |
+| ubsan | 30/30 passed | 0.23 s |
+
+This is 90 successful test invocations across three builds. The suite includes
+19 positive semantic cases/order variants, four deliberate semantic defects,
+four safety rejections (oscillation, X, Z, contention), and three integration
+checks (canonical trace/order, single model export, interactive console).
+Every potentially hanging case has both CTest containment and, where applicable,
+an independent child timeout. UBSan instruments project/generated/runtime code;
+the SystemC dependency is an ordinary release build. No ASan/TSan claim is made.
+
+Raw logs, JUnit reports, source SHA-256 manifest, host package versions, a demo
+trace, and benchmark trials are in `docs/validation/`. `results.json` is the
+machine-readable result index. Logs retain exact assertion diagnostics from
+deliberately broken controls. The JUnit aggregate time field rounds to zero;
+the elapsed values above are from CTest's actual console summaries.
+
+All experiments and expected results are newly authored from contracts. Claude's
+E1–E4, original plugin ABI tests and prior performance figures remain historical
+reports; none is presented as reproduced here.
+
+## Measured throughput
+
+Host: AMD Ryzen AI 7 350, 16 logical CPUs exposed to WSL2, Linux
+6.6.114.1-microsoft-standard-WSL2, x86-64. One owner simulation thread; no
+run-ahead batching. Release build; 100,000 clock cycles per trial, three trials.
+
+| Capture | Cycles/s range | Median cycles/s | Simulated seconds/wall second at 100 MHz |
+|---|---:|---:|---:|
+| Disabled | 579,343–629,130 | 580,167 | 0.005802 |
+| Raw capture enabled | 211,111–216,770 | 213,051 | 0.002131 |
+
+The 100,000 simulated cycles represent 1 ms of simulated time. Median simulation
+wall time is approximately 0.172 s without capture and 0.469 s with it. Capture
+measurement includes storing/canonicalizing transitions but excludes CSV disk
+export and worker startup. These are narrow fresh semantic-fixture measurements,
+not a universal benchmark or real-time 100 MHz execution. A representative
+counter/debounce lab workload remains part of the eventual Phase-1 release.
+
+## Dependency identities
+
+- SystemC 3.0.2 (CMake version 3.0.2.20251031), source commit
+  `70b0fc8e4a74acc677b0fc73cea08f940c2115d5`, C++20 shared build.
+- Verilator 5.052, source commit `ea338be98e1e838d3518809ce8899f85a009963c`.
+- GCC/G++ 16.1.1, glibc 2.43, CMake 4.3.0, Ninja 1.13.2.
+- Full source archive hashes/URLs: `dependencies.lock.json`.
+- Exact Fedora host prerequisite/runtime package revisions:
+  `docs/validation/host-packages.log`. The installed sanitizer runtime is
+  libubsan 16.2.1-2.fc44; GCC itself remains 16.1.1-2.fc44.
+
+SystemC/Verilator install locally under `.deps/`. Only missing host build tools,
+small Perl modules and the sanitizer runtime were installed through Fedora's
+package manager. Setup/build logs remain in `.deps/logs/`. No GHDL, frontend,
+QEMU, public plugin implementation, or shared-memory IPC was added.
+
+## Reproduce
+
+```bash
+cd /home/abdullah/projects/Virtual_ZedBoard_Lab
+python3 scripts/bootstrap.py --jobs 4
+cmake --preset headless-debug
+cmake --build --preset headless-debug
+ctest --preset headless-debug
+./build/headless-debug/vzlab-plsim --cycles 8 --trace build/headless-debug/demo.csv
+```
+
+To regenerate all three build/test evidence sets and benchmark trials:
+
+```bash
+python3 scripts/validate.py
+```
+
+Full prerequisite, release, sanitizer, stepping and interactive commands are in
+`docs/BUILD.md`; semantic details and limitations are in `docs/PHASE1A.md`.
+
+## Remaining boundaries and next milestone
+
+The production headless path qualifies this fresh explicit-reset fixture and its
+external actors. Its private model table is fixture-specific, not a general HDL
+ingestion tool or public plugin API. Binary RTL internals do not preserve X/Z.
+Derived/gated clocks, arbitrary user designs and physical-board initialization
+are unqualified. Raw capture remains an unbounded in-memory development recorder.
+Full shared-memory snapshot ownership/epochs are not implemented in Phase 1A.
+
+**Next is Phase 1B:** GHDL native references and qualified VHDL ingestion, role-aware
+comparison and recorded seed sweeps, public C plugin loading, and failure-safe
+plugin lifecycle staging. **Phase 1C retains the native bench and shared-memory
+IPC exit requirement.** ARM/QEMU integration remains Phase 2. No unresolved blocker
+prevents continuing from the completed Phase 1A core.

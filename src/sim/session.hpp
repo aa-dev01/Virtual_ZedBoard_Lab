@@ -1,0 +1,80 @@
+#pragma once
+#include "model/loader.hpp"
+#include "sim/net.hpp"
+#include <map>
+#include <memory>
+#include <optional>
+
+namespace vzlab {
+enum class NetId : unsigned {
+    clk, reset_n, rom_data, external_ff, stimulus, pull_low, sda,
+    addr, comb, captured, cross_capture, stim_capture, sda_read, sync_count, skew_clk, loop
+};
+enum class Input { stimulus, pull_low, external_sda, reset_n };
+enum class Broken { none, one_eval, skew_clock, pre_edge, no_async_reset };
+struct Config {
+    bool devices_first{false}, trace{false}, clock_enabled{true}, oscillate{false};
+    uint64_t half_period_ps{5}, reset_release_ps{2}, activity_budget{4096};
+    Pull sda_pull{Pull::up};
+    Broken broken{Broken::none};
+};
+struct Snapshot {
+    Stamp stamp;
+    uint64_t boundary{};
+    uint8_t addr{}, rom_data{}, comb{}, captured{}, external_ff{}, cross_capture{}, stim_capture{};
+    uint8_t reset_n{}, sync_count{}, sda{}, sda_read{};
+    bool settled{}, paused{};
+};
+
+class ClockReset;
+class RtlAdapter;
+class Rom;
+class ExternalFlop;
+class ClockHop;
+class Inverter;
+
+// One Session and one elaborated SystemC graph per worker process.
+class Session {
+public:
+    Session(const std::filesystem::path& model, Config config = {});
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+    Snapshot initialize();
+    void schedule(uint64_t time_ps, Input target, Logic value);
+    Snapshot run_until(uint64_t target_ps);
+    Snapshot step_edge();
+    Snapshot pause();
+    Snapshot snapshot() const;
+    Net& net(NetId id) { return *nets_.at(static_cast<unsigned>(id)); }
+    const Net& net(NetId id) const { return *nets_.at(static_cast<unsigned>(id)); }
+    Capture& capture() { return capture_; }
+    uint64_t max_activity() const { return guard_.max_activity(); }
+    uint64_t eval_count() const;
+    bool faulted() const { return faulted_; }
+    const char* model_identity() const { return model_.identity(); }
+private:
+    struct Command { Input target; Logic value; };
+    void check_live() const;
+    void settle();
+    void advance_to(uint64_t horizon);
+    void apply(const Command& command);
+    Snapshot publish();
+    Config config_;
+    Capture capture_;
+    ActivityGuard guard_;
+    CompiledModel model_;
+    std::vector<std::unique_ptr<Net>> nets_;
+    DriverHandle stimulus_driver_{}, pull_driver_{}, external_sda_driver_{};
+    std::unique_ptr<ClockReset> sources_;
+    std::unique_ptr<RtlAdapter> adapter_;
+    std::unique_ptr<Rom> rom_;
+    std::unique_ptr<ExternalFlop> flop_;
+    std::unique_ptr<ClockHop> hop_;
+    std::unique_ptr<Inverter> inverter_;
+    std::map<uint64_t, std::vector<Command>> commands_; // Admission horizons, never a time engine.
+    bool initialized_{false}, faulted_{false};
+    uint64_t boundary_{};
+    Snapshot snapshot_{};
+};
+} // namespace vzlab

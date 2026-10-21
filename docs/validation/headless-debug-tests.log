@@ -1,0 +1,367 @@
+$ ctest --preset headless-debug --verbose --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/headless-debug-tests.xml
+UpdateCTestConfiguration  from :/home/abdullah/projects/Virtual_ZedBoard_Lab/DartConfiguration.tcl
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 23
+      Start 23: sensitivity.missing-async-reset
+
+23: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT async reset" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests" "reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "no-reset"
+23: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+23: Test timeout computed to be: 12
+test 20
+      Start 20: sensitivity.one-eval
+
+20: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT comb" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests" "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "one-eval"
+20: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+20: Test timeout computed to be: 12
+test 21
+      Start 21: sensitivity.clock-skew
+
+21: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT cross_capture" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests" "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "skew"
+21: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+21: Test timeout computed to be: 12
+test 29
+      Start 29: integration.model-symbols
+
+29: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "symbols" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+29: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+29: Test timeout computed to be: 10
+23: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+23:         Copyright (c) 1996-2025 by all Contributors,
+23:         ALL RIGHTS RESERVED
+23: semantic failure: ASSERT async reset between clock edges: expected 0, got 1
+23: PASS expected rejection: ASSERT async reset
+ 1/30 Test #23: sensitivity.missing-async-reset ............   Passed    0.05 sec
+test 22
+      Start 22: sensitivity.pre-edge
+
+22: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT post-edge stimulus" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests" "coincident" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "pre-edge"
+22: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+22: Test timeout computed to be: 12
+21: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+21:         Copyright (c) 1996-2025 by all Contributors,
+21:         ALL RIGHTS RESERVED
+21: semantic failure: ASSERT cross_capture two-flop latency: expected 0, got 1
+21: PASS expected rejection: ASSERT cross_capture
+20: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+20:         Copyright (c) 1996-2025 by all Contributors,
+20:         ALL RIGHTS RESERVED
+20: semantic failure: ASSERT comb initialization after feedback settling: expected 162, got 165
+20: PASS expected rejection: ASSERT comb
+ 2/30 Test #21: sensitivity.clock-skew .....................   Passed    0.06 sec
+test 28
+      Start 28: integration.trace-and-construction-order
+
+28: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "order" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-plsim" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/test-traces"
+28: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+28: Test timeout computed to be: 15
+29: PASS exactly one private model export; generated types/runtime remain hidden
+ 3/30 Test #20: sensitivity.one-eval .......................   Passed    0.07 sec
+test 27
+      Start 27: safety.contention
+
+27: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "binary RTL input sda received X" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests" "contention" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "none"
+27: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+27: Test timeout computed to be: 12
+ 4/30 Test #29: integration.model-symbols ..................   Passed    0.07 sec
+test 24
+      Start 24: safety.oscillation
+
+24: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "zero-time oscillation" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests" "oscillation" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "none"
+24: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+24: Test timeout computed to be: 12
+22: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+22:         Copyright (c) 1996-2025 by all Contributors,
+22:         ALL RIGHTS RESERVED
+22: semantic failure: ASSERT post-edge stimulus at first edge: expected 0, got 1
+22: PASS expected rejection: ASSERT post-edge stimulus
+27: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+27:         Copyright (c) 1996-2025 by all Contributors,
+27:         ALL RIGHTS RESERVED
+27: semantic failure: Error: (E549) uncaught exception: binary RTL input sda received X at 7 ps
+27: In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+27: In process: rtl_adapter.evaluate @ 7 ps
+27: PASS expected rejection: binary RTL input sda received X
+ 5/30 Test #22: sensitivity.pre-edge .......................   Passed    0.05 sec
+test 25
+      Start 25: safety.unknown-x
+
+25: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "binary RTL input sda received X" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests" "unknown-x" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "none"
+25: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+25: Test timeout computed to be: 12
+28: PASS identical canonical traces across construction orders: 328 raw transitions
+ 6/30 Test #27: safety.contention ..........................   Passed    0.04 sec
+test 26
+      Start 26: safety.unknown-z
+
+26: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "binary RTL input sda received Z" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests" "unknown-z" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "none"
+26: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+26: Test timeout computed to be: 12
+ 7/30 Test #28: integration.trace-and-construction-order ...   Passed    0.05 sec
+test 7
+      Start  7: semantic.pause
+
+7: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "pause" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+7: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+7: Test timeout computed to be: 10
+7: 
+7:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+7:         Copyright (c) 1996-2025 by all Contributors,
+7:         ALL RIGHTS RESERVED
+24: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+24:         Copyright (c) 1996-2025 by all Contributors,
+24:         ALL RIGHTS RESERVED
+24: semantic failure: zero-time oscillation: net-activity budget 4096 exceeded at 0 ps; recent nets: loop loop loop loop loop loop loop loop loop loop loop loop loop loop loop loop
+24: PASS expected rejection: zero-time oscillation
+ 8/30 Test #24: safety.oscillation .........................   Passed    0.05 sec
+test 8
+      Start  8: semantic.pause-before-reset
+
+8: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "pause-before-reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+8: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+8: Test timeout computed to be: 10
+8: 
+8:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+8:         Copyright (c) 1996-2025 by all Contributors,
+8:         ALL RIGHTS RESERVED
+7: PASS pause
+ 9/30 Test  #7: semantic.pause .............................   Passed    0.02 sec
+test 4
+      Start  4: semantic.feedback
+
+4: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+4: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+4: Test timeout computed to be: 10
+4: 
+4:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+4:         Copyright (c) 1996-2025 by all Contributors,
+4:         ALL RIGHTS RESERVED
+25: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+25:         Copyright (c) 1996-2025 by all Contributors,
+25:         ALL RIGHTS RESERVED
+25: semantic failure: Error: (E549) uncaught exception: binary RTL input sda received X at 7 ps
+25: In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+25: In process: rtl_adapter.evaluate @ 7 ps
+25: PASS expected rejection: binary RTL input sda received X
+26: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+26:         Copyright (c) 1996-2025 by all Contributors,
+26:         ALL RIGHTS RESERVED
+26: semantic failure: Error: (E549) uncaught exception: binary RTL input sda received Z at 0 ps
+26: In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+26: In process: rtl_adapter.evaluate @ 0 s
+26: PASS expected rejection: binary RTL input sda received Z
+10/30 Test #25: safety.unknown-x ...........................   Passed    0.04 sec
+test 16
+      Start 16: semantic.feedback.devices-first
+
+16: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "none" "devices-first"
+16: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+16: Test timeout computed to be: 10
+4: PASS feedback
+11/30 Test #26: safety.unknown-z ...........................   Passed    0.04 sec
+test 11
+      Start 11: semantic.open-drain
+
+11: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "open-drain" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+11: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+11: Test timeout computed to be: 10
+12/30 Test  #4: semantic.feedback ..........................   Passed    0.01 sec
+8: PASS pause-before-reset
+test 17
+      Start 17: semantic.coincident.devices-first
+
+17: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "coincident" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "none" "devices-first"
+17: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+17: Test timeout computed to be: 10
+16: 
+16:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+16:         Copyright (c) 1996-2025 by all Contributors,
+16:         ALL RIGHTS RESERVED
+13/30 Test  #8: semantic.pause-before-reset ................   Passed    0.03 sec
+test 19
+      Start 19: semantic.open-drain.devices-first
+
+19: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "open-drain" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "none" "devices-first"
+19: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+19: Test timeout computed to be: 10
+11: 
+11:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+11:         Copyright (c) 1996-2025 by all Contributors,
+11:         ALL RIGHTS RESERVED
+11: PASS open-drain
+14/30 Test #11: semantic.open-drain ........................   Passed    0.00 sec
+test 2
+      Start  2: semantic.resolution
+
+2: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "resolution" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+2: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+2: Test timeout computed to be: 10
+17: 
+17:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+17:         Copyright (c) 1996-2025 by all Contributors,
+17:         ALL RIGHTS RESERVED
+17: PASS coincident
+15/30 Test #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+test 18
+      Start 18: semantic.reset.devices-first
+
+18: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so" "none" "devices-first"
+18: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+18: Test timeout computed to be: 10
+19: 
+19:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+19:         Copyright (c) 1996-2025 by all Contributors,
+19:         ALL RIGHTS RESERVED
+2: 
+2:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+2:         Copyright (c) 1996-2025 by all Contributors,
+2:         ALL RIGHTS RESERVED
+2: PASS resolution
+19: PASS open-drain
+16/30 Test #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+17/30 Test  #2: semantic.resolution ........................   Passed    0.00 sec
+test 6
+      Start  6: semantic.endpoint
+
+6: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "endpoint" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+6: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+6: Test timeout computed to be: 10
+test 1
+      Start  1: semantic.logic
+
+1: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "logic" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+1: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+1: Test timeout computed to be: 10
+18: 
+18:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+18:         Copyright (c) 1996-2025 by all Contributors,
+18:         ALL RIGHTS RESERVED
+18: PASS reset
+18/30 Test #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+test 3
+      Start  3: semantic.handles
+
+3: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "handles" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+3: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+3: Test timeout computed to be: 10
+6: 
+6:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+6:         Copyright (c) 1996-2025 by all Contributors,
+6:         ALL RIGHTS RESERVED
+6: PASS endpoint
+1: 
+1:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+1:         Copyright (c) 1996-2025 by all Contributors,
+1:         ALL RIGHTS RESERVED
+1: PASS logic
+16: PASS feedback
+19/30 Test  #6: semantic.endpoint ..........................   Passed    0.00 sec
+20/30 Test  #1: semantic.logic .............................   Passed    0.00 sec
+21/30 Test #16: semantic.feedback.devices-first ............   Passed    0.01 sec
+test 9
+      Start  9: semantic.reset
+
+9: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+9: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+9: Test timeout computed to be: 10
+test 5
+      Start  5: semantic.coincident
+
+5: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "coincident" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+5: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+5: Test timeout computed to be: 10
+test 14
+      Start 14: semantic.owner-thread
+
+14: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "owner-thread" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+14: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+14: Test timeout computed to be: 10
+3: 
+3:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+3:         Copyright (c) 1996-2025 by all Contributors,
+3:         ALL RIGHTS RESERVED
+3: PASS handles
+9: 
+9:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+9:         Copyright (c) 1996-2025 by all Contributors,
+9:         ALL RIGHTS RESERVED
+9: PASS reset
+22/30 Test  #3: semantic.handles ...........................   Passed    0.00 sec
+test 13
+      Start 13: semantic.fault-sticky
+
+13: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "fault-sticky" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+13: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+13: Test timeout computed to be: 10
+5: 
+5:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+5:         Copyright (c) 1996-2025 by all Contributors,
+5:         ALL RIGHTS RESERVED
+23/30 Test  #9: semantic.reset .............................   Passed    0.00 sec
+test 15
+      Start 15: semantic.invalid-control
+
+15: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "invalid-control" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+15: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+15: Test timeout computed to be: 10
+5: PASS coincident
+14: 
+14:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+14:         Copyright (c) 1996-2025 by all Contributors,
+14:         ALL RIGHTS RESERVED
+14: PASS owner-thread
+13: 
+13:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+13:         Copyright (c) 1996-2025 by all Contributors,
+13:         ALL RIGHTS RESERVED
+24/30 Test  #5: semantic.coincident ........................   Passed    0.00 sec
+test 12
+      Start 12: semantic.quiet
+
+12: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "quiet" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+12: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+12: Test timeout computed to be: 10
+13: PASS fault-sticky
+15: 
+15:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+15:         Copyright (c) 1996-2025 by all Contributors,
+15:         ALL RIGHTS RESERVED
+25/30 Test #14: semantic.owner-thread ......................   Passed    0.01 sec
+test 10
+      Start 10: semantic.reset-postedge
+
+10: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-semantic-tests "reset-postedge" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab_semantic_model.so"
+10: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+10: Test timeout computed to be: 10
+26/30 Test #13: semantic.fault-sticky ......................   Passed    0.00 sec
+15: PASS invalid-control
+test 30
+      Start 30: integration.console
+
+30: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "console" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/vzlab-plsim" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug/test-traces"
+30: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+30: Test timeout computed to be: 15
+27/30 Test #15: semantic.invalid-control ...................   Passed    0.00 sec
+12: 
+12:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+12:         Copyright (c) 1996-2025 by all Contributors,
+12:         ALL RIGHTS RESERVED
+12: PASS quiet
+10: 
+10:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+10:         Copyright (c) 1996-2025 by all Contributors,
+10:         ALL RIGHTS RESERVED
+28/30 Test #12: semantic.quiet .............................   Passed    0.00 sec
+10: PASS reset-postedge
+29/30 Test #10: semantic.reset-postedge ....................   Passed    0.00 sec
+30: PASS console run/pause/snapshot/admission/step/resume/export and batch argument checks
+30/30 Test #30: integration.console ........................   Passed    0.04 sec
+
+100% tests passed, 0 tests failed out of 30
+
+Total Test time (real) =   0.21 sec

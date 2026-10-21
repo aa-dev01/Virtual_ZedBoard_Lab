@@ -1,0 +1,132 @@
+# Build and run Phase 1A
+
+Work in the Fedora 44 WSL2 project directory:
+
+```bash
+cd /home/abdullah/projects/Virtual_ZedBoard_Lab
+```
+
+## Dependencies
+
+SystemC **3.0.2** and Verilator **5.052** are installed under `.deps/install/`.
+Their exact upstream commits, download URLs, and archive SHA-256 values are in
+`dependencies.lock.json`. The SystemC CMake package includes its release date:
+`3.0.2.20251031`. Both the worker and SystemC use C++20 and the same host compiler;
+SystemC's API/ABI check is enabled.
+
+On the initial Fedora environment, install these small host build prerequisites
+(the compiler, CMake, Ninja, make, Python and base Perl were already available):
+
+```bash
+sudo dnf install -y autoconf flex bison help2man perl-FindBin perl-Pod-Usage perl-Time-HiRes perl-JSON-PP libubsan
+python3 scripts/bootstrap.py --jobs 4
+```
+
+The bootstrap is explicit and idempotent, checks the locked archive hashes, and
+builds pinned sources locally. CMake does not fetch dependencies. Full dependency
+build logs are `.deps/logs/systemc.log` and `.deps/logs/verilator.log`;
+`.deps/toolchain.json` records the observed build tools. Verilator's upstream
+Linux install builds both optimized and debug translator binaries. No GHDL or UI
+dependency is installed for this milestone.
+
+The first source archives were retrieved by immutable commit from the official
+repositories. Their hashes are locally recorded download identities, not an
+independent upstream signature verification. The `vUNKNOWN-built...` suffix in
+Verilator's banner is expected for a commit archive without a `.git` directory;
+the lock identifies its exact source. Reproduction means pinned source, commands
+and semantic results; bit-for-bit binary reproducibility is not claimed.
+
+## Debug build and tests
+
+```bash
+cmake --preset headless-debug
+cmake --build --preset headless-debug
+ctest --preset headless-debug
+```
+
+Every semantic case gets a fresh OS process. CTest timeouts contain each process;
+the negative-control wrapper also has an independent child-process timeout. A
+crash, signal, unexpected error, or timeout is a failure, never a successful
+negative control.
+
+## Demonstration
+
+```bash
+./build/headless-debug/vzlab-plsim --cycles 8 --trace build/headless-debug/demo.csv
+./build/headless-debug/vzlab-plsim --until-ps 25000
+./build/headless-debug/vzlab-plsim --step-edges 6
+./build/headless-debug/vzlab-plsim --cycles 8 --pause-at-ps 12000
+./build/headless-debug/vzlab-plsim --interactive --trace build/headless-debug/interactive.csv
+```
+
+The CLI fixture uses a 100 MHz clock (10,000 ps period), with its first rising edge
+at 5,000 ps. Reset releases at 2,000 ps. It schedules stimulus changes exactly at
+5,000 and 25,000 ps, plus an open-drain pull-low at 32,000 ps and release at 42,000 ps.
+All displayed states are settled, paused boundaries. No time advances while the
+interactive command loop waits for input. `step` advances to the next source-clock
+transition, so two steps normally make a full clock cycle.
+
+Interactive examples:
+
+```text
+run 5000
+pause
+snapshot
+drive 15000 stimulus 0
+step
+run 35000
+trace build/headless-debug/interactive-checkpoint.csv
+quit
+```
+
+External drives must be scheduled strictly after the current committed time.
+Edge-coincident drives at future times are supported and have post-edge semantics.
+The console is synchronous; asynchronous command admission belongs to later IPC.
+Paths with whitespace are supported by the `--trace`/`--model` arguments, but the
+minimal interactive command parser does not implement shell-style path quoting.
+
+## Release and undefined-behavior checks
+
+```bash
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+cmake --preset ubsan
+cmake --build --preset ubsan
+ctest --preset ubsan
+```
+
+UBSan instruments the project, model adapter, generated RTL and Verilator runtime.
+The pinned SystemC dependency remains a normal release build. This is not a claim
+of ASan/TSan coverage or a sanitizer-instrumented SystemC build.
+
+To capture all build/test logs, a source-hash manifest, host package inventory,
+demo output and three benchmark trials per capture mode:
+
+```bash
+python3 scripts/validate.py
+```
+
+This explicitly reruns verification and replaces the generated evidence in
+`docs/validation/`; ordinary configure/build does not run it.
+
+## Throughput
+
+```bash
+./build/release/vzlab-plsim --cycles 100000 --benchmark
+./build/release/vzlab-plsim --cycles 100000 --benchmark --trace build/release/benchmark.csv
+```
+
+Metrics report source rising edges per wall second and simulated seconds per wall
+second. The measured interval includes simulation, trace collection/canonicalizing
+when enabled, and final console reporting. It excludes dependency setup, process
+startup/elaboration and writing CSV to disk. This small semantic design has more
+cross-boundary activity than a bare counter; it is not yet the Phase-1 counter/debounce
+lab benchmark. Neither a 100 MHz configured clock nor a fast future GUI implies
+100 million simulated cycles per wall second.
+
+## Primary build references
+
+The build uses the official [SystemC CMake installation guidance](https://github.com/accellera-official/systemc/blob/3.0.2/INSTALL.md)
+and [Verilator Linux source installation](https://verilator.org/guide/latest/install.html).
+The generated model uses Verilator's [CMake integration and plain C++ output](https://verilator.org/guide/latest/verilating.html).

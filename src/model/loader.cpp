@@ -1,0 +1,34 @@
+#include "model/loader.hpp"
+#include "common/logic.hpp"
+#include <dlfcn.h>
+
+namespace vzlab {
+CompiledModel::CompiledModel(const std::filesystem::path& path) {
+    library_ = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!library_) throw Error("cannot load compiled model " + path.string() + ": " + dlerror());
+    try {
+        dlerror();
+        auto entry = reinterpret_cast<vzlab_model_entry_fn>(dlsym(library_, "vzlab_model_entry_v1"));
+        if (const char* e = dlerror()) throw Error(e);
+        api_ = entry();
+        if (!api_ || api_->abi_major != 1 || api_->struct_bytes < sizeof(vzlab_model_api) ||
+            !api_->identity || !api_->create || !api_->eval || !api_->destroy)
+            throw Error("incompatible private compiled-model ABI");
+        char error[512]{};
+        instance_ = api_->create(error, sizeof(error));
+        if (!instance_) throw Error("compiled model construction failed: " + std::string(error));
+    } catch (...) { dlclose(library_); library_ = nullptr; throw; }
+}
+CompiledModel::~CompiledModel() {
+    if (instance_) api_->destroy(instance_);
+    // Teardown only. Replacement always starts a fresh OS process.
+    if (library_) dlclose(library_);
+}
+vzlab_model_outputs CompiledModel::eval(uint64_t time, const vzlab_model_inputs& inputs) {
+    char error[512]{};
+    vzlab_model_outputs out{};
+    if (api_->eval(instance_, time, &inputs, &out, error, sizeof(error)))
+        throw Error("compiled model evaluation failed: " + std::string(error));
+    return out;
+}
+} // namespace vzlab
