@@ -10,7 +10,8 @@ cd /home/abdullah/projects/Virtual_ZedBoard_Lab
 
 SystemC **3.0.2** and Verilator **5.052** are installed under `.deps/install/`.
 Their exact upstream commits, download URLs, and archive SHA-256 values are in
-`dependencies.lock.json`. The SystemC CMake package includes its release date:
+`dependencies.lock.json`. Phase 1B now also adds local GHDL 6.0.0; see
+[VHDL.md](VHDL.md) for the new optional VHDL presets. The SystemC CMake package includes its release date:
 `3.0.2.20251031`. Both the worker and SystemC use C++20 and the same host compiler;
 SystemC's API/ABI check is enabled.
 
@@ -26,8 +27,9 @@ The bootstrap is explicit and idempotent, checks the locked archive hashes, and
 builds pinned sources locally. CMake does not fetch dependencies. Full dependency
 build logs are `.deps/logs/systemc.log` and `.deps/logs/verilator.log`;
 `.deps/toolchain.json` records the observed build tools. Verilator's upstream
-Linux install builds both optimized and debug translator binaries. No GHDL or UI
-dependency is installed for this milestone.
+Linux install builds both optimized and debug translator binaries. Phase 1A does
+not require GHDL; the current bootstrap also installs the pinned Phase-1B GHDL
+binary. No UI dependency is installed.
 
 The first source archives were retrieved by immutable commit from the official
 repositories. Their hashes are locally recorded download identities, not an

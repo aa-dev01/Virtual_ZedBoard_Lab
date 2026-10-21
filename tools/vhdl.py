@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Pinned VHDL fixture ingestion, native reference, seeded qualification and evidence."""
+import argparse
+import csv
+from datetime import datetime
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from zoneinfo import ZoneInfo
+
+from vhdl_compare import ComparisonFailure, compare, samples
+
+ROOT = Path(__file__).resolve().parents[1]
+GHDL = ROOT / '.deps/install/ghdl/bin/ghdl'
+REGISTRY = ROOT / 'designs/vhdl/contracts.json'
+WIDTHS = dict(addr=8, rom_data=8, comb=8, captured=8, external_ff=1, cross_capture=1,
+              stim_capture=1, reset_n=1, sync_count=8, sda=1, sda_read=1, sda_o=1, sda_oe=1, drive=1)
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def write(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() or path.read_text() != text:
+        path.write_text(text)
+
+
+def run(command, directory, name, timeout=20):
+    result = subprocess.run(list(map(str, command)), cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+    write(directory / (name + '.log'), '$ ' + ' '.join(map(str, command)) + '\n' + result.stdout + result.stderr)
+    if result.returncode:
+        raise RuntimeError(f'{name} failed ({result.returncode}): {result.stderr[-2500:]}')
+    return result.stdout
+
+
+def registry():
+    data = json.loads(REGISTRY.read_text())
+    seeds = data.get('random_seeds', [])
+    if len(seeds) < 16 or len(set(seeds)) != len(seeds) or any(type(s) is not int or not 0 < s <= 2**31-1 for s in seeds):
+        raise RuntimeError('qualification requires at least 16 distinct recorded positive int32 random seeds')
+    return data
+
+
+def version():
+    text = subprocess.check_output([str(GHDL), '--version'], text=True)
+    if not text.startswith('GHDL 6.0.0 (6.0.0.r0.ge589c698c)'):
+        raise RuntimeError('Pinned GHDL 6.0.0/e589c698c is required')
+    return text.strip()
+
+
+def source_reviews(spec):
+    reviews = registry()['source_reviews']
+    for source in spec['sources']:
+        if source not in reviews or digest(ROOT / source) != reviews[source]['sha256']:
+            raise RuntimeError(f'unreviewed source content: {source}; no arbitrary-VHDL certification')
+    return {s: reviews[s] for s in spec['sources']}
+
+
+def ast_audit(spec, directory):
+    reviews = source_reviews(spec)
+    ast_work = directory / 'ast-work'
+    ast_work.mkdir(parents=True, exist_ok=True)
+    text = run([GHDL, 'file-to-xml', '--std=08', f'--workdir={ast_work}', *[ROOT / s for s in spec['sources']]], directory, 'ast')
+    # Full front-end tree retained in the build directory; report only project nodes.
+    write(directory / 'frontend.xml', text)
+    tree = ET.fromstring(text)
+    report = {'sources': {}, 'diagnostics': [], 'frontend_sha256': digest(directory / 'frontend.xml')}
+    for source, review in reviews.items():
+        declarations = {}
+        for node in tree.iter():
+            filename = node.get('file', '')
+            if not filename or Path(filename).resolve() != (ROOT / source).resolve():
+                continue
+            kind = node.get('kind')
+            if kind == 'signal_declaration':
+                declarations[node.get('identifier')] = dict(line=int(node.get('line')), explicit_initializer=node.find('default_value') is not None)
+            if kind == 'interface_signal_declaration' and node.get('mode') == 'inout':
+                report['diagnostics'].append(f'{source}:{node.get("line")}: top-level inout unsupported; use explicit input/output/enable triples')
+            if kind in ['equality_operator', 'inequality_operator', 'match_equality_operator', 'match_inequality_operator']:
+                literals = []
+                for child in node.iter():
+                    if child.get('kind') == 'string_literal8':
+                        value = child.find('string8_id')
+                        if value is not None: literals.append(value.get('content', ''))
+                    elif child.get('kind') == 'character_literal':
+                        literals.append(child.get('identifier', '').strip("'"))
+                if any(any(c in 'UXWZ-' for c in v.upper()) for v in literals):
+                    report['diagnostics'].append(f'{source}:{node.get("line")}: metavalue comparison unsupported in binary fast profile: {literals}')
+        if set(declarations) != set(review['signals']):
+            raise RuntimeError(f'AST/state review inventory mismatch: {source}: {sorted(declarations)}')
+        for signal, policy in review['signals'].items():
+            if policy == 'explicit-init' and not declarations[signal]['explicit_initializer']:
+                raise RuntimeError(f'expected explicit initializer absent in GHDL AST: {source}:{signal}')
+            if policy.startswith('unsupported'):
+                report['diagnostics'].append(f'{source}:{declarations[signal]["line"]}: {signal}: {policy}; native defaults do not qualify binary/board startup')
+        report['sources'][source] = dict(sha256=review['sha256'], declarations=declarations, reviewed_policies=review['signals'], registered_outputs=review.get('registered_outputs', []))
+    write(directory / 'audit.json', json.dumps(report, indent=2) + '\n')
+    return report
+
+
+def prepare(model, directory):
+    spec = registry()['models'][model]
+    directory.mkdir(parents=True, exist_ok=True)
+    tool_version = version()
+    audit = ast_audit(spec, directory)
+    if audit['diagnostics'] and not spec.get('negative_control', False):
+        raise RuntimeError('unsupported assumptions: ' + '; '.join(audit['diagnostics']))
+    work = directory / 'synthesis-work'
+    work.mkdir(exist_ok=True)
+    command_a = [GHDL, '-a', '--std=08', f'--workdir={work}', *[ROOT / s for s in spec['sources']]]
+    run(command_a, directory, 'analyze')
+    command_s = [GHDL, '--synth', '--std=08', f'--workdir={work}', '--out=verilog',
+                 *[f'-g{k}={str(v).lower()}' for k, v in spec.get('generics', {}).items()], spec['top']]
+    netlist = run(command_s, directory, 'synthesize')
+    write(directory / 'model.v', netlist)
+    provenance = dict(model=model, status='negative-control-only' if spec.get('negative_control') else 'candidate-not-yet-qualified',
+                      top=spec['top'], sources={s: digest(ROOT / s) for s in spec['sources']},
+                      ghdl=tool_version, ghdl_lock=json.loads((ROOT / 'dependencies.lock.json').read_text())['ghdl'],
+                      commands=[list(map(str, command_a)), list(map(str, command_s))], generics=spec.get('generics', {}),
+                      netlist_sha256=digest(directory / 'model.v'), audit_sha256=digest(directory / 'audit.json'),
+                      contract_sha256=digest(REGISTRY))
+    write(directory / 'provenance.json', json.dumps(provenance, indent=2) + '\n')
+    return provenance
+
+
+def scenario(case):
+    spec = registry()['cases'][case]
+    observations = sorted(set(spec['observations']))
+    if not observations or observations[0] < 1:
+        raise RuntimeError('observations must start after unpublished t=0 setup')
+    for time, target, value in spec['drives']:
+        if time < 1 or time > observations[-1] or (time - 5) % 10 == 0:
+            raise RuntimeError('native reference contract requires positive, non-edge external timestamps')
+        if target not in ['stimulus', 'pull_low', 'external_sda', 'reset_n'] or value not in ['0', '1', 'X', 'Z']:
+            raise RuntimeError('unsupported external input batch')
+    return spec, observations
+
+
+def scenario_csv(case, directory):
+    spec, observations = scenario(case)
+    path = directory / 'scenario.csv'
+    with path.open('w', newline='') as stream:
+        out = csv.writer(stream, lineterminator='\n')
+        out.writerows([['config', 'half_period_ps', 5], ['config', 'reset_release_ps', 2]])
+        out.writerows([['drive', time, target, value] for time, target, value in spec['drives']])
+        out.writerows([['observe', time, 'settled'] for time in observations])
+    return path
+
+
+def native_testbench(case, output):
+    spec, observations = scenario(case)
+    model = registry()['models'][spec['reference_model']]
+    end = observations[-1]
+    # Inputs and clock are native VHDL signal assignments. A postponed monitor
+    # publishes only after normal delta activity at the timestamp has quiesced.
+    generics = ', '.join(f'{k} => {str(v).lower()}' for k, v in model.get('generics', {}).items())
+    generic_map = f'generic map ({generics})' if generics else ''
+    signals = [s for s in WIDTHS if s not in ['drive', 'sda']]
+    ports = 'clk, reset_n, rom_data, external_ff, stimulus, sda, pull_low, addr, comb, captured, cross_capture, stim_capture, sda_o, sda_oe, sda_read, sync_count'
+    rows = []
+    for signal in WIDTHS:
+        expression = "std_logic_vector'(0 => contribution)" if signal == 'drive' else f"std_logic_vector'(0 => {signal})" if WIDTHS[signal] == 1 else signal
+        rows.append(f'    write(row, string\'(\",\")); write(row, to_string({expression}));')
+    actions = {t: [] for t in sorted(set([2] + [x[0] for x in spec['drives']] + observations))}
+    actions[2].append("reset_n <= '1';")
+    targets = {'external_sda': 'external_drive'}
+    for time, target, value in spec['drives']:
+        actions[time].append(f"{targets.get(target,target)} <= '{value}';")
+    for t in observations:
+        actions[t].append('sample_request <= not sample_request;')
+    body = ["wait for 0 ns; reset_n <= '0';"]
+    previous = 0
+    for time, statements in actions.items():
+        body.append(f'wait for {time-previous} ps; ' + ' '.join(statements))
+        previous = time
+    body.append('wait for 1 ps; std.env.stop; wait;')
+    return f'''library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use std.textio.all;
+entity native_tb is end;
+architecture reference of native_tb is
+  signal clk : std_logic := '0'; signal reset_n : std_logic := '1';
+  signal stimulus, pull_low : std_logic := '0';
+  signal addr, comb, captured, sync_count : std_logic_vector(7 downto 0);
+  signal rom_data : std_logic_vector(7 downto 0);
+  signal external_ff : std_logic := '0';
+  signal cross_capture, stim_capture, sda_o, sda_oe, sda_read : std_logic;
+  signal sda, contribution : std_logic; signal external_drive : std_logic := 'Z';
+  signal sample_request : std_logic := '0';
+  type times_t is array(natural range <>) of time;
+  constant observation_times : times_t := ({', '.join(str(t)+' ps' for t in observations)});
+  file result_file : text open write_mode is "{output}";
+begin
+  dut : entity work.{model['top']} {generic_map} port map ({ports});
+  clock_source : process begin wait for 5 ps; clk <= not clk; end process;
+  external_rom : process(addr) begin
+    if is_x(addr) then rom_data <= (others => 'X');
+    else rom_data <= std_logic_vector(to_unsigned((to_integer(unsigned(addr))*13+7) mod 256, 8)); end if;
+  end process;
+  external_flop : process(clk, reset_n) begin
+    if reset_n = '0' then external_ff <= '0';
+    elsif rising_edge(clk) then external_ff <= addr(0); end if;
+  end process;
+  contribution <= sda_o when sda_oe='1' else 'Z' when sda_oe='0' else 'X';
+  sda <= 'H'; sda <= contribution; sda <= external_drive;
+  driver : process begin
+    {' '.join(body)}
+  end process;
+  monitor : postponed process(clk, reset_n, rom_data, external_ff, stimulus, pull_low, sda, addr, comb, captured, cross_capture, stim_capture, sync_count, sda_o, sda_oe, sda_read, contribution, sample_request)
+    variable row : line; variable selected : boolean;
+    variable header_written : boolean := false;
+  begin
+    selected := false;
+    for i in observation_times'range loop if now = observation_times(i) then selected := true; end if; end loop;
+    if selected then
+      if not header_written then
+        write(row, string'("time_ps,{','.join(WIDTHS)}")); writeline(result_file, row); header_written := true;
+      end if;
+      write(row, integer(now / 1 ps));
+{chr(10).join(rows)}
+      writeline(result_file, row);
+    end if;
+  end process;
+end architecture;
+'''
+
+
+def reference(case, directory):
+    spec, observations = scenario(case)
+    model = registry()['models'][spec['reference_model']]
+    source_reviews(model)
+    work = directory / 'reference-work'
+    work.mkdir(parents=True, exist_ok=True)
+    output = directory / 'reference.csv'
+    tb = directory / 'native_tb.vhd'
+    write(tb, native_testbench(case, output))
+    run([GHDL, '-a', '--std=08', f'--workdir={work}', *[ROOT / s for s in model['sources']], tb], directory, 'reference-analyze')
+    run([GHDL, '-e', '--std=08', f'--workdir={work}', 'native_tb'], directory, 'reference-elaborate')
+    run([GHDL, '-r', '--std=08', f'--workdir={work}', 'native_tb', '--assert-level=error', '--stop-delta=4096', f'--stop-time={observations[-1]+2}ps'], directory, 'reference-run')
+    return output
+
+
+def contract(case):
+    spec, observations = scenario(case)
+    overrides = spec.get('roles', {})
+    return {name: dict(width=width, normalize_lh=name in ['sda', 'sda_read'],
+                      windows=[dict(start_ps=0, end_ps=0, role='dont_care'),
+                               dict(start_ps=1, end_ps=observations[-1], role=overrides.get(name, 'drive' if name == 'drive' else 'expected_known'))])
+            for name, width in WIDTHS.items()}
+
+
+def qualify(case, model, build, output, negative=False):
+    directory = output / f'{case}--{model}'
+    directory.mkdir(parents=True, exist_ok=True)
+    spec, observations = scenario(case)
+    ref = reference(case, directory)
+    schedule = scenario_csv(case, directory)
+    policy = contract(case)
+    write(directory / 'observation-contract.json', json.dumps(policy, indent=2) + '\n')
+    expected_checks = spec.get('expected', [])
+    reference_rows = samples(ref)
+    for time, signal, value in expected_checks:
+        if reference_rows[time][signal] != value:
+            raise RuntimeError(f'native reference violates independent expectation: {time} {signal} {value}')
+    runs = []
+    for mode, seed in [('zero', 1), ('one', 1)] + [('random', seed) for seed in registry()['random_seeds']]:
+        name = f'{mode}-{seed}'
+        actual = directory / f'fast-{name}.csv'
+        command = [build / 'vzlab-vhdl-runner', '--model', build / f'vzlab_vhdl_{model}.so', '--scenario', schedule,
+                   '--output', actual, '--init', mode, '--seed', seed]
+        run(command, directory, f'fast-{name}')
+        diagnostic = None
+        try:
+            compared = compare(ref, actual, policy, observations)
+        except ComparisonFailure as e:
+            compared, diagnostic = 0, str(e)
+        runs.append(dict(mode=mode, seed=seed, matched=diagnostic is None, compared=compared, diagnostic=diagnostic,
+                         first_observation=samples(actual)[observations[0]],
+                         actual_sha256=digest(actual)))
+    rejected = sum(not r['matched'] for r in runs)
+    if negative:
+        if rejected == 0: raise RuntimeError(f'comparator failed to detect deliberately broken model: {model}')
+        expected = registry()['defects'][model]['diagnostic_contains']
+        if any(expected not in r['diagnostic'] for r in runs if r['diagnostic']):
+            raise RuntimeError(f'unexpected rejection for {model}; expected {expected}')
+        if model == 'bad_initializer':
+            startup = [r['first_observation']['sync_count'] for r in runs]
+            if startup[:2] != ['00000000', '11111111'] or len(set(startup[2:])) < 2:
+                raise RuntimeError('initialization controls did not actually exercise zero/one/random startup')
+    elif rejected:
+        raise RuntimeError(f'{case} qualification failed: {[r for r in runs if not r["matched"]][:2]}')
+    # Also compare the second construction order using a hostile initialization.
+    if not negative:
+        actual = directory / 'fast-devices-first.csv'
+        run([build / 'vzlab-vhdl-runner', '--model', build / f'vzlab_vhdl_{model}.so', '--scenario', schedule,
+             '--output', actual, '--init', 'one', '--seed', 1, '--devices-first'], directory, 'fast-devices-first')
+        compare(ref, actual, policy, observations)
+        if actual.read_bytes() != (directory / 'fast-one-1.csv').read_bytes():
+            raise RuntimeError('construction order changed VHDL settled observations')
+    provenance = json.loads((build / 'vhdl_generated' / model / 'provenance.json').read_text())
+    if not negative and provenance['status'] != 'candidate-not-yet-qualified':
+        raise RuntimeError('negative-only artifact cannot receive qualification')
+    result = dict(case=case, model=model, status='defect-detected' if negative else 'fixture-qualified',
+                  timestamp=datetime.now(ZoneInfo('Europe/Berlin')).isoformat(), reference_sha256=digest(ref),
+                  observation_contract=policy, observations=len(observations), rejected_runs=rejected,
+                  runs=runs, netlist_provenance=provenance, reference_model=spec['reference_model'],
+                  scenario_sha256=digest(schedule), construction_order_checked=not negative)
+    result.update(model_dso_sha256=digest(build / f'vzlab_vhdl_{model}.so'), runner_sha256=digest(build / 'vzlab-vhdl-runner'),
+                  native_tb_sha256=digest(directory / 'native_tb.vhd'))
+    write(directory / 'result.json', json.dumps(result, indent=2) + '\n')
+    print(f'PASS {case}/{model}: {len(runs)} startup runs, {len(observations)} boundaries each; {rejected} rejected; {result["status"]}')
+    return result
+
+
+def contention(build, output):
+    directory = output / 'open-drain-contention'
+    directory.mkdir(parents=True, exist_ok=True)
+    ref = reference('contention', directory)
+    rows = samples(ref)
+    if rows[7]['sda'] != 'X' or rows[7]['sda_read'] != 'X' or rows[7]['drive'] != '0':
+        raise RuntimeError('native contention was not visible on the resolved pin')
+    schedule = scenario_csv('contention', directory)
+    actual = directory / 'fast.csv'
+    command = [str(build / 'vzlab-vhdl-runner'), '--model', str(build / 'vzlab_vhdl_core.so'),
+               '--scenario', str(schedule), '--output', str(actual), '--init', 'one', '--seed', '1']
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=10)
+    diagnostic = result.stdout + result.stderr
+    write(directory / 'fast.log', '$ ' + ' '.join(command) + '\n' + diagnostic)
+    if result.returncode != 1 or 'binary RTL input sda received X at 7 ps' not in diagnostic:
+        raise RuntimeError('binary boundary failed to reject real VHDL open-drain contention')
+    if set(samples(actual)) != {1, 6}:
+        raise RuntimeError('fast path published an unsettled/contended observation')
+    write(directory / 'result.json', json.dumps(dict(status='expected-contention-and-binary-boundary-fault',
+          reference_contended_row=rows[7], diagnostic=diagnostic, reference_sha256=digest(ref), actual_sha256=digest(actual)), indent=2)+'\n')
+    print('PASS native VHDL contention resolves X; binary fast model faults before publication')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+    p = sub.add_parser('prepare'); p.add_argument('--model', required=True); p.add_argument('--output', type=Path, required=True)
+    p = sub.add_parser('qualify'); p.add_argument('--case', required=True); p.add_argument('--model', required=True)
+    p.add_argument('--build', type=Path, required=True); p.add_argument('--output', type=Path, required=True); p.add_argument('--negative', action='store_true')
+    p = sub.add_parser('contention'); p.add_argument('--build', type=Path, required=True); p.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    if args.command == 'prepare': prepare(args.model, args.output.resolve())
+    elif args.command == 'qualify': qualify(args.case, args.model, args.build.resolve(), args.output.resolve(), args.negative)
+    elif args.command == 'contention': contention(args.build.resolve(), args.output.resolve())
+
+
+if __name__ == '__main__':
+    try: main()
+    except Exception as e:
+        print(f'VHDL pipeline: {e}', file=sys.stderr)
+        sys.exit(1)

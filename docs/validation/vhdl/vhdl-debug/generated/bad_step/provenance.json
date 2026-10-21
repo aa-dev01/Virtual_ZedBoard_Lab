@@ -1,0 +1,41 @@
+{
+  "model": "bad_step",
+  "status": "negative-control-only",
+  "top": "semantic_core",
+  "sources": {
+    "designs/vhdl/semantic_core.vhd": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1"
+  },
+  "ghdl": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+  "ghdl_lock": {
+    "version": "6.0.0",
+    "repository": "ghdl/ghdl",
+    "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+    "kind": "prebuilt-linux-x86_64-mcode",
+    "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+    "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7"
+  },
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-a",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vhdl_generated/bad_step/synthesis-work",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/vhdl/semantic_core.vhd"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "--synth",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vhdl_generated/bad_step/synthesis-work",
+      "--out=verilog",
+      "-gSTEP=2",
+      "semantic_core"
+    ]
+  ],
+  "generics": {
+    "STEP": 2
+  },
+  "netlist_sha256": "4f0df17cec25702916d1359adcd6f2c2570b266d2cf2456df79bc0f7ca75c3cb",
+  "audit_sha256": "9c947adde6c8fb77ae257aa16249f7610bbd07fd4d80451d8d8fe06a0211797e",
+  "contract_sha256": "9c100175e5a23d746db6b23c952d90bb9f93dcf1919b3cf6513c839f3ea0ea09"
+}

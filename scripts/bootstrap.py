@@ -43,12 +43,31 @@ def main():
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         if digest != spec['sha256']:
             raise SystemExit(f'Archive hash mismatch: {archive}: {digest}')
+        prefix = DEPS / 'install' / name
+        if spec.get('kind') == 'prebuilt-linux-x86_64-mcode':
+            import platform
+            if platform.system() != 'Linux' or platform.machine() != 'x86_64':
+                raise SystemExit('Locked GHDL binary requires Linux x86-64')
+            stamp = prefix / 'vzlab-build.json'
+            if not stamp.exists() or json.loads(stamp.read_text()) != spec or not (prefix / 'bin/ghdl').exists():
+                prefix.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(archive) as tar:
+                    tar.extractall(prefix, filter='data')
+                nested = prefix / 'ghdl-mcode-6.0.0-ubuntu24.04-x86_64'
+                for child in nested.iterdir():
+                    destination = prefix / child.name
+                    if destination.exists():
+                        raise SystemExit(f'Conflicting partial GHDL installation: {destination}')
+                    child.rename(destination)
+                nested.rmdir()
+                stamp.write_text(json.dumps(spec, indent=2) + '\n')
+            run([prefix / 'bin/ghdl', '--version'])
+            continue
         source = DEPS / 'src' / f'{name}-{spec["commit"]}'
         source.parent.mkdir(parents=True, exist_ok=True)
         if not source.exists():
             with tarfile.open(archive) as tar:
                 tar.extractall(source.parent, filter='data')
-        prefix = DEPS / 'install' / name
         stamp = prefix / 'vzlab-build.json'
         signature = dict(spec, compiler=subprocess.check_output(['g++', '--version'], text=True).splitlines()[0], cxx_standard=20)
         if stamp.exists() and json.loads(stamp.read_text()) == signature:
@@ -77,6 +96,8 @@ def main():
                     ['ldd', '--version'], [str(DEPS / 'install/verilator/bin/verilator'), '--version']]:
         result = subprocess.run(command, capture_output=True, text=True, check=True)
         inventory[command[0]] = result.stdout.splitlines()[0]
+    if 'ghdl' in lock:
+        inventory['ghdl'] = subprocess.check_output([str(DEPS / 'install/ghdl/bin/ghdl'), '--version'], text=True).strip()
     (DEPS / 'toolchain.json').write_text(json.dumps(inventory, indent=2) + '\n')
     print('Dependencies ready. Configure with: cmake --preset headless-debug', flush=True)
 

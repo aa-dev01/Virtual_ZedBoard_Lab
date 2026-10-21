@@ -1,4 +1,4 @@
-# Virtual ZedBoard Lab — implemented Phase 1A
+# Virtual ZedBoard Lab — headless core and qualified VHDL slice
 
 This is the project entry point for the **new headless implementation**. The four
 original handoff/audit documents, including the original `README.md`, are preserved.
@@ -17,5 +17,6 @@ These are **fresh fixtures written from the documented contracts**. None is a co
 or reproduction of Claude's unavailable experiment sources. Historical performance
 and ABI claims are not counted as current verification.
 
-VHDL ingestion and public plugins remain Phase 1B. The native bench and shared-memory
+The VHDL ingestion slice of Phase 1B is implemented; see [VHDL build and qualification](docs/VHDL.md)
+and [observed results](docs/VHDL_RESULTS.md). Public plugins remain later Phase 1B work. The native bench and shared-memory
 IPC remain Phase 1C. There is no GUI, ARM/QEMU, or physical-board fidelity claim here.

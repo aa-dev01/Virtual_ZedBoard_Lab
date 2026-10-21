@@ -17,6 +17,7 @@ struct Config {
     uint64_t half_period_ps{5}, reset_release_ps{2}, activity_budget{4096};
     Pull sda_pull{Pull::up};
     Broken broken{Broken::none};
+    std::optional<ModelInitialization> initialization;
 };
 struct Snapshot {
     Stamp stamp;
@@ -24,6 +25,7 @@ struct Snapshot {
     uint8_t addr{}, rom_data{}, comb{}, captured{}, external_ff{}, cross_capture{}, stim_capture{};
     uint8_t reset_n{}, sync_count{}, sda{}, sda_read{};
     bool settled{}, paused{};
+    uint8_t sda_o{}, sda_oe{};
 };
 
 class ClockReset;

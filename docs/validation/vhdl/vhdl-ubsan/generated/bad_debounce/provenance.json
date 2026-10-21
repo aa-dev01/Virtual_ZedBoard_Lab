@@ -1,0 +1,43 @@
+{
+  "model": "bad_debounce",
+  "status": "negative-control-only",
+  "top": "counter_debounce",
+  "sources": {
+    "designs/vhdl/semantic_core.vhd": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+    "designs/vhdl/counter_debounce.vhd": "ca37714826bf08a4f5ceb99335a9257d87f173a1119b1e861ca9b2c229cb21d2"
+  },
+  "ghdl": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+  "ghdl_lock": {
+    "version": "6.0.0",
+    "repository": "ghdl/ghdl",
+    "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+    "kind": "prebuilt-linux-x86_64-mcode",
+    "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+    "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7"
+  },
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-a",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/bad_debounce/synthesis-work",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/vhdl/semantic_core.vhd",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/vhdl/counter_debounce.vhd"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "--synth",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/bad_debounce/synthesis-work",
+      "--out=verilog",
+      "-gBYPASS=true",
+      "counter_debounce"
+    ]
+  ],
+  "generics": {
+    "BYPASS": true
+  },
+  "netlist_sha256": "0b0c481db2eec70c08e43186eb620902320328ef5015a6b67663c7f4f62c1154",
+  "audit_sha256": "7960a314f4b515836bbd298efecef92d87b664b6299f913d9f31131c61c3a2db",
+  "contract_sha256": "9c100175e5a23d746db6b23c952d90bb9f93dcf1919b3cf6513c839f3ea0ea09"
+}

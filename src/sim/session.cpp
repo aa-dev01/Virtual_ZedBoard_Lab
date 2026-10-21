@@ -117,6 +117,7 @@ public:
         dont_initialize();
     }
     uint64_t evaluations() const { return evaluations_; }
+    const vzlab_model_outputs& outputs() const { return outputs_; }
 private:
     NetId clock_id() const { return config_.broken == Broken::skew_clock ? NetId::skew_clk : NetId::clk; }
     void evaluate() {
@@ -132,6 +133,7 @@ private:
         vzlab_model_inputs in{clk, reset, get(NetId::rom_data), get(NetId::external_ff),
             get(NetId::stimulus), get(NetId::sda), get(NetId::pull_low)};
         auto out = model_.eval(now_ps(), in);
+        outputs_ = out;
         ++evaluations_;
         const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
             out.stim_capture, out.sda_read, out.sync_count};
@@ -148,6 +150,7 @@ private:
     DriverHandle sda_driver_{};
     uint64_t last_time_{UINT64_MAX}, evaluations_{};
     uint8_t previous_clk_{}, previous_reset_{};
+    vzlab_model_outputs outputs_{};
 };
 
 class Inverter final : public sc_core::sc_module {
@@ -164,7 +167,7 @@ private:
 };
 
 Session::Session(const std::filesystem::path& path, Config config)
-    : config_(config), capture_(config.trace), guard_(config.activity_budget), model_(path) {
+    : config_(config), capture_(config.trace), guard_(config.activity_budget), model_(path, config.initialization) {
     if (sc_core::sc_start_of_simulation_invoked())
         throw Error("SystemC graph replacement requires a fresh worker process");
     if (sc_core::sc_get_time_resolution() != sc_core::sc_time(1, sc_core::SC_PS))
@@ -265,6 +268,8 @@ Snapshot Session::publish() {
         get(NetId::comb), get(NetId::captured), get(NetId::external_ff), get(NetId::cross_capture),
         get(NetId::stim_capture), get(NetId::reset_n), get(NetId::sync_count), get(NetId::sda),
         get(NetId::sda_read), true, true};
+    snapshot_.sda_o = adapter_->outputs().sda_o;
+    snapshot_.sda_oe = adapter_->outputs().sda_oe;
     return snapshot_;
 }
 Snapshot Session::snapshot() const { check_live(); if (!initialized_) throw Error("no settled snapshot yet"); return snapshot_; }

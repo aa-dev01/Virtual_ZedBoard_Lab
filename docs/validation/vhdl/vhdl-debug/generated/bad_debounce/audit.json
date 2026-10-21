@@ -1,0 +1,61 @@
+{
+  "sources": {
+    "designs/vhdl/semantic_core.vhd": {
+      "sha256": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+      "declarations": {
+        "count": {
+          "line": 18,
+          "explicit_initializer": false
+        },
+        "sync_q": {
+          "line": 19,
+          "explicit_initializer": true
+        }
+      },
+      "reviewed_policies": {
+        "count": "async-reset(reset_n)",
+        "sync_q": "explicit-init"
+      },
+      "registered_outputs": [
+        "captured",
+        "cross_capture",
+        "stim_capture"
+      ]
+    },
+    "designs/vhdl/counter_debounce.vhd": {
+      "sha256": "ca37714826bf08a4f5ceb99335a9257d87f173a1119b1e861ca9b2c229cb21d2",
+      "declarations": {
+        "stage_a": {
+          "line": 16,
+          "explicit_initializer": false
+        },
+        "stage_b": {
+          "line": 16,
+          "explicit_initializer": false
+        },
+        "level": {
+          "line": 16,
+          "explicit_initializer": false
+        },
+        "stable_ticks": {
+          "line": 17,
+          "explicit_initializer": false
+        },
+        "presses": {
+          "line": 18,
+          "explicit_initializer": false
+        }
+      },
+      "reviewed_policies": {
+        "stage_a": "async-reset(reset_n)",
+        "stage_b": "async-reset(reset_n)",
+        "level": "async-reset(reset_n)",
+        "stable_ticks": "async-reset(reset_n)",
+        "presses": "async-reset(reset_n)"
+      },
+      "registered_outputs": []
+    }
+  },
+  "diagnostics": [],
+  "frontend_sha256": "46ada654679e6c098fbefdd5e895ad6a37b1a35854ec04d2e6846bfe8d761d48"
+}

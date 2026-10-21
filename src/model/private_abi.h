@@ -21,6 +21,9 @@ typedef struct vzlab_model_api {
     void (*destroy)(void* instance);
     int (*eval)(void* instance, uint64_t time_ps, const vzlab_model_inputs* inputs,
                 vzlab_model_outputs* outputs, char* error, size_t capacity);
+    /* Optional appended private-v1 capability. rand_reset: 0=zeros, 1=ones,
+     * 2=recorded random initialization. Seed is set before model construction. */
+    void* (*create_seeded)(uint32_t rand_reset, uint32_t seed, char* error, size_t capacity);
 } vzlab_model_api;
 typedef const vzlab_model_api* (*vzlab_model_entry_fn)(void);
 const vzlab_model_api* vzlab_model_entry_v1(void);

@@ -1,19 +1,159 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": {"major": 3, "minor": 28, "patch": 0},
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 28,
+    "patch": 0
+  },
   "configurePresets": [
-    {"name": "headless-debug", "generator": "Ninja", "binaryDir": "${sourceDir}/build/headless-debug", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "BUILD_TESTING": "ON"}},
-    {"name": "release", "inherits": "headless-debug", "binaryDir": "${sourceDir}/build/release", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
-    {"name": "ubsan", "inherits": "headless-debug", "binaryDir": "${sourceDir}/build/ubsan", "cacheVariables": {"VZLAB_UBSAN": "ON"}}
+    {
+      "name": "headless-debug",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/headless-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "headless-debug",
+      "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "ubsan",
+      "inherits": "headless-debug",
+      "binaryDir": "${sourceDir}/build/ubsan",
+      "cacheVariables": {
+        "VZLAB_UBSAN": "ON"
+      }
+    },
+    {
+      "name": "vhdl-debug",
+      "inherits": "headless-debug",
+      "binaryDir": "${sourceDir}/build/vhdl-debug",
+      "cacheVariables": {
+        "VZLAB_VHDL": "ON"
+      }
+    },
+    {
+      "name": "vhdl-release",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/vhdl-release",
+      "cacheVariables": {
+        "VZLAB_VHDL": "ON"
+      }
+    },
+    {
+      "name": "vhdl-ubsan",
+      "inherits": "ubsan",
+      "binaryDir": "${sourceDir}/build/vhdl-ubsan",
+      "cacheVariables": {
+        "VZLAB_VHDL": "ON"
+      }
+    }
   ],
   "buildPresets": [
-    {"name": "headless-debug", "configurePreset": "headless-debug", "jobs": 4},
-    {"name": "release", "configurePreset": "release", "jobs": 4},
-    {"name": "ubsan", "configurePreset": "ubsan", "jobs": 4}
+    {
+      "name": "headless-debug",
+      "configurePreset": "headless-debug",
+      "jobs": 4
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "jobs": 4
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan",
+      "jobs": 4
+    },
+    {
+      "name": "vhdl-debug",
+      "configurePreset": "vhdl-debug",
+      "jobs": 4
+    },
+    {
+      "name": "vhdl-release",
+      "configurePreset": "vhdl-release",
+      "jobs": 4
+    },
+    {
+      "name": "vhdl-ubsan",
+      "configurePreset": "vhdl-ubsan",
+      "jobs": 4
+    }
   ],
   "testPresets": [
-    {"name": "headless-debug", "configurePreset": "headless-debug", "output": {"outputOnFailure": true}, "execution": {"jobs": 4, "noTestsAction": "error"}},
-    {"name": "release", "configurePreset": "release", "output": {"outputOnFailure": true}, "execution": {"jobs": 4, "noTestsAction": "error"}},
-    {"name": "ubsan", "configurePreset": "ubsan", "output": {"outputOnFailure": true}, "execution": {"jobs": 4, "noTestsAction": "error"}}
+    {
+      "name": "headless-debug",
+      "configurePreset": "headless-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "vhdl-debug",
+      "configurePreset": "vhdl-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "vhdl-release",
+      "configurePreset": "vhdl-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "vhdl-ubsan",
+      "configurePreset": "vhdl-ubsan",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    }
   ]
 }

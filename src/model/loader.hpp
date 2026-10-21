@@ -2,11 +2,13 @@
 #include "model/private_abi.h"
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 
 namespace vzlab {
+struct ModelInitialization { uint32_t mode{1}, seed{1}; };
 class CompiledModel {
 public:
-    explicit CompiledModel(const std::filesystem::path& path);
+    explicit CompiledModel(const std::filesystem::path& path, std::optional<ModelInitialization> initialization = {});
     ~CompiledModel();
     CompiledModel(const CompiledModel&) = delete;
     CompiledModel& operator=(const CompiledModel&) = delete;

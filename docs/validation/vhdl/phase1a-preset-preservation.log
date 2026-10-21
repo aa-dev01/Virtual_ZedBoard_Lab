@@ -1,0 +1,93 @@
+$ cmake --preset headless-debug
+-- Configuring done (0.9s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+$ cmake --build --preset headless-debug
+[1/34] Generating CXX dyndep file CMakeFiles/vzlab_common.dir/CXX.dd
+[2/32] Generating CXX dyndep file CMakeFiles/vzlab_trace.dir/CXX.dd
+[3/30] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/model/loader.cpp for CXX dependencies
+[4/30] Generating CXX dyndep file CMakeFiles/vzlab_model_adapter.dir/CXX.dd
+[5/30] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/model/fixture.cpp for CXX dependencies
+[6/30] Generating CXX dyndep file CMakeFiles/vzlab_semantic_model.dir/CXX.dd
+[7/23] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/sim/session.cpp for CXX dependencies
+[8/23] Generating CXX dyndep file CMakeFiles/vzlab_sim.dir/CXX.dd
+[9/22] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/apps/plsim/main.cpp for CXX dependencies
+[10/22] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/semantic_tests.cpp for CXX dependencies
+[11/22] Generating CXX dyndep file CMakeFiles/vzlab-plsim.dir/CXX.dd
+[12/22] Generating CXX dyndep file CMakeFiles/vzlab-semantic-tests.dir/CXX.dd
+[13/22] Building CXX object CMakeFiles/vzlab_model_adapter.dir/src/model/loader.cpp.o
+[14/22] Linking CXX static library libvzlab_model_adapter.a
+[15/22] Building CXX object CMakeFiles/vzlab_semantic_model.dir/src/model/fixture.cpp.o
+[16/22] Linking CXX shared module vzlab_semantic_model.so
+[17/22] Building CXX object CMakeFiles/vzlab_sim.dir/src/sim/session.cpp.o
+[18/22] Linking CXX static library libvzlab_sim.a
+[19/22] Building CXX object CMakeFiles/vzlab-plsim.dir/apps/plsim/main.cpp.o
+[20/22] Linking CXX executable vzlab-plsim
+[21/22] Building CXX object CMakeFiles/vzlab-semantic-tests.dir/tests/semantic_tests.cpp.o
+[22/22] Linking CXX executable vzlab-semantic-tests
+$ ctest --preset headless-debug
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/headless-debug
+      Start 20: sensitivity.one-eval
+      Start 23: sensitivity.missing-async-reset
+      Start 29: integration.model-symbols
+      Start 21: sensitivity.clock-skew
+ 1/30 Test #20: sensitivity.one-eval .......................   Passed    0.06 sec
+ 2/30 Test #21: sensitivity.clock-skew .....................   Passed    0.06 sec
+      Start 22: sensitivity.pre-edge
+      Start 28: integration.trace-and-construction-order
+ 3/30 Test #23: sensitivity.missing-async-reset ............   Passed    0.06 sec
+      Start 24: safety.oscillation
+ 4/30 Test #29: integration.model-symbols ..................   Passed    0.06 sec
+      Start 27: safety.contention
+ 5/30 Test #22: sensitivity.pre-edge .......................   Passed    0.02 sec
+      Start 25: safety.unknown-x
+ 6/30 Test #24: safety.oscillation .........................   Passed    0.02 sec
+      Start 26: safety.unknown-z
+ 7/30 Test #28: integration.trace-and-construction-order ...   Passed    0.03 sec
+      Start 30: integration.console
+ 8/30 Test #27: safety.contention ..........................   Passed    0.02 sec
+      Start  7: semantic.pause
+ 9/30 Test #25: safety.unknown-x ...........................   Passed    0.02 sec
+      Start  8: semantic.pause-before-reset
+10/30 Test #26: safety.unknown-z ...........................   Passed    0.02 sec
+      Start  4: semantic.feedback
+11/30 Test  #4: semantic.feedback ..........................   Passed    0.01 sec
+      Start 16: semantic.feedback.devices-first
+12/30 Test #30: integration.console ........................   Passed    0.02 sec
+      Start 11: semantic.open-drain
+13/30 Test  #7: semantic.pause .............................   Passed    0.02 sec
+      Start 19: semantic.open-drain.devices-first
+14/30 Test #11: semantic.open-drain ........................   Passed    0.00 sec
+      Start 17: semantic.coincident.devices-first
+15/30 Test #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+      Start  2: semantic.resolution
+16/30 Test #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+      Start 18: semantic.reset.devices-first
+17/30 Test  #2: semantic.resolution ........................   Passed    0.00 sec
+      Start  6: semantic.endpoint
+18/30 Test #16: semantic.feedback.devices-first ............   Passed    0.01 sec
+19/30 Test #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+      Start  3: semantic.handles
+      Start 14: semantic.owner-thread
+20/30 Test  #6: semantic.endpoint ..........................   Passed    0.00 sec
+      Start  5: semantic.coincident
+21/30 Test  #3: semantic.handles ...........................   Passed    0.00 sec
+      Start  1: semantic.logic
+22/30 Test #14: semantic.owner-thread ......................   Passed    0.00 sec
+      Start  9: semantic.reset
+23/30 Test  #5: semantic.coincident ........................   Passed    0.00 sec
+24/30 Test  #1: semantic.logic .............................   Passed    0.00 sec
+      Start 13: semantic.fault-sticky
+      Start 15: semantic.invalid-control
+25/30 Test  #9: semantic.reset .............................   Passed    0.00 sec
+      Start 12: semantic.quiet
+26/30 Test #13: semantic.fault-sticky ......................   Passed    0.00 sec
+      Start 10: semantic.reset-postedge
+27/30 Test #15: semantic.invalid-control ...................   Passed    0.00 sec
+28/30 Test #12: semantic.quiet .............................   Passed    0.00 sec
+29/30 Test #10: semantic.reset-postedge ....................   Passed    0.00 sec
+30/30 Test  #8: semantic.pause-before-reset ................   Passed    0.02 sec
+
+100% tests passed, 0 tests failed out of 30
+
+Total Test time (real) =   0.13 sec

@@ -1,0 +1,23 @@
+{
+  "status": "expected-contention-and-binary-boundary-fault",
+  "reference_contended_row": {
+    "time_ps": "7",
+    "addr": "00000001",
+    "rom_data": "00010100",
+    "comb": "10110001",
+    "captured": "00000111",
+    "external_ff": "0",
+    "cross_capture": "0",
+    "stim_capture": "0",
+    "reset_n": "1",
+    "sync_count": "00000001",
+    "sda": "X",
+    "sda_read": "X",
+    "sda_o": "0",
+    "sda_oe": "1",
+    "drive": "0"
+  },
+  "diagnostic": "\n        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\nvhdl runner: Error: (E549) uncaught exception: binary RTL input sda received X at 7 ps\nIn file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101\nIn process: rtl_adapter.evaluate @ 7 ps\n",
+  "reference_sha256": "2d9a85d3ae138be7c87f911dc78faf58f6bfcb325c5e601cfa2177f5f743884f",
+  "actual_sha256": "9d9e6ebe4b90b07c75535ab115fb8085f1af092388fabe77bd6fe99d77439109"
+}

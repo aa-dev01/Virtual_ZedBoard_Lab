@@ -3,7 +3,7 @@
 #include <dlfcn.h>
 
 namespace vzlab {
-CompiledModel::CompiledModel(const std::filesystem::path& path) {
+CompiledModel::CompiledModel(const std::filesystem::path& path, std::optional<ModelInitialization> initialization) {
     library_ = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!library_) throw Error("cannot load compiled model " + path.string() + ": " + dlerror());
     try {
@@ -11,11 +11,17 @@ CompiledModel::CompiledModel(const std::filesystem::path& path) {
         auto entry = reinterpret_cast<vzlab_model_entry_fn>(dlsym(library_, "vzlab_model_entry_v1"));
         if (const char* e = dlerror()) throw Error(e);
         api_ = entry();
-        if (!api_ || api_->abi_major != 1 || api_->struct_bytes < sizeof(vzlab_model_api) ||
+        if (!api_ || api_->abi_major != 1 || api_->struct_bytes < offsetof(vzlab_model_api, create_seeded) ||
             !api_->identity || !api_->create || !api_->eval || !api_->destroy)
             throw Error("incompatible private compiled-model ABI");
         char error[512]{};
-        instance_ = api_->create(error, sizeof(error));
+        if (initialization) {
+            if (api_->struct_bytes < sizeof(vzlab_model_api) || !api_->create_seeded)
+                throw Error("compiled model does not support seeded creation");
+            if (initialization->mode > 2 || initialization->seed > INT32_MAX)
+                throw Error("invalid model initialization mode/seed");
+            instance_ = api_->create_seeded(initialization->mode, initialization->seed, error, sizeof(error));
+        } else instance_ = api_->create(error, sizeof(error));
         if (!instance_) throw Error("compiled model construction failed: " + std::string(error));
     } catch (...) { dlclose(library_); library_ = nullptr; throw; }
 }

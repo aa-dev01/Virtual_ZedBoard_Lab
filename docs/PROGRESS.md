@@ -1,5 +1,12 @@
 # Project progress — 21 October 2026
 
+**Current:** Phase 1B's VHDL ingestion/qualification slice is complete. See
+[VHDL.md](VHDL.md) for contracts/commands and [VHDL_RESULTS.md](VHDL_RESULTS.md)
+for executed results. Public plugin loading remains future Phase 1B work; GUI
+and shared-memory IPC remain Phase 1C. The Phase-1A milestone record below is
+historical and is preserved in Git tag `phase-1a-baseline` (`9abeea3`). Its raw
+evidence remains unchanged; current evidence is in `docs/validation/vhdl/`.
+
 ## Current milestone
 
 **Phase 1A is implemented and tested in the user's Fedora 44 WSL2 installation.**

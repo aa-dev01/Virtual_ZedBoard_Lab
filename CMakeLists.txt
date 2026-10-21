@@ -9,6 +9,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(VZLAB_UBSAN "Instrument project code and generated model with UBSan" OFF)
+option(VZLAB_VHDL "Build the pinned GHDL fixture ingestion/qualification slice" OFF)
 if(VZLAB_UBSAN)
   add_compile_options(-fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   add_link_options(-fsanitize=undefined -fno-sanitize-recover=all)
@@ -94,6 +95,10 @@ if(BUILD_TESTING)
   add_test(NAME integration.console COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/verify.py" console
     $<TARGET_FILE:vzlab-plsim> "${CMAKE_BINARY_DIR}/test-traces")
   set_tests_properties(integration.console PROPERTIES TIMEOUT 15)
+endif()
+
+if(VZLAB_VHDL)
+  include(cmake/Vhdl.cmake)
 endif()
 
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/build-provenance.txt" CONTENT

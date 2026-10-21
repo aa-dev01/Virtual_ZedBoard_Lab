@@ -1,5 +1,10 @@
 #include "model/private_abi.h"
-#include "Vsemantic_top.h"
+#ifndef VZLAB_MODEL_HEADER
+#define VZLAB_MODEL_HEADER "Vsemantic_top.h"
+#define VZLAB_MODEL_CLASS Vsemantic_top
+#define VZLAB_MODEL_IDENTITY "semantic_top/verilator-5.052/private-v1"
+#endif
+#include VZLAB_MODEL_HEADER
 #include "verilated.h"
 #include <cstdio>
 #include <exception>
@@ -8,14 +13,14 @@
 namespace {
 struct Model {
     VerilatedContext context;
-    std::unique_ptr<Vsemantic_top> rtl;
-    Model() {
+    std::unique_ptr<VZLAB_MODEL_CLASS> rtl;
+    Model(uint32_t mode = 1, uint32_t seed = 1) {
         context.threads(1);
         // Deliberately hostile known power-up state. Correctness must come from
         // the fixture's explicit initialization/reset, not default zero filling.
-        context.randReset(1);
-        context.randSeed(1);
-        rtl = std::make_unique<Vsemantic_top>(&context);
+        context.randReset(static_cast<int>(mode));
+        context.randSeed(static_cast<int>(seed));
+        rtl = std::make_unique<VZLAB_MODEL_CLASS>(&context);
     }
     ~Model() { rtl->final(); }
 };
@@ -24,6 +29,13 @@ void* create(char* error, size_t n) {
     try { return new Model; }
     catch (const std::exception& e) { message(error, n, e.what()); return nullptr; }
     catch (...) { message(error, n, "unknown model construction failure"); return nullptr; }
+}
+void* create_seeded(uint32_t mode, uint32_t seed, char* error, size_t n) {
+    try {
+        if (mode > 2 || seed > INT32_MAX) { message(error, n, "invalid initialization mode/seed"); return nullptr; }
+        return new Model(mode, seed);
+    } catch (const std::exception& e) { message(error, n, e.what()); return nullptr; }
+    catch (...) { message(error, n, "unknown seeded model construction failure"); return nullptr; }
 }
 void destroy(void* opaque) { delete static_cast<Model*>(opaque); }
 int eval(void* opaque, uint64_t t, const vzlab_model_inputs* in, vzlab_model_outputs* out,
@@ -42,6 +54,6 @@ int eval(void* opaque, uint64_t t, const vzlab_model_inputs* in, vzlab_model_out
     } catch (const std::exception& e) { message(error, n, e.what()); return -1; }
     catch (...) { message(error, n, "unknown model evaluation failure"); return -1; }
 }
-const vzlab_model_api api{1, sizeof(vzlab_model_api), "semantic_top/verilator-5.052/private-v1", create, destroy, eval};
+const vzlab_model_api api{1, sizeof(vzlab_model_api), VZLAB_MODEL_IDENTITY, create, destroy, eval, create_seeded};
 }
 extern "C" __attribute__((visibility("default"))) const vzlab_model_api* vzlab_model_entry_v1() { return &api; }
