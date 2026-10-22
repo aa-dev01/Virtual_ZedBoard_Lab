@@ -1,0 +1,150 @@
+#include "ipc/transport.hpp"
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <cstring>
+#include <fcntl.h>
+#include <linux/memfd.h>
+#include <new>
+#include <poll.h>
+#include <sys/eventfd.h>
+#include <sys/mman.h>
+#include <sys/random.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+namespace vzlab::ipc {
+namespace {
+[[noreturn]] void failed(const char* operation) { throw Error(std::string(operation)+": "+std::strerror(errno)); }
+sockaddr_un address(const std::filesystem::path& path) {
+    sockaddr_un addr{}; addr.sun_family=AF_UNIX;
+    if(path.string().size()>=sizeof(addr.sun_path)) throw Error("AF_UNIX path too long");
+    std::memcpy(addr.sun_path,path.c_str(),path.string().size()+1); return addr;
+}
+}
+Fd::~Fd() { if(value>=0) ::close(value); }
+Fd& Fd::operator=(Fd&& other) noexcept { if(this!=&other) { if(value>=0) ::close(value); value=std::exchange(other.value,-1); } return *this; }
+Mapping::Mapping(int fd) {
+    struct stat st{};
+    if(fstat(fd,&st)<0) failed("fstat memfd");
+    if(st.st_size!=sizeof(Region)) throw Error("IPC region size mismatch");
+    const int seals=fcntl(fd,F_GET_SEALS);
+    if(seals<0 || (seals&(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL))!=(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL)) throw Error("IPC memfd size is not sealed");
+    auto* p=mmap(nullptr,sizeof(Region),PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+    if(p==MAP_FAILED) failed("mmap");
+    data_=static_cast<Region*>(p);
+}
+Mapping::~Mapping() { if(data_) munmap(data_,sizeof(Region)); }
+Mapping::Mapping(Mapping&& other) noexcept:data_(std::exchange(other.data_,nullptr)){}
+Mapping& Mapping::operator=(Mapping&& other) noexcept { if(this!=&other) { if(data_) munmap(data_,sizeof(Region)); data_=std::exchange(other.data_,nullptr); } return *this; }
+void validate(const Region& r,uint64_t gen,uint32_t role) {
+#if !defined(__linux__) || !defined(__x86_64__)
+    throw Error("IPC platform requires qualified Linux x86-64 atomics");
+#endif
+    const auto& h=r.header;
+    if(h.magic_value!=magic || h.layout_version!=version || h.header_bytes!=sizeof(Header) ||
+       h.region_bytes!=sizeof(Region) || !gen || h.generation!=gen || h.commands_offset!=offsetof(Region,commands) ||
+       h.acks_offset!=offsetof(Region,acks) || h.slots_offset!=offsetof(Region,slots) || h.slot_bytes!=sizeof(Slot) ||
+       h.slot_count!=snapshot_slots || h.capacity!=queue_size || h.role!=role) throw Error("invalid IPC layout or stale generation");
+}
+Shared create_shared(uint64_t gen,uint32_t role) {
+    Shared s; s.memory=Fd(memfd_create("vzlab-ipc-v1",MFD_CLOEXEC|MFD_ALLOW_SEALING));
+    if(!s.memory || ftruncate(s.memory.value,sizeof(Region))<0) failed("create memfd");
+    if(fcntl(s.memory.value,F_ADD_SEALS,F_SEAL_SHRINK|F_SEAL_GROW|F_SEAL_SEAL)<0) failed("seal memfd");
+    s.mapping=Mapping(s.memory.value); auto& r=*new(&s.region()) Region{};
+    r.header.region_bytes=sizeof(Region); r.header.generation=gen; r.header.role=role;
+    r.header.commands_offset=offsetof(Region,commands); r.header.acks_offset=offsetof(Region,acks);
+    r.header.slots_offset=offsetof(Region,slots); r.header.slot_bytes=sizeof(Slot); store(r.alive,1);
+    s.notify=Fd(eventfd(0,EFD_NONBLOCK|EFD_CLOEXEC)); s.response=Fd(eventfd(0,EFD_NONBLOCK|EFD_CLOEXEC));
+    if(!s.notify || !s.response) failed("eventfd");
+    validate(r,gen,role); return s;
+}
+bool publish(Region& r,Snapshot value) {
+    for(auto& slot:r.slots) {
+        bool owned=claim(slot.ownership,free_slot,writing);
+        if(!owned && claim(slot.ownership,ready,writing)) {
+            store(r.dropped,load(r.dropped)+1); owned=true;
+        }
+        if(owned) {
+            value.dropped=load(r.dropped);
+            slot.value=value; store(slot.ownership,ready); return true;
+        }
+    }
+    store(r.dropped,load(r.dropped)+1); return false;
+}
+bool latest(Region& r,uint64_t gen,Snapshot& out) {
+    validate(r,gen,r.header.role); bool found=false;
+    for(auto& slot:r.slots) if(claim(slot.ownership,ready,reading)) {
+        const auto value=slot.value; store(slot.ownership,free_slot);
+        if(value.generation!=gen) throw Error("stale snapshot generation");
+        if(!found || value.serial>out.serial) { out=value; found=true; }
+    }
+    return found;
+}
+bool send(int fd,const Message& message,const std::vector<int>& descriptors) {
+    if(descriptors.size()>3) throw Error("too many IPC descriptors");
+    iovec data{const_cast<Message*>(&message),sizeof(message)};
+    alignas(cmsghdr) char control[CMSG_SPACE(3*sizeof(int))]{};
+    msghdr packet{}; packet.msg_iov=&data; packet.msg_iovlen=1;
+    if(!descriptors.empty()) {
+        packet.msg_control=control; packet.msg_controllen=CMSG_SPACE(descriptors.size()*sizeof(int));
+        auto* c=CMSG_FIRSTHDR(&packet); c->cmsg_level=SOL_SOCKET; c->cmsg_type=SCM_RIGHTS;
+        c->cmsg_len=CMSG_LEN(descriptors.size()*sizeof(int)); std::memcpy(CMSG_DATA(c),descriptors.data(),descriptors.size()*sizeof(int));
+    }
+    const auto n=sendmsg(fd,&packet,MSG_DONTWAIT|MSG_NOSIGNAL);
+    if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) return false;
+    if(n!=sizeof(message)) failed("sendmsg");
+    return true;
+}
+bool receive(int fd,Message& message,std::vector<Fd>* descriptors) {
+    iovec data{&message,sizeof(message)};
+    alignas(cmsghdr) char control[CMSG_SPACE(8*sizeof(int))]{};
+    msghdr packet{}; packet.msg_iov=&data; packet.msg_iovlen=1; packet.msg_control=control; packet.msg_controllen=sizeof(control);
+    const auto n=recvmsg(fd,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
+    if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) return false;
+    if(n<0) failed("recvmsg");
+    std::vector<Fd> received;
+    for(auto* c=CMSG_FIRSTHDR(&packet);c;c=CMSG_NXTHDR(&packet,c)) if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_RIGHTS) {
+        const size_t count=(c->cmsg_len-CMSG_LEN(0))/sizeof(int);
+        auto* fds=reinterpret_cast<int*>(CMSG_DATA(c)); for(size_t i=0;i<count;++i) received.emplace_back(fds[i]);
+    }
+    if(!n) throw Error("peer disconnected: outstanding commands have session-loss outcome");
+    if(n!=sizeof(message) || (packet.msg_flags&(MSG_TRUNC|MSG_CTRUNC)) || message.magic_value!=magic || message.layout_version!=version || (!descriptors && !received.empty())) throw Error("malformed IPC packet");
+    if(descriptors) *descriptors=std::move(received);
+    return true;
+}
+Shared receive_shared(int socket,uint32_t role,Message& hello) {
+    if(!wait(socket,2000)) throw Error("IPC setup timeout");
+    std::vector<Fd> descriptors; if(!receive(socket,hello,&descriptors)) throw Error("missing IPC hello");
+    if(hello.kind!=Kind::hello || descriptors.size()!=(role==1?3u:2u)) throw Error("invalid IPC setup descriptors");
+    Shared s; s.memory=std::move(descriptors[0]); s.notify=std::move(descriptors[1]);
+    if(role==1) s.response=std::move(descriptors[2]);
+    s.mapping=Mapping(s.memory.value); validate(s.region(),hello.generation,role);
+    // eventfds are nonseekable anon-inode descriptors; validate their kernel type.
+    for(int fd:{s.notify.value,s.response.value}) if(fd>=0) {
+        char path[64]{},target[128]{}; std::snprintf(path,sizeof(path),"/proc/self/fd/%d",fd);
+        const auto n=readlink(path,target,sizeof(target)-1);
+        if(n<0 || std::string(target,static_cast<size_t>(n))!="anon_inode:[eventfd]") throw Error("IPC notification is not eventfd");
+    }
+    return s;
+}
+void notify(int fd) { uint64_t one=1; if(::write(fd,&one,8)<0 && errno!=EAGAIN) failed("notify eventfd"); }
+void drain(int fd) { uint64_t count; while(::read(fd,&count,8)==8) {} if(errno!=EAGAIN) failed("drain eventfd"); }
+bool wait(int fd,int timeout) { pollfd p{fd,POLLIN,0}; int r; do { r=poll(&p,1,timeout); } while(r<0 && errno==EINTR); if(r<0) failed("poll"); return r>0; }
+void nonblocking(int fd) { if(fcntl(fd,F_SETFL,fcntl(fd,F_GETFL)|O_NONBLOCK)<0) failed("nonblocking socket"); }
+Fd connect(const std::filesystem::path& path) {
+    Fd fd(socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0)); const auto addr=address(path);
+    if(!fd || ::connect(fd.value,reinterpret_cast<const sockaddr*>(&addr),sizeof(addr))<0) failed("connect supervisor");
+    nonblocking(fd.value); return fd;
+}
+Fd listen(const std::filesystem::path& path) {
+    Fd fd(socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0)); const auto addr=address(path);
+    if(!fd || bind(fd.value,reinterpret_cast<const sockaddr*>(&addr),sizeof(addr))<0) failed("bind supervisor (existing path is never removed)");
+    if(chmod(path.c_str(),0600)<0 || ::listen(fd.value,8)<0) failed("listen supervisor");
+    return fd;
+}
+uint64_t generation() { uint64_t gen=0; while(!gen) if(getrandom(&gen,sizeof(gen),0)!=sizeof(gen)) failed("getrandom generation"); return gen; }
+uint64_t monotonic_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+} // namespace vzlab::ipc

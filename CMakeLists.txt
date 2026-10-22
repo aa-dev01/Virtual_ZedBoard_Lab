@@ -104,6 +104,7 @@ if(BUILD_TESTING)
 endif()
 
 include(cmake/Plugins.cmake)
+include(cmake/Ipc.cmake)
 if(VZLAB_VHDL)
   include(cmake/Vhdl.cmake)
 endif()

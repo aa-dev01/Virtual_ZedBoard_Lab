@@ -89,3 +89,17 @@ Retain all 89 existing tests. Run Debug/Release/UBSan and actual available-displ
 GUI checks, with separate evidence and exact tested source hashes. Keep the PR
 draft if essential GUI validation is blocked. QEMU, bulk buffers, checkpoints,
 advanced waveforms and in-process replacement remain deferred.
+
+## First implementation checkpoint
+
+The supervised worker/control path passes 11 new cross-process Debug checks using
+`cmake --preset headless-debug`, `cmake --build --preset headless-debug`, and
+`ctest --preset headless-debug -R '^ipc\.' --verbose`. Separate checkpoint logs
+are in `docs/validation/native-bench/checkpoint-headless/`. This checkpoint still
+uses the original semantic fixture; multi-bit board wiring and GUI are subsequent
+work. The test run exercised 20,000 cross-process records, full command/ack pools,
+20 cold restarts, confirmed worker death/pending outcomes, stale generations,
+malformed setup, disconnect churn and immutable slow-reader slots. A deliberately
+broken ownership control is rejected by the required assertion. Measured pause
+latencies in this initial Debug run were 0.202–0.454 ms (median 0.348 ms), with
+0.501 ms shutdown; these are local observations, not a real-time guarantee.
