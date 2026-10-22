@@ -12,6 +12,9 @@ implementation or of the particular commit under review.
   `65cf590cd049d53edd61228a2b94ab7a935ff2ea` was merged as
   `7629b16766941c55e89aaab6cc56760a8d909fdc` with a head-SHA guard.
   Merge later changes through reviewed PRs.
+- Reviewed PR #2 head `68b06d5e0192c30134520f8aa2c42fc7147e4ada` was merged with
+  an exact head guard as `4c6b7b018a2486cdd7e492904a81afc4881d0353`.
+  `feat/native-bench-ipc` / PR #3 contains Phase 1C and is left unmerged for review.
 - `fix/qualification-hardening` contains the completed hardening commit
   `eaa59d1e8deadf3c87472f0b75520dc30209f7dc`, based on `edd3c32`, and incorporates
   these instructions. Its PR addresses
@@ -62,6 +65,12 @@ checks at the original reviewed head (86 tests/profile). The timer-retirement
 follow-up adds three regressions (89 tests/profile); see
 [docs/TIMER_RETIREMENT.md](docs/TIMER_RETIREMENT.md) and [docs/PLUGINS.md](docs/PLUGINS.md).
 Those counts describe these revisions, not all future commits.
+
+Phase 1C's desktop-enabled full builds pass 108 tests per profile, including all
+89 previous checks. Desktop dependencies are optional and separately pinned;
+see [docs/PHASE1C.md](docs/PHASE1C.md) for SDL3/ImGui/OpenGL setup, supervisor,
+bench and CLI commands, and [docs/NATIVE_BENCH_RESULTS.md](docs/NATIVE_BENCH_RESULTS.md)
+for actual GUI/sanitizer coverage. Use `-DVZLAB_BENCH=OFF` for headless builds.
 
 To capture new evidence:
 

@@ -104,7 +104,7 @@ public:
     RtlAdapter(sc_core::sc_module_name name, Session& session, CompiledModel& model, const Config& config)
         : sc_module(name), s_(session), model_(model), config_(config) {
         constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
-            NetId::stim_capture, NetId::sda_read, NetId::sync_count};
+            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
         for (size_t i = 0; i < std::size(outputs); ++i) {
             const auto id = outputs[i];
             drivers_[i] = s_.net(id).bind(rtl_id, DriveMode::push_pull,
@@ -113,7 +113,7 @@ public:
         sda_driver_ = s_.net(NetId::sda).bind(rtl_id, DriveMode::open_drain, Logic::released());
         SC_METHOD(evaluate);
         for (auto id : {clock_id(), NetId::reset_n, NetId::rom_data, NetId::external_ff,
-                        NetId::stimulus, NetId::sda, NetId::pull_low})
+                        NetId::stimulus, NetId::sda, NetId::pull_low, NetId::switches, NetId::buttons})
             sensitive << s_.net(id).changed_event();
         dont_initialize();
     }
@@ -132,14 +132,14 @@ private:
             return;
         previous_clk_ = clk; previous_reset_ = reset;
         vzlab_model_inputs in{clk, reset, get(NetId::rom_data), get(NetId::external_ff),
-            get(NetId::stimulus), get(NetId::sda), get(NetId::pull_low)};
+            get(NetId::stimulus), get(NetId::sda), get(NetId::pull_low), get(NetId::switches), get(NetId::buttons)};
         auto out = model_.eval(now_ps(), in);
         outputs_ = out;
         ++evaluations_;
         const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
-            out.stim_capture, out.sda_read, out.sync_count};
+            out.stim_capture, out.sda_read, out.sync_count, out.leds, out.segments_lo, out.segments_hi};
         constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
-            NetId::stim_capture, NetId::sda_read, NetId::sync_count};
+            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
         for (size_t i = 0; i < std::size(outputs); ++i)
             s_.net(outputs[i]).drive(drivers_[i], rtl_id,
                 Logic::known(values[i], s_.net(outputs[i]).read().width));
@@ -147,7 +147,7 @@ private:
             out.sda_oe ? Logic::known(out.sda_o) : Logic::released());
     }
     Session& s_; CompiledModel& model_; Config config_;
-    std::array<DriverHandle, 7> drivers_{};
+    std::array<DriverHandle, 10> drivers_{};
     DriverHandle sda_driver_{};
     uint64_t last_time_{UINT64_MAX}, evaluations_{};
     uint8_t previous_clk_{}, previous_reset_{};
@@ -177,15 +177,20 @@ Session::Session(const std::filesystem::path& path, Config config)
         config_.reset_release_ps >= config_.half_period_ps || config_.activity_budget == 0)
         throw Error("invalid clock/reset/activity configuration");
     const char* names[]{"clk", "reset_n", "rom_data", "external_ff", "stimulus", "pull_low", "sda",
-        "addr", "comb", "captured", "cross_capture", "stim_capture", "sda_read", "sync_count", "skew_clk", "loop"};
+        "addr", "comb", "captured", "cross_capture", "stim_capture", "sda_read", "sync_count", "skew_clk", "loop",
+        "switches", "buttons", "leds", "segments_lo", "segments_hi"};
+    static_assert(std::size(names) == net_count);
     for (unsigned i = 0; i < std::size(names); ++i) {
-        const bool wide = i == 2 || i == 7 || i == 8 || i == 9 || i == 13;
+        const bool wide = i == 2 || i == 7 || i == 8 || i == 9 || i == 13 || i == 16 || i == 18;
+        const uint8_t width = wide ? 8 : i == 17 ? 5 : i >= 19 ? 7 : 1;
         const auto pull = i == 6 ? config_.sda_pull : Pull::none;
-        nets_.push_back(std::make_unique<Net>(names[i], static_cast<uint16_t>(i), wide ? 8 : 1, pull, guard_, capture_));
+        nets_.push_back(std::make_unique<Net>(names[i], static_cast<uint16_t>(i), width, pull, guard_, capture_));
     }
     stimulus_driver_ = net(NetId::stimulus).bind(host_id, DriveMode::push_pull, Logic::known(0));
     pull_driver_ = net(NetId::pull_low).bind(host_id, DriveMode::push_pull, Logic::known(0));
     external_sda_driver_ = net(NetId::sda).bind(host_id, DriveMode::push_pull, Logic::released());
+    switches_driver_ = net(NetId::switches).bind(host_id, DriveMode::push_pull, Logic::known(0,8));
+    buttons_driver_ = net(NetId::buttons).bind(host_id, DriveMode::push_pull, Logic::known(0,5));
     sources_ = std::make_unique<ClockReset>("sources", net(NetId::clk), net(NetId::reset_n), config_);
     if (config_.broken == Broken::skew_clock)
         hop_ = std::make_unique<ClockHop>("broken_clock_hop", net(NetId::clk), net(NetId::skew_clk));
@@ -232,7 +237,8 @@ Snapshot Session::initialize() {
 void Session::schedule(uint64_t time, Input target, Logic value) {
     check_live();
     value.validate();
-    if (value.width != 1) throw Error("external fixture input width must be 1");
+    const unsigned width = target == Input::switches ? 8 : target == Input::buttons ? 5 : 1;
+    if (value.width != width) throw Error("external fixture input width mismatch");
     if (time <= now_ps()) throw Error("external admission must be scheduled after the committed boundary");
     commands_[time].push_back({target, value});
 }
@@ -242,6 +248,8 @@ void Session::apply(const Command& c) {
     case Input::pull_low: net(NetId::pull_low).drive(pull_driver_, host_id, c.value); break;
     case Input::external_sda: net(NetId::sda).drive(external_sda_driver_, host_id, c.value); break;
     case Input::reset_n: sources_->reset(c.value); break;
+    case Input::switches: net(NetId::switches).drive(switches_driver_, host_id, c.value); break;
+    case Input::buttons: net(NetId::buttons).drive(buttons_driver_, host_id, c.value); break;
     }
 }
 void Session::advance_to(uint64_t horizon) {

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "profile": "explicit-reset/binary-controls/finite-native-bench",
+  "source_sha256": {
+    "designs/vhdl/semantic_core.vhd": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+    "designs/vhdl/counter_debounce.vhd": "ca37714826bf08a4f5ceb99335a9257d87f173a1119b1e861ca9b2c229cb21d2",
+    "designs/bench/native_bench.vhd": "49a79a614cf2488a2bcc810d1f84ad8c142abb47d9928854961ea6cebd7b6cf6"
+  },
+  "state_review": {
+    "semantic_core": "unchanged registered state reviewed in designs/vhdl/contracts.json",
+    "counter_debounce": "unchanged stage_a/stage_b/level/stable_ticks/presses all asynchronous reset_n",
+    "native_bench": "combinational wiring/hex decoding only; no new registers"
+  },
+  "random_seeds": [
+    1172946982,
+    2070966653,
+    826490947,
+    1246264908,
+    1829192806,
+    2085420393,
+    23233875,
+    2104523569,
+    818557863,
+    868405470,
+    674582018,
+    1370465707,
+    1381059730,
+    500818872,
+    1034775142,
+    856914815
+  ],
+  "ports": {
+    "switches": "8 binary inputs",
+    "buttons": "5 binary inputs; bit0 debounce, bit1 LED select, bit2 display select, bit3 SDA pull-low, bit4 blank",
+    "leds": "8 expected-known outputs",
+    "segments_lo": "7 expected-known active-high segments A..G, bit0=A",
+    "segments_hi": "7 expected-known active-high segments A..G, bit0=A",
+    "sda": "resolved input plus explicit value/output-enable; release accepted through pull-up"
+  },
+  "observation": "native postponed process and settled production IPC snapshots; binary inputs and explicit reset only; edge-coincident native stimulus remains unsupported"
+}

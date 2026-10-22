@@ -18,7 +18,7 @@ Host::Host(sc_core::sc_module_name name, Session& session, uint64_t activity_bud
     : sc_module(name), session_(session), owner_(std::this_thread::get_id()), activity_budget_(activity_budget) {
     instances_.reserve(32);
     SC_METHOD(pins_changed);
-    for (unsigned n = 0; n < 16; ++n) sensitive << session_.net(static_cast<NetId>(n)).changed_event();
+    for (unsigned n = 0; n < net_count; ++n) sensitive << session_.net(static_cast<NetId>(n)).changed_event();
     dont_initialize();
     SC_METHOD(wakeup); sensitive << deadline_event_; dont_initialize();
 }
@@ -32,7 +32,7 @@ size_t Host::add(const std::filesystem::path& path, std::string config, std::vec
         limits.publications > 128 || !limits.bindings || limits.bindings > 128) throw Error("invalid plugin capacity limits");
     for (size_t n = 0; n < grants.size(); ++n) {
         const auto& g = grants[n];
-        if (g.name.empty() || g.name.size() > 127 || static_cast<unsigned>(g.net) >= 16 ||
+        if (g.name.empty() || g.name.size() > 127 || static_cast<unsigned>(g.net) >= net_count ||
             (g.rights & ~(VZLAB_READ | VZLAB_SUBSCRIBE | VZLAB_DRIVE)) ||
             ((g.rights & VZLAB_SUBSCRIBE) && !(g.rights & VZLAB_READ)) || g.mode > VZLAB_OPEN_DRAIN)
             throw Error("invalid plugin grant");
@@ -71,7 +71,7 @@ void Host::invoke(Instance& i, Phase phase, const std::function<vzlab_status()>&
     current_ = &i; phase_ = phase;
     tx_.operations = tx_.drive_count = tx_.message_count = 0;
     tx_.timers = timers_; tx_.sequence = sequence_;
-    for (unsigned n = 0; n < 16; ++n) tx_.reads[n] = session_.net(static_cast<NetId>(n)).read();
+    for (unsigned n = 0; n < net_count; ++n) tx_.reads[n] = session_.net(static_cast<NetId>(n)).read();
     vzlab_status status = VZLAB_E_PLUGIN;
     try { status = callback(); }
     catch (...) { current_ = nullptr; phase_ = Phase::none; session_.fail("plugin violated no-exceptions contract"); throw Error(session_.diagnostic()); }

@@ -2,6 +2,9 @@
 #include "ipc/transport.hpp"
 #include "plugin/host.hpp"
 #include <cstdio>
+#include <charconv>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <poll.h>
 #include <unistd.h>
@@ -11,6 +14,13 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     ipc::Fd parent(socket); ipc::Message hello;
     auto shared=ipc::receive_shared(socket,1,hello); auto& region=shared.region();
     Config config; config.half_period_ps=5000; config.reset_release_ps=2000; config.builtin_rom=false;
+    auto initialization=[](const char* name,uint32_t fallback) {
+        const char* text=std::getenv(name); if(!text) return fallback;
+        uint32_t value{}; const auto parsed=std::from_chars(text,text+std::strlen(text),value);
+        if(parsed.ec!=std::errc{} || *parsed.ptr) throw ipc::Error("invalid worker initialization profile");
+        return value;
+    };
+    config.initialization=ModelInitialization{initialization("VZLAB_INIT_MODE",1),initialization("VZLAB_INIT_SEED",1)};
     Session session(model,config);
     session.devices().add(rom,"",{{"addr",NetId::addr,VZLAB_READ|VZLAB_SUBSCRIBE},{"reset_n",NetId::reset_n,VZLAB_READ},{"rom_data",NetId::rom_data,VZLAB_DRIVE}});
     session.devices().add(od,"",{{"sda",NetId::sda,VZLAB_READ|VZLAB_SUBSCRIBE|VZLAB_DRIVE,VZLAB_OPEN_DRAIN}});
@@ -21,7 +31,9 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         snapshot.boundary=boundary.boundary; snapshot.state=session.faulted()?ipc::State::faulted:running?ipc::State::running:ipc::State::paused;
         snapshot.wall_ns=ipc::monotonic_ns()-start; snapshot.cycles=(snapshot.time_ps+5000)/10000;
         snapshot.telemetry=session.devices().publications().size();
-        for(unsigned n=0;n<16;++n) {
+        snapshot.sda_o=boundary.sda_o; snapshot.sda_oe=boundary.sda_oe;
+        static_assert(net_count==ipc::signal_count);
+        for(unsigned n=0;!session.faulted() && n<net_count;++n) {
             const auto value=session.net(static_cast<NetId>(n)).read(); snapshot.signals[n]={value.bits,value.x,value.z,value.width,0};
         }
         std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"%s",session.diagnostic().c_str());
@@ -31,7 +43,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     for(;;) {
         ipc::Message command;
         while(!ipc::full(region.acks) && ipc::pop(region.commands,command)) {
-            ipc::Message ack=command; ack.kind=ipc::Kind::completed;
+            ipc::Message ack=command; ack.kind=ipc::Kind::completed; ack.status=ipc::ok;
             bool shutdown=false;
             try {
                 if(command.magic_value!=ipc::magic || command.layout_version!=ipc::version || command.kind!=ipc::Kind::request) ack.status=ipc::Status::invalid;
@@ -43,8 +55,14 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                     case ipc::Op::inputs:
                         if(command.value>255 || command.extra>31 || now_ps()==UINT64_MAX) { ack.status=ipc::Status::invalid; break; }
                         session.schedule(now_ps()+1,Input::stimulus,Logic::known(command.extra&1));
+                        session.schedule(now_ps()+1,Input::switches,Logic::known(command.value,8));
+                        session.schedule(now_ps()+1,Input::buttons,Logic::known(command.extra,5));
                         boundary=session.run_until(now_ps()+1); break;
                     case ipc::Op::pause: running=false; boundary=session.pause(); break;
+                    case ipc::Op::sda_drive:
+                        if(command.value>3 || now_ps()==UINT64_MAX) { ack.status=ipc::invalid; break; }
+                        session.schedule(now_ps()+1,Input::external_sda,command.value==2?Logic::unknown():command.value==3?Logic::released():Logic::known(command.value));
+                        boundary=session.run_until(now_ps()+1); break;
                     case ipc::Op::resume: running=true; break;
                     case ipc::Op::step: running=false; boundary=session.step_edge(); break;
                     case ipc::Op::advance:
@@ -55,7 +73,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
             } catch(const std::exception& e) {
                 session.fail(e.what()); running=false; ack.status=ipc::Status::fault;
             }
-            publish(); ack.time_ps=boundary.stamp.time_ps; ack.boundary=boundary.boundary;
+            publish(); ack.value=snapshot.serial; ack.time_ps=now_ps(); ack.boundary=boundary.boundary;
             std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"%s",session.diagnostic().c_str());
             if(!ipc::push(region.acks,ack)) throw ipc::Error("reserved acknowledgement capacity changed");
             ipc::notify(shared.response.value);

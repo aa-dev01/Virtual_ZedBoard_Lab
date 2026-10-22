@@ -4,6 +4,7 @@
 #include <csignal>
 #include <cstdio>
 #include <deque>
+#include <fcntl.h>
 #include <iostream>
 #include <optional>
 #include <poll.h>
@@ -34,14 +35,18 @@ public:
         generation_=ipc::generation(); next_id_=1; serial_=0; shared_=create_shared(generation_,1);
         int pair[2]; if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) throw Error("worker socketpair failed");
         Fd parent(pair[0]),child(pair[1]);
+        int log_pipe[2]; if(pipe2(log_pipe,O_CLOEXEC|O_NONBLOCK)<0) throw Error("worker diagnostic pipe failed");
+        Fd log_read(log_pipe[0]),log_write(log_pipe[1]);
         posix_spawn_file_actions_t actions; posix_spawn_file_actions_init(&actions);
         posix_spawn_file_actions_adddup2(&actions,child.value,198);
+        posix_spawn_file_actions_adddup2(&actions,log_write.value,STDERR_FILENO);
         posix_spawnattr_t attr; posix_spawnattr_init(&attr); sigset_t empty; sigemptyset(&empty);
         posix_spawnattr_setsigmask(&attr,&empty); posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETSIGMASK);
         std::array<char*,6> args{const_cast<char*>(worker_.c_str()),const_cast<char*>("--worker-fd"),const_cast<char*>("198"),const_cast<char*>("--model"),const_cast<char*>(model_.c_str()),nullptr};
         const int result=posix_spawn(&pid_,worker_.c_str(),&actions,&attr,args.data(),environ);
         posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attr);
         if(result) { pid_=-1; throw Error("cannot spawn simulation worker: "+std::to_string(result)); }
+        log_=std::move(log_read); log_tail_.clear(); log_forwarded_=0;
         parent_=std::move(parent); pidfd_=Fd(static_cast<int>(syscall(SYS_pidfd_open,pid_,0)));
         if(!pidfd_) { stop_child(); throw Error("pidfd_open is required for confirmed worker lifetime"); }
         Message hello; hello.kind=Kind::hello; hello.generation=generation_;
@@ -53,17 +58,18 @@ public:
         start(); bool finish=false;
         while(!finish) {
             std::vector<pollfd> pollers{{listener_.value,POLLIN,0},{signals_.value,POLLIN,0},
-                {pidfd_.value,POLLIN,0},{shared_.response.value,POLLIN,0}};
+                {pidfd_.value,POLLIN,0},{shared_.response.value,POLLIN,0},{log_.value,POLLIN,0}};
             for(auto& peer:peers_) pollers.push_back({peer?peer->socket.value:-1,static_cast<short>(peer?((peer->output.size()+2*peer->pending<62?POLLIN:0)|(!peer->output.empty()?POLLOUT:0)):0),0});
             int rc; do { rc=poll(pollers.data(),pollers.size(),-1); } while(rc<0 && errno==EINTR);
             if(rc<0) throw Error("supervisor poll failed");
             if(pollers[1].revents) { finish=true; continue; }
+            if(pollers[4].revents) collect_log();
             if(pollers[3].revents) { ipc::drain(shared_.response.value); collect(); }
             if(pid_>0 && pollers[2].revents) { collect(); exited_child(); }
             if(pollers[0].revents) accept_peer();
             for(size_t i=0;i<peers_.size();++i) if(peers_[i]) {
                 try {
-                    const auto events=pollers[i+4].revents;
+                    const auto events=pollers[i+5].revents;
                     if(events&(POLLERR|POLLHUP)) { close_peer(i); continue; }
                     if(events&POLLOUT) flush(*peers_[i]);
                     if(events&POLLIN) {
@@ -103,8 +109,15 @@ private:
         else if(request.op==Op::restart || request.op==Op::server_stop) {
             stop_child(); // Confirmed death before any descriptor/generation reuse.
             const bool restart=request.op==Op::restart;
-            if(restart) start();
-            reply.extra=generation_; reply.status=Status::ok;
+            reply.status=Status::ok;
+            if(restart) try { start(); }
+            catch(const std::exception& e) {
+                snapshot_.state=State::exited;
+                std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"restart failed: %s",e.what());
+                std::snprintf(reply.diagnostic,sizeof(reply.diagnostic),"%s",snapshot_.diagnostic);
+                reply.status=Status::fault;
+            }
+            reply.extra=generation_;
             // This connection receives a final response where possible. EOF is
             // an explicit session-loss outcome for every other old request.
             try { ipc::send(peer.socket.value,reply); } catch(...) {}
@@ -138,11 +151,11 @@ private:
         }
         notify(shared_.notify.value); // Also wakes a worker blocked on ack capacity.
         if(latest(shared_.region(),generation_,snapshot_)) {
-            snapshot_.serial=++serial_;
+            serial_=snapshot_.serial;
             for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
         }
     }
-    void lose_clients(const std::string& why) {
+    void lose_clients(const std::string& why,bool close=true) {
         for(auto& peer:peers_) if(peer) store(peer->shared.region().alive,0);
         for(auto& pending:pending_) {
             if(pending && pending->peer<peers_.size() && peers_[pending->peer]) {
@@ -150,30 +163,71 @@ private:
                 reply.generation=peers_[pending->peer]->shared.region().header.generation;
                 reply.command_id=pending->id; reply.request_id=pending->request;
                 std::snprintf(reply.diagnostic,sizeof(reply.diagnostic),"%s",why.c_str());
-                try { ipc::send(peers_[pending->peer]->socket.value,reply); } catch(...) {}
+                auto& peer=*peers_[pending->peer]; --peer.pending; peer.output.push_back(reply);
             }
             pending.reset();
         }
-        for(size_t n=0;n<peers_.size();++n) close_peer(n);
+        if(!close) snapshot_.serial=++serial_;
+        for(size_t n=0;n<peers_.size();++n) if(peers_[n]) {
+            try {
+                if(!close) { publish(peers_[n]->shared.region(),snapshot_); notify(peers_[n]->shared.notify.value); }
+                flush(*peers_[n]);
+            } catch(...) { close_peer(n); }
+            if(close) close_peer(n);
+        }
     }
     void exited_child() {
         int status{}; if(waitpid(pid_,&status,WNOHANG)!=pid_) return;
         std::cout<<"worker_exit pid="<<pid_<<" wait_status="<<status<<std::endl;
-        snapshot_.state=State::exited;
-        std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"worker exited, wait status %d; cold restart required",status);
-        store(shared_.region().alive,0); pid_=-1; pidfd_=Fd{}; parent_=Fd{};
-        lose_clients(snapshot_.diagnostic);
+        collect_log(); snapshot_.state=State::exited;
+        const auto error=log_tail_.rfind("vzlab-plsim:");
+        const auto tail=error!=std::string::npos?log_tail_.substr(error,140):log_tail_.substr(log_tail_.size()>120?log_tail_.size()-120:0);
+        std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"worker exited, wait status %d; %s",status,tail.c_str());
+        store(shared_.region().alive,0); pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
+        // The supervisor connection outlives its worker. In particular, a
+        // queued local restart/stop request must survive a simultaneous exit.
+        lose_clients(snapshot_.diagnostic,false);
     }
     void stop_child() noexcept {
         if(pid_<=0) return;
-        kill(pid_,SIGTERM);
-        if(!ipc::wait(pidfd_.value,500)) kill(pid_,SIGKILL);
+        // Normal cold restart also deserves plugin stop/destroy callbacks.
+        // Reserve one ack beyond existing external obligations; if the pools
+        // are saturated or the worker is stuck, use bounded process termination.
+        bool graceful=false;
+        try {
+            const auto pending=std::count_if(pending_.begin(),pending_.end(),[](const auto& p){return bool(p);});
+            if(shared_.memory && pending<static_cast<ptrdiff_t>(queue_size) && !full(shared_.region().commands)) {
+                Message shutdown; shutdown.op=Op::shutdown; shutdown.generation=generation_; shutdown.command_id=UINT64_MAX;
+                graceful=push(shared_.region().commands,shutdown);
+                if(graceful) notify(shared_.notify.value);
+            }
+        } catch(...) {}
+        if(!graceful) kill(pid_,SIGTERM);
+        if(!ipc::wait(pidfd_.value,graceful?500:100)) {
+            kill(pid_,SIGTERM);
+            if(!ipc::wait(pidfd_.value,100)) kill(pid_,SIGKILL);
+        }
         int status{}; while(waitpid(pid_,&status,0)<0 && errno==EINTR) {}
+        std::cout<<"worker_reaped pid="<<pid_<<" wait_status="<<status<<" graceful="<<graceful<<std::endl;
         if(shared_.memory) store(shared_.region().alive,0);
-        pid_=-1; pidfd_=Fd{}; parent_=Fd{};
+        pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
+    }
+    void collect_log() {
+        if(!log_) return;
+        char bytes[512]; ssize_t count=-1;
+        // Bound both retained data and work per event-loop turn. A noisy child
+        // must not monopolize control admission by keeping this pipe readable.
+        for(unsigned batch=0;batch<4 && (count=read(log_.value,bytes,sizeof(bytes)))>0;++batch) {
+            log_tail_.append(bytes,static_cast<size_t>(count));
+            if(log_tail_.size()>2048) log_tail_.erase(0,log_tail_.size()-2048);
+            const auto forwarded=std::min(static_cast<size_t>(count),2048-log_forwarded_);
+            if(forwarded) std::cerr.write(bytes,forwarded);
+            log_forwarded_+=forwarded;
+        }
+        if(count==0) log_=Fd{};
     }
     std::filesystem::path path_,worker_,model_;
-    Fd listener_,signals_,pidfd_,parent_; sigset_t old_mask_{}; pid_t pid_{-1};
+    Fd listener_,signals_,pidfd_,parent_,log_; std::string log_tail_; size_t log_forwarded_{}; sigset_t old_mask_{}; pid_t pid_{-1};
     Shared shared_; uint64_t generation_{},next_id_{1},serial_{}; Snapshot snapshot_;
     std::array<std::optional<Peer>,8> peers_;
     std::array<std::optional<Pending>,queue_size> pending_;

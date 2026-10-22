@@ -9,10 +9,10 @@
 namespace vzlab::ipc {
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
 constexpr uint64_t magic = 0x565a4c4142495043ULL;
-constexpr uint32_t version = 1;
+constexpr uint32_t version = 2;
 constexpr size_t queue_size = 32, signal_count = 21, snapshot_slots = 3;
 enum class Kind : uint32_t { hello=1, request, accepted, completed, session_lost };
-enum class Op : uint32_t { status, inputs, pause, resume, step, advance, shutdown, restart, server_stop };
+enum class Op : uint32_t { status, inputs, pause, resume, step, advance, shutdown, restart, server_stop, sda_drive };
 enum Status : int32_t { ok=0, again=-11, invalid=-22, stale=-116, lost=-32, fault=-5 };
 enum State : uint32_t { paused=1, running=2, faulted=3, exited=4 };
 struct Message {
@@ -22,6 +22,9 @@ struct Message {
     uint64_t generation{}, request_id{}, command_id{};
     Op op{Op::status};
     int32_t status{};
+    // request.value/extra are operation arguments. A worker completion's value
+    // is its snapshot publication serial; boundary alone cannot identify a
+    // pause/fault/mode publication that leaves physical time unchanged.
     uint64_t value{}, extra{}, time_ps{}, boundary{};
     char diagnostic[192]{};
 };
@@ -29,7 +32,7 @@ struct Value { uint64_t bits{}, x{}, z{}; uint32_t width{}, reserved{}; };
 struct Snapshot {
     uint64_t generation{}, serial{}, time_ps{}, delta{}, boundary{}, worker_pid{};
     uint64_t dropped{}, cycles{}, wall_ns{}, telemetry{};
-    uint32_t state{State::paused}, reserved{};
+    uint32_t state{State::paused}, sda_o{}, sda_oe{}, reserved{};
     std::array<Value, signal_count> signals{};
     char diagnostic[192]{};
 };
@@ -79,6 +82,7 @@ static_assert(std::endian::native==std::endian::little);
 static_assert(__atomic_always_lock_free(8,nullptr));
 static_assert(sizeof(Atomic)==64 && alignof(Region)==64);
 static_assert(sizeof(Message)==272 && sizeof(Value)==32 && sizeof(Header)==72);
+static_assert(sizeof(Snapshot)==960 && offsetof(Snapshot,signals)==96);
 static_assert(offsetof(Region,commands)%64==0 && offsetof(Region,slots)%64==0);
 static_assert(std::is_trivially_copyable_v<Region> && std::is_standard_layout_v<Region>);
 } // namespace vzlab::ipc

@@ -74,18 +74,19 @@ def main():
     parser.add_argument('--benchmark-cycles', type=int, default=100000)
     parser.add_argument('--output', type=Path, default=OUT, help='separate evidence root for hardening or later reruns')
     parser.add_argument('--skip-benchmarks', action='store_true')
+    parser.add_argument('--bench', action='store_true', help='also configure the pinned native desktop target')
     args = parser.parse_args()
     OUT = args.output.resolve()
     OUT.mkdir(parents=True, exist_ok=True)
     result = dict(timestamp=datetime.now(ZoneInfo('Europe/Berlin')).isoformat(), baseline_commit='9abeea3',
                   baseline_tag='phase-1a-baseline', source_sha256={}, profiles={}, benchmarks=[])
     for pattern in ['src/**/*', 'apps/**/*', 'include/**/*', 'plugins/**/*', 'designs/**/*', 'tests/**/*', 'tools/*.py', 'scripts/*.py',
-                    'cmake/**/*', 'CMakeLists.txt', 'CMakePresets.json', 'dependencies.lock.json']:
+                    'cmake/**/*', 'CMakeLists.txt', 'CMakePresets.json', 'dependencies.lock.json', 'desktop-dependencies.lock.json']:
         for path in ROOT.glob(pattern):
             if path.is_file() and '__pycache__' not in path.parts:
                 result['source_sha256'][str(path.relative_to(ROOT))] = sha(path)
     for profile in args.profiles:
-        logged(['cmake', '--preset', profile], f'{profile}/configure.log')
+        logged(['cmake', '--preset', profile] + (['-DVZLAB_BENCH=ON'] if args.bench else []), f'{profile}/configure.log')
         logged(['cmake', '--build', '--preset', profile], f'{profile}/build.log')
         junit = OUT / profile / 'tests.xml'
         logged(['ctest', '--preset', profile, '--verbose', '--output-junit', junit], f'{profile}/tests.log')

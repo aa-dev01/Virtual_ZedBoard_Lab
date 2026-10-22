@@ -24,19 +24,28 @@ int main(int argc,char** argv) {
         }
         if(arguments.empty() || arguments[0]=="--help") {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
-                "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|restart|shutdown|stop\n"; return 0;
+                "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
         }
         if(arguments[0]=="serve") return vzlab::control::supervise(socket,worker,model);
         const std::map<std::string,vzlab::ipc::Op> operations{{"status",vzlab::ipc::Op::status},{"inputs",vzlab::ipc::Op::inputs},
             {"pause",vzlab::ipc::Op::pause},{"resume",vzlab::ipc::Op::resume},{"step",vzlab::ipc::Op::step},
-            {"advance",vzlab::ipc::Op::advance},{"restart",vzlab::ipc::Op::restart},{"shutdown",vzlab::ipc::Op::shutdown},{"stop",vzlab::ipc::Op::server_stop}};
+            {"advance",vzlab::ipc::Op::advance},{"restart",vzlab::ipc::Op::restart},{"shutdown",vzlab::ipc::Op::shutdown},{"stop",vzlab::ipc::Op::server_stop},{"sda-drive",vzlab::ipc::Op::sda_drive}};
         const auto op=operations.at(arguments[0]);
-        const size_t expected=op==vzlab::ipc::Op::inputs?3:op==vzlab::ipc::Op::advance?2:1;
+        const size_t expected=op==vzlab::ipc::Op::inputs?3:op==vzlab::ipc::Op::advance || op==vzlab::ipc::Op::sda_drive?2:1;
         if(arguments.size()!=expected) throw vzlab::ipc::Error("wrong command argument count");
-        vzlab::control::Client client(socket); auto reply=client.command(op,expected>1?number(arguments[1]):0,expected>2?number(arguments[2]):0);
+        const auto value=expected>1?(arguments[1]=="X"?2:arguments[1]=="Z"?3:number(arguments[1])):0;
+        vzlab::control::Client client(socket); auto reply=client.command(op,value,expected>2?number(arguments[2]):0);
         std::cout<<"generation="<<reply.generation<<" request="<<reply.request_id<<" command="<<reply.command_id
-            <<" status="<<reply.status<<" time_ps="<<reply.time_ps<<" boundary="<<reply.boundary<<" new_generation="<<reply.extra<<'\n';
-        vzlab::ipc::Snapshot snapshot; if(op!=vzlab::ipc::Op::restart && op!=vzlab::ipc::Op::server_stop && client.snapshot(snapshot)) {
+            <<" status="<<reply.status<<" time_ps="<<reply.time_ps<<" boundary="<<reply.boundary
+            <<(op==vzlab::ipc::Op::restart?" new_generation=":" extra=")<<reply.extra<<'\n';
+        vzlab::ipc::Snapshot snapshot; bool snapshot_ready=false;
+        if(op!=vzlab::ipc::Op::restart && op!=vzlab::ipc::Op::server_stop) {
+            for(unsigned n=0;n<100 && !snapshot_ready;++n) {
+                snapshot_ready=client.snapshot(snapshot) && (!reply.command_id || (snapshot.serial>=reply.value && snapshot.boundary>=reply.boundary));
+                if(!snapshot_ready) vzlab::ipc::wait(client.event(),10);
+            }
+        }
+        if(snapshot_ready) {
             std::cout<<"snapshot state="<<snapshot.state<<" time_ps="<<snapshot.time_ps<<" pid="<<snapshot.worker_pid<<" telemetry="<<snapshot.telemetry<<" dropped="<<snapshot.dropped<<'\n';
             for(size_t n=0;n<snapshot.signals.size();++n) std::cout<<"signal="<<n<<" bits="<<snapshot.signals[n].bits<<" x="<<snapshot.signals[n].x<<" z="<<snapshot.signals[n].z<<'\n';
         }

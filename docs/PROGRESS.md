@@ -1,5 +1,16 @@
 # Project progress — 22 October 2026
 
+**Current:** Phase 1C is implemented on `feat/native-bench-ipc`, from approved PR
+#2 merge `4c6b7b018a2486cdd7e492904a81afc4881d0353`. Debug, Release and UBSan
+each pass **108/108** tests, preserving all 89 prior regressions. Actual WSLg
+native GUI checks pass in all three builds. See [PHASE1C.md](PHASE1C.md),
+[NATIVE_BENCH_RESULTS.md](NATIVE_BENCH_RESULTS.md) and the separate
+`docs/validation/native-bench/final/` evidence. PR #3 remains unmerged for review.
+QEMU, bulk buffers, checkpoints and advanced waveform systems remain deferred.
+
+The following milestone records are historical; PR #2's merge supersedes its
+earlier held/draft status below. Earlier source hashes and evidence are preserved.
+
 **Current:** Phase 1B's public C device interface and transactional host are
 implemented on `feat/public-device-plugins`, based on reviewed PR #1 merge
 `7629b16766941c55e89aaab6cc56760a8d909fdc`. The PR #2 review of `8a56021`

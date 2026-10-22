@@ -53,7 +53,7 @@ foreach(index RANGE 0 ${vhdl_last})
   target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/src")
   set_target_properties(${target} PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON PREFIX "")
   target_compile_definitions(${target} PRIVATE VZLAB_MODEL_HEADER="${prefix}.h" VZLAB_MODEL_CLASS=${prefix}
-    VZLAB_MODEL_IDENTITY="${top}/ghdl-6.0.0/verilator-5.052/private-v1")
+    VZLAB_MODEL_IDENTITY="${top}/ghdl-6.0.0/verilator-5.052/private-v2")
   target_link_options(${target} PRIVATE "LINKER:--version-script=${CMAKE_SOURCE_DIR}/src/model/exports.map")
   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/src/model/exports.map")
   # GHDL's generated temporaries/file names are not source-style errors. The
