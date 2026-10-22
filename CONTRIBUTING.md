@@ -14,7 +14,11 @@ implementation or of the particular commit under review.
   Merge later changes through reviewed PRs.
 - Reviewed PR #2 head `68b06d5e0192c30134520f8aa2c42fc7147e4ada` was merged with
   an exact head guard as `4c6b7b018a2486cdd7e492904a81afc4881d0353`.
-  `feat/native-bench-ipc` / PR #3 contains Phase 1C and is left unmerged for review.
+  PR #3's approved head `438c3c7b64217fa3d53e1e0331e467a4c36a41e5` was merged
+  with an exact head guard as `954f0a06c24150e614d0d9804f65b625a57e1664`.
+  Independent review passed 95 tests/profile and 20,520 direct-worker comparisons/
+  profile. Full 108-test suites and GUI runs are retained author evidence; no tests
+  were rerun merely to merge. Phase 2A uses `feat/arm-pl-bringup` and a separate PR.
 - `fix/qualification-hardening` contains the completed hardening commit
   `eaa59d1e8deadf3c87472f0b75520dc30209f7dc`, based on `edd3c32`, and incorporates
   these instructions. Its PR addresses

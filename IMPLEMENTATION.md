@@ -24,7 +24,10 @@ The VHDL ingestion and public device plugin slices of Phase 1B are implemented;
 see [VHDL build and qualification](docs/VHDL.md), [observed VHDL results](docs/VHDL_RESULTS.md)
 and [public C ABI, lifecycle and validation](docs/PLUGINS.md). Reviewed Phase 1B
 is merged into `stable`. Phase 1C's native bench, supervised simulation worker
-and shared-memory IPC are implemented on `feat/native-bench-ipc`; see
+and shared-memory IPC are merged as `954f0a06c24150e614d0d9804f65b625a57e1664`; see
 [contracts and launch commands](docs/PHASE1C.md) and
-[actual validation results](docs/NATIVE_BENCH_RESULTS.md). PR #3 remains unmerged
-for independent review. ARM/QEMU and physical-board fidelity remain outside scope.
+[actual validation results](docs/NATIVE_BENCH_RESULTS.md). Independent review of
+`438c3c7` passed 95 tests/profile and 20,520 direct-worker comparisons/profile;
+the full 108-test suites and actual-display runs remain retained author evidence.
+No tests were rerun merely to merge PR #3. Phase 2A ARM/PL work proceeds separately
+under [its entry contract](docs/PHASE2A.md); physical-board fidelity is unqualified.

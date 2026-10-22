@@ -1,12 +1,20 @@
 # Project progress — 22 October 2026
 
-**Current:** Phase 1C is implemented on `feat/native-bench-ipc`, from approved PR
+**Current:** Phase 2A is in progress on `feat/arm-pl-bringup`, from Phase 1C merge
+`954f0a06c24150e614d0d9804f65b625a57e1664`. See [PHASE2A.md](PHASE2A.md).
+PR #3 merged approved head `438c3c7b64217fa3d53e1e0331e467a4c36a41e5` unchanged.
+Independent review passed 95 tests/profile and 20,520 direct-worker comparisons/
+profile; 12 supervisor checks were blocked by review-host permissions. Full 108
+tests/profile and actual-display GUI runs are retained author evidence. No tests
+were rerun merely to merge. Historical reports below retain their original scope.
+
+**Completed Phase 1C:** implemented on `feat/native-bench-ipc`, from approved PR
 #2 merge `4c6b7b018a2486cdd7e492904a81afc4881d0353`. Debug, Release and UBSan
 each pass **108/108** tests, preserving all 89 prior regressions. Actual WSLg
 native GUI checks pass in all three builds. See [PHASE1C.md](PHASE1C.md),
 [NATIVE_BENCH_RESULTS.md](NATIVE_BENCH_RESULTS.md) and the separate
-`docs/validation/native-bench/final/` evidence. PR #3 remains unmerged for review.
-QEMU, bulk buffers, checkpoints and advanced waveform systems remain deferred.
+`docs/validation/native-bench/final/` evidence. PR #3 is now merged as above.
+Bulk buffers, checkpoints and advanced waveform systems remain deferred.
 
 The following milestone records are historical; PR #2's merge supersedes its
 earlier held/draft status below. Earlier source hashes and evidence are preserved.
