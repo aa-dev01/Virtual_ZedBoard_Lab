@@ -1,0 +1,22 @@
+{
+  "implicit": {
+    "status": "rejected-from-fast-qualification",
+    "diagnostics": [
+      "designs/vhdl/negative/unsupported_implicit.vhd:11: state: unsupported-implicit-enum-first-literal; native defaults do not qualify binary/board startup",
+      "designs/vhdl/negative/unsupported_implicit.vhd:12: value: unsupported-implicit-integer-left-bound; native defaults do not qualify binary/board startup",
+      "designs/vhdl/negative/unsupported_implicit.vhd:13: uninitialized: unsupported-implicit-std_logic-U; native defaults do not qualify binary/board startup"
+    ],
+    "native_output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification/diagnostics/implicit/diagnostic_tb.vhd:7:13:@1ps:(report note): NATIVE integer_q=0101 idle_q='1' unknown_q=UUUU\nsimulation stopped @1ps\n",
+    "source_sha256": "04b30bfc283c551c4523803948da5e50b352bc478d25f94e04862517f0532cb4",
+    "netlist_sha256": "0b027a52424536b7adae5b2b3e843e307706e1297cabba1aca7aeaf0cf6164c5"
+  },
+  "meta": {
+    "status": "rejected-from-fast-qualification",
+    "diagnostics": [
+      "designs/vhdl/negative/unsupported_meta.vhd:8: metavalue comparison unsupported in binary fast profile: ['1X']"
+    ],
+    "native_output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification/diagnostics/meta/diagnostic_tb.vhd:7:15:@1ps:(report note): NATIVE sel=00 result_q='0'\n/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification/diagnostics/meta/diagnostic_tb.vhd:7:15:@2ps:(report note): NATIVE sel=01 result_q='0'\n/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification/diagnostics/meta/diagnostic_tb.vhd:7:15:@3ps:(report note): NATIVE sel=10 result_q='0'\n/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification/diagnostics/meta/diagnostic_tb.vhd:7:15:@4ps:(report note): NATIVE sel=11 result_q='0'\nsimulation stopped @4ps\n",
+    "source_sha256": "b0d0cad602ad70ccaa24f1276a8234d835a8325e4fbd3241ae9d3e441dd94de9",
+    "netlist_sha256": "41502b39d39c587f3b46d7ad419489450f86c923561d59df00d4ae68eeb2f053"
+  }
+}

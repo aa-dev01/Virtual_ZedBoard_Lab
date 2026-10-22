@@ -103,6 +103,18 @@ Phase 1C compiled-identity receipts and thirteen public C DSO receipts. Records
 bind current sources/contracts, native tool identities, generated netlists/C++,
 compiler/settings, actual compile commands, SDK hashes and linked artifact bytes.
 Old Phase 1B evidence is preserved separately rather than relabelled as current.
+The [integrity record](validation/native-bench/final/evidence-integrity.json)
+verifies the committed source bytes, retained copies, model/application/DSO
+artifacts and all 24 screenshot hashes. The implementation checkpoint is
+`0e15a23a02b0d4dd3e8f4f8ee7f3a831ef87c0f9`; the final evidence-only commit has
+the same 88 source hashes and is the new review head identified in PR #3.
+
+A separate Debug build used a dependency prefix containing only SystemC and
+Verilator, with VHDL and the desktop target explicitly disabled: **87/87** tests
+passed in 0.35 s. Its configure/build/test logs are retained under
+`final/core-only/`, and its exact configuration command/prefix inventory are in
+the integrity record. This confirms the headless target graph does not require
+the desktop SDK; it is not a claim that graphics packages were uninstalled.
 
 The first headless checkpoint's 11-test results remain under
 `docs/validation/native-bench/checkpoint-headless/`. Development also exposed and

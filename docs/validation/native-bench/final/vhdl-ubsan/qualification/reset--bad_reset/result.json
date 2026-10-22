@@ -1,0 +1,820 @@
+{
+  "case": "reset",
+  "model": "bad_reset",
+  "attempt_id": "92fb505fba674824b0b4f7ed21f7c9d9",
+  "evidence_directory": "attempts/92fb505fba674824b0b4f7ed21f7c9d9",
+  "state": "completed",
+  "status": "defect-detected",
+  "started_at": "2026-10-22T17:34:58.517997+02:00",
+  "timestamp": "2026-10-22T17:34:58.966655+02:00",
+  "reference_sha256": "5ee675a337cdb152a80fbabb6411afb654392a8f9cc8215eee2263be4c0a3d78",
+  "observation_contract": {
+    "addr": {
+      "width": 8,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "rom_data": {
+      "width": 8,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "comb": {
+      "width": 8,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "captured": {
+      "width": 8,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "external_ff": {
+      "width": 1,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "cross_capture": {
+      "width": 1,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "stim_capture": {
+      "width": 1,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "reset_n": {
+      "width": 1,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "sync_count": {
+      "width": 8,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "sda": {
+      "width": 1,
+      "normalize_lh": true,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "sda_read": {
+      "width": 1,
+      "normalize_lh": true,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "sda_o": {
+      "width": 1,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "sda_oe": {
+      "width": 1,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "expected_known"
+        }
+      ]
+    },
+    "drive": {
+      "width": 1,
+      "normalize_lh": false,
+      "windows": [
+        {
+          "start_ps": 0,
+          "end_ps": 0,
+          "role": "dont_care"
+        },
+        {
+          "start_ps": 1,
+          "end_ps": 80,
+          "role": "drive"
+        }
+      ]
+    }
+  },
+  "observations": 80,
+  "rejected_runs": 18,
+  "runs": [
+    {
+      "mode": "zero",
+      "seed": 1,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 12 ps: reference=00000000, fast=00000001",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "00000000",
+        "rom_data": "00000111",
+        "comb": "10100010",
+        "captured": "00000000",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "0",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "fe34178fbfb630f0a1e0504a4c975b0ed30f18088d4dfd2671370aa4f1c5e51e"
+    },
+    {
+      "mode": "one",
+      "seed": 1,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=11111111",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "11111111",
+        "rom_data": "11111010",
+        "comb": "01011111",
+        "captured": "11111111",
+        "external_ff": "0",
+        "cross_capture": "1",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "fb570bc296ee5cc612b49378da0db9921893cb911c3e35f906bb12c4737f6cd2"
+    },
+    {
+      "mode": "random",
+      "seed": 1172946982,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=10011111",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "10011111",
+        "rom_data": "00011010",
+        "comb": "10111111",
+        "captured": "01110000",
+        "external_ff": "0",
+        "cross_capture": "1",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "b2907d80152d74949ee23048726cb63d486eb800c8db87de0b6a8c6bb657caec"
+    },
+    {
+      "mode": "random",
+      "seed": 2070966653,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=10000001",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "10000001",
+        "rom_data": "10010100",
+        "comb": "00110001",
+        "captured": "10110110",
+        "external_ff": "0",
+        "cross_capture": "1",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "034d8ce089aeccf2a6e1a3f0168190b0d05093df71ea9d85a959e2bedf6a1890"
+    },
+    {
+      "mode": "random",
+      "seed": 826490947,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=00101100",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "00101100",
+        "rom_data": "01000011",
+        "comb": "11100110",
+        "captured": "01011111",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "0",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "4a987ae620227d5cee891c7f4e452d85c39d530e439c314059e98a54393d2ed9"
+    },
+    {
+      "mode": "random",
+      "seed": 1246264908,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=00011011",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "00011011",
+        "rom_data": "01100110",
+        "comb": "11000011",
+        "captured": "00111100",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "9a244a5f0d05d6a8778167a63f3ecbfaba2fc67ac2dfe835f1911240a52644f0"
+    },
+    {
+      "mode": "random",
+      "seed": 1829192806,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=10100101",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "10100101",
+        "rom_data": "01101000",
+        "comb": "11001101",
+        "captured": "00111110",
+        "external_ff": "0",
+        "cross_capture": "1",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "8e2c7b6e8489aa16e9d7cb032a3214caa9245b43162554d75076d3bac024db31"
+    },
+    {
+      "mode": "random",
+      "seed": 2085420393,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=01000000",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "01000000",
+        "rom_data": "01000111",
+        "comb": "11100010",
+        "captured": "11000000",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "c78614d3f9f0faf02a733634f17eb6108368a7cdbc442a477512411a4b5cfecb"
+    },
+    {
+      "mode": "random",
+      "seed": 23233875,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=01100000",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "01100000",
+        "rom_data": "11100111",
+        "comb": "01000010",
+        "captured": "01011000",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "0",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "5d58a31f40fb2990923f4fa176b6795ed6c777219887a55ae72c473f2ec42527"
+    },
+    {
+      "mode": "random",
+      "seed": 2104523569,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=10111101",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "10111101",
+        "rom_data": "10100000",
+        "comb": "00000101",
+        "captured": "10100000",
+        "external_ff": "0",
+        "cross_capture": "1",
+        "stim_capture": "0",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "6270746c86c8fd8f9effdebbd39525a7ec5a21a5817f7fb3a826ad368ef1825c"
+    },
+    {
+      "mode": "random",
+      "seed": 818557863,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=01011110",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "01011110",
+        "rom_data": "11001101",
+        "comb": "01101000",
+        "captured": "01000010",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "4b8882b517739518344232bc763cb291b8a1a435157bc67dd446449bd04ff171"
+    },
+    {
+      "mode": "random",
+      "seed": 868405470,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=01100111",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "01100111",
+        "rom_data": "01000010",
+        "comb": "11100111",
+        "captured": "01011010",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "0",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "fcb1826ab347a48973abf1db6448e7ea131d0a7cd8602b8605634bb1cf6febee"
+    },
+    {
+      "mode": "random",
+      "seed": 674582018,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=11000010",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "11000010",
+        "rom_data": "11100001",
+        "comb": "01000100",
+        "captured": "10101010",
+        "external_ff": "0",
+        "cross_capture": "1",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "f82cc61e2ddfff01355ceed467dad314c32ec7d020c8d1f73f5692d25e9d3593"
+    },
+    {
+      "mode": "random",
+      "seed": 1370465707,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=11000110",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "11000110",
+        "rom_data": "00010101",
+        "comb": "10110000",
+        "captured": "11111100",
+        "external_ff": "0",
+        "cross_capture": "1",
+        "stim_capture": "0",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "077b798f9dff7a4a06b251eb2c10e61e87d2e8591fcfa19b5c509ec4898d7d66"
+    },
+    {
+      "mode": "random",
+      "seed": 1381059730,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=00100001",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "00100001",
+        "rom_data": "10110100",
+        "comb": "00010001",
+        "captured": "00110111",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "9cb56dfa2e05e10d464a7013e0aeaf3cba6696978f491a81e060eca102f99484"
+    },
+    {
+      "mode": "random",
+      "seed": 500818872,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=11111101",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "11111101",
+        "rom_data": "11100000",
+        "comb": "01000101",
+        "captured": "00001111",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "0",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "299d0ea14e15466e78bbd8b63fd6b4079671a0939d18a8094eb72995fe99ab8e"
+    },
+    {
+      "mode": "random",
+      "seed": 1034775142,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=00100010",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "00100010",
+        "rom_data": "11000001",
+        "comb": "01100100",
+        "captured": "01101011",
+        "external_ff": "0",
+        "cross_capture": "1",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "2c9a9161a0f0d4b46f020309180ce7aa4ffc0b460941fbda537e98f46ec038bf"
+    },
+    {
+      "mode": "random",
+      "seed": 856914815,
+      "matched": false,
+      "compared": 0,
+      "diagnostic": "mismatch addr at 1 ps: reference=00000000, fast=01101000",
+      "first_observation": {
+        "time_ps": "1",
+        "addr": "01101000",
+        "rom_data": "01001111",
+        "comb": "11101010",
+        "captured": "01000101",
+        "external_ff": "0",
+        "cross_capture": "0",
+        "stim_capture": "1",
+        "reset_n": "0",
+        "sync_count": "00000000",
+        "sda": "1",
+        "sda_read": "1",
+        "sda_o": "0",
+        "sda_oe": "0",
+        "drive": "Z"
+      },
+      "actual_sha256": "c9a6057188b3e49d36241ead1e259f55b1edad444395b2dc9e363961d6fece7c"
+    }
+  ],
+  "netlist_provenance": {
+    "model": "bad_reset",
+    "status": "negative-control-only",
+    "top": "semantic_core",
+    "sources": {
+      "designs/vhdl/semantic_core.vhd": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1"
+    },
+    "ghdl": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+    "ghdl_tool": {
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55",
+      "version": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+      "lock": {
+        "version": "6.0.0",
+        "repository": "ghdl/ghdl",
+        "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+        "kind": "prebuilt-linux-x86_64-mcode",
+        "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+        "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7",
+        "executable_sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55"
+      }
+    },
+    "ghdl_lock": {
+      "version": "6.0.0",
+      "repository": "ghdl/ghdl",
+      "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+      "kind": "prebuilt-linux-x86_64-mcode",
+      "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+      "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7",
+      "executable_sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55"
+    },
+    "commands": [
+      [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+        "-a",
+        "--std=08",
+        "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/bad_reset/synthesis-work",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/vhdl/semantic_core.vhd"
+      ],
+      [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+        "--synth",
+        "--std=08",
+        "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/bad_reset/synthesis-work",
+        "--out=verilog",
+        "-gASYNC_RESET=false",
+        "semantic_core"
+      ]
+    ],
+    "generics": {
+      "ASYNC_RESET": false
+    },
+    "netlist_sha256": "3db71e730594c85631e2198daa2bb1ca82cf74fcc065bbe387461fbca966f685",
+    "audit_sha256": "923fe7e6755ccc717de2e1c125c40e928827fcd515c57e60568d264e22da42fa",
+    "contract_sha256": "9c100175e5a23d746db6b23c952d90bb9f93dcf1919b3cf6513c839f3ea0ea09"
+  },
+  "reference_model": "core",
+  "native_reference_tool": {
+    "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+    "sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55",
+    "version": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+    "lock": {
+      "version": "6.0.0",
+      "repository": "ghdl/ghdl",
+      "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+      "kind": "prebuilt-linux-x86_64-mcode",
+      "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+      "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7",
+      "executable_sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55"
+    }
+  },
+  "build_record_ids": {
+    "bad_reset": "1065f7f5676b13ca4ea8bf1ed429eaef3e718e65c78a5df2beb660a8f368af9f",
+    "runner": "3973316aab649b9db774f4520b15b20b8a78e2af93814399cd6354542f82bafc"
+  },
+  "scenario_sha256": "3cc5376cbe06623985f44c321dc8ef3d7544c70382a3c197b6a2a6228acdf704",
+  "construction_order_checked": false,
+  "model_dso_sha256": "34e543e64aa07fd73f36f61363b2219ef7d58fa2057690c9e5c6f9b11c82730e",
+  "runner_sha256": "6c6557ad502608459f183ebcb4da46ee00164a75c69b7e9533f1dfa7bb551c26",
+  "native_tb_sha256": "d57c8e6627ec23d00703b45333fe70bcafa7106be351fade1e203419f4613f72",
+  "completed_at": "2026-10-22T17:34:58.971727+02:00",
+  "evidence_sha256": {
+    "fast-one-1.csv": "fb570bc296ee5cc612b49378da0db9921893cb911c3e35f906bb12c4737f6cd2",
+    "fast-one-1.log": "46ab9c081258f5f1515ed96e7796bf1449fdf4526644036b29299715654b7517",
+    "fast-random-1034775142.csv": "2c9a9161a0f0d4b46f020309180ce7aa4ffc0b460941fbda537e98f46ec038bf",
+    "fast-random-1034775142.log": "145c39c78b6f25cb828204e2fce370df983f4fa136ace56584aa73549ad41ce2",
+    "fast-random-1172946982.csv": "b2907d80152d74949ee23048726cb63d486eb800c8db87de0b6a8c6bb657caec",
+    "fast-random-1172946982.log": "f4853567136e84f95763c2a944054695be734ecbcc031f64ebf854896d3c3b84",
+    "fast-random-1246264908.csv": "9a244a5f0d05d6a8778167a63f3ecbfaba2fc67ac2dfe835f1911240a52644f0",
+    "fast-random-1246264908.log": "85117facee350998dae01fa7d8d4cb08d3eccb4ed4e20c4503c7f5d24a4b82d4",
+    "fast-random-1370465707.csv": "077b798f9dff7a4a06b251eb2c10e61e87d2e8591fcfa19b5c509ec4898d7d66",
+    "fast-random-1370465707.log": "29813b82caa1b79bfc232a103c77af6a1d1524f596fa600884e450f7c8e08303",
+    "fast-random-1381059730.csv": "9cb56dfa2e05e10d464a7013e0aeaf3cba6696978f491a81e060eca102f99484",
+    "fast-random-1381059730.log": "d558678c1ad5dc3f641c114f4bcd370b12ae9f798e6ba6e018f7d7c6d2f8d48b",
+    "fast-random-1829192806.csv": "8e2c7b6e8489aa16e9d7cb032a3214caa9245b43162554d75076d3bac024db31",
+    "fast-random-1829192806.log": "cce2edc67661193f26886464f8ba2cc11986fc066b8a099d074098538b192994",
+    "fast-random-2070966653.csv": "034d8ce089aeccf2a6e1a3f0168190b0d05093df71ea9d85a959e2bedf6a1890",
+    "fast-random-2070966653.log": "5923f39b4156f37a0e4616594ac8224d187ea3b249736891a72a257bd0590a2c",
+    "fast-random-2085420393.csv": "c78614d3f9f0faf02a733634f17eb6108368a7cdbc442a477512411a4b5cfecb",
+    "fast-random-2085420393.log": "79321829536156eb61356c849c0c7f47a22bd93b436e713e326212f91058db79",
+    "fast-random-2104523569.csv": "6270746c86c8fd8f9effdebbd39525a7ec5a21a5817f7fb3a826ad368ef1825c",
+    "fast-random-2104523569.log": "cf806e83b61904dd799d0749010ba8d4046c8366786d87abfaf822af44f95c73",
+    "fast-random-23233875.csv": "5d58a31f40fb2990923f4fa176b6795ed6c777219887a55ae72c473f2ec42527",
+    "fast-random-23233875.log": "9c9afcea3f2c392a8780af73c961330468004c3ec5b24fa7290c302bbe205b81",
+    "fast-random-500818872.csv": "299d0ea14e15466e78bbd8b63fd6b4079671a0939d18a8094eb72995fe99ab8e",
+    "fast-random-500818872.log": "ad5d6104b7520ad65599100ed3de2ed8d0c411609efcab26fc19011173bd805c",
+    "fast-random-674582018.csv": "f82cc61e2ddfff01355ceed467dad314c32ec7d020c8d1f73f5692d25e9d3593",
+    "fast-random-674582018.log": "247de7273e2669989d8806b3cf022fc9eff305813437d5993282303f1bdf2821",
+    "fast-random-818557863.csv": "4b8882b517739518344232bc763cb291b8a1a435157bc67dd446449bd04ff171",
+    "fast-random-818557863.log": "bb2be9ebe047030c7a95b2b410434b94115c20f571cb639a799ce920435af4a5",
+    "fast-random-826490947.csv": "4a987ae620227d5cee891c7f4e452d85c39d530e439c314059e98a54393d2ed9",
+    "fast-random-826490947.log": "0c3e358470330040ac58045b9d072b697455a0a135e41e9e5ddf22cffdfbbe9d",
+    "fast-random-856914815.csv": "c9a6057188b3e49d36241ead1e259f55b1edad444395b2dc9e363961d6fece7c",
+    "fast-random-856914815.log": "0e49aab38c7ac02260ccd47c59d9ed74b738ae528416ec48e059a33d0de152e1",
+    "fast-random-868405470.csv": "fcb1826ab347a48973abf1db6448e7ea131d0a7cd8602b8605634bb1cf6febee",
+    "fast-random-868405470.log": "7414e0d585a223012bed5f411b9b75d6c0bcb0944aa282519562f98f7c24be7c",
+    "fast-zero-1.csv": "fe34178fbfb630f0a1e0504a4c975b0ed30f18088d4dfd2671370aa4f1c5e51e",
+    "fast-zero-1.log": "b68caa282c88997a4e722b9b1a7294e2eb350f967fccf4c68e561b682ff5ecd8",
+    "native_tb.vhd": "d57c8e6627ec23d00703b45333fe70bcafa7106be351fade1e203419f4613f72",
+    "observation-contract.json": "2c4f6a3b63c024e73cb8524fc02d9927246243e4e4a14984aa79e54245f3736c",
+    "reference-analyze.log": "3f54f4546ce233a2fce9b10220ff0228fc27671518f67387969e1cdd013f0f96",
+    "reference-elaborate.log": "44464da44a8b95e7f33a50eadccd4e6a1c405613f9c5a70ea90896642c3e7e69",
+    "reference-run.log": "42cbf60cf9cb4ad70add48e73fede045ead275fc3eeaaa7e5ef520e41a5eec58",
+    "reference-tool.json": "31907964ec1074423760367fa2ce5c7a5d10df7377e4640fa524e3914f99e67e",
+    "reference-work/work-obj08.cf": "6a0cf3ff7a7d303d9a6b4c81b8f93ef62c6ef06b6d83d6a5f7575e4a9a225360",
+    "reference.csv": "5ee675a337cdb152a80fbabb6411afb654392a8f9cc8215eee2263be4c0a3d78",
+    "scenario.csv": "3cc5376cbe06623985f44c321dc8ef3d7544c70382a3c197b6a2a6228acdf704",
+    "verified-build.json": "e78198dcfbde3de54aed4ad6fadd726a2b64dd51763f30ad185bfa32f7d5ccd9"
+  }
+}
