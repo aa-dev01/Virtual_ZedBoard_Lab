@@ -1,0 +1,52 @@
+--- a/hw/misc/zynq_slcr.c
++++ b/hw/misc/zynq_slcr.c
+@@ -22,1 +22,2 @@
+ #include "qemu/osdep.h"
++#include "qemu/error-report.h"
+@@ -213,6 +213,7 @@
+ 
+     /* PS to PL reset signals.  */
+     qemu_irq fpga_resets[17];
++    bool vzlab_fixed_fclk;
+ 
+     uint32_t regs[ZYNQ_SLCR_NUM_REGS];
+ 
+@@ -677,6 +678,15 @@
+                       "SCLR registers are locked. Unlock them first\n");
+         return;
+     }
++    /* Opt-in direct-entry lab profile. Fail at the actual SLCR, before storage. */
++    if (s->vzlab_fixed_fclk &&
++        ((offset >= R_FPGA0_CLK_CTRL && offset <= R_FPGA0_THR_CNT &&
++          !(offset == R_FPGA0_CLK_CTRL && val == 0x00100a00)) ||
++         (offset >= R_ARM_PLL_CTRL && offset <= R_IO_PLL_CTRL))) {
++        error_report("VZLAB unsupported runtime FCLK/PLL control offset=0x%x value=0x%x",
++                     (unsigned)offset * 4, (unsigned)val);
++        exit(EXIT_FAILURE);
++    }
+     s->regs[offset] = val;
+ 
+     switch (offset) {
+@@ -756,6 +766,7 @@
+ 
+ static const Property zynq_slcr_props[] = {
+     DEFINE_PROP_UINT8("boot-mode", ZynqSLCRState, boot_mode, 1),
++    DEFINE_PROP_BOOL("vzlab-fixed-fclk", ZynqSLCRState, vzlab_fixed_fclk, false),
+ };
+ 
+ static void zynq_slcr_class_init(ObjectClass *klass, const void *data)
+--- a/hw/core/remote-port-gpio.c
++++ b/hw/core/remote-port-gpio.c
+@@ -71,6 +71,12 @@
+         pkt->hdr.dev, pkt->interrupt.vector, pkt->interrupt.line,
+         pkt->interrupt.val);
+ 
++    if (getenv("VZLAB_IRQ_TRACE")) {
++        fprintf(stderr, "VZLAB_IRQ_RECEIPT qemu_ns=%" PRId64 " pl_ns=%" PRIu64
++                " dev=%u line=%u level=%u\n", rp_normalized_vmclk(s->rp),
++                pkt->interrupt.timestamp, pkt->hdr.dev,
++                pkt->interrupt.line, pkt->interrupt.val);
++    }
+     qemu_set_irq(s->gpio_out[pkt->interrupt.line], pkt->interrupt.val);
+ 
+     if (s->peer->caps.wire_posted_updates

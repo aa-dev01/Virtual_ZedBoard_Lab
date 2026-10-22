@@ -14,6 +14,16 @@ qemu-devicetrees `f5fc4213431edb730a8b808119c693f34d863822` are the retrieved
 candidate pins. Archive hashes, applied patches and build receipts will be locked
 separately. Optional setup must not change the existing core dependency lock.
 
+Source inspection selects `qemu-system-aarch64` and the `arm-generic-fdt` machine
+with a project-owned minimal Zynq hardware description. The pinned fork registers
+its legacy `7series` machine only for the aarch64 executable; that machine also
+creates an MPCore block and lacks the generic machine's explicit memory-error
+property. The minimal DT machine instantiates one Cortex-A9, the real Zynq SLCR,
+Cadence UART and GIC. There is no second CPU to park; firmware also parks any
+nonzero MPIDR defensively. RAM has an explicit `reg-extended` system-memory binding.
+Hardware-DT booleans use numeric cells (`sync = <1>`), unlike conventional Linux
+empty boolean properties. The aarch64 executable runs this 32-bit ARM firmware.
+
 The production path is ARM ELF → real QEMU Remote-Port GP0 → the selected
 `tlm2axilite_bridge<32,32>` with its aligner disabled → AXI4-Lite pins →
 GHDL-synthesized/Verilated project VHDL → read response and IRQF2P0 → GIC61 →

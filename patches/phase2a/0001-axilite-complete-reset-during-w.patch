@@ -1,0 +1,11 @@
+--- a/tlm-bridges/tlm2axilite-bridge.h
++++ b/tlm-bridges/tlm2axilite-bridge.h
+@@ -479,6 +479,8 @@
+ 			if (resetn.read() == true) {
+ 				wrResponses.write(tr);
+ 			} else {
++				// Local W ownership is outside all reset-drained FIFOs.
++				abort(tr);
+ 				wait_for_reset_release();
+ 			}
+ 		}

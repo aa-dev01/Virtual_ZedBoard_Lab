@@ -1,0 +1,13 @@
+--- a/target/arm/helper.c
++++ b/target/arm/helper.c
+@@ -9526,6 +9526,10 @@
+     CPUARMState *env = &cpu->env;
+     unsigned int new_el = env->exception.target_el;
+     uint64_t last_pc = cs->cc->get_pc(cs);
++    if (cs->exception_index == EXCP_IRQ && getenv("VZLAB_IRQ_TRACE")) {
++        fprintf(stderr, "VZLAB_IRQ_ENTRY qemu_ns=%" PRId64 " cpu=%d interrupted_pc=%" PRIx64 "\n",
++                qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), cs->cpu_index, last_pc);
++    }
+ 
+     assert(!arm_feature(env, ARM_FEATURE_M));
+ 

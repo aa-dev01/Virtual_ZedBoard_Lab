@@ -1,0 +1,94 @@
+#include "arm/platform.hpp"
+#include <dlfcn.h>
+#include <sys/socket.h>
+#include <cerrno>
+#include <cstring>
+#include <iostream>
+#include <stdexcept>
+
+namespace vzlab::arm {
+ssize_t Endpoint::rp_read(void* ptr,size_t count) {
+    size_t done=0;
+    while(done<count) {
+        const auto r=recv(socket,static_cast<char*>(ptr)+done,count-done,MSG_DONTWAIT);
+        if(r>0) {done+=r;continue;}
+        if(r<0 && errno==EINTR) continue;
+        if(r<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) {
+            waiting=true;writing=false;sc_pause();wait(ready);waiting=false;continue;
+        }
+        throw std::runtime_error("Remote-Port peer lost during read");
+    }
+    return done;
+}
+ssize_t Endpoint::rp_write(const void* ptr,size_t count) {
+    size_t done=0;
+    while(done<count) {
+        const auto r=send(socket,static_cast<const char*>(ptr)+done,count-done,MSG_DONTWAIT|MSG_NOSIGNAL);
+        if(r>0) {done+=r;continue;}
+        if(r<0 && errno==EINTR) continue;
+        if(r<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) {
+            waiting=true;writing=true;sc_pause();wait(ready);waiting=false;continue;
+        }
+        throw std::runtime_error("Remote-Port peer lost during write");
+    }
+    return done;
+}
+void Router::transport(tlm::tlm_generic_payload& tr,sc_time& delay) {
+    const auto address=tr.get_address(); const auto size=tr.get_data_length();
+    if(address<0x43c00000 || address>=0x43c01000) tr.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
+    else if((size!=1 && size!=2 && size!=4) || address%size ||
+            tr.get_streaming_width()<size || (tr.get_byte_enable_ptr() && !tr.get_byte_enable_length()) ||
+            (!tr.is_read() && !tr.is_write())) tr.set_response_status(tlm::TLM_BURST_ERROR_RESPONSE);
+    else {
+        tr.set_address((address-0x43c00000)&~uint64_t(3));
+        // The exact bridge uses address low bits for byte-lane placement.
+        tr.set_address(address-0x43c00000);
+        initiator->b_transport(tr,delay);
+        tr.set_address(address);
+    }
+    ++transactions;
+    if(log) {
+        uint32_t data=0; if(tr.get_data_ptr()) std::memcpy(&data,tr.get_data_ptr(),std::min(size,4u));
+        *log<<"BUS ps="<<sc_time_stamp().value()<<" n="<<transactions<<" op="<<(tr.is_read()?"R":"W")
+            <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';log->flush();
+    }
+}
+Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed)
+    :sc_module(name),rp("remote_port",socket) {
+    library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);
+    if(!library_) throw std::runtime_error(dlerror());
+    auto entry=reinterpret_cast<const vzlab_arm_api*(*)()>(dlsym(library_,"vzlab_arm_model_entry_v1"));
+    if(!entry || !(api_=entry()) || api_->version!=1 || api_->bytes!=sizeof(vzlab_arm_api)) throw std::runtime_error("incompatible private ARM model");
+    if(!(model_=api_->create(mode,seed))) throw std::runtime_error("ARM model creation failed");
+    if(!log.empty()) {log_.open(log);if(!log_) throw std::runtime_error("cannot open ARM bus evidence");router.log=&log_;}
+    bridge.clk(fclk0);bridge.resetn(fabric_reset[0]);pins.bind(bridge);
+    rp.rst(endpoint_reset);rp.register_dev(7,&gp0);rp.register_dev(9,&irq_wires);rp.register_dev(10,&reset_wires);
+    for(unsigned i=0;i<17;++i)reset_wires.wires_out[i](fabric_reset[i]);
+    gp0.sk.bind(router.target);router.initiator.bind(bridge.tgt_socket);irq_wires.wires_in[0](irq);
+    // Establish an actual high->low reset edge in the binary backend at cold setup.
+    vzlab_arm_pins setup{};setup.reset_n=1;char error[256]{};
+    if(api_->eval(model_,0,&setup,&values,error,sizeof(error))) throw std::runtime_error(error);
+    SC_METHOD(evaluate);
+    sensitive<<fclk0<<fabric_reset[0]<<pins.awvalid<<pins.awaddr<<pins.wvalid<<pins.wdata<<pins.wstrb
+             <<pins.bready<<pins.arvalid<<pins.araddr<<pins.rready<<switches<<buttons;
+    SC_METHOD(observe_irq);sensitive<<irq;
+}
+Platform::~Platform() {if(model_)api_->destroy(model_); /* process exit owns DSO mapping */}
+void Platform::evaluate() {
+    const bool reset_n=fabric_reset[0].read();
+    if(!reset_n) reset_observed=true;
+    if(reset_n && reset_observed) release_observed=true;
+    vzlab_arm_pins in{pins.awaddr.read().to_uint(),pins.wdata.read().to_uint(),pins.wstrb.read().to_uint(),pins.araddr.read().to_uint(),
+        switches.read().to_uint(),buttons.read().to_uint(),fclk0.read(),reset_n,pins.awvalid.read(),pins.wvalid.read(),pins.bready.read(),pins.arvalid.read(),pins.rready.read()};
+    // AXI bus addresses are byte addresses; AXI-Lite registers decode words.
+    in.awaddr&=~3u;in.araddr&=~3u;
+    char error[256]{};
+    if(api_->eval(model_,sc_time_stamp().value(),&in,&values,error,sizeof(error))) throw std::runtime_error(error);
+    ++evaluations;
+    pins.awready=bool(values.awready);pins.wready=bool(values.wready);pins.bvalid=bool(values.bvalid);pins.bresp=values.bresp;
+    pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;irq=bool(values.irq);
+}
+void Platform::observe_irq() {
+    if(log_) {log_<<"IRQ ps="<<sc_time_stamp().value()<<" level="<<irq.read()<<" rtl_ticks="<<values.ticks<<'\n';log_.flush();}
+}
+}
