@@ -7,7 +7,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--output',type=Path);p.add_argument('--case',choices=['good','bad-clock','no-release'],default='good');a=p.parse_args()
     b=a.build.resolve();out=(a.output or (Path(os.environ['VZLAB_ARM_TEST_OUTPUT'])/'boot'/a.case if os.getenv('VZLAB_ARM_TEST_OUTPUT') else b/'arm-boot'/a.case)).resolve();out.mkdir(parents=True,exist_ok=True)
     firmware=b/'arm_generated'/('firmware.elf' if a.case=='good' else f'firmware-{a.case}.elf')
-    qemu=ROOT/'.deps/phase2a/build-qemu/qemu-system-aarch64'
+    qemu=ROOT/'.deps/phase2a/install/qemu/bin/qemu-system-aarch64'
     with tempfile.TemporaryDirectory(prefix='vza-') as runtime:
         cmd=[str(qemu),'-M','arm-generic-fdt,linux=off,ignore-mem-tx-failures=off','-smp','1','-m','128M',
              '-hw-dtb',str(b/'arm_generated/hardware.dtb'),'-kernel',str(firmware),'-display','none',
