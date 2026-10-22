@@ -8,6 +8,9 @@ Start with [build and run instructions](docs/BUILD.md), the
 [semantic contracts and test map](docs/PHASE1A.md), and the
 [current progress record](docs/PROGRESS.md).
 
+For branch conventions, dependency setup, full validation and reviews pinned to
+an exact commit, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 `vzlab-plsim` runs real compiled SystemVerilog through a private model module, a
 SystemC clock/reset source, external combinational ROM, an external clocked flop,
 and an open-drain pin. It provides bounded runs, edge stepping, pause/resume,

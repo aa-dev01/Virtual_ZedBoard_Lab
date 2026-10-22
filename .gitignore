@@ -1,5 +1,32 @@
+# Project-local dependency installations and build products.
 .deps/
 build/
+cmake-build*/
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.zip
+*.tar.gz
+
+# Local caches and virtual environments.
 __pycache__/
 *.pyc
+.venv/
+.cache/
+.pytest_cache/
+
+# Local credentials; intentional example files may be committed.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+/credentials*.json
+/secrets/
 *:Zone.Identifier
