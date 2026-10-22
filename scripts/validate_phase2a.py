@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Fresh, source-bound Phase 2A evidence. Existing evidence is never replaced."""
+import argparse,hashlib,json,os,re,shutil,subprocess,time,xml.etree.ElementTree as ET
+from pathlib import Path
+import sys
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tools'))
+from phase1c_provenance import sources
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--profiles',nargs='+',default=['vhdl-debug','vhdl-release','vhdl-ubsan']);p.add_argument('--output',type=Path,required=True);p.add_argument('--skip-gui',action='store_true');a=p.parse_args()
+    out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
+    record=dict(status='running',baseline='954f0a06c24150e614d0d9804f65b625a57e1664',source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),source_sha256=sources(),profiles={},commands=[])
+    def save():(out/'results.json').write_text(json.dumps(record,indent=2)+'\n')
+    def run(cmd,path,env=None,timeout=1200):
+        cmd=list(map(str,cmd));path=out/path;path.parent.mkdir(parents=True,exist_ok=True);start=time.monotonic()
+        with path.open('w')as f:
+            f.write('$ '+' '.join(cmd)+'\n');f.flush()
+            r=subprocess.run(cmd,cwd=ROOT,stdout=f,stderr=subprocess.STDOUT,env=env,timeout=timeout)
+        record['commands'].append(dict(command=cmd,log=str(path.relative_to(out)),returncode=r.returncode,wall_seconds=time.monotonic()-start));save()
+        if r.returncode:raise RuntimeError('Required command failed; partial attempt retained: '+str(path))
+    save()
+    try:
+        run(['python3','scripts/bootstrap_arm.py','--verify-only'],Path('dependency-verification.log'))
+        shutil.copyfile(ROOT/'.deps/phase2a/receipt.json',out/'integration-dependencies.json')
+        for name in ('qemu-configure.log','qemu-clean.log','qemu-build.log'):
+            shutil.copyfile(ROOT/'.deps/phase2a/logs'/name,out/name)
+        run(['rpm','-q','gcc','gcc-c++','glibc','cmake','ninja-build','meson','glib2-devel','pixman-devel','libfdt-devel','dtc','libgcrypt-devel','arm-none-eabi-gcc-cs','arm-none-eabi-binutils-cs','gdb','python3','libubsan'],Path('host-packages.log'))
+        run(['uname','-a'],Path('host-platform.log'))
+        old=ET.parse(ROOT/'docs/validation/native-bench/final/vhdl-debug/tests.xml').getroot()
+        old_names={t.get('name')for t in old.findall('testcase')};assert len(old_names)==108
+        for profile in a.profiles:
+            dest=out/profile;dest.mkdir();b=ROOT/'build'/profile
+            env={**os.environ,'VZLAB_ARM_TEST_OUTPUT':str(dest/'arm')}
+            run(['cmake','--preset',profile,'-DVZLAB_ARM=ON','-DVZLAB_BENCH=ON'],Path(profile)/'configure.log')
+            run(['cmake','--build','--preset',profile],Path(profile)/'build.log')
+            run(['ctest','--preset',profile,'--output-junit',str(dest/'tests.xml')],Path(profile)/'tests.log',env=env,timeout=600)
+            suite=ET.parse(dest/'tests.xml').getroot();names={t.get('name')for t in suite.findall('testcase')}
+            assert old_names<=names,'prior Phase 1C test removed';assert int(suite.get('failures'))==0
+            result=dict(tests=int(suite.get('tests')),failures=0,previous_tests_preserved=108)
+            for repeat in range(2):
+                extra_env={**os.environ,'VZLAB_ARM_TEST_OUTPUT':str(dest/'gdb-repeats'/str(repeat))}
+                run(['python3','tests/arm/pair.py','--build',b,'--case','gdb'],Path(profile)/f'gdb-repeat-{repeat}.log',env=extra_env,timeout=30)
+            for tool in ('phase1c_provenance.py','arm_provenance.py'):
+                run(['python3',ROOT/'tools'/tool,'verify','--build',b],Path(profile)/(tool+'.log'))
+            run(['python3','tools/plugin_provenance.py','verify','--build',b,'--output',b/'public_plugins/manifest.json'],Path(profile)/'public-plugins-provenance.log')
+            for directory in ('arm_receipts','phase1c_receipts','arm_generated','bench_generated'):
+                for f in (b/directory).rglob('*'):
+                    if not f.is_file()or'work'in f.relative_to(b/directory).parts or f.suffix in('.elf','.dtb','.o','.so','.a'):continue
+                    target=dest/directory/f.relative_to(b/directory);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(f,target)
+            for name in ('CMakeCache.txt','compile_commands.json','build-provenance.txt'):shutil.copyfile(b/name,dest/name)
+            run(['ninja','-C',b,'-t','commands','vzlab-arm-firmware'],Path(profile)/'firmware-build-commands.log')
+            # Repeated runs use real paired supervision; all logs live in this
+            # fresh attempt, with signed cross-domain timestamp differences.
+            measured=[]
+            for session in sorted((dest/'arm/paired/firmware/sessions').iterdir()):
+                bus=(session/'bus.log').read_text();qemu=(session/'qemu.log').read_text();uart=(session/'uart.log').read_text()
+                assertions=[tuple(map(int,x))for x in re.findall(r'IRQ ps=(\d+) level=1 rtl_ticks=(\d+)',bus)]
+                receipts=[tuple(map(int,x))for x in re.findall(r'VZLAB_IRQ_RECEIPT qemu_ns=(\d+) raw_qemu_ns=(\d+) pl_ns=(\d+) dev=9 line=0 level=1',qemu)]
+                entries=[int(x)for x in re.findall(r'VZLAB_IRQ_ENTRY qemu_ns=(\d+)',qemu)]
+                isr=[int(x,16)for x in re.findall(r'isr_observed_tick=([0-9a-f]+)',uart)]
+                assert len(assertions)==len(receipts)==len(entries)==len(isr)==3,(session,assertions,receipts,entries,isr)
+                for mode,(physical,ticks),(normalized,raw,packet),entry,observed in zip(('RAM','MMIO','WFI'),assertions,receipts,entries,isr):
+                    measured.append(dict(session=session.name,mode=mode,pl_assert_ps=physical,rtl_assert_tick=ticks,qemu_receipt_normalized_ns=normalized,qemu_receipt_raw_ns=raw,rp_packet_pl_ns=packet,qemu_irq_exception_entry_ns=entry,firmware_isr_observed_rtl_tick=observed,
+                        apparent_cross_domain_receipt_minus_assert_ns=normalized-physical/1000,qemu_entry_after_receipt_ns=entry-raw,isr_observation_after_assert_fclk_ticks=observed-ticks))
+            assert len(measured)==9;result['interrupt_measurements']=measured
+            (dest/'interrupt-measurements.json').write_text(json.dumps(measured,indent=2)+'\n')
+            if not a.skip_gui:
+                run(['python3','scripts/validate_gui.py','--build',b,'--output',dest/'gui-pl-only'],Path(profile)/'gui-pl-validation.log',timeout=90)
+                run(['python3','scripts/validate_arm_gui.py','--build',b,'--output',dest/'gui-arm'],Path(profile)/'gui-arm-validation.log',timeout=90)
+                result['gui_arm']=json.loads((dest/'gui-arm/results.json').read_text());result['gui_pl_only']=json.loads((dest/'gui-pl-only/results.json').read_text())
+            record['profiles'][profile]=result;save();print(profile,result['tests'],'tests passed; IRQ observations',len(measured),flush=True)
+        assert sources()==record['source_sha256'],'source changed during evidence run'
+        record['status']='incomplete-gui-not-run'if a.skip_gui else'passed';save()
+        # Integrity inventory of this completed attempt, including XML/screenshots.
+        (out/'evidence-sha256.json').write_text(json.dumps({str(f.relative_to(out)):sha(f)for f in sorted(out.rglob('*'))if f.is_file()and'work'not in f.relative_to(out).parts},indent=2)+'\n')
+        print('Phase 2A evidence:',out,flush=True)
+    except BaseException as e:
+        record['status']='failed';record['failure']=str(e);save();raise
+if __name__=='__main__':main()

@@ -1,0 +1,47 @@
+{
+  "fixture": "Fresh project-owned AXI4-Lite lab peripheral; not arbitrary VHDL ingestion",
+  "power_up": "Explicit asynchronous active-low reset; no reliance on implicit VHDL initialization",
+  "state_review": "All state in the single RTL process is assigned by reset, including accepted AW/W, response payloads, GPIO, counter, control, compare, enable, pending and ticks",
+  "clock": "FCLK0 only; source-clock consumers share the same SystemC channel",
+  "observation": "Every declared output expected-known after asserted reset has settled; no reference unknown wildcard",
+  "signal_roles": {
+    "AXI_outputs": "binary expected-known; B/R payload stable while valid and stalled",
+    "gpio_observed": "expected-known 32-bit GPIO contribution",
+    "irq": "binary level, status AND enable",
+    "count_observed": "expected-known count",
+    "ticks_observed": "expected-known FCLK ticks since reset"
+  },
+  "initializations": {
+    "modes": [
+      "zero",
+      "one"
+    ],
+    "recorded_random_seeds": [
+      1701,
+      2111,
+      3109,
+      4111,
+      5113,
+      6101,
+      7103,
+      8111,
+      9103,
+      10111,
+      11113,
+      12101,
+      13103,
+      14107,
+      15101,
+      16111
+    ]
+  },
+  "limitations": [
+    "Binary Verilator internals; four-state external nets diagnosed before binary input",
+    "No raw inout, implicit state initialization, metavalue-dependent control, derived clock, DMA or AXI burst qualification",
+    "No instruction timing or physical ZedBoard PLL accuracy claim"
+  ],
+  "source_sha256": {
+    "designs/arm/lab_axil.vhd": "f7a3b42b774ffc0ceb0b9765ae471b92e0841dab428194f9a3639f0b232c97b7",
+    "designs/arm/registers.json": "f98a4f7391fecb1172fa6c82bddeae7662694878de5a8fe5c3a5ff2a158468c6"
+  }
+}

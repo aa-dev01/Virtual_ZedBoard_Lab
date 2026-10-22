@@ -6,6 +6,6 @@ SECTIONS {
  .text : { *(.text*) *(.rodata*) } > RAM
  .data : { *(.data*) } > RAM
  .bss (NOLOAD) : { . = ALIGN(4); __bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); __bss_end = .; } > RAM
- . = ALIGN(16); . += 16384; __irq_stack_top = .; . += 16384; __stack_top = .;
+ . = ALIGN(16); . += 4096; __fault_stack_top = .; . += 16384; __irq_stack_top = .; . += 16384; __stack_top = .;
  /DISCARD/ : { *(.comment) *(.ARM.exidx*) *(.ARM.extab*) }
 }

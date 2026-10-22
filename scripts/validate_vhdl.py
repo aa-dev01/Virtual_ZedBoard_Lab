@@ -81,7 +81,7 @@ def main():
     result = dict(timestamp=datetime.now(ZoneInfo('Europe/Berlin')).isoformat(), baseline_commit='9abeea3',
                   baseline_tag='phase-1a-baseline', source_sha256={}, profiles={}, benchmarks=[])
     for pattern in ['src/**/*', 'apps/**/*', 'include/**/*', 'plugins/**/*', 'designs/**/*', 'tests/**/*', 'tools/*.py', 'scripts/*.py',
-                    'cmake/**/*', 'CMakeLists.txt', 'CMakePresets.json', 'dependencies.lock.json', 'desktop-dependencies.lock.json']:
+                    'cmake/**/*', 'boards/**/*', 'firmware/**/*', 'patches/**/*', 'CMakeLists.txt', 'CMakePresets.json', '*dependencies.lock.json']:
         for path in ROOT.glob(pattern):
             if path.is_file() and '__pycache__' not in path.parts:
                 result['source_sha256'][str(path.relative_to(ROOT))] = sha(path)

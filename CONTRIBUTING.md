@@ -76,6 +76,11 @@ see [docs/PHASE1C.md](docs/PHASE1C.md) for SDL3/ImGui/OpenGL setup, supervisor,
 bench and CLI commands, and [docs/NATIVE_BENCH_RESULTS.md](docs/NATIVE_BENCH_RESULTS.md)
 for actual GUI/sanitizer coverage. Use `-DVZLAB_BENCH=OFF` for headless builds.
 
+Optional Phase 2A builds use `VZLAB_ARM=ON` after explicit
+`scripts/bootstrap_arm.py`. PL-only builds require no integration or firmware
+SDK. See [docs/PHASE2A.md](docs/PHASE2A.md) for dependency pins, production launch,
+direct GDB and full `validate_phase2a.py` commands. Keep PR #4 unmerged for review.
+
 To capture new evidence:
 
 ```bash

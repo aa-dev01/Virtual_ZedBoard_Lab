@@ -31,3 +31,9 @@ and shared-memory IPC are merged as `954f0a06c24150e614d0d9804f65b625a57e1664`; 
 the full 108-test suites and actual-display runs remain retained author evidence.
 No tests were rerun merely to merge PR #3. Phase 2A ARM/PL work proceeds separately
 under [its entry contract](docs/PHASE2A.md); physical-board fidelity is unqualified.
+
+Phase 2A adds optional `VZLAB_ARM` targets: real AMD QEMU/Remote-Port, the
+reset-qualified AXI-Lite bridge, project-owned VHDL peripheral and direct-entry
+ARM firmware, plus paired supervision and an ARM/PL bench mode. See
+[PHASE2A.md](docs/PHASE2A.md) for isolated setup, firmware/GDB commands,
+timing/control semantics and entry gates. PR #4 remains unmerged for review.

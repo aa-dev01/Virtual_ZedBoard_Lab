@@ -40,7 +40,14 @@ void firmware_main(void){
     check(rd(0xf800000c)==1,"SLCR initially locked");
     check((rd(0xf8000240)&15)==15,"fabric initially reset");
     wr(0xf8000008,0xdf0d);check(rd(0xf800000c)==0,"SLCR unlock");
-    wr(0xf8000900,15);wr(0xf8000170,0x00100a00);wr(0xf8000240,0);
+    wr(0xf8000900,15);wr(0xf8000108,0x0001e008); /* nominal 33 1/3 MHz * 30 */
+    wr(0xf8000170,0x00100a00); /* divide nominal 1 GHz by 10 */
+#ifdef VZLAB_BAD_CLOCK
+    wr(0xf8000170,0x00101400);
+#endif
+#ifndef VZLAB_NO_RELEASE
+    wr(0xf8000240,0);
+#endif
     check(labrd(LAB_ID)==LAB_ID_VALUE,"peripheral ID/reset release");
     check(labrd(LAB_VERSION)==LAB_VERSION_VALUE,"version");
     check(labrd(LAB_GPIO)==0 && labrd(LAB_COUNTER)==0 && labrd(LAB_CONTROL)==0 &&

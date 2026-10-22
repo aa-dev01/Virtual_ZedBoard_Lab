@@ -1,5 +1,8 @@
 #include "sim/session.hpp"
 #include "worker/worker.hpp"
+#ifdef VZLAB_ARM_ENABLED
+#include "arm/worker.hpp"
+#endif
 #include <charconv>
 #include <chrono>
 #include <iomanip>
@@ -56,6 +59,10 @@ int sc_main(int argc, char** argv) {
     try {
         // This precedes all kernel time objects and graph construction.
         sc_core::sc_set_time_resolution(1, sc_core::SC_PS);
+#ifdef VZLAB_ARM_ENABLED
+        if (argc == 7 && std::string(argv[1]) == "--arm-worker-fd" && std::string(argv[3]) == "--model" && std::string(argv[5]) == "--remote-fd")
+            return vzlab::arm::worker_main(static_cast<int>(number(argv[2])),static_cast<int>(number(argv[6])),argv[4]);
+#endif
         if (argc == 5 && std::string(argv[1]) == "--worker-fd" && std::string(argv[3]) == "--model")
             return vzlab::worker_main(static_cast<int>(number(argv[2])), argv[4], VZLAB_DEVICE_ROM, VZLAB_DEVICE_OD);
         uint64_t cycles = 8;

@@ -8,7 +8,7 @@ namespace {
 struct Model {
     VerilatedContext context;
     std::unique_ptr<Vlab_axil> rtl;
-    Model(uint32_t mode,uint32_t seed) { context.randReset(mode);context.randSeed(seed);rtl=std::make_unique<Vlab_axil>(&context); }
+    Model(uint32_t mode,uint32_t seed) { context.threads(1);context.randReset(mode);context.randSeed(seed);rtl=std::make_unique<Vlab_axil>(&context); }
 };
 void* create(uint32_t mode,uint32_t seed) { try {return new Model(mode,seed);}catch(...) {return nullptr;} }
 void destroy(void* p) {delete static_cast<Model*>(p);}

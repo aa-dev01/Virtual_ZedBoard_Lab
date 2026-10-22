@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Native VHDL/compiled RTL comparisons plus independent register assertions."""
-import argparse, json, subprocess, sys
+import argparse, json, subprocess, sys, os
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'tools'))
 from vhdl_provenance import ghdl_identity
 SEEDS=[1701,2111,3109,4111,5113,6101,7103,8111,9103,10111,11113,12101,13103,14107,15101,16111]
 def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--detect-broken',action='store_true');a=p.parse_args()
-    b=a.build.resolve();out=b/'arm-peripheral-qualification'/('broken' if a.detect_broken else 'native');out.mkdir(parents=True,exist_ok=True)
+    b=a.build.resolve();out=(Path(os.environ['VZLAB_ARM_TEST_OUTPUT'])/'peripheral' if os.getenv('VZLAB_ARM_TEST_OUTPUT') else b/'arm-peripheral-qualification')/('broken' if a.detect_broken else 'native');out.mkdir(parents=True,exist_ok=True)
     v=[0,0,0,0,0,0,0,0,0,0,0,0xa5,0x12];rows=[];checks=[]
     def cycle(**kw):
         keys={'reset':1,'awaddr':2,'awvalid':3,'wdata':4,'wstrb':5,'wvalid':6,'bready':7,'araddr':8,'arvalid':9,'rready':10}

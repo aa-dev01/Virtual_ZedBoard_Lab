@@ -29,6 +29,7 @@ struct Router : sc_module {
     tlm_utils::simple_initiator_socket<Router> initiator{"initiator"};
     std::ofstream* log{};
     uint64_t transactions{};
+    uint64_t trace_dropped{};
     explicit Router(sc_module_name name):sc_module(name){target.register_b_transport(this,&Router::transport);}
     void transport(tlm::tlm_generic_payload&,sc_time&);
 };

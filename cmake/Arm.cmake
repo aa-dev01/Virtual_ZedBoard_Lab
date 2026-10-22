@@ -6,8 +6,16 @@ set(rp "${arm_deps}/src/libsystemctlm-soc")
 if(NOT EXISTS "${rp}/libremote-port/remote-port-tlm.cc")
   message(FATAL_ERROR "Run scripts/bootstrap_arm.py explicitly; configuration never downloads")
 endif()
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/bootstrap_arm.py" --verify-only
+  RESULT_VARIABLE arm_status ERROR_VARIABLE arm_error)
+if(NOT arm_status EQUAL 0)
+  message(FATAL_ERROR "Pinned ARM dependencies failed verification; explicit bootstrap required: ${arm_error}")
+endif()
+file(GLOB_RECURSE arm_inputs CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/boards/*" "${CMAKE_SOURCE_DIR}/firmware/*" "${CMAKE_SOURCE_DIR}/patches/phase2a/*")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${arm_inputs} "${CMAKE_SOURCE_DIR}/arm-dependencies.lock.json" "${CMAKE_SOURCE_DIR}/scripts/bootstrap_arm.py")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/designs/arm/lab_axil.vhd" "${CMAKE_SOURCE_DIR}/designs/arm/registers.json"
+  "${CMAKE_SOURCE_DIR}/designs/arm/contracts.json"
   "${CMAKE_SOURCE_DIR}/tools/arm_model.py" "${CMAKE_SOURCE_DIR}/tools/arm_registers.py")
 foreach(variant native broken)
   set(extra)
@@ -30,12 +38,15 @@ add_library(vzlab_remote_port STATIC
   "${rp}/libremote-port/remote-port-tlm-ats.cc" "${rp}/libremote-port/remote-port-proto.c"
   "${rp}/libremote-port/remote-port-sk.c" "${rp}/libremote-port/safeio.c")
 target_include_directories(vzlab_remote_port SYSTEM PUBLIC "${rp}" "${rp}/libremote-port")
-target_compile_definitions(vzlab_remote_port PUBLIC SC_ALLOW_DEPRECATED_IEEE_API SC_INCLUDE_DYNAMIC_PROCESSES)
+target_compile_definitions(vzlab_remote_port PUBLIC SC_ALLOW_DEPRECATED_IEEE_API SC_INCLUDE_DYNAMIC_PROCESSES=)
 target_compile_definitions(vzlab_remote_port PRIVATE _DEFAULT_SOURCE _POSIX_C_SOURCE=200809L)
 target_link_libraries(vzlab_remote_port PUBLIC SystemC::systemc pthread)
 add_library(vzlab_arm_platform STATIC src/arm/platform.cpp)
 target_include_directories(vzlab_arm_platform PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(vzlab_arm_platform PUBLIC vzlab_remote_port ${CMAKE_DL_LIBS})
+target_sources(vzlab-plsim PRIVATE src/arm/worker.cpp)
+target_link_libraries(vzlab-plsim PRIVATE vzlab_arm_platform)
+target_compile_definitions(vzlab-plsim PRIVATE VZLAB_ARM_ENABLED=1)
 add_executable(vzlab-arm-entry tests/arm/entry.cpp)
 target_link_libraries(vzlab-arm-entry PRIVATE vzlab_arm_platform)
 
@@ -47,7 +58,7 @@ if(NOT gcc_version STREQUAL "15.2.0")
 endif()
 set(firmware "${CMAKE_BINARY_DIR}/arm_generated/firmware.elf")
 add_custom_command(OUTPUT "${firmware}"
-  COMMAND "${ARM_GCC}" -mcpu=cortex-a9 -marm -mfloat-abi=soft -O2 -g -ffreestanding -fno-builtin -nostdlib -Wall -Wextra -Werror
+  COMMAND "${ARM_GCC}" -mcpu=cortex-a9 -marm -mfloat-abi=soft -O2 -g -fdebug-prefix-map=${CMAKE_SOURCE_DIR}=/vzlab-source -fdebug-prefix-map=${CMAKE_BINARY_DIR}=/vzlab-build -ffreestanding -fno-builtin -nostdlib -Wall -Wextra -Werror
     -I "${CMAKE_BINARY_DIR}/arm_generated/native" "${CMAKE_SOURCE_DIR}/firmware/phase2a/start.S"
     "${CMAKE_SOURCE_DIR}/firmware/phase2a/main.c" -T "${CMAKE_SOURCE_DIR}/firmware/phase2a/link.ld"
     -Wl,--build-id=none -Wl,-Map=${CMAKE_BINARY_DIR}/arm_generated/firmware.map -o "${firmware}"
@@ -55,12 +66,44 @@ add_custom_command(OUTPUT "${firmware}"
 set(dtb "${CMAKE_BINARY_DIR}/arm_generated/hardware.dtb")
 add_custom_command(OUTPUT "${dtb}" COMMAND "${DTC}" -I dts -O dtb -o "${dtb}" "${CMAKE_SOURCE_DIR}/boards/zedboard/phase2a/hardware.dts"
   DEPENDS boards/zedboard/phase2a/hardware.dts)
-add_custom_target(vzlab-arm-firmware ALL DEPENDS "${firmware}" "${dtb}")
+set(negative_firmware)
+foreach(case bad-clock no-release)
+  if(case STREQUAL "bad-clock")
+    set(definition VZLAB_BAD_CLOCK)
+  else()
+    set(definition VZLAB_NO_RELEASE)
+  endif()
+  set(elf "${CMAKE_BINARY_DIR}/arm_generated/firmware-${case}.elf")
+  add_custom_command(OUTPUT "${elf}"
+    COMMAND "${ARM_GCC}" -mcpu=cortex-a9 -marm -mfloat-abi=soft -O2 -g -fdebug-prefix-map=${CMAKE_SOURCE_DIR}=/vzlab-source -fdebug-prefix-map=${CMAKE_BINARY_DIR}=/vzlab-build -ffreestanding -fno-builtin -nostdlib -Wall -Wextra -Werror
+      -D${definition}=1 -I "${CMAKE_BINARY_DIR}/arm_generated/native" "${CMAKE_SOURCE_DIR}/firmware/phase2a/start.S"
+      "${CMAKE_SOURCE_DIR}/firmware/phase2a/main.c" -T "${CMAKE_SOURCE_DIR}/firmware/phase2a/link.ld" -Wl,--build-id=none -o "${elf}"
+    DEPENDS firmware/phase2a/start.S firmware/phase2a/main.c firmware/phase2a/link.ld designs/arm/registers.json)
+  list(APPEND negative_firmware "${elf}")
+endforeach()
+add_custom_target(vzlab-arm-firmware ALL DEPENDS "${firmware}" "${dtb}" ${negative_firmware})
+add_dependencies(vzlabctl vzlab-arm-firmware vzlab_arm_native)
+target_compile_definitions(vzlabctl PRIVATE VZLAB_ARM_ENABLED=1 VZLAB_ARM_MODEL="$<TARGET_FILE:vzlab_arm_native>"
+  VZLAB_QEMU="${arm_deps}/install/qemu/bin/qemu-system-aarch64"
+  VZLAB_ARM_FIRMWARE="${firmware}" VZLAB_ARM_HARDWARE="${dtb}")
 if(BUILD_TESTING)
+  add_executable(vzlab-arm-pending tests/arm/pending.cpp)
+  target_include_directories(vzlab-arm-pending PRIVATE "${CMAKE_SOURCE_DIR}/src")
+  target_link_libraries(vzlab-arm-pending PRIVATE vzlab_ipc)
+  foreach(case firmware lifecycle gdb)
+    add_test(NAME arm.paired-${case} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/arm/pair.py" --build "${CMAKE_BINARY_DIR}" --case ${case})
+    set_tests_properties(arm.paired-${case} PROPERTIES TIMEOUT 90)
+  endforeach()
   add_executable(vzlab-arm-access tests/arm/access.cpp)
   target_link_libraries(vzlab-arm-access PRIVATE vzlab_arm_platform)
   add_test(NAME arm.access COMMAND vzlab-arm-access $<TARGET_FILE:vzlab_arm_native>)
   set_tests_properties(arm.access PROPERTIES TIMEOUT 10)
+  add_test(NAME arm.boot COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/arm/boot.py" --build "${CMAKE_BINARY_DIR}")
+  set_tests_properties(arm.boot PROPERTIES TIMEOUT 50)
+  foreach(case bad-clock no-release)
+    add_test(NAME arm.boot-${case} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/arm/boot.py" --build "${CMAKE_BINARY_DIR}" --case ${case})
+    set_tests_properties(arm.boot-${case} PROPERTIES TIMEOUT 50)
+  endforeach()
   add_executable(vzlab-arm-model-probe tests/arm/model_probe.cpp)
   target_include_directories(vzlab-arm-model-probe PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(vzlab-arm-model-probe PRIVATE ${CMAKE_DL_LIBS})
@@ -87,4 +130,22 @@ if(BUILD_TESTING)
   add_test(NAME arm.detect-upstream-reset-hang COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/verify.py" reject
     --contains "ASSERT reset completion and recovery" -- $<TARGET_FILE:vzlab-bridge-upstream> W)
   set_tests_properties(arm.detect-upstream-reset-hang PROPERTIES TIMEOUT 10)
+endif()
+
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/arm_provenance.py" inputs --build "${CMAKE_BINARY_DIR}"
+  --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}" --setting "cxx=${CMAKE_CXX_COMPILER}"
+  --setting "bench=${VZLAB_BENCH}"
+  COMMAND_ERROR_IS_FATAL ANY)
+set(arm_receipt_targets vzlab-plsim vzlabctl vzlab_arm_native vzlab_arm_broken vzlab-arm-entry)
+if(TARGET vzlab-bench)
+  list(APPEND arm_receipt_targets vzlab-bench)
+endif()
+foreach(target IN LISTS arm_receipt_targets)
+  target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/arm_receipts/identity.cpp")
+endforeach()
+add_custom_target(vzlab-arm-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/arm_provenance.py" seal --build "${CMAKE_BINARY_DIR}"
+  DEPENDS ${arm_receipt_targets} vzlab-arm-firmware VERBATIM)
+if(BUILD_TESTING)
+  add_test(NAME arm.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/arm_provenance.py" verify --build "${CMAKE_BINARY_DIR}")
+  set_tests_properties(arm.build-provenance PROPERTIES TIMEOUT 30)
 endif()

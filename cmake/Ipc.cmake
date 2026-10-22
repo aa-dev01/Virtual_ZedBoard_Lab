@@ -1,6 +1,6 @@
 add_library(vzlab_ipc STATIC src/ipc/transport.cpp src/control/client.cpp)
 vzlab_library(vzlab_ipc)
-add_executable(vzlabctl apps/ctl/main.cpp src/control/supervisor.cpp)
+add_executable(vzlabctl apps/ctl/main.cpp src/control/supervisor.cpp src/control/arm_pair.cpp)
 vzlab_library(vzlabctl)
 target_link_libraries(vzlabctl PRIVATE vzlab_ipc)
 set(worker_model vzlab_semantic_model)

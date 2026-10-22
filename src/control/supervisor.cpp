@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <iostream>
 #include <optional>
+#include <memory>
 #include <poll.h>
 #include <spawn.h>
 #include <sys/signalfd.h>
@@ -23,27 +24,34 @@ struct Peer { Fd socket; Shared shared; std::deque<Message> output; size_t pendi
 struct Pending { uint64_t id{},request{}; size_t peer{}; Op op{}; };
 class Supervisor {
 public:
-    Supervisor(std::filesystem::path path,std::filesystem::path worker,std::filesystem::path model)
+    Supervisor(std::filesystem::path path,std::filesystem::path worker,std::filesystem::path model,const ArmConfig& arm)
         :path_(std::move(path)),worker_(std::move(worker)),model_(std::move(model)),listener_(ipc::listen(path_)) {
         sigset_t mask; sigemptyset(&mask); sigaddset(&mask,SIGINT); sigaddset(&mask,SIGTERM);
         if(sigprocmask(SIG_BLOCK,&mask,&old_mask_)<0) throw Error("signal mask failed");
         signals_=Fd(signalfd(-1,&mask,SFD_NONBLOCK|SFD_CLOEXEC));
         if(!signals_) throw Error("signalfd failed");
+        if(arm.enabled) arm_=std::make_unique<ArmPair>(arm);
     }
     ~Supervisor() { stop_child(); ::unlink(path_.c_str()); sigprocmask(SIG_SETMASK,&old_mask_,nullptr); }
     void start() {
         generation_=ipc::generation(); next_id_=1; serial_=0; shared_=create_shared(generation_,1);
+        Fd remote; if(arm_) remote=arm_->start(generation_);
         int pair[2]; if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) throw Error("worker socketpair failed");
         Fd parent(pair[0]),child(pair[1]);
         int log_pipe[2]; if(pipe2(log_pipe,O_CLOEXEC|O_NONBLOCK)<0) throw Error("worker diagnostic pipe failed");
         Fd log_read(log_pipe[0]),log_write(log_pipe[1]);
         posix_spawn_file_actions_t actions; posix_spawn_file_actions_init(&actions);
         posix_spawn_file_actions_adddup2(&actions,child.value,198);
+        if(arm_) posix_spawn_file_actions_adddup2(&actions,remote.value,199);
         posix_spawn_file_actions_adddup2(&actions,log_write.value,STDERR_FILENO);
         posix_spawnattr_t attr; posix_spawnattr_init(&attr); sigset_t empty; sigemptyset(&empty);
         posix_spawnattr_setsigmask(&attr,&empty); posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETSIGMASK);
-        std::array<char*,6> args{const_cast<char*>(worker_.c_str()),const_cast<char*>("--worker-fd"),const_cast<char*>("198"),const_cast<char*>("--model"),const_cast<char*>(model_.c_str()),nullptr};
-        const int result=posix_spawn(&pid_,worker_.c_str(),&actions,&attr,args.data(),environ);
+        std::vector<char*> args{const_cast<char*>(worker_.c_str()),const_cast<char*>(arm_?"--arm-worker-fd":"--worker-fd"),const_cast<char*>("198"),const_cast<char*>("--model"),const_cast<char*>(model_.c_str())};
+        if(arm_) {args.push_back(const_cast<char*>("--remote-fd"));args.push_back(const_cast<char*>("199"));} args.push_back(nullptr);
+        std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_ARM_BUS_LOG="))env_storage.emplace_back(*e);
+        if(arm_ && !arm_->bus_log().empty())env_storage.emplace_back("VZLAB_ARM_BUS_LOG="+arm_->bus_log().string());
+        std::vector<char*> env;for(auto& e:env_storage)env.push_back(e.data());env.push_back(nullptr);
+        const int result=posix_spawn(&pid_,worker_.c_str(),&actions,&attr,args.data(),env.data());
         posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attr);
         if(result) { pid_=-1; throw Error("cannot spawn simulation worker: "+std::to_string(result)); }
         log_=std::move(log_read); log_tail_.clear(); log_forwarded_=0;
@@ -52,24 +60,32 @@ public:
         Message hello; hello.kind=Kind::hello; hello.generation=generation_;
         if(!ipc::send(parent_.value,hello,{shared_.memory.value,shared_.notify.value,shared_.response.value})) throw Error("worker setup backpressure");
         snapshot_={}; snapshot_.generation=generation_; snapshot_.worker_pid=pid_; snapshot_.state=State::paused;
+        if(arm_) {arm_->ready();snapshot_.mode=1;snapshot_.qemu_pid=arm_->pid();}
         std::cout<<"worker_started pid="<<pid_<<" generation="<<generation_<<std::endl;
     }
     int run() {
         start(); bool finish=false;
         while(!finish) {
             std::vector<pollfd> pollers{{listener_.value,POLLIN,0},{signals_.value,POLLIN,0},
-                {pidfd_.value,POLLIN,0},{shared_.response.value,POLLIN,0},{log_.value,POLLIN,0}};
+                {pidfd_.value,POLLIN,0},{shared_.response.value,POLLIN,0},{log_.value,POLLIN,0},
+                {arm_?arm_->event():-1,POLLIN,0},{arm_?arm_->uart_event():-1,POLLIN,0},{arm_?arm_->log_event():-1,POLLIN,0}};
             for(auto& peer:peers_) pollers.push_back({peer?peer->socket.value:-1,static_cast<short>(peer?((peer->output.size()+2*peer->pending<62?POLLIN:0)|(!peer->output.empty()?POLLOUT:0)):0),0});
             int rc; do { rc=poll(pollers.data(),pollers.size(),-1); } while(rc<0 && errno==EINTR);
             if(rc<0) throw Error("supervisor poll failed");
             if(pollers[1].revents) { finish=true; continue; }
             if(pollers[4].revents) collect_log();
+            if(arm_) arm_->collect();
             if(pollers[3].revents) { ipc::drain(shared_.response.value); collect(); }
             if(pid_>0 && pollers[2].revents) { collect(); exited_child(); }
+            if(arm_ && pid_>0 && pollers[5].revents) {
+                const auto why="QEMU peer exited; whole platform lost; "+arm_->diagnostic();
+                stop_child();snapshot_.state=State::exited;
+                std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",why.c_str());lose_clients(snapshot_.diagnostic,false);
+            }
             if(pollers[0].revents) accept_peer();
             for(size_t i=0;i<peers_.size();++i) if(peers_[i]) {
                 try {
-                    const auto events=pollers[i+5].revents;
+                    const auto events=pollers[i+8].revents;
                     if(events&(POLLERR|POLLHUP)) { close_peer(i); continue; }
                     if(events&POLLOUT) flush(*peers_[i]);
                     if(events&POLLIN) {
@@ -128,6 +144,17 @@ private:
             auto slot=std::find_if(pending_.begin(),pending_.end(),[](auto& p){return !p;});
             if(slot==pending_.end() || peer.output.size()+2*peer.pending>=60 || next_id_==UINT64_MAX || full(shared_.region().commands)) reply.status=Status::again;
             else {
+                if(arm_ && (request.op==Op::pause || request.op==Op::resume)) {
+                    try {if(request.op==Op::pause)arm_->pause();else arm_->resume();}
+                    catch(const std::exception& e) {
+                        const auto why=std::string("ARM platform control failed: ")+e.what();
+                        stop_child();snapshot_.state=State::exited;
+                        std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",why.c_str());
+                        lose_clients(why,false);reply.status=Status::lost;
+                        std::snprintf(reply.diagnostic,sizeof(reply.diagnostic),"%s",why.c_str());
+                        peer.output.push_back(reply);flush(peer);return false;
+                    }
+                }
                 request.command_id=next_id_++; request.generation=generation_;
                 if(!push(shared_.region().commands,request)) throw Error("reserved command capacity changed");
                 *slot=Pending{request.command_id,request.request_id,n,request.op}; ++peer.pending;
@@ -137,6 +164,7 @@ private:
         peer.output.push_back(reply); flush(peer); return false;
     }
     void collect() {
+        if(pid_<0) return; // dead-generation publications cannot revive a session
         Message ack;
         while(pop(shared_.region().acks,ack)) {
             if(ack.generation!=generation_) throw Error("stale worker acknowledgement");
@@ -151,6 +179,11 @@ private:
         }
         notify(shared_.notify.value); // Also wakes a worker blocked on ack capacity.
         if(latest(shared_.region(),generation_,snapshot_)) {
+            if(arm_) {
+                snapshot_.mode=1;snapshot_.qemu_pid=arm_->pid()>0?arm_->pid():0;
+                const auto& uart=arm_->uart();const auto pos=uart.rfind("VZLAB PASS");const auto fail=uart.rfind("VZLAB FAIL");
+                if(pos!=std::string::npos || fail!=std::string::npos)std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",uart.substr(fail!=std::string::npos?fail:pos,170).c_str());
+            }
             serial_=snapshot_.serial;
             for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
         }
@@ -184,12 +217,13 @@ private:
         const auto tail=error!=std::string::npos?log_tail_.substr(error,140):log_tail_.substr(log_tail_.size()>120?log_tail_.size()-120:0);
         std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"worker exited, wait status %d; %s",status,tail.c_str());
         store(shared_.region().alive,0); pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
+        if(arm_) arm_->stop();
         // The supervisor connection outlives its worker. In particular, a
         // queued local restart/stop request must survive a simultaneous exit.
         lose_clients(snapshot_.diagnostic,false);
     }
     void stop_child() noexcept {
-        if(pid_<=0) return;
+        if(pid_<=0) {if(arm_)arm_->stop();return;}
         // Normal cold restart also deserves plugin stop/destroy callbacks.
         // Reserve one ack beyond existing external obligations; if the pools
         // are saturated or the worker is stuck, use bounded process termination.
@@ -209,8 +243,11 @@ private:
         }
         int status{}; while(waitpid(pid_,&status,0)<0 && errno==EINTR) {}
         std::cout<<"worker_reaped pid="<<pid_<<" wait_status="<<status<<" graceful="<<graceful<<std::endl;
-        if(shared_.memory) store(shared_.region().alive,0);
+        if(shared_.memory) {
+            store(shared_.region().alive,0); Message discarded; while(pop(shared_.region().acks,discarded)) {}
+        }
         pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
+        if(arm_)arm_->stop();
     }
     void collect_log() {
         if(!log_) return;
@@ -229,9 +266,10 @@ private:
     std::filesystem::path path_,worker_,model_;
     Fd listener_,signals_,pidfd_,parent_,log_; std::string log_tail_; size_t log_forwarded_{}; sigset_t old_mask_{}; pid_t pid_{-1};
     Shared shared_; uint64_t generation_{},next_id_{1},serial_{}; Snapshot snapshot_;
+    std::unique_ptr<ArmPair> arm_;
     std::array<std::optional<Peer>,8> peers_;
     std::array<std::optional<Pending>,queue_size> pending_;
 };
 }
-int supervise(const std::filesystem::path& socket,const std::filesystem::path& worker,const std::filesystem::path& model) { return Supervisor(socket,worker,model).run(); }
+int supervise(const std::filesystem::path& socket,const std::filesystem::path& worker,const std::filesystem::path& model,const ArmConfig& arm) { return Supervisor(socket,worker,model,arm).run(); }
 } // namespace vzlab::control

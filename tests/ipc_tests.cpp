@@ -88,6 +88,12 @@ void malformed() {
     rejects([&]{latest(r,original.generation,snapshot);},"malformed snapshot width rejected");
     snapshot={}; snapshot.generation=original.generation; snapshot.signals[0]={1,1,0,1,0}; publish(r,snapshot);
     rejects([&]{latest(r,original.generation,snapshot);},"overlapping snapshot masks rejected");
+    snapshot={};snapshot.generation=original.generation;snapshot.mode=2;publish(r,snapshot);
+    rejects([&]{latest(r,original.generation,snapshot);},"unknown platform mode rejected");
+    snapshot={};snapshot.generation=original.generation;snapshot.qemu_pid=123;publish(r,snapshot);
+    rejects([&]{latest(r,original.generation,snapshot);},"QEMU identity in PL-only mode rejected");
+    snapshot={};snapshot.generation=original.generation;snapshot.mode=1;snapshot.qemu_pid=UINT64_MAX;publish(r,snapshot);
+    rejects([&]{latest(r,original.generation,snapshot);},"invalid ARM peer identity rejected");
     // Actual SCM_RIGHTS setup rejects an ordinary pipe used as an eventfd.
     int sockets[2],pipes[2]; check(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,sockets) && !pipe(pipes),"malformed descriptor fixture");
     Fd a(sockets[0]),b(sockets[1]),read_pipe(pipes[0]),write_pipe(pipes[1]);

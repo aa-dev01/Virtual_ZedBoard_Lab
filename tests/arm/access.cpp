@@ -8,10 +8,10 @@ struct Test:sc_module {
     bool done{};
     SC_HAS_PROCESS(Test);
     Test(sc_module_name n,const char* model):sc_module(n),platform("rtl",-1,model){SC_THREAD(run);}
-    int tx(bool read,uint64_t address,uint32_t& value,unsigned size=4,unsigned char* be=nullptr,unsigned be_len=0){
+    int tx(bool read,uint64_t address,uint32_t& value,unsigned size=4,unsigned char* be=nullptr,unsigned be_len=0,unsigned streaming=UINT32_MAX){
         tlm::tlm_generic_payload p;sc_time delay=SC_ZERO_TIME;
         p.set_command(read?tlm::TLM_READ_COMMAND:tlm::TLM_WRITE_COMMAND);p.set_address(address);
-        p.set_data_ptr(reinterpret_cast<unsigned char*>(&value));p.set_data_length(size);p.set_streaming_width(size);
+        p.set_data_ptr(reinterpret_cast<unsigned char*>(&value));p.set_data_length(size);p.set_streaming_width(streaming==UINT32_MAX?size:streaming);
         p.set_byte_enable_ptr(be);p.set_byte_enable_length(be_len);platform.router.transport(p,delay);return p.get_response_status();
     }
     void run(){
@@ -30,6 +30,10 @@ struct Test:sc_module {
         for(unsigned size:{0u,3u,8u}){v=0;check(tx(false,0x43c00008,v,size)<0,"ASSERT unsupported size error");}
         v=0;check(tx(false,0x43c00009,v,2)<0,"ASSERT unaligned halfword error");
         check(tx(false,0x43c0000a,v,4)<0,"ASSERT unaligned word error");
+        check(tx(false,0x43c00008,v,4,nullptr,0,2)<0,"ASSERT unsupported streaming error");
+        unsigned char invalid=0x7f;
+        check(tx(false,0x43c00008,v,4,&invalid,1)==tlm::TLM_BYTE_ENABLE_ERROR_RESPONSE,"ASSERT invalid enable value error");
+        check(tx(false,0x43c00008,v,4,&invalid,0)==tlm::TLM_BYTE_ENABLE_ERROR_RESPONSE,"ASSERT zero enable length error");
         check(tx(false,0x43c00000,v)<0,"ASSERT RO write error");
         check(tx(true,0x43c00008,v)==1 && v==0xbe23aa67,"ASSERT errors preserve unrelated state");
         platform.fabric_reset[0]=false;wait(20,SC_NS);platform.fabric_reset[0]=true;wait(10,SC_NS);

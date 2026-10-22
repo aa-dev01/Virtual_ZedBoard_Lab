@@ -21,6 +21,10 @@ reset_entry:
     ldr r0,=_start
     mcr p15,0,r0,c12,c0,0
     isb
+    cps #0x17
+    ldr sp,=__fault_stack_top
+    cps #0x1b
+    ldr sp,=__fault_stack_top
     cps #0x12
     ldr sp,=__irq_stack_top
     cps #0x13

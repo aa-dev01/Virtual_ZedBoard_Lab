@@ -1,5 +1,6 @@
 #pragma once
 #include "ipc/transport.hpp"
+#include "control/arm_pair.hpp"
 #include <optional>
 
 namespace vzlab::control {
@@ -19,5 +20,5 @@ private:
     ipc::Shared shared_;
     uint64_t next_request_{1};
 };
-int supervise(const std::filesystem::path& socket,const std::filesystem::path& worker,const std::filesystem::path& model);
+int supervise(const std::filesystem::path& socket,const std::filesystem::path& worker,const std::filesystem::path& model,const ArmConfig& arm={});
 } // namespace vzlab::control

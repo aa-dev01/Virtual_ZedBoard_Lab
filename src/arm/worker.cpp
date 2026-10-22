@@ -1,0 +1,84 @@
+#include "arm/worker.hpp"
+#include "arm/platform.hpp"
+#include "sim/net.hpp"
+#include "ipc/transport.hpp"
+#include <cstdlib>
+#include <poll.h>
+#include <unistd.h>
+#include <cstdio>
+
+namespace vzlab::arm {
+namespace {
+struct Inputs:sc_module {
+    Platform& platform;Net& sw;Net& buttons;
+    SC_HAS_PROCESS(Inputs);
+    Inputs(sc_module_name name,Platform& p,Net& s,Net& b):sc_module(name),platform(p),sw(s),buttons(b){
+        SC_METHOD(update);sensitive<<sw.changed_event()<<buttons.changed_event();dont_initialize();
+    }
+    void update(){platform.switches=sw.binary();platform.buttons=buttons.binary();}
+};
+void settle(){while(sc_pending_activity_at_current_time())sc_start(SC_ZERO_TIME);}
+}
+int worker_main(int control,int remote,const std::filesystem::path& model){
+    ipc::Fd parent(control),rp_socket(remote);ipc::Message hello;auto shared=ipc::receive_shared(control,1,hello);auto& region=shared.region();
+    tlm_utils::tlm_quantumkeeper::set_global_quantum(sc_time(1000,SC_NS));
+    // Bus capture is opt-in and bounded by the fixture/evidence runner. The
+    // production bench keeps it off; UART retention belongs to its supervisor.
+    const char* evidence=std::getenv("VZLAB_ARM_BUS_LOG");
+    Platform platform("arm_pl",remote,model,evidence?evidence:"");
+    Capture capture(false);ActivityGuard guard(4096);
+    Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
+    const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
+    const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
+    platform.endpoint_reset=true;sc_start(1,SC_PS);platform.endpoint_reset=false;sc_start(320,SC_NS);settle();
+    bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=1;
+    uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
+    auto publish=[&]{
+        guard.check_owner();settle();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
+        snapshot.delta=sc_delta_count_at_current_time();snapshot.state=running?ipc::running:ipc::paused;
+        snapshot.cycles=snapshot.time_ps/10000;snapshot.wall_ns=ipc::monotonic_ns()-start;
+        auto signal=[&](unsigned n,uint64_t value,unsigned width){snapshot.signals[n]={value,0,0,width,0};};
+        signal(0,platform.fclk0.read(),1);signal(1,platform.fabric_reset[0].read(),1);
+        signal(7,platform.values.ticks,32);signal(13,platform.values.count,32);signal(12,platform.values.irq,1);
+        signal(16,switches.binary(),8);signal(17,buttons.binary(),5);signal(18,platform.values.gpio&255,8);
+        // Unconnected PL-only signals retain width=0: not fabricated zeros.
+        std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"ARM/PL: fixed FCLK0 100 MHz; reset_seen=%d release_seen=%d; cold restart loses firmware/RAM",platform.reset_observed,platform.release_observed);
+        ipc::publish(region,snapshot);ipc::notify(shared.response.value);
+    };publish();
+    for(;;){
+        ipc::Message command;
+        while(!ipc::full(region.acks) && ipc::pop(region.commands,command)){
+            ipc::Message ack=command;ack.kind=ipc::Kind::completed;ack.status=ipc::ok;bool shutdown=false;
+            if(command.generation!=hello.generation)ack.status=ipc::stale;
+            else if(command.kind!=ipc::Kind::request || command.layout_version!=ipc::version || command.magic_value!=ipc::magic)ack.status=ipc::invalid;
+            else switch(command.op){
+                case ipc::Op::status:break;
+                case ipc::Op::pause:running=false;break; // supervisor has confirmed QEMU stop first
+                case ipc::Op::resume:running=true;break;
+                case ipc::Op::shutdown:running=false;shutdown=true;break;
+                case ipc::Op::inputs:
+                    if(command.value>255 || command.extra>31){ack.status=ipc::invalid;break;}
+                    // Settle already scheduled clock activity at the assigned
+                    // future time BEFORE admitting this external input batch.
+                    {const auto target=sc_time_stamp()+sc_time(1,SC_PS);
+                    do{sc_start(target-sc_time_stamp());settle();}while(sc_time_stamp()<target);
+                    switches.drive(sw,1,Logic::known(command.value,8));buttons.drive(btn,1,Logic::known(command.extra,5));settle();}
+                    break;
+                default:ack.status=ipc::invalid;std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"ARM/PL supports pause/resume and cold restart; PL-only step/advance/SDA controls are unavailable");break;
+            }
+            publish();ack.value=snapshot.serial;ack.time_ps=snapshot.time_ps;ack.boundary=snapshot.boundary;
+            if(!ipc::push(region.acks,ack))throw ipc::Error("ARM reserved acknowledgement capacity changed");
+            ipc::notify(shared.response.value);
+            if(shutdown)return 0;
+        }
+        const bool can_run=running && !ipc::full(region.acks);
+        pollfd fds[]{{parent.value,POLLIN,0},{shared.notify.value,POLLIN,0},
+            {can_run && platform.rp.waiting?remote:-1,static_cast<short>(platform.rp.writing?POLLOUT:POLLIN),0}};
+        int rc;do{rc=poll(fds,3,can_run && !platform.rp.waiting?0:-1);}while(rc<0 && errno==EINTR);
+        if(rc<0)throw ipc::Error("ARM owner poll failed");
+        if(fds[0].revents)return 2;
+        if(fds[1].revents){ipc::drain(shared.notify.value);continue;}
+        if(can_run){if(platform.rp.waiting){if(!fds[2].revents)continue;platform.rp.ready.notify(SC_ZERO_TIME);}sc_start(320,SC_NS);publish();}
+    }
+}
+}

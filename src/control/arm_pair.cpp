@@ -1,0 +1,128 @@
+#include "control/arm_pair.hpp"
+#include <csignal>
+#include <fcntl.h>
+#include <fstream>
+#include <poll.h>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <thread>
+#include <iostream>
+#include <algorithm>
+#include <cstdio>
+#include <charconv>
+#include <cctype>
+extern char** environ;
+namespace vzlab::control {
+using namespace ipc;
+namespace {
+Fd connect_stream(const std::filesystem::path& path,int timeout_ms,pid_t pid){
+    const auto end=monotonic_ns()+uint64_t(timeout_ms)*1000000;
+    do{
+        Fd fd(::socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0));sockaddr_un addr{};addr.sun_family=AF_UNIX;
+        if(path.string().size()>=sizeof(addr.sun_path))throw Error("ARM runtime socket path too long");
+        std::snprintf(addr.sun_path,sizeof(addr.sun_path),"%s",path.c_str());
+        if(::connect(fd.value,reinterpret_cast<sockaddr*>(&addr),sizeof(addr))==0)return fd;
+        if(kill(pid,0)<0)break;
+        poll(nullptr,0,5);
+    }while(monotonic_ns()<end);
+    throw Error("QEMU setup socket unavailable: "+path.string());
+}
+}
+Fd ArmPair::start(uint64_t generation){
+    stop();char name[]="/tmp/vzarm-XXXXXX";char* dir=mkdtemp(name);if(!dir)throw Error("ARM runtime directory creation failed");runtime_=dir;
+    if(!config_.evidence.empty()){evidence_=config_.evidence/std::to_string(generation);std::filesystem::create_directories(evidence_);}
+    int up[2],ep[2];if(pipe2(up,O_CLOEXEC|O_NONBLOCK) || pipe2(ep,O_CLOEXEC|O_NONBLOCK))throw Error("ARM output pipe failed");
+    Fd ur(up[0]),uw(up[1]),er(ep[0]),ew(ep[1]);
+    std::vector<std::string> args{config_.qemu.string(),"-M","arm-generic-fdt,linux=off,ignore-mem-tx-failures=off","-smp","1","-m","128M",
+        "-hw-dtb",config_.hardware.string(),"-kernel",config_.firmware.string(),"-display","none","-serial","stdio","-monitor","none","-nic","none",
+        "-machine-path",runtime_.string(),"-sync-quantum","1000","-icount","shift=0,align=off,sleep=off","-S",
+        "-qmp","unix:"+(runtime_/"qmp").string()+",server=on,wait=off",
+        "-gdb","unix:"+(runtime_/"gdb").string()+",server=on,wait=off",
+        "-global","xilinx-zynq_slcr.vzlab-fixed-fclk=on"};
+    std::vector<char*> raw;for(auto& a:args)raw.push_back(a.data());raw.push_back(nullptr);
+    posix_spawn_file_actions_t actions;posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions,uw.value,STDOUT_FILENO);posix_spawn_file_actions_adddup2(&actions,ew.value,STDERR_FILENO);
+    posix_spawn_file_actions_addopen(&actions,STDIN_FILENO,"/dev/null",O_RDONLY,0);
+    posix_spawnattr_t attr;posix_spawnattr_init(&attr);sigset_t empty;sigemptyset(&empty);posix_spawnattr_setsigmask(&attr,&empty);posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETSIGMASK);
+    std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_IRQ_TRACE="))env_storage.emplace_back(*e);
+    if(!evidence_.empty())env_storage.emplace_back("VZLAB_IRQ_TRACE=1");
+    std::vector<char*> env;for(auto& e:env_storage)env.push_back(e.data());env.push_back(nullptr);
+    const int rc=posix_spawn(&pid_,config_.qemu.c_str(),&actions,&attr,raw.data(),env.data());
+    posix_spawnattr_destroy(&attr);posix_spawn_file_actions_destroy(&actions);
+    if(rc){pid_=-1;throw Error("QEMU spawn failed: "+std::to_string(rc));}
+    uart_=std::move(ur);error_=std::move(er);uart_tail_.clear();error_tail_.clear();pending_.clear();captured_=0;boot_started_=false;
+    pidfd_=Fd(static_cast<int>(syscall(SYS_pidfd_open,pid_,0)));if(!pidfd_)throw Error("QEMU pidfd unavailable");
+    std::cout<<"qemu_started pid="<<pid_<<" generation="<<generation<<" gdb="<<(runtime_/"gdb")<<std::endl;
+    if(!evidence_.empty()){std::ofstream f(evidence_/"qemu-command.txt");for(const auto& a:args)f<<a<<'\n';}
+    try {return connect_stream(runtime_/"qemu-rport-_amba_cosim@0",3000,pid_);}
+    catch(...){collect();stop();throw;}
+}
+std::string ArmPair::line(int timeout_ms){
+    const auto end=monotonic_ns()+uint64_t(timeout_ms)*1000000;
+    for(;;){
+        auto pos=pending_.find('\n');if(pos!=std::string::npos){auto s=pending_.substr(0,pos);pending_.erase(0,pos+1);return s;}
+        if(pending_.size()>16384)throw Error("QMP record exceeds supported bound");
+        if(monotonic_ns()>=end)throw Error("QMP response deadline: control is not confirmed");
+        pollfd p{qmp_.value,POLLIN,0};poll(&p,1,5);collect();
+        char buf[2048];const auto n=read(qmp_.value,buf,sizeof(buf));
+        if(n>0)pending_.append(buf,size_t(n));else if(n==0)throw Error("QMP disconnected");else if(errno!=EAGAIN && errno!=EINTR)throw Error("QMP read failed");
+    }
+}
+std::string ArmPair::command(const char* operation){
+    const auto id=std::to_string(next_id_++);const std::string request="{\"execute\":\""+std::string(operation)+"\",\"id\":"+id+"}\r\n";
+    if(send(qmp_.value,request.data(),request.size(),MSG_NOSIGNAL)!=ssize_t(request.size()))throw Error("QMP command admission failed");
+    std::cout<<"qmp_request "<<operation<<" id="<<id<<std::endl;
+    const auto end=monotonic_ns()+500000000;
+    do{auto response=line(500);std::cout<<"qmp_response "<<response<<std::endl;if(response.find("\"return\"")!=std::string::npos || response.find("\"error\"")!=std::string::npos) {
+            auto pos=response.find("\"id\"");if(pos==std::string::npos)throw Error("QMP outcome has no identity");
+            pos=response.find(':',pos);if(pos==std::string::npos)throw Error("QMP malformed identity");++pos;
+            while(pos<response.size() && std::isspace(static_cast<unsigned char>(response[pos])))++pos;
+            uint64_t returned{};const auto parsed=std::from_chars(response.data()+pos,response.data()+response.size(),returned);
+            if(parsed.ec!=std::errc{} || returned!=next_id_-1)throw Error("QMP stale outcome identity");
+        }
+        if(response.find("\"error\"")!=std::string::npos)throw Error("QMP rejected "+std::string(operation)+": "+response);
+        if(response.find("\"return\"")!=std::string::npos)return response;}while(monotonic_ns()<end);
+    throw Error("QMP completion deadline");
+}
+void ArmPair::ready(){qmp_=connect_stream(runtime_/"qmp",3000,pid_);if(line(3000).find("\"QMP\"")==std::string::npos)throw Error("bad QMP greeting");command("qmp_capabilities");pause();}
+void ArmPair::pause(){
+    // QMP stop can wait behind a synchronous Remote-Port vCPU operation. A
+    // confirmed process stop is independent of that operation and GDB runstate.
+    if(pid_<=0 || kill(pid_,SIGSTOP))throw Error("QEMU process-stop request failed");
+    const auto end=monotonic_ns()+200000000;
+    do {
+        int status{};const auto result=waitpid(pid_,&status,WNOHANG|WUNTRACED);
+        if(result==pid_) {
+            if(WIFSTOPPED(status))return;
+            pid_=-1;throw Error("QEMU exited before pause could be established");
+        }
+        // Repeated pause has no new wait event; /proc reports the confirmed
+        // kernel task state of this still-owned, unreaped process.
+        std::ifstream stat("/proc/"+std::to_string(pid_)+"/status");std::string line;
+        while(std::getline(stat,line))if(line.starts_with("State:") && line.find("T (stopped)")!=std::string::npos)return;
+        poll(nullptr,0,1);
+    }while(monotonic_ns()<end);
+    throw Error("QEMU stop deadline; platform pause is not confirmed");
+}
+void ArmPair::resume(){
+    if(pid_<=0 || kill(pid_,SIGCONT))throw Error("QEMU process resume failed");
+    // Only the cold -S boot needs QMP cont. A process-paused VM retains its
+    // internal runstate; issuing QMP here can wait on its suspended RP exchange.
+    // A debugger halt remains a debugger halt until GDB explicitly continues.
+    if(!boot_started_){command("cont");boot_started_=true;}
+}
+void ArmPair::collect(){
+    auto drain=[&](Fd& fd,std::string& tail,const char* name){if(!fd)return;char buf[512];for(unsigned batch=0;batch<4;++batch){const auto n=read(fd.value,buf,sizeof(buf));if(n<=0){if(!n)fd=Fd{};break;}tail.append(buf,size_t(n));if(tail.size()>2048)tail.erase(0,tail.size()-2048);
+        if(!evidence_.empty() && captured_<1048576){std::ofstream f(evidence_/name,std::ios::app);const auto len=std::min(size_t(n),1048576-captured_);f.write(buf,ssize_t(len));captured_+=len;}}};
+    drain(uart_,uart_tail_,"uart.log");drain(error_,error_tail_,"qemu.log");
+}
+void ArmPair::stop() noexcept{
+    if(pid_>0){kill(pid_,SIGTERM);kill(pid_,SIGCONT);if(pidfd_ && !ipc::wait(pidfd_.value,200))kill(pid_,SIGKILL);int status{};while(waitpid(pid_,&status,0)<0 && errno==EINTR){};collect();std::cout<<"qemu_reaped pid="<<pid_<<" wait_status="<<status<<std::endl;}
+    pid_=-1;pidfd_=Fd{};qmp_=Fd{};uart_=Fd{};error_=Fd{};
+    if(!runtime_.empty()){std::error_code ec;std::filesystem::remove_all(runtime_,ec);runtime_.clear();}
+}
+}
