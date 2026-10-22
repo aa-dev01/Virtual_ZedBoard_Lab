@@ -1,4 +1,5 @@
 .syntax unified
+.file "start.S"
 .cpu cortex-a9
 .arm
 .section .vectors,"ax"

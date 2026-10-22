@@ -69,6 +69,13 @@ def main():
                 run(['python3','scripts/validate_arm_gui.py','--build',b,'--output',dest/'gui-arm'],Path(profile)/'gui-arm-validation.log',timeout=90)
                 result['gui_arm']=json.loads((dest/'gui-arm/results.json').read_text());result['gui_pl_only']=json.loads((dest/'gui-pl-only/results.json').read_text())
             record['profiles'][profile]=result;save();print(profile,result['tests'],'tests passed; IRQ observations',len(measured),flush=True)
+        identities={}
+        for profile in a.profiles:
+            sealed=json.loads((out/profile/'arm_receipts/record.json').read_text())['artifacts_sha256']
+            identities[profile]={name:sealed['arm_generated/'+name]for name in('firmware.elf','hardware.dtb')}
+        assert len({x['firmware.elf']for x in identities.values()})==1,'firmware ELF is not reproducible across equivalent builds'
+        assert len({x['hardware.dtb']for x in identities.values()})==1,'hardware DTB differs across builds'
+        record['reproducible_boot_artifacts']=identities
         assert sources()==record['source_sha256'],'source changed during evidence run'
         record['status']='incomplete-gui-not-run'if a.skip_gui else'passed';save()
         # Integrity inventory of this completed attempt, including XML/screenshots.
