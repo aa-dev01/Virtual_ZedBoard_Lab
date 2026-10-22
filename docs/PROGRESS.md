@@ -1,11 +1,18 @@
-# Project progress — 21 October 2026
+# Project progress — 22 October 2026
 
-**Current:** Phase 1B's VHDL ingestion/qualification slice is complete. See
+**Current:** The qualification hardening patch for all three `edd3c32` review
+findings is complete: isolated attempt evidence/atomic publication, verified
+build provenance and native GHDL identity, and both-polarity clock-edge rejection.
+Debug, Release and UBSan each pass **48/48** tests. See [HARDENING.md](HARDENING.md)
+and `docs/validation/hardening/` for the new results and remaining limits.
+The original baseline tag and earlier evidence are preserved.
+
+Phase 1B's VHDL ingestion/qualification slice is complete. See
 [VHDL.md](VHDL.md) for contracts/commands and [VHDL_RESULTS.md](VHDL_RESULTS.md)
 for executed results. Public plugin loading remains future Phase 1B work; GUI
 and shared-memory IPC remain Phase 1C. The Phase-1A milestone record below is
 historical and is preserved in Git tag `phase-1a-baseline` (`9abeea3`). Its raw
-evidence remains unchanged; current evidence is in `docs/validation/vhdl/`.
+evidence remains unchanged; the initial VHDL evidence is in `docs/validation/vhdl/`.
 
 ## Current milestone
 

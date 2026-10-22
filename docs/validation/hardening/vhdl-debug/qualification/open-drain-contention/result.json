@@ -1,0 +1,57 @@
+{
+  "case": "contention",
+  "model": "core",
+  "attempt_id": "63d4687c24af45348e696f7382c34f73",
+  "evidence_directory": "attempts/63d4687c24af45348e696f7382c34f73",
+  "state": "completed",
+  "status": "expected-contention-and-binary-boundary-fault",
+  "started_at": "2026-10-22T12:30:01.502789+02:00",
+  "reference_contended_row": {
+    "time_ps": "7",
+    "addr": "00000001",
+    "rom_data": "00010100",
+    "comb": "10110001",
+    "captured": "00000111",
+    "external_ff": "0",
+    "cross_capture": "0",
+    "stim_capture": "0",
+    "reset_n": "1",
+    "sync_count": "00000001",
+    "sda": "X",
+    "sda_read": "X",
+    "sda_o": "0",
+    "sda_oe": "1",
+    "drive": "0"
+  },
+  "diagnostic": "\n        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\nvhdl runner: Error: (E549) uncaught exception: binary RTL input sda received X at 7 ps\nIn file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101\nIn process: rtl_adapter.evaluate @ 7 ps\n",
+  "reference_sha256": "2d9a85d3ae138be7c87f911dc78faf58f6bfcb325c5e601cfa2177f5f743884f",
+  "actual_sha256": "9d9e6ebe4b90b07c75535ab115fb8085f1af092388fabe77bd6fe99d77439109",
+  "native_reference_tool": {
+    "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+    "sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55",
+    "version": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+    "lock": {
+      "version": "6.0.0",
+      "repository": "ghdl/ghdl",
+      "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+      "kind": "prebuilt-linux-x86_64-mcode",
+      "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+      "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7",
+      "executable_sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55"
+    }
+  },
+  "completed_at": "2026-10-22T12:30:02.124219+02:00",
+  "evidence_sha256": {
+    "fast.csv": "9d9e6ebe4b90b07c75535ab115fb8085f1af092388fabe77bd6fe99d77439109",
+    "fast.log": "8a4d2d48613b878cb8eb79ab9cfd7aee4fc683f7651e0ae7790cbbb8e226dd3c",
+    "native_tb.vhd": "45636c4146cfef6bc940e9c1216de1dd8837c7344f363eb2dd457a51c0ee5325",
+    "reference-analyze.log": "63ab7baa1f7ff5b94e13bd23d3622185665b3342b48221144991a6c104a779b7",
+    "reference-elaborate.log": "7fd7356f9bc760dd000beb3b0107e9e7e9d5b3b3da943b33da248212dcfb912d",
+    "reference-run.log": "d70d9a217c16f87a807c3d0bd5d6c0e97ff466eb54c718446a51ae10165d1e81",
+    "reference-tool.json": "31907964ec1074423760367fa2ce5c7a5d10df7377e4640fa524e3914f99e67e",
+    "reference-work/work-obj08.cf": "2fec1b5bfddd6bdcd07f07523e313112eead37354747934c57d3b7e0e55a5949",
+    "reference.csv": "2d9a85d3ae138be7c87f911dc78faf58f6bfcb325c5e601cfa2177f5f743884f",
+    "scenario.csv": "ff52d9709c88d0cfdb8d1715a0fc23fc375f49b4eff5a0c664c05fbd083e0788",
+    "verified-build.json": "545f1ada9d80de57eabd45b7f48738240b010dde120d29a99453e225b446286d"
+  }
+}

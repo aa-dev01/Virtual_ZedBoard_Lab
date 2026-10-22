@@ -49,6 +49,12 @@ def main():
             if platform.system() != 'Linux' or platform.machine() != 'x86_64':
                 raise SystemExit('Locked GHDL binary requires Linux x86-64')
             stamp = prefix / 'vzlab-build.json'
+            # Migrate the original lock stamp after adding the independently
+            # archive-verified executable hash; never relabel different bytes.
+            if (stamp.exists() and (prefix / 'bin/ghdl').exists()
+                    and json.loads(stamp.read_text()) == {k: v for k, v in spec.items() if k != 'executable_sha256'}
+                    and hashlib.sha256((prefix / 'bin/ghdl').read_bytes()).hexdigest() == spec['executable_sha256']):
+                stamp.write_text(json.dumps(spec, indent=2) + '\n')
             if not stamp.exists() or json.loads(stamp.read_text()) != spec or not (prefix / 'bin/ghdl').exists():
                 prefix.mkdir(parents=True, exist_ok=True)
                 with tarfile.open(archive) as tar:
@@ -61,6 +67,8 @@ def main():
                     child.rename(destination)
                 nested.rmdir()
                 stamp.write_text(json.dumps(spec, indent=2) + '\n')
+            if hashlib.sha256((prefix / 'bin/ghdl').read_bytes()).hexdigest() != spec['executable_sha256']:
+                raise SystemExit('Installed GHDL executable differs from the locked release; reinstall GHDL')
             run([prefix / 'bin/ghdl', '--version'])
             continue
         source = DEPS / 'src' / f'{name}-{spec["commit"]}'
