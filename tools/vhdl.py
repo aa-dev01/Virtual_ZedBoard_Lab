@@ -12,6 +12,9 @@ import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
 from vhdl_compare import ComparisonFailure, compare, samples
+from vhdl_attempt import attempt
+from vhdl_provenance import (ghdl_identity, generation_commands, reviewed_sources,
+                             verify_build, atomic_json)
 
 ROOT = Path(__file__).resolve().parents[1]
 GHDL = ROOT / '.deps/install/ghdl/bin/ghdl'
@@ -32,11 +35,26 @@ def write(path, text):
 
 
 def run(command, directory, name, timeout=20):
-    result = subprocess.run(list(map(str, command)), cwd=ROOT, capture_output=True, text=True, timeout=timeout)
-    write(directory / (name + '.log'), '$ ' + ' '.join(map(str, command)) + '\n' + result.stdout + result.stderr)
-    if result.returncode:
+    return execute(command, directory, name, timeout).stdout
+
+
+def execute(command, directory, name, timeout=20, expected_returncode=0):
+    header = '$ ' + ' '.join(map(str, command)) + '\n'
+    try:
+        result = subprocess.run(list(map(str, command)), cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        def decoded(value):
+            return value.decode(errors='replace') if isinstance(value, bytes) else value or ''
+        diagnostic = f'{name} timed out after {timeout} seconds'
+        write(directory / (name + '.log'), header + decoded(error.stdout) + decoded(error.stderr) + '\n' + diagnostic + '\n')
+        raise RuntimeError(diagnostic) from error
+    except OSError as error:
+        write(directory / (name + '.log'), header + f'{name} could not start: {error}\n')
+        raise RuntimeError(f'{name} could not start: {error}') from error
+    write(directory / (name + '.log'), header + result.stdout + result.stderr)
+    if result.returncode != expected_returncode:
         raise RuntimeError(f'{name} failed ({result.returncode}): {result.stderr[-2500:]}')
-    return result.stdout
+    return result
 
 
 def registry():
@@ -48,18 +66,11 @@ def registry():
 
 
 def version():
-    text = subprocess.check_output([str(GHDL), '--version'], text=True)
-    if not text.startswith('GHDL 6.0.0 (6.0.0.r0.ge589c698c)'):
-        raise RuntimeError('Pinned GHDL 6.0.0/e589c698c is required')
-    return text.strip()
+    return ghdl_identity()['version']
 
 
 def source_reviews(spec):
-    reviews = registry()['source_reviews']
-    for source in spec['sources']:
-        if source not in reviews or digest(ROOT / source) != reviews[source]['sha256']:
-            raise RuntimeError(f'unreviewed source content: {source}; no arbitrary-VHDL certification')
-    return {s: reviews[s] for s in spec['sources']}
+    return reviewed_sources(spec)
 
 
 def ast_audit(spec, directory):
@@ -107,21 +118,20 @@ def ast_audit(spec, directory):
 def prepare(model, directory):
     spec = registry()['models'][model]
     directory.mkdir(parents=True, exist_ok=True)
-    tool_version = version()
+    native_tool = ghdl_identity()
+    tool_version = native_tool['version']
     audit = ast_audit(spec, directory)
     if audit['diagnostics'] and not spec.get('negative_control', False):
         raise RuntimeError('unsupported assumptions: ' + '; '.join(audit['diagnostics']))
     work = directory / 'synthesis-work'
     work.mkdir(exist_ok=True)
-    command_a = [GHDL, '-a', '--std=08', f'--workdir={work}', *[ROOT / s for s in spec['sources']]]
+    command_a, command_s = generation_commands(spec, directory)
     run(command_a, directory, 'analyze')
-    command_s = [GHDL, '--synth', '--std=08', f'--workdir={work}', '--out=verilog',
-                 *[f'-g{k}={str(v).lower()}' for k, v in spec.get('generics', {}).items()], spec['top']]
     netlist = run(command_s, directory, 'synthesize')
     write(directory / 'model.v', netlist)
     provenance = dict(model=model, status='negative-control-only' if spec.get('negative_control') else 'candidate-not-yet-qualified',
                       top=spec['top'], sources={s: digest(ROOT / s) for s in spec['sources']},
-                      ghdl=tool_version, ghdl_lock=json.loads((ROOT / 'dependencies.lock.json').read_text())['ghdl'],
+                      ghdl=tool_version, ghdl_tool=native_tool, ghdl_lock=native_tool['lock'],
                       commands=[list(map(str, command_a)), list(map(str, command_s))], generics=spec.get('generics', {}),
                       netlist_sha256=digest(directory / 'model.v'), audit_sha256=digest(directory / 'audit.json'),
                       contract_sha256=digest(REGISTRY))
@@ -135,8 +145,8 @@ def scenario(case):
     if not observations or observations[0] < 1:
         raise RuntimeError('observations must start after unpublished t=0 setup')
     for time, target, value in spec['drives']:
-        if time < 1 or time > observations[-1] or (time - 5) % 10 == 0:
-            raise RuntimeError('native reference contract requires positive, non-edge external timestamps')
+        if type(time) is not int or time < 1 or time > observations[-1] or time % 5 == 0:
+            raise RuntimeError(f'native reference contract requires positive, non-edge external timestamps: {time} ps; both rising and falling edges are excluded')
         if target not in ['stimulus', 'pull_low', 'external_sda', 'reset_n'] or value not in ['0', '1', 'X', 'Z']:
             raise RuntimeError('unsupported external input batch')
     return spec, observations
@@ -233,6 +243,8 @@ end architecture;
 
 
 def reference(case, directory):
+    native_tool = ghdl_identity()
+    atomic_json(directory / 'reference-tool.json', native_tool)
     spec, observations = scenario(case)
     model = registry()['models'][spec['reference_model']]
     source_reviews(model)
@@ -244,6 +256,8 @@ def reference(case, directory):
     run([GHDL, '-a', '--std=08', f'--workdir={work}', *[ROOT / s for s in model['sources']], tb], directory, 'reference-analyze')
     run([GHDL, '-e', '--std=08', f'--workdir={work}', 'native_tb'], directory, 'reference-elaborate')
     run([GHDL, '-r', '--std=08', f'--workdir={work}', 'native_tb', '--assert-level=error', '--stop-delta=4096', f'--stop-time={observations[-1]+2}ps'], directory, 'reference-run')
+    if native_tool != ghdl_identity():
+        raise RuntimeError('native reference tool changed during the attempt')
     return output
 
 
@@ -257,8 +271,19 @@ def contract(case):
 
 
 def qualify(case, model, build, output, negative=False):
-    directory = output / f'{case}--{model}'
-    directory.mkdir(parents=True, exist_ok=True)
+    with attempt(output / f'{case}--{model}', case=case, model=model) as (directory, published):
+        result = qualify_attempt(case, model, build, directory, negative)
+        published.update(result)
+    print(f'PASS {case}/{model}: {len(result["runs"])} startup runs, {result["observations"]} boundaries each; {result["rejected_runs"]} rejected; {result["status"]}')
+    return result
+
+
+def qualify_attempt(case, model, build, directory, negative):
+    verified = {name: verify_build(name, build) for name in [model, 'runner']}
+    provenance = verified[model]['provenance']
+    if not negative and provenance['status'] != 'candidate-not-yet-qualified':
+        raise RuntimeError('negative-only artifact cannot receive qualification')
+    atomic_json(directory / 'verified-build.json', verified)
     spec, observations = scenario(case)
     ref = reference(case, directory)
     schedule = scenario_csv(case, directory)
@@ -304,24 +329,31 @@ def qualify(case, model, build, output, negative=False):
         compare(ref, actual, policy, observations)
         if actual.read_bytes() != (directory / 'fast-one-1.csv').read_bytes():
             raise RuntimeError('construction order changed VHDL settled observations')
-    provenance = json.loads((build / 'vhdl_generated' / model / 'provenance.json').read_text())
-    if not negative and provenance['status'] != 'candidate-not-yet-qualified':
-        raise RuntimeError('negative-only artifact cannot receive qualification')
+    # Recheck before publication as well as before simulation: a build must not
+    # change while its reference or seeded workers are running.
+    if verified != {name: verify_build(name, build) for name in [model, 'runner']}:
+        raise RuntimeError('verified build changed during qualification')
     result = dict(case=case, model=model, status='defect-detected' if negative else 'fixture-qualified',
                   timestamp=datetime.now(ZoneInfo('Europe/Berlin')).isoformat(), reference_sha256=digest(ref),
                   observation_contract=policy, observations=len(observations), rejected_runs=rejected,
                   runs=runs, netlist_provenance=provenance, reference_model=spec['reference_model'],
+                  native_reference_tool=json.loads((directory / 'reference-tool.json').read_text()),
+                  build_record_ids={name: value['record']['record_id'] for name, value in verified.items()},
                   scenario_sha256=digest(schedule), construction_order_checked=not negative)
     result.update(model_dso_sha256=digest(build / f'vzlab_vhdl_{model}.so'), runner_sha256=digest(build / 'vzlab-vhdl-runner'),
                   native_tb_sha256=digest(directory / 'native_tb.vhd'))
-    write(directory / 'result.json', json.dumps(result, indent=2) + '\n')
-    print(f'PASS {case}/{model}: {len(runs)} startup runs, {len(observations)} boundaries each; {rejected} rejected; {result["status"]}')
     return result
 
 
 def contention(build, output):
-    directory = output / 'open-drain-contention'
-    directory.mkdir(parents=True, exist_ok=True)
+    with attempt(output / 'open-drain-contention', case='contention', model='core') as (directory, published):
+        published.update(contention_attempt(build, directory))
+    print('PASS native VHDL contention resolves X; binary fast model faults before publication')
+
+
+def contention_attempt(build, directory):
+    verified = {name: verify_build(name, build) for name in ['core', 'runner']}
+    atomic_json(directory / 'verified-build.json', verified)
     ref = reference('contention', directory)
     rows = samples(ref)
     if rows[7]['sda'] != 'X' or rows[7]['sda_read'] != 'X' or rows[7]['drive'] != '0':
@@ -330,16 +362,17 @@ def contention(build, output):
     actual = directory / 'fast.csv'
     command = [str(build / 'vzlab-vhdl-runner'), '--model', str(build / 'vzlab_vhdl_core.so'),
                '--scenario', str(schedule), '--output', str(actual), '--init', 'one', '--seed', '1']
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=10)
+    result = execute(command, directory, 'fast', timeout=10, expected_returncode=1)
     diagnostic = result.stdout + result.stderr
-    write(directory / 'fast.log', '$ ' + ' '.join(command) + '\n' + diagnostic)
     if result.returncode != 1 or 'binary RTL input sda received X at 7 ps' not in diagnostic:
         raise RuntimeError('binary boundary failed to reject real VHDL open-drain contention')
     if set(samples(actual)) != {1, 6}:
         raise RuntimeError('fast path published an unsettled/contended observation')
-    write(directory / 'result.json', json.dumps(dict(status='expected-contention-and-binary-boundary-fault',
-          reference_contended_row=rows[7], diagnostic=diagnostic, reference_sha256=digest(ref), actual_sha256=digest(actual)), indent=2)+'\n')
-    print('PASS native VHDL contention resolves X; binary fast model faults before publication')
+    if verified != {name: verify_build(name, build) for name in ['core', 'runner']}:
+        raise RuntimeError('verified build changed during contention check')
+    return dict(status='expected-contention-and-binary-boundary-fault',
+          reference_contended_row=rows[7], diagnostic=diagnostic, reference_sha256=digest(ref), actual_sha256=digest(actual),
+          native_reference_tool=json.loads((directory / 'reference-tool.json').read_text()))
 
 
 def main():

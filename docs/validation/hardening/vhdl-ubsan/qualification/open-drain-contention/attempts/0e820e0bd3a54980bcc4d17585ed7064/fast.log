@@ -1,0 +1,8 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab-vhdl-runner --model /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab_vhdl_core.so --scenario /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_qualification/open-drain-contention/attempts/0e820e0bd3a54980bcc4d17585ed7064/scenario.csv --output /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_qualification/open-drain-contention/attempts/0e820e0bd3a54980bcc4d17585ed7064/fast.csv --init one --seed 1
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+vhdl runner: Error: (E549) uncaught exception: binary RTL input sda received X at 7 ps
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: rtl_adapter.evaluate @ 7 ps

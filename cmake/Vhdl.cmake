@@ -1,10 +1,41 @@
 # GHDL export is an explicit local tool invocation, never a dependency download.
 set(VZLAB_VHDL_TOOL "${CMAKE_SOURCE_DIR}/tools/vhdl.py")
 set(VZLAB_VHDL_CONTRACTS "${CMAKE_SOURCE_DIR}/designs/vhdl/contracts.json")
+set(VZLAB_VHDL_RECEIPTS "${CMAKE_SOURCE_DIR}/tools/vhdl_provenance.py")
 file(READ "${VZLAB_VHDL_CONTRACTS}" vhdl_registry)
 file(GLOB_RECURSE vhdl_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/designs/vhdl/*.vhd")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${vhdl_sources}
-  "${VZLAB_VHDL_TOOL}" "${VZLAB_VHDL_CONTRACTS}" "${CMAKE_SOURCE_DIR}/dependencies.lock.json")
+  "${VZLAB_VHDL_TOOL}" "${VZLAB_VHDL_RECEIPTS}" "${CMAKE_SOURCE_DIR}/tools/vhdl_attempt.py" "${VZLAB_VHDL_CONTRACTS}"
+  "${CMAKE_SOURCE_DIR}/dependencies.lock.json" "${CMAKE_SOURCE_DIR}/src/model/fixture.cpp"
+  "${CMAKE_SOURCE_DIR}/src/model/private_abi.h" "${CMAKE_SOURCE_DIR}/src/model/exports.map")
+# Receipts include source/runtime inputs, generated C++, tool identities, build
+# settings and the recipe. A changed receipt is compiled into the target before
+# the post-link record connects that identity to the actual artifact bytes.
+file(GLOB_RECURSE receipt_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp"
+  "${CMAKE_SOURCE_DIR}/src/*.hpp" "${CMAKE_SOURCE_DIR}/src/*.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${receipt_sources}
+  "${CMAKE_SOURCE_DIR}/apps/plsim/vhdl_runner.cpp")
+function(vhdl_receipt target model)
+  string(TOUPPER "${CMAKE_BUILD_TYPE}" build_upper)
+  execute_process(COMMAND "${Python3_EXECUTABLE}" "${VZLAB_VHDL_RECEIPTS}" inputs
+    --model "${model}" --build "${CMAKE_BINARY_DIR}" --compiler "${CMAKE_CXX_COMPILER}"
+    --verilator "${VERILATOR_BIN}"
+    --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}"
+    --setting "cxx_flags=${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${build_upper}}"
+    --setting "module_link_flags=${CMAKE_MODULE_LINKER_FLAGS} ${CMAKE_MODULE_LINKER_FLAGS_${build_upper}}"
+    --setting "executable_link_flags=${CMAKE_EXE_LINKER_FLAGS} ${CMAKE_EXE_LINKER_FLAGS_${build_upper}}"
+    --setting "cxx_standard=${CMAKE_CXX_STANDARD}" --setting "cmake=${CMAKE_VERSION}"
+    --setting "generator=${CMAKE_GENERATOR}"
+    RESULT_VARIABLE receipt_status OUTPUT_VARIABLE receipt_id ERROR_VARIABLE receipt_error
+    OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(NOT receipt_status EQUAL 0)
+    message(FATAL_ERROR "Build receipt failed for ${model}: ${receipt_error}")
+  endif()
+  target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/vhdl_generated/${model}/build-identity.cpp")
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND "${Python3_EXECUTABLE}" "${VZLAB_VHDL_RECEIPTS}" seal --model "${model}" --build "${CMAKE_BINARY_DIR}"
+    VERBATIM)
+endfunction()
 string(JSON vhdl_count LENGTH "${vhdl_registry}" models)
 math(EXPR vhdl_last "${vhdl_count} - 1")
 foreach(index RANGE 0 ${vhdl_last})
@@ -30,11 +61,13 @@ foreach(index RANGE 0 ${vhdl_last})
   verilate(${target} SOURCES "${directory}/model.v" PREFIX ${prefix} TOP_MODULE ${top}
     VERILATOR_ARGS --assert --threads 1 --x-assign unique --x-initial unique -Wall
       -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-SYNCASYNCNET -Wno-PINCONNECTEMPTY)
+  vhdl_receipt(${target} ${name})
 endforeach()
 
 add_executable(vzlab-vhdl-runner apps/plsim/vhdl_runner.cpp)
 vzlab_library(vzlab-vhdl-runner)
 target_link_libraries(vzlab-vhdl-runner PRIVATE vzlab_sim)
+vhdl_receipt(vzlab-vhdl-runner runner)
 if(BUILD_TESTING)
   function(vhdl_case name scenario model)
     add_test(NAME vhdl.${name} COMMAND "${Python3_EXECUTABLE}" "${VZLAB_VHDL_TOOL}" qualify
@@ -62,4 +95,9 @@ if(BUILD_TESTING)
   add_test(NAME vhdl.contention COMMAND "${Python3_EXECUTABLE}" "${VZLAB_VHDL_TOOL}" contention
     --build "${CMAKE_BINARY_DIR}" --output "${CMAKE_BINARY_DIR}/vhdl_qualification")
   set_tests_properties(vhdl.contention PROPERTIES TIMEOUT 20)
+  foreach(group lifecycle provenance timing)
+    add_test(NAME vhdl.hardening.${group} COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_SOURCE_DIR}/tests/vhdl_hardening_tests.py" --group "${group}" --build "${CMAKE_BINARY_DIR}")
+    set_tests_properties(vhdl.hardening.${group} PROPERTIES TIMEOUT 60)
+  endforeach()
 endif()

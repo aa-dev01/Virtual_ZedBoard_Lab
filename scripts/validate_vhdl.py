@@ -35,26 +35,36 @@ def copy_evidence(build, profile):
         if not generated.is_dir(): continue
         dest = OUT / profile / 'generated' / generated.name
         dest.mkdir(parents=True, exist_ok=True)
-        for name in ['model.v', 'provenance.json', 'audit.json', 'analyze.log', 'synthesize.log']:
+        for name in ['model.v', 'provenance.json', 'audit.json', 'analyze.log', 'synthesize.log', 'build-inputs.json', 'build-record.json', 'build-identity.cpp']:
+            if not (generated / name).exists(): continue  # runner has no synthesis inputs
             shutil.copyfile(generated / name, dest / name)
     # Per-seed comparisons/hashes are retained in result.json. Full per-seed CSVs
     # stay in build/; retain native and representative fast traces in Git.
     keep = {'result.json', 'reference.csv', 'fast-one-1.csv', 'fast-one-1.log', 'reference-analyze.log',
             'reference-elaborate.log', 'reference-run.log', 'observation-contract.json', 'scenario.csv', 'native_tb.vhd',
             'fast.csv', 'fast.log', 'audit.json', 'native-run.log', 'native-analyze.log', 'synthesis-probe.log',
-            'unqualified-model.v', 'diagnostic_tb.vhd'}
-    for path in (build / 'vhdl_qualification').rglob('*'):
-        if path.is_file() and path.name in keep and not any(x.endswith('-work') for x in path.parts):
-            dest = OUT / profile / 'qualification' / path.relative_to(build / 'vhdl_qualification')
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, dest)
+            'unqualified-model.v', 'diagnostic_tb.vhd', 'attempt.json', 'reference-tool.json', 'verified-build.json'}
+    for case in (build / 'vhdl_qualification').iterdir():
+        if not case.is_dir() or not (case / 'result.json').exists(): continue
+        current = json.loads((case / 'result.json').read_text())
+        selected = case / current.get('evidence_directory', '.')
+        paths = [case / 'result.json'] + list(selected.rglob('*'))
+        for path in paths:
+            if path.is_file() and path.name in keep and not any(x.endswith('-work') for x in path.parts):
+                dest = OUT / profile / 'qualification' / path.relative_to(build / 'vhdl_qualification')
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, dest)
 
 
 def main():
+    global OUT
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--profiles', nargs='+', default=['vhdl-debug', 'vhdl-release', 'vhdl-ubsan'])
     parser.add_argument('--benchmark-cycles', type=int, default=100000)
+    parser.add_argument('--output', type=Path, default=OUT, help='separate evidence root for hardening or later reruns')
+    parser.add_argument('--skip-benchmarks', action='store_true')
     args = parser.parse_args()
+    OUT = args.output.resolve()
     OUT.mkdir(parents=True, exist_ok=True)
     result = dict(timestamp=datetime.now(ZoneInfo('Europe/Berlin')).isoformat(), baseline_commit='9abeea3',
                   baseline_tag='phase-1a-baseline', source_sha256={}, profiles={}, benchmarks=[])
@@ -80,7 +90,7 @@ def main():
     tool = ROOT / '.deps/install/ghdl/bin/ghdl'
     result['ghdl_version'] = logged([tool, '--version'], 'ghdl-version.log')
     result['dependencies'] = json.loads((ROOT / 'dependencies.lock.json').read_text())
-    if 'vhdl-release' in args.profiles:
+    if 'vhdl-release' in args.profiles and not args.skip_benchmarks:
         build = ROOT / 'build/vhdl-release'
         command = [build / 'vzlab-vhdl-runner', '--model', build / 'vzlab_vhdl_debounce.so', '--cycles', str(args.benchmark_cycles), '--init', 'one', '--seed', '1']
         for capture in [False, True]:
@@ -94,11 +104,13 @@ def main():
             runs=[r for r in result['benchmarks'] if r['trace']==mode]
             print('capture',mode,'median cycles/s',statistics.median(float(r['cycles_per_second']) for r in runs),flush=True)
     build = ROOT / 'build' / args.profiles[0]
+    case = build / 'vhdl_qualification/counter-debounce--debounce'
+    evidence = case / json.loads((case / 'result.json').read_text())['evidence_directory']
     logged([build / 'vzlab-vhdl-runner', '--model', build / 'vzlab_vhdl_debounce.so',
-            '--scenario', build / 'vhdl_qualification/counter-debounce--debounce/scenario.csv',
+            '--scenario', evidence / 'scenario.csv',
             '--output', OUT / 'counter-debounce-demo.csv', '--trace', OUT / 'counter-debounce-trace.csv', '--init', 'one', '--seed', '1'], 'counter-debounce-demo.log')
     (OUT / 'results.json').write_text(json.dumps(result,indent=2)+'\n')
-    print('Evidence saved in docs/validation/vhdl/',flush=True)
+    print(f'Evidence saved in {OUT}',flush=True)
 
 
 if __name__=='__main__': main()

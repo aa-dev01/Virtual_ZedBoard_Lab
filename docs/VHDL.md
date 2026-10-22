@@ -7,6 +7,10 @@ their historical experiment claims remain unchanged. New evidence is separate in
 `docs/validation/vhdl/`; these fixtures are newly written, not reproductions of
 Claude's unavailable sources.
 
+The 22 October qualification hardening patch and its new 48-test results are
+documented in [HARDENING.md](HARDENING.md), with separate evidence under
+`docs/validation/hardening/`. The initial VHDL evidence above remains intact.
+
 ## Reproduce
 
 ```bash
@@ -78,6 +82,22 @@ Generated files for a model are under
 tool version/asset lock, complete synthesis commands, top, generics and resulting
 netlist hash. These are candidates until actual comparisons succeed.
 
+Qualification now verifies those claims against the current reviewed sources,
+contract, top/generics, netlist, AST audit and frontend digest. `build-inputs.json`
+records the wrapper/ABI/export policy, generated C++, compiler/Verilator binary
+identities, recipe and build settings. Its identity is compiled into each model
+and the runner in `build-identity.cpp`. A post-link `build-record.json` connects
+that identity, the actual compiler commands and artifact SHA-256. Qualification
+checks both records before simulation and again before publication. A mixed or
+stale build must be rebuilt; qualification never regenerates a record to bless it.
+
+Each native reference attempt independently checks the locked GHDL executable
+SHA-256 and exact version, then records the executable path, bytes, version and
+asset lock in `reference-tool.json`. The executable hash in the dependency lock
+was extracted from the SHA-256-verified release archive. These are consistency
+checks for a trusted local build, not cryptographically signed attestation
+against someone controlling the compiler, build process or all records.
+
 For example, rerun the complete counter/debounce qualification directly:
 
 ```bash
@@ -85,10 +105,22 @@ python3 tools/vhdl.py qualify --case counter-debounce --model debounce \
   --build build/vhdl-debug --output build/vhdl-debug/manual-qualification
 ```
 
-The result directory contains `native_tb.vhd`, the native CSV, each seeded fast
-CSV, the common input schedule, observation contract, subprocess logs and
-`result.json`. Full per-seed CSVs stay in `build/`; Git evidence retains the native
-and representative fast CSVs plus every seed's result, diagnostic and file hash.
+The stable `<output>/<case>--<model>/result.json` describes the **latest attempt**.
+It is replaced atomically with `running`, `failed` or a completed result; a failed
+rerun cannot leave a current `fixture-qualified` status. Its `evidence_directory`
+selects an immutable `attempts/<id>/` bundle containing `native_tb.vhd`, native and
+seeded fast CSVs, schedules, observation contract, logs, verified build records,
+`attempt.json` and `result.json`. A successful bundle is published through one
+atomic current-manifest replacement after all artifacts and their hashes exist.
+Subprocess exits, launch errors, timeouts and comparison failures all record a
+failed attempt. Timeouts retain partial output and kill/wait for the child.
+
+Earlier bundles retain their original files and hashes. Flat pre-hardening output
+is moved intact into `attempts/legacy-<id>/` on its first new attempt. Concurrent
+writers to one case directory are rejected. A forcibly killed qualifier can leave
+`running`, never a new success; a subsequent attempt obtains the released OS lock
+and records its own state. Full per-seed CSVs stay in `build/`; Git evidence retains
+native/representative fast CSVs and every seed's result, diagnostic and hash.
 
 ## Runnable example and observable meanings
 
@@ -116,9 +148,10 @@ To run one seeded example and export both settled samples and raw transitions,
 after the qualification command above:
 
 ```bash
+VZLAB_EVIDENCE=$(python3 -c 'import json; from pathlib import Path; p=Path("build/vhdl-debug/manual-qualification/counter-debounce--debounce/result.json"); print(p.parent / json.loads(p.read_text())["evidence_directory"])')
 ./build/vhdl-debug/vzlab-vhdl-runner \
   --model build/vhdl-debug/vzlab_vhdl_debounce.so \
-  --scenario build/vhdl-debug/manual-qualification/counter-debounce--debounce/scenario.csv \
+  --scenario "$VZLAB_EVIDENCE/scenario.csv" \
   --output build/vhdl-debug/vhdl-demo.csv \
   --trace build/vhdl-debug/vhdl-demo-trace.csv --init one --seed 1
 ```
@@ -153,7 +186,9 @@ reset releases at 2 ps and the first source rising edge is at 5 ps.
   different seed labels cannot satisfy this check.
 
 The ordinary reference scenarios keep external drives away from source-clock
-edge timestamps. This is an **enforced qualification restriction**, not a silent
+edge timestamps: both rising (5, 15, 25, ...) and falling (10, 20, 30, ...) ps.
+The guard rejects positive multiples of the 5 ps half-period. Observation points
+may still be exactly on either edge. This is an **enforced qualification restriction**, not a silent
 retiming. Native VHDL simultaneous-driver ordering is not used as proof of the
 SystemC admission policy. The original Phase-1A exact-edge post-admission and
 coincident-reset regressions remain enabled and passing. Extending the native
