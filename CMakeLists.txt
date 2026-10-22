@@ -106,7 +106,11 @@ endif()
 include(cmake/Plugins.cmake)
 if(VZLAB_VHDL)
   include(cmake/Vhdl.cmake)
+  include(cmake/BenchModel.cmake)
 endif()
+include(cmake/Ipc.cmake)
+include(cmake/Desktop.cmake)
+include(cmake/Phase1cReceipts.cmake)
 
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/build-provenance.txt" CONTENT
   "Project: ${PROJECT_VERSION}\nC++: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}\nCMake: ${CMAKE_VERSION}\nSystemC: 3.0.2, C++${SystemC_CXX_STANDARD}\nVerilator: ${VZLAB_VERILATOR_VERSION}\nBuild type: ${CMAKE_BUILD_TYPE}\nUBSan: ${VZLAB_UBSAN}\nDependency lock: ${CMAKE_SOURCE_DIR}/dependencies.lock.json\n")

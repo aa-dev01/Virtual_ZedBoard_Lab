@@ -11,7 +11,7 @@ CompiledModel::CompiledModel(const std::filesystem::path& path, std::optional<Mo
         auto entry = reinterpret_cast<vzlab_model_entry_fn>(dlsym(library_, "vzlab_model_entry_v1"));
         if (const char* e = dlerror()) throw Error(e);
         api_ = entry();
-        if (!api_ || api_->abi_major != 1 || api_->struct_bytes < offsetof(vzlab_model_api, create_seeded) ||
+        if (!api_ || api_->abi_major != 2 || api_->struct_bytes < offsetof(vzlab_model_api, create_seeded) ||
             !api_->identity || !api_->create || !api_->eval || !api_->destroy)
             throw Error("incompatible private compiled-model ABI");
         char error[512]{};

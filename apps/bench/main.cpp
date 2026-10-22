@@ -1,0 +1,285 @@
+#include "bench/controls.hpp"
+#include "control/client.hpp"
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengl.h>
+#include "imgui.h"
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_opengl3.h"
+#include <algorithm>
+#include <csignal>
+#include <cstdio>
+#include <fstream>
+#include <future>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <unistd.h>
+
+namespace {
+using namespace vzlab;
+using namespace vzlab::ipc;
+class Bench {
+public:
+    Bench(std::filesystem::path socket,std::filesystem::path smoke):socket_(std::move(socket)),smoke_(std::move(smoke)) {
+        if(!smoke_.empty()) { std::filesystem::create_directories(smoke_); observations_.open(smoke_/"observations.log"); }
+    }
+    void tick() {
+        const auto now=monotonic_ns();
+        max_gap_=std::max(max_gap_,now-last_frame_); last_frame_=now; ++frames_;
+        if(!client_ && !connecting_.valid() && now>=retry_) {
+            const auto path=socket_; connecting_=std::async(std::launch::async,[path]{return std::make_unique<control::Client>(path);});
+        }
+        if(connecting_.valid() && connecting_.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+            try { client_=connecting_.get(); controls_.reset(); has_snapshot_=false; keyboard_=mouse_=0; message_="Connected; waiting for a settled worker snapshot"; }
+            catch(const std::exception& e) { message_=e.what(); retry_=now+500000000; }
+        }
+        if(client_) try {
+            Snapshot next;
+            if(client_->snapshot(next)) {
+                if(has_snapshot_ && next.wall_ns>snapshot_.wall_ns && next.cycles>=snapshot_.cycles)
+                    throughput_=double(next.cycles-snapshot_.cycles)*1e9/double(next.wall_ns-snapshot_.wall_ns);
+                snapshot_=next; has_snapshot_=true;
+                if(controls_.queue.empty()) { controls_.switches=next.signals[16].bits; controls_.buttons=next.signals[17].bits; }
+            }
+            for(const auto& reply:client_->receive()) {
+                if(reply.kind==Kind::session_lost) throw Error("worker session lost; pending commands will not be replayed");
+                if(controls_.queue.empty() || reply.request_id!=controls_.queue.front().message.request_id) continue;
+                auto& action=controls_.queue.front();
+                if(reply.kind==Kind::completed) {
+                    if(reply.status==again) { action.sent=false; action.message.request_id=0; retry_send_=now+10000000; message_="Worker queue full: pending command retained"; }
+                    else if(reply.status) { ++controls_.rejected; message_="Command rejected: "+std::to_string(reply.status)+" "+reply.diagnostic; controls_.queue.pop_front(); }
+                    else { action.complete=true; action.boundary=reply.boundary; action.snapshot_serial=reply.value; message_="Confirmed command "+std::to_string(reply.command_id)+" at "+std::to_string(reply.time_ps)+" ps"; }
+                }
+            }
+            if(!controls_.queue.empty()) {
+                auto& action=controls_.queue.front();
+                if(action.complete && has_snapshot_ && snapshot_.boundary>=action.boundary && snapshot_.serial>=action.snapshot_serial) controls_.queue.pop_front();
+                else if(!action.sent && now>=retry_send_) {
+                    if(!action.message.request_id) action.message.request_id=next_id_++;
+                    action.sent=client_->send(action.message);
+                    if(!action.sent) retry_send_=now+10000000;
+                }
+            }
+        } catch(const std::exception& e) {
+            controls_.lost+=controls_.queue.size(); controls_.reset(); keyboard_=mouse_=0;
+            message_=std::string(e.what())+"; old pending actions discarded with session-loss outcome";
+            client_.reset(); retry_=now+100000000;
+        }
+    }
+    void event(const SDL_Event& event) {
+        if(event.type==SDL_EVENT_WINDOW_FOCUS_LOST) { keyboard_=mouse_=0; controls_.release(); }
+        if(event.type!=SDL_EVENT_KEY_DOWN && event.type!=SDL_EVENT_KEY_UP) return;
+        if(event.key.repeat || ImGui::GetIO().WantTextInput) return;
+        const auto key=event.key.key; const bool down=event.type==SDL_EVENT_KEY_DOWN;
+        if(key>=SDLK_1 && key<=SDLK_8 && down && live()) controls_.toggle(key-SDLK_1);
+        const SDL_Keycode keys[]{SDLK_Q,SDLK_W,SDLK_E,SDLK_R,SDLK_T};
+        for(unsigned n=0;n<5;++n) if(key==keys[n] && (live() || !down)) button(n,down,true);
+        if(!down) return;
+        if(live()) {
+            if(key==SDLK_F5) controls_.command(Op::resume);
+            if(key==SDLK_F6) controls_.command(Op::advance,6);
+            if(key==SDLK_F7) controls_.command(Op::step);
+            if(key==SDLK_F8) controls_.command(Op::pause);
+        }
+        if(client_ && key==SDLK_F9) controls_.command(Op::restart);
+        if(client_ && key==SDLK_F10) controls_.command(Op::shutdown);
+    }
+    void draw() {
+        auto& io=ImGui::GetIO(); ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("Engineering bench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
+        ImGui::TextUnformatted("VIRTUAL ZEDBOARD LAB"); ImGui::SameLine();
+        ImGui::TextDisabled("  /  Native engineering bench  /  Phase 1C");
+        ImGui::Separator();
+        const char* state=!client_?"DISCONNECTED":!has_snapshot_?"CONNECTING":snapshot_.state==State::faulted?"FAULTED":snapshot_.state==State::exited?"WORKER EXITED":!snapshot_.boundary?"CONNECTING":snapshot_.state==State::running?"RUNNING":"PAUSED";
+        ImGui::TextColored(live()?ImVec4(.3f,.85f,.65f,1):ImVec4(1,.65f,.3f,1),"%s",state);
+        ImGui::SameLine(); ImGui::Text("  %llu ps   |   boundary %llu   |   session %016llx",
+            static_cast<unsigned long long>(snapshot_.time_ps),static_cast<unsigned long long>(snapshot_.boundary),
+            static_cast<unsigned long long>(client_?client_->generation():snapshot_.generation));
+        ImGui::BeginDisabled(!live());
+        control_button("Resume / F5",Op::resume); ImGui::SameLine(); control_button("Pause / F8",Op::pause);
+        ImGui::SameLine(); control_button("Edge step / F7",Op::step); ImGui::SameLine(); control_button("Advance 6 cycles / F6",Op::advance,6);
+        ImGui::EndDisabled(); ImGui::SameLine(); ImGui::BeginDisabled(!client_);
+        control_button("Cold restart / F9",Op::restart); ImGui::SameLine(); control_button("Shutdown / F10",Op::shutdown); ImGui::EndDisabled();
+        ImGui::Spacing();
+        const float board_width=std::max(630.f,ImGui::GetContentRegionAvail().x-315.f);
+        ImGui::BeginChild("Board",{board_width,0},ImGuiChildFlags_Borders);
+        ImGui::SeparatorText("PL LEDs  /  confirmed worker outputs");
+        for(int n=7;n>=0;--n) {
+            if(n!=7) ImGui::SameLine();
+            const auto pos=ImGui::GetCursorScreenPos(); const auto& signal=snapshot_.signals[18];
+            const auto color=bit_color(signal,n);
+            ImGui::InvisibleButton(("led"+std::to_string(n)).c_str(),{69,62});
+            auto* draw=ImGui::GetWindowDrawList(); draw->AddCircleFilled({pos.x+28,pos.y+20},13,color);
+            draw->AddCircle({pos.x+28,pos.y+20},15,IM_COL32(110,130,140,255),32,1);
+            draw->AddText({pos.x+12,pos.y+43},IM_COL32(190,205,210,255),("LD"+std::to_string(n)).c_str());
+        }
+        ImGui::TextDisabled("LEDs = switches XOR debounced count; BTN1 selects the free counter.");
+        ImGui::Spacing(); ImGui::SeparatorText("Eight slide switches  /  keys 1-8");
+        ImGui::BeginDisabled(!live());
+        for(int n=7;n>=0;--n) {
+            if(n!=7) ImGui::SameLine();
+            bool value=(controls_.switches>>n)&1;
+            if(ImGui::Checkbox(("SW"+std::to_string(n)).c_str(),&value)) controls_.toggle(n);
+            hit("SW"+std::to_string(n));
+        }
+        ImGui::EndDisabled();
+        ImGui::Text("Confirmed: %s    Requested: 0x%02X",bench::value(snapshot_.signals[16]).c_str(),controls_.switches);
+        ImGui::Spacing(); ImGui::SeparatorText("Five PL pushbuttons  /  hold Q W E R T");
+        const char* labels[]{"BTN0 / Q\nCount","BTN1 / W\nLED source","BTN2 / E\nDisplay source","BTN3 / R\nSDA low","BTN4 / T\nBlank"};
+        for(unsigned n=0;n<5;++n) {
+            if(n) ImGui::SameLine();
+            const bool held=(controls_.buttons>>n)&1;
+            ImGui::BeginDisabled(!live());
+            if(held) ImGui::PushStyleColor(ImGuiCol_Button,{.12f,.48f,.38f,1});
+            ImGui::Button(labels[n],{108,62}); hit("BTN"+std::to_string(n));
+            if(ImGui::IsItemActivated()) button(n,true,false);
+            if(ImGui::IsItemDeactivated()) button(n,false,false);
+            if(held) ImGui::PopStyleColor();
+            ImGui::EndDisabled();
+        }
+        ImGui::Text("Confirmed: %s    Requested: 0x%02X",bench::value(snapshot_.signals[17]).c_str(),controls_.buttons);
+        ImGui::TextDisabled("BTN0 requires five rising edges; short pulses are filtered.");
+        ImGui::Spacing(); ImGui::SeparatorText("External virtual peripheral  /  two-digit seven-segment panel");
+        const auto origin=ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("External display",{310,155});
+        auto* draw=ImGui::GetWindowDrawList(); draw->AddRectFilled(origin,{origin.x+304,origin.y+148},IM_COL32(9,16,20,255),8);
+        digit({origin.x+29,origin.y+12},snapshot_.signals[20]); digit({origin.x+174,origin.y+12},snapshot_.signals[19]);
+        ImGui::SameLine(); ImGui::BeginGroup();
+        ImGui::Text("Debounced presses: %llu",static_cast<unsigned long long>(snapshot_.signals[13].bits));
+        ImGui::Text("Address counter:   %llu",static_cast<unsigned long long>(snapshot_.signals[7].bits));
+        ImGui::Text("ROM: %s",bench::value(snapshot_.signals[2]).c_str());
+        ImGui::Text("SDA resolved: %s",bench::value(snapshot_.signals[6]).c_str());
+        ImGui::Text("RTL drive: %s (oe=%u)",snapshot_.sda_oe?snapshot_.sda_o?"1":"0":"Z",snapshot_.sda_oe);
+        ImGui::TextDisabled("BTN2 displays switches; BTN4 blanks."); ImGui::EndGroup();
+        ImGui::TextDisabled("This panel is an external virtual device, not an onboard ZedBoard display.");
+        ImGui::EndChild(); ImGui::SameLine();
+        ImGui::BeginChild("Session",{0,0},ImGuiChildFlags_Borders);
+        ImGui::SeparatorText("Command outcomes");
+        ImGui::Text("Pending: %zu / %zu",controls_.queue.size(),bench::Controls::capacity);
+        ImGui::Text("Rejected: %llu",static_cast<unsigned long long>(controls_.rejected));
+        ImGui::Text("Session-loss outcomes: %llu",static_cast<unsigned long long>(controls_.lost));
+        ImGui::TextWrapped("%s",message_.c_str());
+        if(*snapshot_.diagnostic) ImGui::TextColored({1,.65f,.3f,1},"%s",snapshot_.diagnostic);
+        ImGui::SeparatorText("Execution");
+        ImGui::Text("Rendering: %.1f frames/s",io.Framerate);
+        ImGui::Text("Simulation: %.0f cycles/s",throughput_);
+        ImGui::TextWrapped("100 MHz model clock; host simulation throughput is independent of frame rate.");
+        ImGui::Text("C11 publications: %llu",static_cast<unsigned long long>(snapshot_.telemetry));
+        ImGui::Text("Snapshot skips: %llu",static_cast<unsigned long long>(snapshot_.dropped));
+        ImGui::TextWrapped("Capture: off (bounded IPC only)");
+        ImGui::SeparatorText("Signal meanings");
+        ImGui::TextWrapped("Green: 1   Dark: 0\nAmber: X   Blue: Z\nIndicators show worker snapshots. Requested controls remain pending until acknowledged.");
+        ImGui::Spacing(); ImGui::TextWrapped("Paused input commits at the next ps. Cold restart creates a fresh worker; no pending actions are replayed.");
+        ImGui::EndChild(); ImGui::End();
+    }
+    bool smoke(SDL_Window* window) {
+        if(smoke_.empty()) return false;
+        const auto now=monotonic_ns();
+        if(now-smoke_start_>30000000000ULL) throw Error("GUI smoke timeout stage="+std::to_string(stage_)+" "+message_);
+        if(frame_wait_) { --frame_wait_; return false; }
+        const bool ready=has_snapshot_ && controls_.queue.empty();
+        switch(stage_) {
+            case 0: if(ready && live()) { log("cold paused window"); screenshot_="cold"; mouse(window,"SW0",true); ++stage_; frame_wait_=2; } break;
+            case 1: mouse(window,"SW0",false); ++stage_; break;
+            case 2: if(ready && snapshot_.signals[16].bits==1) { log("mouse switch -> worker -> LED"); key(window,SDLK_1); key(window,SDLK_1); key(window,SDLK_3); key(window,SDLK_6); key(window,SDLK_8); ++stage_; } break;
+            case 3: if(ready && snapshot_.signals[16].bits==0xa5) { require(snapshot_.signals[18].bits==0xa5,"switch LEDs"); screenshot_="switches"; mouse(window,"BTN0",true); ++stage_; frame_wait_=2; } break;
+            case 4: if(ready && snapshot_.signals[17].bits==1) { key(window,SDLK_F6); ++stage_; } break;
+            case 5: if(ready && snapshot_.signals[13].bits==1) { require(snapshot_.signals[18].bits==0xa4,"debounced counter LED"); log("mouse hold + six cycles -> debounced count 1"); screenshot_="count"; mouse(window,"BTN0",false); ++stage_; } break;
+            case 6: if(ready && snapshot_.signals[17].bits==0) { key(window,SDLK_E,true); ++stage_; } break;
+            case 7: if(ready && snapshot_.signals[17].bits==4) { require(snapshot_.signals[20].bits==0x77 && snapshot_.signals[19].bits==0x6d,"external A5 display"); log("external seven-segment A5 confirmed"); screenshot_="external-panel"; key(window,SDLK_E,false); key(window,SDLK_F5); ++stage_; } break;
+            case 8: if(snapshot_.state==State::running) { pause_start_=now; key(window,SDLK_F8); ++stage_; } break;
+            case 9: if(ready && snapshot_.state==State::paused) { log("GUI pause responsiveness ns="+std::to_string(now-pause_start_)); previous_time_=snapshot_.time_ps; key(window,SDLK_F7); ++stage_; } break;
+            case 10: if(ready && snapshot_.time_ps>previous_time_) { log("edge step confirmed"); key(window,SDLK_F5); ++stage_; } break;
+            case 11: if(snapshot_.state==State::running) { old_generation_=snapshot_.generation; require(!kill(snapshot_.worker_pid,SIGKILL),"kill supervised worker"); ++stage_; } break;
+            case 12: if(client_ && has_snapshot_ && snapshot_.state==State::exited) { log("confirmed worker death; GUI remains responsive"); screenshot_="worker-exited"; key(window,SDLK_F9); ++stage_; } break;
+            case 13: if(ready && live() && snapshot_.generation!=old_generation_) { require(snapshot_.signals[16].bits==0 && snapshot_.signals[17].bits==0,"cold controls, no replay"); old_generation_=snapshot_.generation; log("cold restart new generation"); screenshot_="restarted"; controls_.command(Op::sda_drive,2); ++stage_; } break;
+            case 14: if(ready && snapshot_.state==State::faulted) { require(std::string(snapshot_.diagnostic).find("received X")!=std::string::npos,"binary RTL fault diagnostic"); log("faulted session shown; normal controls disabled"); screenshot_="faulted"; key(window,SDLK_F9); ++stage_; } break;
+            case 15: if(ready && live() && snapshot_.generation!=old_generation_) { log("cold restart after session fault"); key(window,SDLK_F10); ++stage_; } break;
+            case 16: if(client_ && has_snapshot_ && snapshot_.state==State::exited) { log("worker shutdown confirmed"); log("frames="+std::to_string(frames_)+" max_frame_gap_ns="+std::to_string(max_gap_)); screenshot_="shutdown"; ++stage_; frame_wait_=2; } break;
+            case 17: return true;
+        }
+        return false;
+    }
+    void capture(int width,int height) {
+        if(screenshot_.empty()) return;
+        std::vector<unsigned char> pixels(size_t(width)*height*3); glPixelStorei(GL_PACK_ALIGNMENT,1);
+        glReadPixels(0,0,width,height,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());
+        std::ofstream output(smoke_/(screenshot_+".ppm"),std::ios::binary); output<<"P6\n"<<width<<' '<<height<<"\n255\n";
+        for(int row=height-1;row>=0;--row) output.write(reinterpret_cast<char*>(pixels.data()+size_t(row)*width*3),width*3);
+        screenshot_.clear();
+    }
+    void log(const std::string& text) { if(observations_) observations_<<text<<std::endl; std::cout<<text<<std::endl; }
+private:
+    bool live() const { return client_ && ipc::load(client_->region().alive) && has_snapshot_ && snapshot_.boundary && snapshot_.state!=State::faulted && snapshot_.state!=State::exited; }
+    void require(bool ok,const std::string& text) { if(!ok) throw Error("GUI ASSERT "+text); }
+    void button(unsigned bit,bool down,bool keyboard) {
+        auto& source=keyboard?keyboard_:mouse_; const auto previous=source;
+        source=down?source|(1u<<bit):source&~(1u<<bit);
+        if(!controls_.button(bit,((keyboard_|mouse_)>>bit)&1)) source=previous;
+    }
+    void control_button(const char* label,Op op,uint64_t value=0) { if(ImGui::Button(label)) controls_.command(op,value); }
+    void hit(const std::string& name) { const auto a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax(); hits_[name]={(a.x+b.x)/2,(a.y+b.y)/2}; }
+    static ImU32 bit_color(const Value& value,unsigned bit) {
+        if(!value.width || (value.x>>bit)&1) return IM_COL32(238,177,68,255);
+        if((value.z>>bit)&1) return IM_COL32(83,164,240,255);
+        return (value.bits>>bit)&1?IM_COL32(61,224,154,255):IM_COL32(31,55,57,255);
+    }
+    static void digit(ImVec2 p,const Value& value) {
+        const ImVec2 positions[][2]{{{17,0},{80,10}},{{82,12},{92,59}},{{82,69},{92,116}},{{17,118},{80,128}},{{5,69},{15,116}},{{5,12},{15,59}},{{17,59},{80,69}}};
+        for(unsigned n=0;n<7;++n) ImGui::GetWindowDrawList()->AddRectFilled({p.x+positions[n][0].x,p.y+positions[n][0].y},{p.x+positions[n][1].x,p.y+positions[n][1].y},bit_color(value,n),3);
+    }
+    void mouse(SDL_Window* window,const std::string& widget,bool down) {
+        const auto p=hits_.at(widget); SDL_Event motion{}; motion.type=SDL_EVENT_MOUSE_MOTION; motion.motion.windowID=SDL_GetWindowID(window); motion.motion.x=p.x; motion.motion.y=p.y; SDL_PushEvent(&motion);
+        SDL_Event event{}; event.type=down?SDL_EVENT_MOUSE_BUTTON_DOWN:SDL_EVENT_MOUSE_BUTTON_UP;
+        event.button.windowID=SDL_GetWindowID(window); event.button.button=SDL_BUTTON_LEFT; event.button.down=down; event.button.x=p.x; event.button.y=p.y; SDL_PushEvent(&event);
+    }
+    static void key(SDL_Window* window,SDL_Keycode code,bool down=true) {
+        SDL_Event event{}; event.type=down?SDL_EVENT_KEY_DOWN:SDL_EVENT_KEY_UP; event.key.windowID=SDL_GetWindowID(window);
+        event.key.key=code; event.key.scancode=SDL_GetScancodeFromKey(code,nullptr); event.key.down=down; SDL_PushEvent(&event);
+        if(down && code!=SDLK_Q && code!=SDLK_W && code!=SDLK_E && code!=SDLK_R && code!=SDLK_T) key(window,code,false);
+    }
+    std::filesystem::path socket_,smoke_; std::unique_ptr<control::Client> client_;
+    std::future<std::unique_ptr<control::Client>> connecting_; bench::Controls controls_; Snapshot snapshot_;
+    uint64_t retry_{},retry_send_{},next_id_{1},frames_{},max_gap_{},last_frame_{monotonic_ns()},smoke_start_{monotonic_ns()},pause_start_{},previous_time_{},old_generation_{};
+    uint32_t keyboard_{},mouse_{}; bool has_snapshot_{}; double throughput_{}; unsigned stage_{},frame_wait_{};
+    std::string message_{"Connecting to supervisor"},screenshot_; std::map<std::string,ImVec2> hits_; std::ofstream observations_;
+};
+}
+int main(int argc,char** argv) {
+    try {
+        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke;
+        for(int n=1;n<argc;++n) {
+            const std::string arg=argv[n]; if((arg=="--socket" || arg=="--smoke") && n+1<argc) (arg=="--socket"?socket:smoke)=argv[++n];
+            else throw Error("usage: vzlab-bench [--socket PATH] [--smoke OUTPUT]");
+        }
+        if(!SDL_Init(SDL_INIT_VIDEO)) throw Error(SDL_GetError());
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE); SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
+        SDL_Window* window=SDL_CreateWindow("Virtual ZedBoard Lab — Native engineering bench",1160,800,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);
+        if(!window) throw Error(SDL_GetError());
+        SDL_SetWindowMinimumSize(window,1080,700);
+        SDL_GLContext context=SDL_GL_CreateContext(window); if(!context) throw Error(SDL_GetError());
+        SDL_GL_MakeCurrent(window,context); SDL_GL_SetSwapInterval(1);
+        IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGui::GetIO().IniFilename=nullptr;
+        ImFontConfig font; font.SizePixels=17; ImGui::GetIO().Fonts->AddFontDefault(&font);
+        ImGui::StyleColorsDark(); auto& style=ImGui::GetStyle(); style.WindowPadding={18,14}; style.ItemSpacing={10,12}; style.FrameRounding=4;
+        style.Colors[ImGuiCol_WindowBg]={.055f,.08f,.10f,1}; style.Colors[ImGuiCol_ChildBg]={.075f,.11f,.13f,1};
+        ImGui_ImplSDL3_InitForOpenGL(window,context); ImGui_ImplOpenGL3_Init("#version 330 core");
+        Bench bench(socket,smoke); bench.log(std::string("SDL driver=")+SDL_GetCurrentVideoDriver());
+        bench.log(std::string("OpenGL renderer=")+reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+        bench.log(std::string("OpenGL version=")+reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+        bool done=false;
+        while(!done) {
+            const auto frame_start=SDL_GetTicksNS(); SDL_Event event;
+            while(SDL_PollEvent(&event)) { ImGui_ImplSDL3_ProcessEvent(&event); bench.event(event); if(event.type==SDL_EVENT_QUIT) done=true; }
+            bench.tick(); ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSDL3_NewFrame(); ImGui::NewFrame(); bench.draw();
+            if(bench.smoke(window)) done=true;
+            ImGui::Render(); int width=0,height=0; SDL_GetWindowSizeInPixels(window,&width,&height);
+            glViewport(0,0,width,height); glClearColor(.04f,.06f,.08f,1); glClear(GL_COLOR_BUFFER_BIT);
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); bench.capture(width,height); SDL_GL_SwapWindow(window);
+            const auto elapsed=SDL_GetTicksNS()-frame_start; if(elapsed<16000000) SDL_DelayNS(16000000-elapsed);
+        }
+        ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplSDL3_Shutdown(); ImGui::DestroyContext();
+        SDL_GL_DestroyContext(context); SDL_DestroyWindow(window); SDL_Quit(); return 0;
+    } catch(const std::exception& e) { std::cerr<<"vzlab-bench: "<<e.what()<<'\n'; SDL_Quit(); return 1; }
+}

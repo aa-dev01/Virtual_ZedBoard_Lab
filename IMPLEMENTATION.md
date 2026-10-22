@@ -1,4 +1,4 @@
-# Virtual ZedBoard Lab — headless core and qualified VHDL slice
+# Virtual ZedBoard Lab — headless core and native engineering bench
 
 This is the project entry point for the **new headless implementation**. The four
 original handoff/audit documents, including the original `README.md`, are preserved.
@@ -22,5 +22,9 @@ and ABI claims are not counted as current verification.
 
 The VHDL ingestion and public device plugin slices of Phase 1B are implemented;
 see [VHDL build and qualification](docs/VHDL.md), [observed VHDL results](docs/VHDL_RESULTS.md)
-and [public C ABI, lifecycle and validation](docs/PLUGINS.md). The native bench and shared-memory
-IPC remain Phase 1C. There is no GUI, ARM/QEMU, or physical-board fidelity claim here.
+and [public C ABI, lifecycle and validation](docs/PLUGINS.md). Reviewed Phase 1B
+is merged into `stable`. Phase 1C's native bench, supervised simulation worker
+and shared-memory IPC are implemented on `feat/native-bench-ipc`; see
+[contracts and launch commands](docs/PHASE1C.md) and
+[actual validation results](docs/NATIVE_BENCH_RESULTS.md). PR #3 remains unmerged
+for independent review. ARM/QEMU and physical-board fidelity remain outside scope.

@@ -109,6 +109,8 @@ def input_files(model, build):
                'cmake/Plugins.cmake', 'tools/plugin_provenance.py']
     project += [str(p.relative_to(ROOT)) for p in (ROOT / 'include').rglob('*.h')]
     project += [str(p.relative_to(ROOT)) for p in (ROOT / 'plugins').rglob('*.c')]
+    project += [str(p.relative_to(ROOT)) for p in (ROOT / 'cmake').glob('*.cmake')]
+    project += ['desktop-dependencies.lock.json']
     if model == 'runner':
         project += ['apps/plsim/vhdl_runner.cpp']
         project += [str(p.relative_to(ROOT)) for p in (ROOT / 'src').rglob('*') if p.suffix in ['.cpp', '.hpp', '.h']]

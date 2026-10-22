@@ -1,0 +1,1412 @@
+$ ctest --preset vhdl-release --verbose --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/native-bench/final/vhdl-release/tests.xml
+UpdateCTestConfiguration  from :/home/abdullah/projects/Virtual_ZedBoard_Lab/DartConfiguration.tcl
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 40
+        Start  40: plugin.feedback.devices-first
+
+40: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "feedback.devices-first" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+40: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+40: Test timeout computed to be: 15
+test 39
+        Start  39: plugin.feedback
+
+39: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+39: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+39: Test timeout computed to be: 15
+test 87
+        Start  87: vhdl.hardening.lifecycle
+
+87: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/vhdl_hardening_tests.py" "--group" "lifecycle" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+87: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+87: Test timeout computed to be: 60
+test 88
+        Start  88: vhdl.hardening.provenance
+
+88: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/vhdl_hardening_tests.py" "--group" "provenance" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+88: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+88: Test timeout computed to be: 60
+40: 
+40:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+40:         Copyright (c) 1996-2025 by all Contributors,
+40:         ALL RIGHTS RESERVED
+39: 
+39:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+39:         Copyright (c) 1996-2025 by all Contributors,
+39:         ALL RIGHTS RESERVED
+40: PASS public plugin feedback.devices-first
+  1/108 Test  #40: plugin.feedback.devices-first ..............   Passed    0.00 sec
+test 72
+        Start  72: vhdl.counter-debounce
+
+72: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "counter-debounce" "--model" "debounce" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification"
+72: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+72: Test timeout computed to be: 45
+39: PASS public plugin feedback
+  2/108 Test  #39: plugin.feedback ............................   Passed    0.00 sec
+test 75
+        Start  75: vhdl.feedback
+
+75: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "feedback" "--model" "core" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification"
+75: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+75: Test timeout computed to be: 45
+75: PASS feedback/core: 18 startup runs, 602 boundaries each; 0 rejected; fixture-qualified
+  3/108 Test  #75: vhdl.feedback ..............................   Passed    0.75 sec
+test 81
+        Start  81: vhdl.detect.debounce
+
+81: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "counter-debounce" "--model" "bad_debounce" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification" "--negative"
+81: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+81: Test timeout computed to be: 45
+72: PASS counter-debounce/debounce: 18 startup runs, 880 boundaries each; 0 rejected; fixture-qualified
+  4/108 Test  #72: vhdl.counter-debounce ......................   Passed    0.90 sec
+test 84
+        Start  84: vhdl.diagnostics
+
+84: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl_diagnostics.py" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification/diagnostics"
+84: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+84: Test timeout computed to be: 20
+88: PASS provenance rejects claimed model: model
+88: PASS provenance rejects claimed status: status
+88: PASS provenance rejects claimed top: top
+88: PASS provenance rejects claimed generics: generics
+88: PASS provenance rejects claimed sources: sources
+88: PASS provenance rejects claimed ghdl: ghdl
+88: PASS provenance rejects claimed ghdl_tool: ghdl_tool
+88: PASS provenance rejects claimed ghdl_lock: ghdl_lock
+88: PASS provenance rejects claimed commands: commands
+88: PASS provenance rejects claimed netlist_sha256: netlist_sha256
+88: PASS provenance rejects claimed audit_sha256: audit_sha256
+88: PASS provenance rejects claimed contract_sha256: contract_sha256
+88: PASS provenance rejects model.v: netlist_sha256
+88: PASS provenance rejects audit.json: audit_sha256
+88: PASS provenance rejects frontend.xml: frontend_sha256
+88: PASS provenance rejects different-build netlist with updated metadata: generated input
+88: PASS provenance rejects changed audit with updated metadata: generated input
+88: PASS provenance rejects designs/vhdl/semantic_core.vhd: unreviewed source content
+88: PASS provenance rejects designs/vhdl/contracts.json: contract_sha256
+88: PASS provenance rejects src/model/fixture.cpp: project input src/model/fixture.cpp
+88: PASS provenance rejects src/model/private_abi.h: project input src/model/private_abi.h
+88: PASS provenance rejects src/model/exports.map: project input src/model/exports.map
+88: PASS provenance rejects generated C++: generated input
+88: PASS provenance rejects swapped DSO: core artifact_sha256
+88: PASS provenance rejects swapped runner: runner artifact_sha256
+88: PASS provenance rejects pinned GHDL bytes: pinned GHDL executable SHA-256
+88: PASS provenance rejects actual compiler command: core compile_commands
+88: PASS provenance rejects different-build record: core model
+88: PASS provenance rejects different-build inputs: build inputs model
+88: PASS provenance rejects edited build inputs: build inputs identity
+88: PASS provenance rejects rehashed inputs and record: compiled build identity
+88: PASS standalone native reference rejects changed executable and version
+88: PASS coherent build, 31 independent provenance/artifact mutations, no rejected attempt starts simulation
+  5/108 Test  #88: vhdl.hardening.provenance ..................   Passed    1.19 sec
+test 78
+        Start  78: vhdl.detect.combinational
+
+78: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "feedback" "--model" "bad_feedback" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification" "--negative"
+78: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+78: Test timeout computed to be: 45
+84: PASS GHDL AST diagnostics, native implicit startup/metavalue probes, and unreviewed-source rejection
+  6/108 Test  #84: vhdl.diagnostics ...........................   Passed    0.49 sec
+test 77
+        Start  77: vhdl.detect.counter-step
+
+77: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "feedback" "--model" "bad_step" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification" "--negative"
+77: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+77: Test timeout computed to be: 45
+81: PASS counter-debounce/bad_debounce: 18 startup runs, 880 boundaries each; 18 rejected; defect-detected
+  7/108 Test  #81: vhdl.detect.debounce .......................   Passed    0.75 sec
+test 74
+        Start  74: vhdl.reset
+
+74: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "reset" "--model" "core" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification"
+74: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+74: Test timeout computed to be: 45
+78: PASS feedback/bad_feedback: 18 startup runs, 602 boundaries each; 18 rejected; defect-detected
+  8/108 Test  #78: vhdl.detect.combinational ..................   Passed    0.62 sec
+test 73
+        Start  73: vhdl.initialization
+
+73: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "initialization" "--model" "initialization" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification"
+73: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+73: Test timeout computed to be: 45
+77: PASS feedback/bad_step: 18 startup runs, 602 boundaries each; 18 rejected; defect-detected
+  9/108 Test  #77: vhdl.detect.counter-step ...................   Passed    0.59 sec
+test 76
+        Start  76: vhdl.open-drain
+
+76: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "open-drain" "--model" "core" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification"
+76: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+76: Test timeout computed to be: 45
+74: PASS reset/core: 18 startup runs, 80 boundaries each; 0 rejected; fixture-qualified
+ 10/108 Test  #74: vhdl.reset .................................   Passed    0.58 sec
+test 79
+        Start  79: vhdl.detect.open-drain
+
+79: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "open-drain" "--model" "bad_od" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification" "--negative"
+79: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+79: Test timeout computed to be: 45
+73: PASS initialization/initialization: 18 startup runs, 100 boundaries each; 0 rejected; fixture-qualified
+ 11/108 Test  #73: vhdl.initialization ........................   Passed    0.54 sec
+test 104
+        Start 104: bench.qualify
+
+104: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/bench_qualification.py" "qualify" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+104: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+104: Test timeout computed to be: 90
+76: PASS open-drain/core: 18 startup runs, 50 boundaries each; 0 rejected; fixture-qualified
+ 12/108 Test  #76: vhdl.open-drain ............................   Passed    0.45 sec
+test 80
+        Start  80: vhdl.detect.reset
+
+80: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "reset" "--model" "bad_reset" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification" "--negative"
+80: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+80: Test timeout computed to be: 45
+79: PASS open-drain/bad_od: 18 startup runs, 50 boundaries each; 18 rejected; defect-detected
+ 13/108 Test  #79: vhdl.detect.open-drain .....................   Passed    0.46 sec
+test 82
+        Start  82: vhdl.detect.initialization
+
+82: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "initialization" "--model" "bad_initializer" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification" "--negative"
+82: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+82: Test timeout computed to be: 45
+104: PASS qualify 18 initialization runs; 20520 production-path signal comparisons
+80: PASS reset/bad_reset: 18 startup runs, 80 boundaries each; 18 rejected; defect-detected
+ 14/108 Test #104: bench.qualify ..............................   Passed    0.57 sec
+test 83
+        Start  83: vhdl.detect.reference-unknown
+
+83: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "qualify" "--case" "unknown-reference" "--model" "unknown_reference" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification" "--negative"
+83: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+83: Test timeout computed to be: 45
+ 15/108 Test  #80: vhdl.detect.reset ..........................   Passed    0.49 sec
+test 86
+        Start  86: vhdl.contention
+
+86: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/vhdl.py" "contention" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--output" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vhdl_qualification"
+86: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+86: Test timeout computed to be: 20
+82: PASS initialization/bad_initializer: 18 startup runs, 100 boundaries each; 18 rejected; defect-detected
+ 16/108 Test  #82: vhdl.detect.initialization .................   Passed    0.48 sec
+test 67
+        Start  67: plugin.external-c11
+
+67: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugin_boundary.py" "external" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release" "--compiler" "/usr/sbin/cc" "--ubsan" "OFF"
+67: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+67: Test timeout computed to be: 45
+67: PASS independently compiled strict C11 DSO loads and passes 300-edge real RTL feedback oracle
+67: compiler: /usr/sbin/cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -fPIC -shared -fvisibility=hidden -I /home/abdullah/projects/Virtual_ZedBoard_Lab/include /home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/rom/rom.c -Wl,--version-script=/home/abdullah/projects/Virtual_ZedBoard_Lab/src/plugin/exports.map -o /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/external-c11-o3wirope/external-rom.so
+ 17/108 Test  #67: plugin.external-c11 ........................   Passed    0.20 sec
+test 94
+        Start  94: ipc.responsive
+
+94: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "responsive" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+94: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+94: Test timeout computed to be: 20
+94: worker_started pid=99268 generation=15021277467685148881
+94: 
+94:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+94:         Copyright (c) 1996-2025 by all Contributors,
+94:         ALL RIGHTS RESERVED
+87: PASS feedback/core: 18 startup runs, 602 boundaries each; 0 rejected; fixture-qualified
+87: PASS lifecycle corrupt-fast-output at fast-zero-1: failed current manifest; prior bundle unchanged
+87: PASS lifecycle child-exit at fast-zero-1: failed current manifest; prior bundle unchanged
+87: PASS lifecycle child-exit at reference-analyze: failed current manifest; prior bundle unchanged
+87: PASS lifecycle child-exit at reference-elaborate: failed current manifest; prior bundle unchanged
+87: PASS lifecycle child-exit at reference-run: failed current manifest; prior bundle unchanged
+87: PASS lifecycle child-timeout at fast-zero-1: failed current manifest; prior bundle unchanged
+87: PASS lifecycle child-timeout at reference-run: failed current manifest; prior bundle unchanged
+87: PASS lifecycle launch-error at fast-zero-1: failed current manifest; prior bundle unchanged
+87: PASS lifecycle swapped real DSO: rejected before simulation; prior success unchanged
+87: PASS feedback/core: 18 startup runs, 602 boundaries each; 0 rejected; fixture-qualified
+87: PASS coherent retry, complete evidence hashes, legacy import, concurrent-attempt exclusion and interruption state
+ 18/108 Test  #87: vhdl.hardening.lifecycle ...................   Passed    3.30 sec
+test 105
+        Start 105: bench.detect-broken
+
+105: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/bench_qualification.py" "detect-broken" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+105: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+105: Test timeout computed to be: 90
+86: PASS native VHDL contention resolves X; binary fast model faults before publication
+ 19/108 Test  #86: vhdl.contention ............................   Passed    0.41 sec
+test 68
+        Start  68: plugin.provenance
+
+68: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugin_boundary.py" "provenance" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+68: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+68: Test timeout computed to be: 20
+94: worker_reaped pid=99268 wait_status=0 graceful=1
+94: pause_latency_ns min=83346 median=157519 max=299098
+94: shutdown_latency_ns=75413
+94: PASS cross-process IPC responsive
+ 20/108 Test  #94: ipc.responsive .............................   Passed    0.14 sec
+test 101
+        Start 101: ipc.cycles
+
+101: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "cycles" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+101: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+101: Test timeout computed to be: 20
+101: worker_started pid=99299 generation=4284518285904674444
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+83: PASS unknown-reference/unknown_reference: 18 startup runs, 30 boundaries each; 18 rejected; defect-detected
+ 21/108 Test  #83: vhdl.detect.reference-unknown ..............   Passed    0.46 sec
+test 108
+        Start 108: ipc.build-provenance
+
+108: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/phase1c_provenance.py" "verify" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+108: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+108: Test timeout computed to be: 30
+101: worker_reaped pid=99299 wait_status=0 graceful=1
+101: worker_started pid=99307 generation=3855214932205356318
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99307 wait_status=0 graceful=1
+101: worker_started pid=99311 generation=10162880720258028662
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99311 wait_status=0 graceful=1
+101: worker_started pid=99313 generation=4729908180425620055
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99313 wait_status=0 graceful=1
+101: worker_started pid=99315 generation=17254020426689479195
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99315 wait_status=0 graceful=1
+101: worker_started pid=99317 generation=15579250037402391992
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99317 wait_status=0 graceful=1
+101: worker_started pid=99319 generation=2682160053508622827
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99319 wait_status=0 graceful=1
+101: worker_started pid=99321 generation=9920060726532409553
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99321 wait_status=0 graceful=1
+101: worker_started pid=99323 generation=13352958900135199172
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99323 wait_status=0 graceful=1
+101: worker_started pid=99325 generation=15569832459346594180
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99325 wait_status=0 graceful=1
+101: worker_started pid=99327 generation=9457529108005783252
+68: PASS all C DSO receipts verified; changed public header and swapped compiled plugin rejected
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+105: PASS detect-broken 1 initialization runs; 0 production-path signal comparisons
+101: worker_reaped pid=99327 wait_status=0 graceful=1
+101: worker_started pid=99328 generation=11991486656919547291
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99328 wait_status=0 graceful=1
+101: worker_started pid=99330 generation=7979053219385833221
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99330 wait_status=0 graceful=1
+ 22/108 Test #105: bench.detect-broken ........................   Passed    0.12 sec
+test 89
+        Start  89: vhdl.hardening.timing
+
+89: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/vhdl_hardening_tests.py" "--group" "timing" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+89: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+89: Test timeout computed to be: 60
+101: worker_started pid=99331 generation=17813603264617537383
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99331 wait_status=0 graceful=1
+101: worker_started pid=99334 generation=9359433015060621463
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99334 wait_status=0 graceful=1
+101: worker_started pid=99335 generation=4244032829120141878
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99335 wait_status=0 graceful=1
+101: worker_started pid=99337 generation=14400595949022375409
+ 23/108 Test  #68: plugin.provenance ..........................   Passed    0.09 sec
+test 66
+        Start  66: plugin.symbols-and-order
+
+66: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugin_boundary.py" "symbols" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+66: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+66: Test timeout computed to be: 15
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99337 wait_status=0 graceful=1
+101: worker_started pid=99339 generation=6985168401037672780
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99339 wait_status=0 graceful=1
+101: worker_started pid=99341 generation=13880469294923427189
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99341 wait_status=0 graceful=1
+101: worker_started pid=99342 generation=3412558920220484044
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99342 wait_status=0 graceful=1
+101: worker_started pid=99343 generation=416787725660215255
+101: 
+101:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+101:         Copyright (c) 1996-2025 by all Contributors,
+101:         ALL RIGHTS RESERVED
+101: worker_reaped pid=99343 wait_status=0 graceful=1
+101: PASS cross-process IPC cycles
+89: PASS reject both edge polarities (5/15/25 and 10/20/30 ps); adjacent off-edge times and all existing schedules accepted
+ 24/108 Test #101: ipc.cycles .................................   Passed    0.11 sec
+test 29
+        Start  29: integration.model-symbols
+
+29: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "symbols" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+29: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+29: Test timeout computed to be: 10
+108: PASS 5 Phase 1C source/compiler/generated/linked-artifact receipts
+ 25/108 Test  #89: vhdl.hardening.timing ......................   Passed    0.07 sec
+test 96
+        Start  96: ipc.slow-reader
+
+96: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "slow-reader" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+96: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+96: Test timeout computed to be: 20
+96: worker_started pid=99352 generation=3826145169518884347
+96: 
+96:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+96:         Copyright (c) 1996-2025 by all Contributors,
+96:         ALL RIGHTS RESERVED
+ 26/108 Test #108: ipc.build-provenance .......................   Passed    0.11 sec
+test 107
+        Start 107: bench.process-link-boundary
+
+107: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/bench_boundary.py" "--build" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+107: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+107: Test timeout computed to be: 10
+29: PASS exactly one private model export; generated types/runtime remain hidden
+66: PASS one exported public entry per real C DSO; byte-identical feedback construction-order traces
+ 27/108 Test  #29: integration.model-symbols ..................   Passed    0.04 sec
+test 24
+        Start  24: safety.oscillation
+
+24: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "zero-time oscillation" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests" "oscillation" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "none"
+24: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+24: Test timeout computed to be: 12
+ 28/108 Test  #66: plugin.symbols-and-order ...................   Passed    0.09 sec
+test 30
+        Start  30: integration.console
+
+30: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "console" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plsim" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/test-traces"
+30: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+30: Test timeout computed to be: 15
+96: worker_reaped pid=99352 wait_status=0 graceful=1
+96: PASS cross-process IPC slow-reader
+ 29/108 Test  #96: ipc.slow-reader ............................   Passed    0.03 sec
+test 102
+        Start 102: ipc.disconnect
+
+102: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "disconnect" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+102: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+102: Test timeout computed to be: 20
+102: worker_started pid=99370 generation=2011474107790007788
+102: 
+102:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+102:         Copyright (c) 1996-2025 by all Contributors,
+102:         ALL RIGHTS RESERVED
+107: PASS bench, controller and client probe do not link SystemC; simulation worker does
+24: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+24:         Copyright (c) 1996-2025 by all Contributors,
+24:         ALL RIGHTS RESERVED
+24: semantic failure: zero-time oscillation: net-activity budget 4096 exceeded at 0 ps; recent nets: loop loop loop loop loop loop loop loop loop loop loop loop loop loop loop loop
+24: PASS expected rejection: zero-time oscillation
+ 30/108 Test #107: bench.process-link-boundary ................   Passed    0.05 sec
+test 28
+        Start  28: integration.trace-and-construction-order
+
+28: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "order" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plsim" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/test-traces"
+28: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+28: Test timeout computed to be: 15
+ 31/108 Test  #24: safety.oscillation .........................   Passed    0.02 sec
+test 26
+        Start  26: safety.unknown-z
+
+26: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "binary RTL input sda received Z" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests" "unknown-z" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "none"
+26: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+26: Test timeout computed to be: 12
+30: PASS console run/pause/snapshot/admission/step/resume/export and batch argument checks
+102: client_lost sendmsg: Broken pipe
+102: client_lost sendmsg: Broken pipe
+102: client_lost sendmsg: Broken pipe
+ 32/108 Test  #30: integration.console ........................   Passed    0.03 sec
+test 22
+        Start  22: sensitivity.pre-edge
+
+22: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT post-edge stimulus" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests" "coincident" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "pre-edge"
+22: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+22: Test timeout computed to be: 12
+102: worker_reaped pid=99370 wait_status=0 graceful=1
+102: PASS cross-process IPC disconnect
+ 33/108 Test #102: ipc.disconnect .............................   Passed    0.03 sec
+test 25
+        Start  25: safety.unknown-x
+
+25: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "binary RTL input sda received X" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests" "unknown-x" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "none"
+25: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+25: Test timeout computed to be: 12
+26: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+26:         Copyright (c) 1996-2025 by all Contributors,
+26:         ALL RIGHTS RESERVED
+26: semantic failure: Error: (E549) uncaught exception: binary RTL input sda received Z at 0 ps
+26: In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+26: In process: rtl_adapter.evaluate @ 0 s
+26: PASS expected rejection: binary RTL input sda received Z
+28: PASS identical canonical traces across construction orders: 333 raw transitions
+ 34/108 Test  #26: safety.unknown-z ...........................   Passed    0.02 sec
+test 65
+        Start  65: plugin.detect.bad-od
+
+65: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT plugin release" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests" "open-drain" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_bad_od.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+65: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+65: Test timeout computed to be: 20
+22: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+22:         Copyright (c) 1996-2025 by all Contributors,
+22:         ALL RIGHTS RESERVED
+22: semantic failure: ASSERT post-edge stimulus at first edge: expected 0, got 1
+22: PASS expected rejection: ASSERT post-edge stimulus
+ 35/108 Test  #28: integration.trace-and-construction-order ...   Passed    0.03 sec
+test 23
+        Start  23: sensitivity.missing-async-reset
+
+23: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT async reset" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests" "reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "no-reset"
+23: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+23: Test timeout computed to be: 12
+ 36/108 Test  #22: sensitivity.pre-edge .......................   Passed    0.02 sec
+test 64
+        Start  64: plugin.detect.bad-rom
+
+64: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT plugin ROM" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests" "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_bad_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+64: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+64: Test timeout computed to be: 20
+25: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+25:         Copyright (c) 1996-2025 by all Contributors,
+25:         ALL RIGHTS RESERVED
+25: semantic failure: Error: (E549) uncaught exception: binary RTL input sda received X at 7 ps
+25: In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+25: In process: rtl_adapter.evaluate @ 7 ps
+25: PASS expected rejection: binary RTL input sda received X
+ 37/108 Test  #25: safety.unknown-x ...........................   Passed    0.02 sec
+test 21
+        Start  21: sensitivity.clock-skew
+
+21: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT cross_capture" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests" "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "skew"
+21: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+21: Test timeout computed to be: 12
+65: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+65:         Copyright (c) 1996-2025 by all Contributors,
+65:         ALL RIGHTS RESERVED
+65: ASSERT plugin release restores pull-up expected=1 actual=0
+65: PASS expected rejection: ASSERT plugin release
+23: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+23:         Copyright (c) 1996-2025 by all Contributors,
+23:         ALL RIGHTS RESERVED
+23: semantic failure: ASSERT async reset between clock edges: expected 0, got 1
+23: PASS expected rejection: ASSERT async reset
+ 38/108 Test  #65: plugin.detect.bad-od .......................   Passed    0.02 sec
+test 95
+        Start  95: ipc.pressure
+
+95: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "pressure" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+95: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+95: Test timeout computed to be: 20
+64: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+64:         Copyright (c) 1996-2025 by all Contributors,
+64:         ALL RIGHTS RESERVED
+64: ASSERT plugin ROM cold setup expected=7 actual=6
+64: PASS expected rejection: ASSERT plugin ROM
+ 39/108 Test  #23: sensitivity.missing-async-reset ............   Passed    0.02 sec
+test 20
+        Start  20: sensitivity.one-eval
+
+20: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT comb" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests" "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "one-eval"
+20: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+20: Test timeout computed to be: 12
+95: worker_started pid=99402 generation=12449857738977682144
+95: 
+95:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+95:         Copyright (c) 1996-2025 by all Contributors,
+95:         ALL RIGHTS RESERVED
+ 40/108 Test  #64: plugin.detect.bad-rom ......................   Passed    0.03 sec
+test 27
+        Start  27: safety.contention
+
+27: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "binary RTL input sda received X" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests" "contention" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "none"
+27: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+27: Test timeout computed to be: 12
+21: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+21:         Copyright (c) 1996-2025 by all Contributors,
+21:         ALL RIGHTS RESERVED
+21: semantic failure: ASSERT cross_capture two-flop latency: expected 0, got 1
+21: PASS expected rejection: ASSERT cross_capture
+ 41/108 Test  #21: sensitivity.clock-skew .....................   Passed    0.03 sec
+test 97
+        Start  97: ipc.failure-restart
+
+97: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "failure-restart" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+97: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+97: Test timeout computed to be: 20
+97: worker_started pid=99409 generation=3434451340836014196
+97: 
+97:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+97:         Copyright (c) 1996-2025 by all Contributors,
+97:         ALL RIGHTS RESERVED
+20: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+20:         Copyright (c) 1996-2025 by all Contributors,
+20:         ALL RIGHTS RESERVED
+20: semantic failure: ASSERT comb initialization after feedback settling: expected 162, got 165
+20: PASS expected rejection: ASSERT comb
+95: worker_reaped pid=99402 wait_status=0 graceful=1
+95: PASS cross-process IPC pressure
+ 42/108 Test  #95: ipc.pressure ...............................   Passed    0.03 sec
+test 99
+        Start  99: ipc.startup-failure
+
+99: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "startup-failure" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+99: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+99: Test timeout computed to be: 20
+ 43/108 Test  #20: sensitivity.one-eval .......................   Passed    0.03 sec
+test 85
+        Start  85: vhdl.comparator-rules
+
+85: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/vhdl_compare_tests.py"
+85: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+85: Test timeout computed to be: 10
+99: worker_started pid=99414 generation=16434322465069740985
+99: 
+99:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+99:         Copyright (c) 1996-2025 by all Contributors,
+99:         ALL RIGHTS RESERVED
+27: SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+27:         Copyright (c) 1996-2025 by all Contributors,
+27:         ALL RIGHTS RESERVED
+27: semantic failure: Error: (E549) uncaught exception: binary RTL input sda received X at 7 ps
+27: In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+27: In process: rtl_adapter.evaluate @ 7 ps
+27: PASS expected rejection: binary RTL input sda received X
+99: vzlab-plsim: cannot load compiled model /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/missing-model-99410.so: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/missing-model-99410.so: cannot open shared object file: No such file or directory
+99: worker_exit pid=99414 wait_status=256
+97: worker_exit pid=99409 wait_status=9
+97: worker_started pid=99415 generation=8822987451678022621
+97: 
+97:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+97:         Copyright (c) 1996-2025 by all Contributors,
+97:         ALL RIGHTS RESERVED
+ 44/108 Test  #27: safety.contention ..........................   Passed    0.04 sec
+test 98
+        Start  98: ipc.fault-cleanup
+
+98: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "fault-cleanup" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+98: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+98: Test timeout computed to be: 20
+97: worker_reaped pid=99415 wait_status=0 graceful=1
+97: PASS cross-process IPC failure-restart
+ 45/108 Test  #97: ipc.failure-restart ........................   Passed    0.03 sec
+test 93
+        Start  93: ipc.ack-pressure
+
+93: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "ack-pressure" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+93: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+93: Test timeout computed to be: 20
+98: worker_started pid=99419 generation=3929036024116040904
+93: 
+93:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+93:         Copyright (c) 1996-2025 by all Contributors,
+93:         ALL RIGHTS RESERVED
+98: 
+98:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+98:         Copyright (c) 1996-2025 by all Contributors,
+98:         ALL RIGHTS RESERVED
+99: worker_started pid=99421 generation=6956108536543451584
+99: 
+99:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+99:         Copyright (c) 1996-2025 by all Contributors,
+99:         ALL RIGHTS RESERVED
+99: worker_reaped pid=99421 wait_status=0 graceful=1
+99: PASS cross-process IPC startup-failure
+85: PASS strict U/X/W/Z, role-specific release/contention, explicit dont-care, strength policy and comparator sensitivity
+ 46/108 Test  #99: ipc.startup-failure ........................   Passed    0.03 sec
+test 8
+        Start   8: semantic.pause-before-reset
+
+8: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "pause-before-reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+8: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+8: Test timeout computed to be: 10
+8: 
+8:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+8:         Copyright (c) 1996-2025 by all Contributors,
+8:         ALL RIGHTS RESERVED
+ 47/108 Test  #85: vhdl.comparator-rules ......................   Passed    0.03 sec
+test 7
+        Start   7: semantic.pause
+
+7: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "pause" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+7: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+7: Test timeout computed to be: 10
+7: 
+7:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+7:         Copyright (c) 1996-2025 by all Contributors,
+7:         ALL RIGHTS RESERVED
+98: worker_reaped pid=99419 wait_status=0 graceful=1
+98: PASS cross-process IPC fault-cleanup
+ 48/108 Test  #98: ipc.fault-cleanup ..........................   Passed    0.02 sec
+test 100
+        Start 100: ipc.supervisor-exit-order
+
+100: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "supervisor-exit-order" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+100: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+100: Test timeout computed to be: 20
+93: PASS cross-process IPC ack-pressure
+ 49/108 Test  #93: ipc.ack-pressure ...........................   Passed    0.02 sec
+test 103
+        Start 103: ipc.detect-broken-ownership
+
+103: Test command: /home/abdullah/.local/bin/python3.11 "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py" "reject" "--contains" "ASSERT snapshot ownership" "--" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests" "broken-ownership" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+103: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+103: Test timeout computed to be: 10
+100: worker_started pid=99427 generation=103543809079272865
+100: 
+100:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+100:         Copyright (c) 1996-2025 by all Contributors,
+100:         ALL RIGHTS RESERVED
+8: PASS pause-before-reset
+ 50/108 Test   #8: semantic.pause-before-reset ................   Passed    0.02 sec
+test 90
+        Start  90: ipc.atomic
+
+90: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "atomic" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+90: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+90: Test timeout computed to be: 20
+7: PASS pause
+ 51/108 Test   #7: semantic.pause .............................   Passed    0.02 sec
+test 50
+        Start  50: plugin.contention
+
+50: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "contention" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+50: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+50: Test timeout computed to be: 15
+50: 
+50:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+50:         Copyright (c) 1996-2025 by all Contributors,
+50:         ALL RIGHTS RESERVED
+50: PASS public plugin contention
+ 52/108 Test  #50: plugin.contention ..........................   Passed    0.00 sec
+test 4
+        Start   4: semantic.feedback
+
+4: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+4: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+4: Test timeout computed to be: 10
+90: cross_process_records=20000 counters_wrapped=1
+90: PASS cross-process IPC atomic
+ 53/108 Test  #90: ipc.atomic .................................   Passed    0.01 sec
+test 16
+        Start  16: semantic.feedback.devices-first
+
+16: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "feedback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "none" "devices-first"
+16: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+16: Test timeout computed to be: 10
+4: 
+4:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+4:         Copyright (c) 1996-2025 by all Contributors,
+4:         ALL RIGHTS RESERVED
+16: 
+16:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+16:         Copyright (c) 1996-2025 by all Contributors,
+16:         ALL RIGHTS RESERVED
+4: PASS feedback
+ 54/108 Test   #4: semantic.feedback ..........................   Passed    0.00 sec
+test 37
+        Start  37: plugin.owner-thread
+
+37: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "owner-thread" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+37: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+37: Test timeout computed to be: 15
+103: ASSERT snapshot ownership prevents overwrite
+103: ASSERT child process result
+103: PASS expected rejection: ASSERT snapshot ownership
+16: PASS feedback
+ 55/108 Test  #16: semantic.feedback.devices-first ............   Passed    0.00 sec
+test 31
+        Start  31: plugin.loader
+
+31: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "loader" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+31: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+31: Test timeout computed to be: 15
+37: 
+37:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+37:         Copyright (c) 1996-2025 by all Contributors,
+37:         ALL RIGHTS RESERVED
+100: worker_exit pid=99427 wait_status=9
+37: PASS public plugin owner-thread
+31: 
+31:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+31:         Copyright (c) 1996-2025 by all Contributors,
+31:         ALL RIGHTS RESERVED
+ 56/108 Test  #37: plugin.owner-thread ........................   Passed    0.00 sec
+test 34
+        Start  34: plugin.rollback
+
+34: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "rollback" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+34: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+34: Test timeout computed to be: 15
+31: PASS public plugin loader
+100: PASS cross-process IPC supervisor-exit-order
+ 57/108 Test  #31: plugin.loader ..............................   Passed    0.00 sec
+ 58/108 Test #100: ipc.supervisor-exit-order ..................   Passed    0.02 sec
+test 58
+        Start  58: plugin.postedge
+
+58: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "postedge" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+58: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+58: Test timeout computed to be: 15
+test 38
+        Start  38: plugin.cold
+
+38: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "cold" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+38: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+38: Test timeout computed to be: 15
+34: 
+34:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+34:         Copyright (c) 1996-2025 by all Contributors,
+34:         ALL RIGHTS RESERVED
+34: PASS public plugin rollback
+ 59/108 Test #103: ipc.detect-broken-ownership ................   Passed    0.02 sec
+test 54
+        Start  54: plugin.capacity
+
+54: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "capacity" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+54: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+54: Test timeout computed to be: 15
+ 60/108 Test  #34: plugin.rollback ............................   Passed    0.00 sec
+58: 
+58:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+58:         Copyright (c) 1996-2025 by all Contributors,
+58:         ALL RIGHTS RESERVED
+58: PASS public plugin postedge
+38: 
+38:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+38:         Copyright (c) 1996-2025 by all Contributors,
+38:         ALL RIGHTS RESERVED
+test 52
+        Start  52: plugin.batch
+
+52: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "batch" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+52: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+52: Test timeout computed to be: 15
+38: PASS public plugin cold
+54: 
+54:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+54:         Copyright (c) 1996-2025 by all Contributors,
+54:         ALL RIGHTS RESERVED
+ 61/108 Test  #58: plugin.postedge ............................   Passed    0.00 sec
+test 48
+        Start  48: plugin.unknown
+
+48: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "unknown" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+48: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+48: Test timeout computed to be: 15
+ 62/108 Test  #38: plugin.cold ................................   Passed    0.00 sec
+54: PASS public plugin capacity
+52: 
+52:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+52:         Copyright (c) 1996-2025 by all Contributors,
+52:         ALL RIGHTS RESERVED
+test 71
+        Start  71: plugin.demo
+
+71: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-device-demo "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/device-demo.csv"
+71: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+71: Test timeout computed to be: 10
+ 63/108 Test  #54: plugin.capacity ............................   Passed    0.00 sec
+52: PASS public plugin batch
+48: 
+48:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+48:         Copyright (c) 1996-2025 by all Contributors,
+48:         ALL RIGHTS RESERVED
+test 49
+        Start  49: plugin.released
+
+49: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "released" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+49: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+49: Test timeout computed to be: 15
+ 64/108 Test  #52: plugin.batch ...............................   Passed    0.00 sec
+48: PASS public plugin unknown
+71: 
+71:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+71:         Copyright (c) 1996-2025 by all Contributors,
+71:         ALL RIGHTS RESERVED
+test 43
+        Start  43: plugin.stale-events
+
+43: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "stale-events" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+43: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+43: Test timeout computed to be: 15
+ 65/108 Test  #48: plugin.unknown .............................   Passed    0.00 sec
+71: time_ps=0 addr=0 rom_data=7 captured=0 sda=1
+71: time_ps=1 addr=0 rom_data=7 captured=0 sda=1
+71: time_ps=2 addr=0 rom_data=7 captured=0 sda=1
+71: time_ps=3 addr=0 rom_data=7 captured=0 sda=1
+71: time_ps=4 addr=0 rom_data=7 captured=0 sda=1
+71: time_ps=5 addr=1 rom_data=20 captured=7 sda=1
+71: time_ps=6 addr=1 rom_data=20 captured=7 sda=1
+71: time_ps=7 addr=1 rom_data=20 captured=7 sda=0
+71: time_ps=8 addr=1 rom_data=20 captured=7 sda=0
+71: time_ps=9 addr=1 rom_data=20 captured=7 sda=0
+71: time_ps=10 addr=1 rom_data=20 captured=7 sda=0
+71: time_ps=11 addr=1 rom_data=20 captured=7 sda=0
+71: time_ps=12 addr=1 rom_data=20 captured=7 sda=1
+71: time_ps=13 addr=1 rom_data=20 captured=7 sda=1
+71: time_ps=14 addr=1 rom_data=20 captured=7 sda=1
+71: time_ps=15 addr=2 rom_data=33 captured=20 sda=1
+71: time_ps=16 addr=2 rom_data=33 captured=20 sda=1
+71: time_ps=17 addr=2 rom_data=33 captured=20 sda=0
+71: time_ps=18 addr=2 rom_data=33 captured=20 sda=0
+71: time_ps=19 addr=2 rom_data=33 captured=20 sda=0
+71: time_ps=20 addr=2 rom_data=33 captured=20 sda=0
+71: time_ps=21 addr=2 rom_data=33 captured=20 sda=0
+71: time_ps=22 addr=2 rom_data=33 captured=20 sda=1
+71: time_ps=23 addr=2 rom_data=33 captured=20 sda=1
+71: time_ps=24 addr=2 rom_data=33 captured=20 sda=1
+71: time_ps=25 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=26 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=27 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=28 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=29 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=30 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=31 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=32 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=33 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=34 addr=3 rom_data=46 captured=33 sda=1
+71: time_ps=35 addr=4 rom_data=59 captured=46 sda=1
+71: publications=4 settled=1
+49: 
+49:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+49:         Copyright (c) 1996-2025 by all Contributors,
+49:         ALL RIGHTS RESERVED
+test 3
+        Start   3: semantic.handles
+
+3: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "handles" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+3: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+3: Test timeout computed to be: 10
+ 66/108 Test  #71: plugin.demo ................................   Passed    0.00 sec
+49: PASS public plugin released
+43: 
+43:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+43:         Copyright (c) 1996-2025 by all Contributors,
+43:         ALL RIGHTS RESERVED
+test 44
+        Start  44: plugin.dispatch-failure
+
+44: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "dispatch-failure" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+44: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+44: Test timeout computed to be: 15
+ 67/108 Test  #49: plugin.released ............................   Passed    0.00 sec
+43: PASS public plugin stale-events
+test 33
+        Start  33: plugin.create-failure
+
+33: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "create-failure" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+33: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+33: Test timeout computed to be: 15
+ 68/108 Test  #43: plugin.stale-events ........................   Passed    0.00 sec
+3: 
+3:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+3:         Copyright (c) 1996-2025 by all Contributors,
+3:         ALL RIGHTS RESERVED
+3: PASS handles
+44: 
+44:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+44:         Copyright (c) 1996-2025 by all Contributors,
+44:         ALL RIGHTS RESERVED
+test 6
+        Start   6: semantic.endpoint
+
+6: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "endpoint" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+6: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+6: Test timeout computed to be: 10
+ 69/108 Test   #3: semantic.handles ...........................   Passed    0.00 sec
+44: PASS public plugin dispatch-failure
+33: 
+33:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+33:         Copyright (c) 1996-2025 by all Contributors,
+33:         ALL RIGHTS RESERVED
+test 56
+        Start  56: plugin.publication-limit
+
+56: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "publication-limit" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+56: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+56: Test timeout computed to be: 15
+ 70/108 Test  #44: plugin.dispatch-failure ....................   Passed    0.00 sec
+33: PASS public plugin create-failure
+6: 
+6:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+6:         Copyright (c) 1996-2025 by all Contributors,
+6:         ALL RIGHTS RESERVED
+test 41
+        Start  41: plugin.open-drain
+
+41: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "open-drain" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+41: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+41: Test timeout computed to be: 15
+ 71/108 Test  #33: plugin.create-failure ......................   Passed    0.00 sec
+6: PASS endpoint
+56: 
+56:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+56:         Copyright (c) 1996-2025 by all Contributors,
+56:         ALL RIGHTS RESERVED
+test 51
+        Start  51: plugin.oscillate
+
+51: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "oscillate" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+51: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+51: Test timeout computed to be: 15
+ 72/108 Test   #6: semantic.endpoint ..........................   Passed    0.00 sec
+56: PASS public plugin publication-limit
+41: 
+41:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+41:         Copyright (c) 1996-2025 by all Contributors,
+41:         ALL RIGHTS RESERVED
+test 32
+        Start  32: plugin.negotiation
+
+32: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "negotiation" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+32: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+32: Test timeout computed to be: 15
+ 73/108 Test  #56: plugin.publication-limit ...................   Passed    0.00 sec
+41: PASS public plugin open-drain
+51: 
+51:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+51:         Copyright (c) 1996-2025 by all Contributors,
+51:         ALL RIGHTS RESERVED
+test 17
+        Start  17: semantic.coincident.devices-first
+
+17: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "coincident" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "none" "devices-first"
+17: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+17: Test timeout computed to be: 10
+ 74/108 Test  #41: plugin.open-drain ..........................   Passed    0.00 sec
+51: PASS public plugin oscillate
+32: 
+32:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+32:         Copyright (c) 1996-2025 by all Contributors,
+32:         ALL RIGHTS RESERVED
+test 35
+        Start  35: plugin.handles
+
+35: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "handles" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+35: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+35: Test timeout computed to be: 15
+ 75/108 Test  #51: plugin.oscillate ...........................   Passed    0.00 sec
+32: PASS public plugin negotiation
+17: 
+17:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+17:         Copyright (c) 1996-2025 by all Contributors,
+17:         ALL RIGHTS RESERVED
+17: PASS coincident
+test 11
+        Start  11: semantic.open-drain
+
+11: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "open-drain" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+11: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+11: Test timeout computed to be: 10
+ 76/108 Test  #32: plugin.negotiation .........................   Passed    0.00 sec
+35: 
+35:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+35:         Copyright (c) 1996-2025 by all Contributors,
+35:         ALL RIGHTS RESERVED
+ 77/108 Test  #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+test 55
+        Start  55: plugin.timer-limit
+
+55: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "timer-limit" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+55: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+55: Test timeout computed to be: 15
+test 59
+        Start  59: plugin.dynamic-timer
+
+59: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "dynamic-timer" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+59: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+59: Test timeout computed to be: 15
+35: PASS public plugin handles
+11: 
+11:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+11:         Copyright (c) 1996-2025 by all Contributors,
+11:         ALL RIGHTS RESERVED
+11: PASS open-drain
+ 78/108 Test  #35: plugin.handles .............................   Passed    0.00 sec
+ 79/108 Test  #11: semantic.open-drain ........................   Passed    0.00 sec
+test 5
+        Start   5: semantic.coincident
+
+5: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "coincident" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+5: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+5: Test timeout computed to be: 10
+test 14
+        Start  14: semantic.owner-thread
+
+14: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "owner-thread" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+14: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+14: Test timeout computed to be: 10
+55: 
+55:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+55:         Copyright (c) 1996-2025 by all Contributors,
+55:         ALL RIGHTS RESERVED
+55: PASS public plugin timer-limit
+59: 
+59:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+59:         Copyright (c) 1996-2025 by all Contributors,
+59:         ALL RIGHTS RESERVED
+59: PASS public plugin dynamic-timer
+5: 
+5:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+5:         Copyright (c) 1996-2025 by all Contributors,
+5:         ALL RIGHTS RESERVED
+ 80/108 Test  #55: plugin.timer-limit .........................   Passed    0.00 sec
+ 81/108 Test  #59: plugin.dynamic-timer .......................   Passed    0.00 sec
+test 42
+        Start  42: plugin.pause
+
+42: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "pause" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+42: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+42: Test timeout computed to be: 15
+test 53
+        Start  53: plugin.reads
+
+53: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "reads" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+53: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+53: Test timeout computed to be: 15
+5: PASS coincident
+14: 
+14:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+14:         Copyright (c) 1996-2025 by all Contributors,
+14:         ALL RIGHTS RESERVED
+14: PASS owner-thread
+ 82/108 Test   #5: semantic.coincident ........................   Passed    0.00 sec
+ 83/108 Test  #14: semantic.owner-thread ......................   Passed    0.00 sec
+test 13
+        Start  13: semantic.fault-sticky
+
+13: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "fault-sticky" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+13: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+13: Test timeout computed to be: 10
+test 1
+        Start   1: semantic.logic
+
+1: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "logic" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+1: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+1: Test timeout computed to be: 10
+42: 
+42:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+42:         Copyright (c) 1996-2025 by all Contributors,
+42:         ALL RIGHTS RESERVED
+42: PASS public plugin pause
+53: 
+53:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+53:         Copyright (c) 1996-2025 by all Contributors,
+53:         ALL RIGHTS RESERVED
+53: PASS public plugin reads
+ 84/108 Test  #42: plugin.pause ...............................   Passed    0.00 sec
+ 85/108 Test  #53: plugin.reads ...............................   Passed    0.00 sec
+13: 
+13:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+13:         Copyright (c) 1996-2025 by all Contributors,
+13:         ALL RIGHTS RESERVED
+test 62
+        Start  62: plugin.timer-retirement-zero
+
+62: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "timer-retirement-zero" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+62: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+62: Test timeout computed to be: 15
+test 47
+        Start  47: plugin.stop-failure
+
+47: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "stop-failure" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+47: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+47: Test timeout computed to be: 15
+13: PASS fault-sticky
+1: 
+1:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+1:         Copyright (c) 1996-2025 by all Contributors,
+1:         ALL RIGHTS RESERVED
+1: PASS logic
+ 86/108 Test  #13: semantic.fault-sticky ......................   Passed    0.00 sec
+ 87/108 Test   #1: semantic.logic .............................   Passed    0.00 sec
+test 10
+        Start  10: semantic.reset-postedge
+
+10: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "reset-postedge" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+10: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+10: Test timeout computed to be: 10
+test 36
+        Start  36: plugin.owner
+
+36: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "owner" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+36: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+36: Test timeout computed to be: 15
+62: 
+62:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+62:         Copyright (c) 1996-2025 by all Contributors,
+62:         ALL RIGHTS RESERVED
+62: PASS public plugin timer-retirement-zero
+47: 
+47:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+47:         Copyright (c) 1996-2025 by all Contributors,
+47:         ALL RIGHTS RESERVED
+47: PASS public plugin stop-failure
+10: 
+10:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+10:         Copyright (c) 1996-2025 by all Contributors,
+10:         ALL RIGHTS RESERVED
+ 88/108 Test  #62: plugin.timer-retirement-zero ...............   Passed    0.00 sec
+ 89/108 Test  #47: plugin.stop-failure ........................   Passed    0.00 sec
+test 9
+        Start   9: semantic.reset
+
+9: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+9: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+9: Test timeout computed to be: 10
+test 46
+        Start  46: plugin.fail-start
+
+46: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "fail-start" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+46: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+46: Test timeout computed to be: 15
+10: PASS reset-postedge
+36: 
+36:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+36:         Copyright (c) 1996-2025 by all Contributors,
+36:         ALL RIGHTS RESERVED
+36: PASS public plugin owner
+ 90/108 Test  #10: semantic.reset-postedge ....................   Passed    0.00 sec
+ 91/108 Test  #36: plugin.owner ...............................   Passed    0.00 sec
+9: 
+9:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+9:         Copyright (c) 1996-2025 by all Contributors,
+9:         ALL RIGHTS RESERVED
+test 19
+        Start  19: semantic.open-drain.devices-first
+
+19: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "open-drain" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "none" "devices-first"
+19: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+19: Test timeout computed to be: 10
+test 2
+        Start   2: semantic.resolution
+
+2: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "resolution" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+2: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+2: Test timeout computed to be: 10
+9: PASS reset
+46: 
+46:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+46:         Copyright (c) 1996-2025 by all Contributors,
+46:         ALL RIGHTS RESERVED
+46: PASS public plugin fail-start
+ 92/108 Test   #9: semantic.reset .............................   Passed    0.00 sec
+ 93/108 Test  #46: plugin.fail-start ..........................   Passed    0.00 sec
+19: 
+19:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+19:         Copyright (c) 1996-2025 by all Contributors,
+19:         ALL RIGHTS RESERVED
+test 15
+        Start  15: semantic.invalid-control
+
+15: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "invalid-control" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+15: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+15: Test timeout computed to be: 10
+test 57
+        Start  57: plugin.timers
+
+57: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "timers" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+57: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+57: Test timeout computed to be: 15
+19: PASS open-drain
+2: 
+2:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+2:         Copyright (c) 1996-2025 by all Contributors,
+2:         ALL RIGHTS RESERVED
+2: PASS resolution
+ 94/108 Test  #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+ 95/108 Test   #2: semantic.resolution ........................   Passed    0.00 sec
+15: 
+15:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+15:         Copyright (c) 1996-2025 by all Contributors,
+15:         ALL RIGHTS RESERVED
+test 12
+        Start  12: semantic.quiet
+
+12: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "quiet" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so"
+12: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+12: Test timeout computed to be: 10
+test 45
+        Start  45: plugin.fail-reset
+
+45: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "fail-reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+45: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+45: Test timeout computed to be: 15
+15: PASS invalid-control
+57: 
+57:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+57:         Copyright (c) 1996-2025 by all Contributors,
+57:         ALL RIGHTS RESERVED
+57: PASS public plugin timers
+12: 
+12:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+12:         Copyright (c) 1996-2025 by all Contributors,
+12:         ALL RIGHTS RESERVED
+ 96/108 Test  #15: semantic.invalid-control ...................   Passed    0.00 sec
+ 97/108 Test  #57: plugin.timers ..............................   Passed    0.00 sec
+test 63
+        Start  63: plugin.timer-retirement-full
+
+63: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "timer-retirement-full" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+63: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+63: Test timeout computed to be: 15
+test 60
+        Start  60: plugin.dynamic-zero
+
+60: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "dynamic-zero" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+60: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+60: Test timeout computed to be: 15
+12: PASS quiet
+45: 
+45:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+45:         Copyright (c) 1996-2025 by all Contributors,
+45:         ALL RIGHTS RESERVED
+45: PASS public plugin fail-reset
+ 98/108 Test  #12: semantic.quiet .............................   Passed    0.00 sec
+ 99/108 Test  #45: plugin.fail-reset ..........................   Passed    0.00 sec
+63: 
+63:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+63:         Copyright (c) 1996-2025 by all Contributors,
+63:         ALL RIGHTS RESERVED
+test 18
+        Start  18: semantic.reset.devices-first
+
+18: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-semantic-tests "reset" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "none" "devices-first"
+18: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+18: Test timeout computed to be: 10
+test 91
+        Start  91: ipc.ownership
+
+91: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "ownership" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+91: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+91: Test timeout computed to be: 20
+63: PASS public plugin timer-retirement-full
+60: 
+60:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+60:         Copyright (c) 1996-2025 by all Contributors,
+60:         ALL RIGHTS RESERVED
+60: PASS public plugin dynamic-zero
+18: 
+18:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+18:         Copyright (c) 1996-2025 by all Contributors,
+18:         ALL RIGHTS RESERVED
+100/108 Test  #63: plugin.timer-retirement-full ...............   Passed    0.00 sec
+101/108 Test  #60: plugin.dynamic-zero ........................   Passed    0.00 sec
+test 61
+        Start  61: plugin.timer-retirement
+
+61: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plugin-tests "timer-retirement" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_rom.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_open_drain.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_device_probe.so" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+61: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+61: Test timeout computed to be: 15
+test 70
+        Start  70: plugin.abi-cxx20
+
+70: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-abi-cpp
+70: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+70: Test timeout computed to be: 10
+18: PASS reset
+91: PASS cross-process IPC ownership
+102/108 Test  #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+103/108 Test  #91: ipc.ownership ..............................   Passed    0.00 sec
+test 92
+        Start  92: ipc.malformed
+
+92: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-ipc-tests "malformed" "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+92: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+92: Test timeout computed to be: 20
+test 106
+        Start 106: bench.input-backpressure
+
+106: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-bench-controls
+106: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+106: Test timeout computed to be: 10
+61: 
+61:         SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+61:         Copyright (c) 1996-2025 by all Contributors,
+61:         ALL RIGHTS RESERVED
+61: PASS public plugin timer-retirement
+104/108 Test  #70: plugin.abi-cxx20 ...........................   Passed    0.00 sec
+test 69
+        Start  69: plugin.abi-c11
+
+69: Test command: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-abi-c
+69: Working Directory: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release
+69: Test timeout computed to be: 10
+105/108 Test  #61: plugin.timer-retirement ....................   Passed    0.00 sec
+106: PASS native control queue, ordered reserved releases, explicit rejection and X/Z presentation
+92: PASS cross-process IPC malformed
+106/108 Test #106: bench.input-backpressure ...................   Passed    0.00 sec
+107/108 Test  #92: ipc.malformed ..............................   Passed    0.00 sec
+108/108 Test  #69: plugin.abi-c11 .............................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 108
+
+Total Test time (real) =   3.73 sec

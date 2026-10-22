@@ -2,7 +2,7 @@
 #ifndef VZLAB_MODEL_HEADER
 #define VZLAB_MODEL_HEADER "Vsemantic_top.h"
 #define VZLAB_MODEL_CLASS Vsemantic_top
-#define VZLAB_MODEL_IDENTITY "semantic_top/verilator-5.052/private-v1"
+#define VZLAB_MODEL_IDENTITY "semantic_top/verilator-5.052/private-v2"
 #endif
 #include VZLAB_MODEL_HEADER
 #include "verilated.h"
@@ -47,13 +47,19 @@ int eval(void* opaque, uint64_t t, const vzlab_model_inputs* in, vzlab_model_out
         r.clk = in->clk; r.reset_n = in->reset_n; r.rom_data = in->rom_data;
         r.external_ff = in->external_ff; r.stimulus = in->stimulus;
         r.sda_i = in->sda_i; r.pull_low = in->pull_low;
+#ifdef VZLAB_BENCH_MODEL
+        r.switches = in->switches; r.buttons = in->buttons;
+#endif
         r.eval();
         *out = {r.addr, r.comb, r.captured, r.cross_capture, r.stim_capture,
-                r.sda_o, r.sda_oe, r.sda_read, r.sync_count};
+                r.sda_o, r.sda_oe, r.sda_read, r.sync_count, 0, 0, 0};
+#ifdef VZLAB_BENCH_MODEL
+        out->leds = r.leds; out->segments_lo = r.segments_lo; out->segments_hi = r.segments_hi;
+#endif
         return 0;
     } catch (const std::exception& e) { message(error, n, e.what()); return -1; }
     catch (...) { message(error, n, "unknown model evaluation failure"); return -1; }
 }
-const vzlab_model_api api{1, sizeof(vzlab_model_api), VZLAB_MODEL_IDENTITY, create, destroy, eval, create_seeded};
+const vzlab_model_api api{2, sizeof(vzlab_model_api), VZLAB_MODEL_IDENTITY, create, destroy, eval, create_seeded};
 }
 extern "C" __attribute__((visibility("default"))) const vzlab_model_api* vzlab_model_entry_v1() { return &api; }

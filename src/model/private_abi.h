@@ -5,14 +5,17 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Private fixture-specific, version-locked ABI; not the public device plugin API.
+/* Private fixture-specific table major 2; not the public device plugin API.
+ * The historical entry_v1 bootstrap name stays, but major-1 DSOs are rejected.
  * The host owns input/output/error storage. No generated C++ type crosses it. */
 typedef struct vzlab_model_inputs {
     uint8_t clk, reset_n, rom_data, external_ff, stimulus, sda_i, pull_low;
+    uint8_t switches, buttons;
 } vzlab_model_inputs;
 typedef struct vzlab_model_outputs {
     uint8_t addr, comb, captured, cross_capture, stim_capture;
     uint8_t sda_o, sda_oe, sda_read, sync_count;
+    uint8_t leds, segments_lo, segments_hi;
 } vzlab_model_outputs;
 typedef struct vzlab_model_api {
     uint32_t abi_major, struct_bytes;

@@ -9,9 +9,11 @@ namespace vzlab {
 namespace plugin { class Host; }
 enum class NetId : unsigned {
     clk, reset_n, rom_data, external_ff, stimulus, pull_low, sda,
-    addr, comb, captured, cross_capture, stim_capture, sda_read, sync_count, skew_clk, loop
+    addr, comb, captured, cross_capture, stim_capture, sda_read, sync_count, skew_clk, loop,
+    switches, buttons, leds, segments_lo, segments_hi, count
 };
-enum class Input { stimulus, pull_low, external_sda, reset_n };
+constexpr unsigned net_count = static_cast<unsigned>(NetId::count);
+enum class Input { stimulus, pull_low, external_sda, reset_n, switches, buttons };
 enum class Broken { none, one_eval, skew_clock, pre_edge, no_async_reset };
 struct Config {
     bool devices_first{false}, trace{false}, clock_enabled{true}, oscillate{false}, builtin_rom{true};
@@ -72,6 +74,7 @@ private:
     CompiledModel model_;
     std::vector<std::unique_ptr<Net>> nets_;
     DriverHandle stimulus_driver_{}, pull_driver_{}, external_sda_driver_{};
+    DriverHandle switches_driver_{}, buttons_driver_{};
     std::unique_ptr<ClockReset> sources_;
     std::unique_ptr<RtlAdapter> adapter_;
     std::unique_ptr<Rom> rom_;

@@ -55,7 +55,7 @@ private:
         std::array<Timer, 64> timers;
         std::array<Drive, 128> drives;
         std::array<vzlab_message, 128> messages;
-        std::array<Logic, 16> reads;
+        std::array<Logic, net_count> reads;
         size_t operations{}, drive_count{}, message_count{};
         uint64_t sequence{};
     };

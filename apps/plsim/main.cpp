@@ -1,4 +1,5 @@
 #include "sim/session.hpp"
+#include "worker/worker.hpp"
 #include <charconv>
 #include <chrono>
 #include <iomanip>
@@ -55,6 +56,8 @@ int sc_main(int argc, char** argv) {
     try {
         // This precedes all kernel time objects and graph construction.
         sc_core::sc_set_time_resolution(1, sc_core::SC_PS);
+        if (argc == 5 && std::string(argv[1]) == "--worker-fd" && std::string(argv[3]) == "--model")
+            return vzlab::worker_main(static_cast<int>(number(argv[2])), argv[4], VZLAB_DEVICE_ROM, VZLAB_DEVICE_OD);
         uint64_t cycles = 8;
         std::optional<uint64_t> until, pause_at, steps;
         std::filesystem::path model = VZLAB_DEFAULT_MODEL, trace;
