@@ -36,4 +36,5 @@ Phase 2A adds optional `VZLAB_ARM` targets: real AMD QEMU/Remote-Port, the
 reset-qualified AXI-Lite bridge, project-owned VHDL peripheral and direct-entry
 ARM firmware, plus paired supervision and an ARM/PL bench mode. See
 [PHASE2A.md](docs/PHASE2A.md) for isolated setup, firmware/GDB commands,
-timing/control semantics and entry gates. PR #4 remains unmerged for review.
+timing/control semantics and entry gates, and [PHASE2A_RESULTS.md](docs/PHASE2A_RESULTS.md)
+for fresh executed results and limits. PR #4 remains unmerged for review.

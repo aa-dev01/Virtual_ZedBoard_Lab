@@ -1,0 +1,30 @@
+{
+  "implementation_commit": "63c2782d25ccab395e1204b9739b59e98cf08ab9",
+  "baseline": "954f0a06c24150e614d0d9804f65b625a57e1664",
+  "source_count": 127,
+  "verified_source_and_evidence_hashes": true,
+  "previous_108_tests_preserved_each_profile": true,
+  "full_tests": {
+    "vhdl-debug": 124,
+    "vhdl-release": 124,
+    "vhdl-ubsan": 124
+  },
+  "gui_arm_and_pl_each_profile": "passed",
+  "boot_artifacts_equal_across_profiles": {
+    "vhdl-debug": {
+      "firmware.elf": "153ec2977dd10718ed6d3be22f0854a445d0af3c28873e9a0c724c99c8d6cf5e",
+      "hardware.dtb": "030e8f9e29b6f1d450291549f0de4ccfb2c3b41168fbef92f2d110d49a6904f4"
+    },
+    "vhdl-release": {
+      "firmware.elf": "153ec2977dd10718ed6d3be22f0854a445d0af3c28873e9a0c724c99c8d6cf5e",
+      "hardware.dtb": "030e8f9e29b6f1d450291549f0de4ccfb2c3b41168fbef92f2d110d49a6904f4"
+    },
+    "vhdl-ubsan": {
+      "firmware.elf": "153ec2977dd10718ed6d3be22f0854a445d0af3c28873e9a0c724c99c8d6cf5e",
+      "hardware.dtb": "030e8f9e29b6f1d450291549f0de4ccfb2c3b41168fbef92f2d110d49a6904f4"
+    }
+  },
+  "qemu_build_and_installed_binary_equal": true,
+  "pl_only": 87,
+  "limits": "Author validation only; independent PR review pending. Exact PR review head is supplied in its description."
+}

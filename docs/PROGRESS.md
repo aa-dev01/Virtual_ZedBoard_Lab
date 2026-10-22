@@ -1,7 +1,13 @@
 # Project progress — 22 October 2026
 
-**Current:** Phase 2A is in progress on `feat/arm-pl-bringup`, from Phase 1C merge
-`954f0a06c24150e614d0d9804f65b625a57e1664`. See [PHASE2A.md](PHASE2A.md).
+**Current:** Phase 2A is implemented on `feat/arm-pl-bringup`, from Phase 1C merge
+`954f0a06c24150e614d0d9804f65b625a57e1664`. PR #4 is left unmerged for independent
+review. Fresh Debug/Release/UBSan each pass **124/124**, retaining all 108 prior
+checks. Real ARM-to-RTL firmware/IRQ, paired lifecycle/direct GDB and actual WSLg
+GUI paths pass. Full ELF/DTB identities match across profiles; 127 source hashes
+bind the results. Separate PL-only Debug passes **87/87**. See
+[PHASE2A.md](PHASE2A.md), [PHASE2A_RESULTS.md](PHASE2A_RESULTS.md) and the fresh
+`docs/validation/arm-pl/final-current/` records. These are author results awaiting review.
 PR #3 merged approved head `438c3c7b64217fa3d53e1e0331e467a4c36a41e5` unchanged.
 Independent review passed 95 tests/profile and 20,520 direct-worker comparisons/
 profile; 12 supervisor checks were blocked by review-host permissions. Full 108
