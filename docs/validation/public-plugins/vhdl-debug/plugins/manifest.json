@@ -1,0 +1,643 @@
+{
+  "vzlab_bad_abi_0": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_bad_abi_0",
+      "source": "tests/plugins/bad_abi.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tests/plugins/bad_abi.c": "2074ba7d987d6cbab22aac476232e6197b14e552c103b5619a4bb56f3ebb3e1f",
+        "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=BAD_KIND=0",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "a54a1c4dc3650b41dc1247b94b0244a3183ceb845c0227fb7a05cc77f9d395e2"
+    },
+    "record": {
+      "target": "vzlab_bad_abi_0",
+      "inputs_id": "a54a1c4dc3650b41dc1247b94b0244a3183ceb845c0227fb7a05cc77f9d395e2",
+      "inputs_sha256": "7492768532f27109a7581dd63f1e1bbaba37913f430f4013431a7c50f33894bb",
+      "artifact_sha256": "e183afad2c4dc600a7f3cf519100a715461ad336e828f41c4ad332c0e72eb537",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=0 -Dvzlab_bad_abi_0_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_0.dir/tests/plugins/bad_abi.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_0.dir/tests/plugins/bad_abi.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=0 -Dvzlab_bad_abi_0_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_0.dir/public_plugins/vzlab_bad_abi_0/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_0/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_0/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_0.dir/public_plugins/vzlab_bad_abi_0/build-identity.c.o"
+        }
+      ],
+      "record_id": "aca62394c7b63073b81d014c89238467e3332ca114f91a3032feed8623316989"
+    }
+  },
+  "vzlab_bad_abi_1": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_bad_abi_1",
+      "source": "tests/plugins/bad_abi.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tests/plugins/bad_abi.c": "2074ba7d987d6cbab22aac476232e6197b14e552c103b5619a4bb56f3ebb3e1f",
+        "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=BAD_KIND=1",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "91b599ec4926b606ebb6fc79fbc8c3e19b63ebc2e3b988685a30bc4cf8e87123"
+    },
+    "record": {
+      "target": "vzlab_bad_abi_1",
+      "inputs_id": "91b599ec4926b606ebb6fc79fbc8c3e19b63ebc2e3b988685a30bc4cf8e87123",
+      "inputs_sha256": "7aea52bf056123fc4bec3e646341e89ad29e072d64a6ba61d5ece599f4175e79",
+      "artifact_sha256": "6e4be788c0e422b6242d56557cc04f7c7c500587f35cc64ad4430a6446683129",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=1 -Dvzlab_bad_abi_1_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_1.dir/tests/plugins/bad_abi.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_1.dir/tests/plugins/bad_abi.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=1 -Dvzlab_bad_abi_1_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_1.dir/public_plugins/vzlab_bad_abi_1/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_1/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_1/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_1.dir/public_plugins/vzlab_bad_abi_1/build-identity.c.o"
+        }
+      ],
+      "record_id": "0213d45c87d74e0777a5f8b052c0a2741fb8a3d0f063f68ce603d6699f7c8a0e"
+    }
+  },
+  "vzlab_bad_abi_2": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_bad_abi_2",
+      "source": "tests/plugins/bad_abi.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tests/plugins/bad_abi.c": "2074ba7d987d6cbab22aac476232e6197b14e552c103b5619a4bb56f3ebb3e1f",
+        "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=BAD_KIND=2",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "8c7c2edb306b44c89c0a8f1dc667205540580a1d250f91c335ff22f103468c24"
+    },
+    "record": {
+      "target": "vzlab_bad_abi_2",
+      "inputs_id": "8c7c2edb306b44c89c0a8f1dc667205540580a1d250f91c335ff22f103468c24",
+      "inputs_sha256": "b1256da292e4c54689c2d10d9a4bd7f0d6a50d104ca9c304ee45b534ea2db245",
+      "artifact_sha256": "67c7d72aa4a1ef724ae1e9ca0dc50a9439fea7ec49c370294b99bcd87bbee55b",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=2 -Dvzlab_bad_abi_2_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_2.dir/tests/plugins/bad_abi.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_2.dir/tests/plugins/bad_abi.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=2 -Dvzlab_bad_abi_2_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_2.dir/public_plugins/vzlab_bad_abi_2/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_2/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_2/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_2.dir/public_plugins/vzlab_bad_abi_2/build-identity.c.o"
+        }
+      ],
+      "record_id": "470bfc449b8e42fa5e994588e3bb9556d17527a02dfbe6958a6609fa97329b18"
+    }
+  },
+  "vzlab_bad_abi_3": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_bad_abi_3",
+      "source": "tests/plugins/bad_abi.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tests/plugins/bad_abi.c": "2074ba7d987d6cbab22aac476232e6197b14e552c103b5619a4bb56f3ebb3e1f",
+        "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=BAD_KIND=3",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "ea1bcb7af2bfb4abbe317b278000fdd125ad4235d4bc4de7a5f83a3b7cd0516a"
+    },
+    "record": {
+      "target": "vzlab_bad_abi_3",
+      "inputs_id": "ea1bcb7af2bfb4abbe317b278000fdd125ad4235d4bc4de7a5f83a3b7cd0516a",
+      "inputs_sha256": "c257db634ec12fb9e303deb1ae9ad3e8e5f43be792b6004dfdd6107da3da61df",
+      "artifact_sha256": "b8afeaf2e55bde045b4f7243496204ea33e97017cf4ad6ab95c0f89978b0cd46",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=3 -Dvzlab_bad_abi_3_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_3.dir/tests/plugins/bad_abi.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_3.dir/tests/plugins/bad_abi.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=3 -Dvzlab_bad_abi_3_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_3.dir/public_plugins/vzlab_bad_abi_3/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_3/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_3/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_3.dir/public_plugins/vzlab_bad_abi_3/build-identity.c.o"
+        }
+      ],
+      "record_id": "aa46d180f1e5d6a898c9b56ccf53fb15f943ca22261d23927e29df40f167d1fb"
+    }
+  },
+  "vzlab_bad_abi_4": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_bad_abi_4",
+      "source": "tests/plugins/bad_abi.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tests/plugins/bad_abi.c": "2074ba7d987d6cbab22aac476232e6197b14e552c103b5619a4bb56f3ebb3e1f",
+        "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=BAD_KIND=4",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "11ee554bf9229c127dabdcae20a3757422337e078bffad9447f4e8c4e7a9d5ec"
+    },
+    "record": {
+      "target": "vzlab_bad_abi_4",
+      "inputs_id": "11ee554bf9229c127dabdcae20a3757422337e078bffad9447f4e8c4e7a9d5ec",
+      "inputs_sha256": "212ae3ef48d267dbcb9fbd6f9ba665366fda9f2e8ff33cd469b5977bf052d22f",
+      "artifact_sha256": "b25f0f5b541489b8ec92994f99b3eeaf96a1fe068ca6f636d1aa15533edf17a4",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=4 -Dvzlab_bad_abi_4_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_4.dir/tests/plugins/bad_abi.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_4.dir/tests/plugins/bad_abi.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=4 -Dvzlab_bad_abi_4_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_4.dir/public_plugins/vzlab_bad_abi_4/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_4/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_4/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_4.dir/public_plugins/vzlab_bad_abi_4/build-identity.c.o"
+        }
+      ],
+      "record_id": "8d017f8e07708cda01e4f7c734ebff5759babe3b44c88d5360e43f54246e4c97"
+    }
+  },
+  "vzlab_bad_abi_5": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_bad_abi_5",
+      "source": "tests/plugins/bad_abi.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tests/plugins/bad_abi.c": "2074ba7d987d6cbab22aac476232e6197b14e552c103b5619a4bb56f3ebb3e1f",
+        "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=BAD_KIND=5",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "f0a9aed2674bca573e01e4dd63953bb0c3b1fd78da4da0671e409ad49b711d4a"
+    },
+    "record": {
+      "target": "vzlab_bad_abi_5",
+      "inputs_id": "f0a9aed2674bca573e01e4dd63953bb0c3b1fd78da4da0671e409ad49b711d4a",
+      "inputs_sha256": "411936b0be8eb2feff63c8643cfdfaf492b7c9f5e6a5fbcd63d69958fcc78981",
+      "artifact_sha256": "69c6f9c900c14e2dc91a18f77bf056e320c32af8775f62e6d5152776b3f33030",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=5 -Dvzlab_bad_abi_5_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_5.dir/tests/plugins/bad_abi.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/bad_abi.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_5.dir/tests/plugins/bad_abi.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DBAD_KIND=5 -Dvzlab_bad_abi_5_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_bad_abi_5.dir/public_plugins/vzlab_bad_abi_5/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_5/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_bad_abi_5/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_bad_abi_5.dir/public_plugins/vzlab_bad_abi_5/build-identity.c.o"
+        }
+      ],
+      "record_id": "12bfa74452614445c868f58b09f7c06e1a0d40a6abb8b01073d989e4a21782f8"
+    }
+  },
+  "vzlab_device_bad_od": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_device_bad_od",
+      "source": "plugins/open_drain/open_drain.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "plugins/open_drain/open_drain.c": "b2aa757dd4ec4501eeb95ceadcf170b94ffa0d2cf1cf0d4c32dbbc7ad5af7f99",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=VZLAB_STUCK_LOW=1",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "af979f35e0150eb709f39f48f004a173dedb30322ddc47acac88ed3a48994e24"
+    },
+    "record": {
+      "target": "vzlab_device_bad_od",
+      "inputs_id": "af979f35e0150eb709f39f48f004a173dedb30322ddc47acac88ed3a48994e24",
+      "inputs_sha256": "3e10993afbe5ea1867ffb6bf03483173299f28e393ecea29a07107bda5e4ada1",
+      "artifact_sha256": "cea1ed28619e604d279959c3edeeae4333b95514c14daa526535701dccc4cbd5",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DVZLAB_STUCK_LOW=1 -Dvzlab_device_bad_od_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_bad_od.dir/plugins/open_drain/open_drain.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/open_drain/open_drain.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/open_drain/open_drain.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_bad_od.dir/plugins/open_drain/open_drain.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DVZLAB_STUCK_LOW=1 -Dvzlab_device_bad_od_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_bad_od.dir/public_plugins/vzlab_device_bad_od/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_bad_od/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_bad_od/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_bad_od.dir/public_plugins/vzlab_device_bad_od/build-identity.c.o"
+        }
+      ],
+      "record_id": "a77324477cd4e8a86c7a58db710961c4a0ded42783d92fd44ef64d5bbfad9c3b"
+    }
+  },
+  "vzlab_device_bad_rom": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_device_bad_rom",
+      "source": "plugins/rom/rom.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "plugins/rom/rom.c": "8e6cd9da53e0a4ba5b07bc31a4a307a22c51c723ebb092fef85f013ceb8d838e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=VZLAB_BAD_ROM=1",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "ee128304cd4efbc40100ce84dd93367e0c1cf9044e317acdd2f4e9cbd90c86a3"
+    },
+    "record": {
+      "target": "vzlab_device_bad_rom",
+      "inputs_id": "ee128304cd4efbc40100ce84dd93367e0c1cf9044e317acdd2f4e9cbd90c86a3",
+      "inputs_sha256": "e45538feccb8606d5838357c78eb8a90d3a3c813ba097520934b2867b31a3037",
+      "artifact_sha256": "78b205992c9cd6701369320c2c1a8ecd7514c4462d5d3a51d906edff3ca925dd",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DVZLAB_BAD_ROM=1 -Dvzlab_device_bad_rom_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_bad_rom.dir/plugins/rom/rom.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/rom/rom.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/rom/rom.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_bad_rom.dir/plugins/rom/rom.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DVZLAB_BAD_ROM=1 -Dvzlab_device_bad_rom_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_bad_rom.dir/public_plugins/vzlab_device_bad_rom/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_bad_rom/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_bad_rom/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_bad_rom.dir/public_plugins/vzlab_device_bad_rom/build-identity.c.o"
+        }
+      ],
+      "record_id": "978ccf4d21ccc65014359996447a22339940441924c061cd0eba86dc9b266bac"
+    }
+  },
+  "vzlab_device_open_drain": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_device_open_drain",
+      "source": "plugins/open_drain/open_drain.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "plugins/open_drain/open_drain.c": "b2aa757dd4ec4501eeb95ceadcf170b94ffa0d2cf1cf0d4c32dbbc7ad5af7f99",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "1d3e0658375c2be7c329b204c0abb309c4a34967c526f9e656a96684eaf57e36"
+    },
+    "record": {
+      "target": "vzlab_device_open_drain",
+      "inputs_id": "1d3e0658375c2be7c329b204c0abb309c4a34967c526f9e656a96684eaf57e36",
+      "inputs_sha256": "cb762d1e94104e66c3e4c6cb322fddd18315d38d0c0822567c415db16b79c45a",
+      "artifact_sha256": "c906e2978eb83e468300587ffb44b22cdc0bac2b8fe61a8ed80e70f08cb6f0c2",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -Dvzlab_device_open_drain_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_open_drain.dir/plugins/open_drain/open_drain.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/open_drain/open_drain.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/open_drain/open_drain.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_open_drain.dir/plugins/open_drain/open_drain.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -Dvzlab_device_open_drain_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_open_drain.dir/public_plugins/vzlab_device_open_drain/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_open_drain/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_open_drain/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_open_drain.dir/public_plugins/vzlab_device_open_drain/build-identity.c.o"
+        }
+      ],
+      "record_id": "affb370d9c3a681e2469222a1ff3fabab3fa3f05534bdf09a9b3a66b134c062d"
+    }
+  },
+  "vzlab_device_probe": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_device_probe",
+      "source": "tests/plugins/probe.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tests/plugins/probe.c": "fcad8e3fb90f839f91b9b02aedebab1c01ecfb03b5101d90bf54c1839abe05e9",
+        "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "99766825097b50ae85eecc894d3f6f666dfd3f0acd11f42014098c772f6b048f"
+    },
+    "record": {
+      "target": "vzlab_device_probe",
+      "inputs_id": "99766825097b50ae85eecc894d3f6f666dfd3f0acd11f42014098c772f6b048f",
+      "inputs_sha256": "6618387cd18c59f00b8dd66499543e8934576a86037ef6a53ebf2bb4d6a67acd",
+      "artifact_sha256": "34f57d2ed0ded7f97ffd4557c87e4d3da8fa0f5725a7e19e937aa86e995a3edf",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -Dvzlab_device_probe_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_probe.dir/tests/plugins/probe.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/probe.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/probe.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_probe.dir/tests/plugins/probe.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -Dvzlab_device_probe_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_probe.dir/public_plugins/vzlab_device_probe/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_probe/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_probe/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_probe.dir/public_plugins/vzlab_device_probe/build-identity.c.o"
+        }
+      ],
+      "record_id": "e30a2d1c8a474f58238ded59d92891fb24c27ee91371a0476aa6930c2e2227ee"
+    }
+  },
+  "vzlab_device_rom": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_device_rom",
+      "source": "plugins/rom/rom.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "plugins/rom/rom.c": "8e6cd9da53e0a4ba5b07bc31a4a307a22c51c723ebb092fef85f013ceb8d838e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "da1d4fcef847705ab6c4b110e125ce43940a1075f80a6532e256d647cec72c6a"
+    },
+    "record": {
+      "target": "vzlab_device_rom",
+      "inputs_id": "da1d4fcef847705ab6c4b110e125ce43940a1075f80a6532e256d647cec72c6a",
+      "inputs_sha256": "a27687f6ca36911371308e28626baabbe5af34a7d81173b5ea0dc801b57f282b",
+      "artifact_sha256": "32c096d72dc853e78f20dca0528bc17850552005c2c947998fc733a2d571bcf1",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -Dvzlab_device_rom_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_rom.dir/plugins/rom/rom.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/rom/rom.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/rom/rom.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_rom.dir/plugins/rom/rom.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -Dvzlab_device_rom_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_device_rom.dir/public_plugins/vzlab_device_rom/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_rom/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_device_rom/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_device_rom.dir/public_plugins/vzlab_device_rom/build-identity.c.o"
+        }
+      ],
+      "record_id": "07d1238838374770173369d43390e8310c7e1f693666a387fa4ec6afbfeb1b3e"
+    }
+  },
+  "vzlab_probe_prefix": {
+    "inputs": {
+      "schema": 1,
+      "target": "vzlab_probe_prefix",
+      "source": "tests/plugins/probe.c",
+      "source_sha256": {
+        "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+        "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+        "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+        "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+        "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+        "tests/plugins/probe.c": "fcad8e3fb90f839f91b9b02aedebab1c01ecfb03b5101d90bf54c1839abe05e9",
+        "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+        "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+        "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+      },
+      "compiler": {
+        "path": "/usr/bin/gcc",
+        "sha256": "4454d3be038787a6fbac0a21faf76636242dc6f217d6d48ce672b09a8a3cc46b",
+        "version": "gcc (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "settings": [
+        "build_type=Debug",
+        "c_flags= -g",
+        "definitions=PROBE_PREFIX=1",
+        "ubsan=OFF",
+        "c_standard=11",
+        "module_link_flags= "
+      ],
+      "inputs_id": "5e36fca86aa947c1236b906f893a087cf036c2232bc5bd67199df22850e600bf"
+    },
+    "record": {
+      "target": "vzlab_probe_prefix",
+      "inputs_id": "5e36fca86aa947c1236b906f893a087cf036c2232bc5bd67199df22850e600bf",
+      "inputs_sha256": "96418964a397b0887a0b3485979f2d3fd5e62b5d4a4f80548d28654972a46af5",
+      "artifact_sha256": "f7a2737f5271f88d7e7bea1625b63953a8ed93a145f25db577aed9d11ae63582",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DPROBE_PREFIX=1 -Dvzlab_probe_prefix_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_probe_prefix.dir/tests/plugins/probe.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/probe.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/probe.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_probe_prefix.dir/tests/plugins/probe.c.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+          "command": "/usr/sbin/cc -DPROBE_PREFIX=1 -Dvzlab_probe_prefix_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -g -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Werror -pedantic-errors -o CMakeFiles/vzlab_probe_prefix.dir/public_plugins/vzlab_probe_prefix/build-identity.c.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_probe_prefix/build-identity.c",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/vzlab_probe_prefix/build-identity.c",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/CMakeFiles/vzlab_probe_prefix.dir/public_plugins/vzlab_probe_prefix/build-identity.c.o"
+        }
+      ],
+      "record_id": "c879bd49ba097612d27f751791d9ad20577a23ffba7d230262ba63c7f0715fa1"
+    }
+  },
+  "vzlab-plugin-tests": {
+    "artifact_sha256": "961f0613e807805fecc4c742e36ab59c52cb77892049d432bc4d31dba5608fe5"
+  },
+  "vzlab-device-demo": {
+    "artifact_sha256": "74fba96c6a02d04ab74d8adc59bb802beafc1698407252fafed9d8b6187eb74b"
+  },
+  "libvzlab_plugin_host.a": {
+    "artifact_sha256": "882db0bb3f6fe91b0ddcbc744f0619ee44750fd618273a933cd13175ccdda70f"
+  }
+}

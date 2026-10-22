@@ -246,7 +246,12 @@ void Session::apply(const Command& c) {
 }
 void Session::advance_to(uint64_t horizon) {
     if (horizon < now_ps()) throw Error("cannot run backwards");
-    if (horizon > now_ps()) sc_core::sc_start(ps(horizon - now_ps()), sc_core::SC_RUN_TO_TIME);
+    while (horizon > now_ps()) {
+        sc_core::sc_start(ps(horizon - now_ps()), sc_core::SC_RUN_TO_TIME);
+        // Real timer wakeups can pause early after a pin callback arms work.
+        // Only this owner re-enters the kernel; first finish current clock work.
+        if (now_ps() < horizon) settle();
+    }
 }
 Snapshot Session::run_until(uint64_t target) {
     check_live();

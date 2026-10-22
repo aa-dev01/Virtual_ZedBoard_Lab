@@ -31,6 +31,17 @@ def logged(command, name, timeout=600):
 
 
 def copy_evidence(build, profile):
+    commands = json.loads((build / 'compile_commands.json').read_text())
+    host_targets = ['vzlab_plugin_host','vzlab_sim','vzlab-plugin-tests','vzlab-device-demo']
+    selected = [row for row in commands if any(f'CMakeFiles/{target}.dir/' in row['output'] for target in host_targets)]
+    dest = OUT / profile / 'host-compile-commands.json'
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(selected,indent=2)+'\n')
+    for path in (build / 'public_plugins').rglob('*'):
+        if path.is_file() and path.name in ['build-inputs.json','build-record.json','build-identity.c','manifest.json']:
+            dest = OUT / profile / 'plugins' / path.relative_to(build / 'public_plugins')
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path,dest)
     for generated in (build / 'vhdl_generated').iterdir():
         if not generated.is_dir(): continue
         dest = OUT / profile / 'generated' / generated.name
@@ -68,7 +79,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     result = dict(timestamp=datetime.now(ZoneInfo('Europe/Berlin')).isoformat(), baseline_commit='9abeea3',
                   baseline_tag='phase-1a-baseline', source_sha256={}, profiles={}, benchmarks=[])
-    for pattern in ['src/**/*', 'apps/**/*', 'designs/**/*', 'tests/**/*', 'tools/*.py', 'scripts/*.py',
+    for pattern in ['src/**/*', 'apps/**/*', 'include/**/*', 'plugins/**/*', 'designs/**/*', 'tests/**/*', 'tools/*.py', 'scripts/*.py',
                     'cmake/**/*', 'CMakeLists.txt', 'CMakePresets.json', 'dependencies.lock.json']:
         for path in ROOT.glob(pattern):
             if path.is_file() and '__pycache__' not in path.parts:
@@ -80,6 +91,8 @@ def main():
         logged(['ctest', '--preset', profile, '--verbose', '--output-junit', junit], f'{profile}/tests.log')
         suite = ET.parse(junit).getroot()
         build = ROOT / 'build' / profile
+        logged(['python3', ROOT / 'tools/plugin_provenance.py', 'verify', '--build', build,
+                '--output', build / 'public_plugins/manifest.json'], f'{profile}/plugin-provenance.log')
         copy_evidence(build, profile)
         qualifications = [json.loads(p.read_text()) for p in (build / 'vhdl_qualification').glob('*/result.json')]
         result['profiles'][profile] = dict(tests=suite.get('tests'), failures=suite.get('failures'),
@@ -110,6 +123,8 @@ def main():
             '--scenario', evidence / 'scenario.csv',
             '--output', OUT / 'counter-debounce-demo.csv', '--trace', OUT / 'counter-debounce-trace.csv', '--init', 'one', '--seed', '1'], 'counter-debounce-demo.log')
     (OUT / 'results.json').write_text(json.dumps(result,indent=2)+'\n')
+    logged([build / 'vzlab-device-demo', build / 'vzlab_semantic_model.so', build / 'vzlab_device_rom.so',
+            build / 'vzlab_device_open_drain.so', OUT / 'device-demo.csv'], 'device-demo.log')
     print(f'Evidence saved in {OUT}',flush=True)
 
 

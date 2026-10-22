@@ -1,10 +1,29 @@
+file(GLOB_RECURSE plugin_bound_inputs CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/include/*.h" "${CMAKE_SOURCE_DIR}/plugins/*.c" "${CMAKE_SOURCE_DIR}/tests/plugins/*.c" "${CMAKE_SOURCE_DIR}/tests/plugins/*.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${plugin_bound_inputs}
+  "${CMAKE_SOURCE_DIR}/tools/plugin_provenance.py" "${CMAKE_SOURCE_DIR}/tools/vhdl_provenance.py")
 function(vzlab_device target source)
   add_library(${target} MODULE "${source}")
   target_link_libraries(${target} PRIVATE vzlab_plugin_api)
   set_target_properties(${target} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden C_EXTENSIONS OFF)
   target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror -pedantic-errors)
+  if(ARGN)
+    target_compile_definitions(${target} PRIVATE ${ARGN})
+  endif()
   target_link_options(${target} PRIVATE "LINKER:--version-script=${CMAKE_SOURCE_DIR}/src/plugin/exports.map")
   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/src/plugin/exports.map")
+  string(TOUPPER "${CMAKE_BUILD_TYPE}" build_upper)
+  execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/plugin_provenance.py" inputs
+    --target "${target}" --source "${source}" --build "${CMAKE_BINARY_DIR}" --compiler "${CMAKE_C_COMPILER}"
+    --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "c_flags=${CMAKE_C_FLAGS} ${CMAKE_C_FLAGS_${build_upper}}"
+    --setting "definitions=${ARGN}" --setting "ubsan=${VZLAB_UBSAN}" --setting "c_standard=11"
+    --setting "module_link_flags=${CMAKE_MODULE_LINKER_FLAGS} ${CMAKE_MODULE_LINKER_FLAGS_${build_upper}}"
+    RESULT_VARIABLE receipt_status ERROR_VARIABLE receipt_error)
+  if(NOT receipt_status EQUAL 0)
+    message(FATAL_ERROR "Plugin receipt failed for ${target}: ${receipt_error}")
+  endif()
+  target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/public_plugins/${target}/build-identity.c")
+  add_custom_command(TARGET ${target} POST_BUILD COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_SOURCE_DIR}/tools/plugin_provenance.py" seal --target "${target}" --build "${CMAKE_BINARY_DIR}" VERBATIM)
 endfunction()
 vzlab_device(vzlab_device_rom plugins/rom/rom.c)
 vzlab_device(vzlab_device_open_drain plugins/open_drain/open_drain.c)
@@ -14,24 +33,20 @@ target_link_libraries(vzlab-device-demo PRIVATE vzlab_sim)
 add_dependencies(vzlab-device-demo vzlab_semantic_model vzlab_device_rom vzlab_device_open_drain)
 if(BUILD_TESTING)
   vzlab_device(vzlab_device_probe tests/plugins/probe.c)
-  vzlab_device(vzlab_probe_prefix tests/plugins/probe.c)
-  target_compile_definitions(vzlab_probe_prefix PRIVATE PROBE_PREFIX=1)
-  vzlab_device(vzlab_device_bad_rom plugins/rom/rom.c)
-  target_compile_definitions(vzlab_device_bad_rom PRIVATE VZLAB_BAD_ROM=1)
-  vzlab_device(vzlab_device_bad_od plugins/open_drain/open_drain.c)
-  target_compile_definitions(vzlab_device_bad_od PRIVATE VZLAB_STUCK_LOW=1)
+  vzlab_device(vzlab_probe_prefix tests/plugins/probe.c PROBE_PREFIX=1)
+  vzlab_device(vzlab_device_bad_rom plugins/rom/rom.c VZLAB_BAD_ROM=1)
+  vzlab_device(vzlab_device_bad_od plugins/open_drain/open_drain.c VZLAB_STUCK_LOW=1)
   foreach(kind RANGE 0 5)
-    vzlab_device(vzlab_bad_abi_${kind} tests/plugins/bad_abi.c)
-    target_compile_definitions(vzlab_bad_abi_${kind} PRIVATE BAD_KIND=${kind})
+    vzlab_device(vzlab_bad_abi_${kind} tests/plugins/bad_abi.c BAD_KIND=${kind})
   endforeach()
   add_executable(vzlab-plugin-tests tests/plugin_tests.cpp)
   vzlab_library(vzlab-plugin-tests)
   target_include_directories(vzlab-plugin-tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
   target_link_libraries(vzlab-plugin-tests PRIVATE vzlab_sim)
   add_dependencies(vzlab-plugin-tests vzlab_semantic_model vzlab_device_rom vzlab_device_open_drain vzlab_device_probe)
-  foreach(case loader negotiation rollback handles owner owner-thread cold feedback feedback.devices-first open-drain pause
+  foreach(case loader negotiation create-failure rollback handles owner owner-thread cold feedback feedback.devices-first open-drain pause
       stale-events dispatch-failure fail-reset fail-start stop-failure unknown released contention oscillate
-      batch reads capacity timer-limit publication-limit timers postedge)
+      batch reads capacity timer-limit publication-limit timers postedge dynamic-timer dynamic-zero)
     add_test(NAME plugin.${case} COMMAND vzlab-plugin-tests ${case} $<TARGET_FILE:vzlab_semantic_model>
       $<TARGET_FILE:vzlab_device_rom> $<TARGET_FILE:vzlab_device_open_drain> $<TARGET_FILE:vzlab_device_probe> "${CMAKE_BINARY_DIR}")
     set_tests_properties(plugin.${case} PROPERTIES TIMEOUT 15)
@@ -59,6 +74,9 @@ if(BUILD_TESTING)
   add_test(NAME plugin.external-c11 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/plugin_boundary.py"
     external --build "${CMAKE_BINARY_DIR}" --compiler "${CMAKE_C_COMPILER}" --ubsan "${VZLAB_UBSAN}")
   set_tests_properties(plugin.external-c11 PROPERTIES TIMEOUT 45)
+  add_test(NAME plugin.provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/plugin_boundary.py"
+    provenance --build "${CMAKE_BINARY_DIR}")
+  set_tests_properties(plugin.provenance PROPERTIES TIMEOUT 20)
   add_executable(vzlab-abi-c tests/plugins/abi_c.c)
   target_link_libraries(vzlab-abi-c PRIVATE vzlab_plugin_api)
   set_target_properties(vzlab-abi-c PROPERTIES C_EXTENSIONS OFF)

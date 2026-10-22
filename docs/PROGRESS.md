@@ -1,6 +1,14 @@
 # Project progress — 22 October 2026
 
-**Current:** The qualification hardening patch for all three `edd3c32` review
+**Current:** Phase 1B's public C device interface and transactional host are
+implemented on `feat/public-device-plugins`, based on reviewed PR #1 merge
+`7629b16766941c55e89aaab6cc56760a8d909fdc`. Debug, Release and UBSan each pass
+**86/86** tests (48 previous checks plus 38 public-boundary checks). See
+[PLUGINS.md](PLUGINS.md) and `docs/validation/public-plugins/`. PR #2 is the
+independent review boundary; it is not merged. GUI/shared-memory IPC remain
+Phase 1C; QEMU, bulk buffers and checkpoints remain later work.
+
+The qualification hardening patch for all three `edd3c32` review
 findings is complete: isolated attempt evidence/atomic publication, verified
 build provenance and native GHDL identity, and both-polarity clock-edge rejection.
 Debug, Release and UBSan each pass **48/48** tests. See [HARDENING.md](HARDENING.md)

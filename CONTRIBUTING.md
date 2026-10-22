@@ -55,14 +55,13 @@ Run all three full suites, including VHDL:
 )
 ```
 
-Phase-1A-only presets are `headless-debug`, `release` and `ubsan`. The hardening
-branch retains 48-test results per profile in `docs/HARDENING.md` and
-`docs/validation/hardening/`. Before merge, `stable` has the earlier 45-test VHDL
-  suite. PR #1 is now merged; stable includes its 48-test suite. These counts
-  describe those revisions, not all future commits. Public plugin work lives on
-  `feat/public-device-plugins`; see [docs/PLUGINS.md](docs/PLUGINS.md) on that branch.
+Phase-1A-only presets are `headless-debug`, `release` and `ubsan`. PR #1's merged
+baseline retains 48-test results in `docs/HARDENING.md` and
+`docs/validation/hardening/`. The `feat/public-device-plugins` branch adds 38
+checks and passes 86 tests per profile; see [docs/PLUGINS.md](docs/PLUGINS.md).
+Those counts describe these revisions, not all future commits.
 
-To capture new evidence on the hardening branch or after it is merged:
+To capture new evidence:
 
 ```bash
 python3 scripts/validate_vhdl.py \
@@ -82,7 +81,7 @@ Start a new slice from `stable` after its prerequisite PR is merged. Example:
 ```bash
 git switch stable
 git pull --ff-only origin stable
-git switch -c feat/public-device-plugins
+git switch -c feat/next-authorized-slice
 # Implement a coherent checkpoint, validate, and inspect the diff.
 git status --short
 git diff --check

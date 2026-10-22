@@ -32,7 +32,7 @@ def main():
     results = {'timestamp': datetime.now(ZoneInfo('Europe/Berlin')).isoformat(),
                'environment': {'platform': platform.platform(), 'architecture': platform.machine()},
                'source_sha256': {}, 'profiles': {}, 'benchmarks': []}
-    for pattern in ['src/**/*', 'apps/**/*', 'designs/**/*', 'tests/**/*', 'scripts/*.py', 'CMakeLists.txt', 'CMakePresets.json', 'dependencies.lock.json']:
+    for pattern in ['src/**/*', 'apps/**/*', 'include/**/*', 'plugins/**/*', 'cmake/**/*', 'tools/*.py', 'designs/**/*', 'tests/**/*', 'scripts/*.py', 'CMakeLists.txt', 'CMakePresets.json', 'dependencies.lock.json']:
         for path in ROOT.glob(pattern):
             if path.is_file() and '__pycache__' not in path.parts:
                 results['source_sha256'][str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()

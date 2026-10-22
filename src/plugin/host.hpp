@@ -90,6 +90,8 @@ private:
     bool cold_started_{};
     sc_core::sc_event deadline_event_;
     void rearm();
-    void wakeup() {} // Only a real pending timer schedules this event.
+    // A callback may arm an earlier deadline while sc_start is progressing.
+    // Return to the owner; it drains clock work before admitting timer effects.
+    void wakeup() { sc_core::sc_pause(); }
 };
 } // namespace vzlab::plugin

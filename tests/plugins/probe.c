@@ -6,7 +6,7 @@
 typedef struct probe {
     const vzlab_host_v1* h;
     char mode[40];
-    vzlab_pin pin, reset;
+    vzlab_pin pin, reset, trigger;
     vzlab_driver driver, sda, foreign;
     const vzlab_host_v1* foreign_host;
     probe_stats stats;
@@ -18,6 +18,8 @@ static int mode(probe* p, const char* text) { return strcmp(p->mode, text) == 0;
 static vzlab_status create(const vzlab_host_v1* h, const vzlab_instance_v1* descriptor, void** out) {
     probe* p;
     if (!h || h->header.abi_major != 1 || h->header.struct_bytes < VZLAB_HOST_REQUIRED_BYTES || !descriptor || !out) return VZLAB_E_ABI;
+    if (descriptor->configuration && strcmp(descriptor->configuration, "fail-create") == 0) return VZLAB_E_PLUGIN;
+    if (descriptor->configuration && strcmp(descriptor->configuration, "empty-create") == 0) return VZLAB_OK;
     p = (probe*)calloc(1, sizeof(*p)); if (!p) return VZLAB_E_CAPACITY;
     p->h = h;
     if (descriptor->configuration) {
@@ -37,6 +39,9 @@ static vzlab_status connect(void* state) {
     s = h->resolve(h->context, "probe", 1, VZLAB_READ | VZLAB_SUBSCRIBE, &p->pin); if (s) return s;
     p->stats.pin = p->pin;
     s = h->resolve(h->context, "reset_n", 1, VZLAB_READ, &p->reset); if (s) return s;
+    if (mode(p, "dynamic-timer") || mode(p, "dynamic-zero")) {
+        s = h->resolve(h->context, "trigger", 1, VZLAB_READ | VZLAB_SUBSCRIBE, &p->trigger); if (s) return s;
+    }
     s = h->bind(h->context, "sda", 1, (mode(p, "unknown") || mode(p, "released") || mode(p, "contention")) ? VZLAB_PUSH_PULL : VZLAB_OPEN_DRAIN, &p->sda);
     if (s) return s;
     p->foreign = previous; p->foreign_host = previous_host;
@@ -108,7 +113,7 @@ static vzlab_status start(void* state) {
         m.cookie = 102; p->stats.codes[2] = h->publish(h->context, &m); return VZLAB_OK;
     }
     if (mode(p, "fail-dispatch")) { s = h->timer_set(h->context, 99, 20); if (s) return s; }
-    if (mode(p, "quiet") || mode(p, "batch") || mode(p, "stop-failure")) return VZLAB_OK;
+    if (mode(p, "quiet") || mode(p, "batch") || mode(p, "stop-failure") || mode(p, "dynamic-timer") || mode(p, "dynamic-zero")) return VZLAB_OK;
     return h->timer_set(h->context, 11, mode(p, "postedge") ? 5 : 3);
 }
 static vzlab_status dispatch(void* state, const vzlab_batch_v1* batch) {
@@ -121,7 +126,12 @@ static vzlab_status dispatch(void* state, const vzlab_batch_v1* batch) {
         const vzlab_event* e = (const vzlab_event*)((const unsigned char*)batch->events + (size_t)n * batch->stride);
         vzlab_status s; vzlab_logic64 value = {1, 0, 0, 1, 0}, readback; vzlab_message m = {0};
         if (mode(p, "batch")) { ++p->stats.records; p->stats.checksum += e->cookie; continue; }
-        if (e->kind != VZLAB_EVENT_TIMER) continue;
+        if (e->kind != VZLAB_EVENT_TIMER) {
+            if (e->target == p->trigger && e->value.logic.bits == 1) {
+                s = h->timer_set(h->context, 77, mode(p, "dynamic-zero") ? 0 : 2); if (s) return s;
+            }
+            continue;
+        }
         if (p->stats.timer_count < 16) {
             p->stats.timer_cookies[p->stats.timer_count] = e->cookie;
             p->stats.timer_times[p->stats.timer_count++] = e->time_ps;
@@ -146,7 +156,7 @@ static vzlab_status dispatch(void* state, const vzlab_batch_v1* batch) {
             s = h->timer_set(h->context, 99, 9); if (s) return s;
             p->stats.codes[2] = h->publish(h->context, &m); return VZLAB_OK;
         }
-        if (mode(p, "postedge")) return h->drive(h->context, p->driver, &value);
+        if (mode(p, "postedge") || mode(p, "dynamic-zero")) return h->drive(h->context, p->driver, &value);
         if (mode(p, "timers") && e->cookie == 11) { s = h->drive(h->context, p->driver, &value); if (s) return s; }
         if (!mode(p, "capacity")) {
             s = h->read(h->context, p->pin, &readback); if (s) return s;

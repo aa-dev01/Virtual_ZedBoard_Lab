@@ -22,7 +22,7 @@ def symbols(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['symbols', 'external'])
+    parser.add_argument('action', choices=['symbols', 'external', 'provenance'])
     parser.add_argument('--build', type=Path, required=True)
     parser.add_argument('--compiler')
     parser.add_argument('--ubsan', default='OFF')
@@ -33,6 +33,32 @@ def main():
             symbols(build / f'vzlab_device_{name}.so')
         assert (build / 'plugin-traces/feedback.csv').read_bytes() == (build / 'plugin-traces/feedback.devices-first.csv').read_bytes(), 'public-plugin construction order changed canonical raw trace'
         print('PASS one exported public entry per real C DSO; byte-identical feedback construction-order traces')
+    elif args.action == 'provenance':
+        import sys
+        from unittest.mock import patch
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import plugin_provenance as provenance
+        for path in (build / 'public_plugins').iterdir():
+            if path.is_dir(): provenance.verify(build,path.name)
+        header=ROOT/'include/vzlab/plugin_v1.h'
+        real_bytes=Path.read_bytes
+        def changed(path):
+            value=real_bytes(path)
+            return value+b'\n' if path==header else value
+        with patch.object(Path,'read_bytes',changed):
+            try: provenance.verify(build,'vzlab_device_rom')
+            except RuntimeError as error:
+                assert 'plugin source input include/vzlab/plugin_v1.h' in str(error),str(error)
+            else: raise AssertionError('changed public header received a valid receipt')
+        wrong=(build/'vzlab_device_open_drain.so').read_bytes()
+        def swapped(path):
+            return wrong if path==build/'vzlab_device_rom.so' else real_bytes(path)
+        with patch.object(Path,'read_bytes',swapped):
+            try: provenance.verify(build,'vzlab_device_rom')
+            except RuntimeError as error:
+                assert 'compiled identity mismatch' in str(error),str(error)
+            else: raise AssertionError('swapped device DSO received a valid receipt')
+        print('PASS all C DSO receipts verified; changed public header and swapped compiled plugin rejected')
     else:
         with tempfile.TemporaryDirectory(prefix='external-c11-', dir=build) as temporary:
             module = Path(temporary) / 'external-rom.so'

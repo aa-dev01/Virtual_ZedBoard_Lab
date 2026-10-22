@@ -54,6 +54,11 @@ int sc_main(int argc, char** argv) {
             eq(s.devices().library(id).api().header.abi_minor,77,"newer minor prefix accepted");
             check(!s.devices().library(id).extension("vzlab.test.probe/1"),"optional tail not read beyond size");
             s.initialize(); eq(s.run_until(25).addr,3,"prefix-only device runs");
+        } else if(test == "create-failure") {
+            throws([&] { s.devices().add(argv[5],"fail-create",grants()); },"create failed status -11");
+            throws([&] { s.devices().add(argv[5],"empty-create",grants()); },"OK without instance");
+            eq(s.devices().active_bindings(),0,"failed create has no bindings"); check(!s.faulted(),"cold create failure permits corrected setup");
+            s.devices().add(argv[5],"quiet",grants()); s.initialize(); eq(s.run_until(5).addr,1,"fresh cold instance after create failure");
         } else if (test == "rollback") {
             throws([&] { s.devices().add(argv[5],"fail-connect",grants()); },"connect failed status -10");
             eq(s.devices().active_bindings(),0,"failed connect released all public bindings/driver rights");
@@ -107,6 +112,7 @@ int sc_main(int argc, char** argv) {
                 auto messages=s.devices().publications(); eq(messages.size(),4,"inline telemetry count"); eq(messages[0].time_ps,7,"telemetry timestamp");
                 eq(messages[0].message.value.logic.bits,1,"read sees old committed SDA before low");
                 s.devices().stop(id); s.run_until(25); eq(s.snapshot().addr,3,"normal simulation survives plugin stop");
+                throws([&] { add_od(s,argv[4]); },"cold process restart");
             }
         } else if (test == "dispatch-failure" || test == "fail-reset" || test == "fail-start" || test == "stop-failure") {
             const auto mode=test=="dispatch-failure"?"fail-dispatch":test.c_str();
@@ -138,12 +144,19 @@ int sc_main(int argc, char** argv) {
             eq(s.devices().library(id).api().dispatch(s.devices().instance(id),&batch),VZLAB_OK,"4096 inline records with future stride");
             auto value=stats(s,id); eq(value.records,4096,"all inline events consumed"); eq(value.checksum,4096ULL*4095/2,"independent event checksum");
             batch.stride=81; check(s.devices().library(id).api().dispatch(s.devices().instance(id),&batch)==VZLAB_E_ABI,"unaligned event stride rejected");
+            batch.stride=sizeof(Record); batch.count=4097;
+            check(s.devices().library(id).api().dispatch(s.devices().instance(id),&batch)==VZLAB_E_ABI,"oversized batch rejected before reading events");
+            batch.count=4096; batch.header.struct_bytes=16;
+            check(s.devices().library(id).api().dispatch(s.devices().instance(id),&batch)==VZLAB_E_ABI,"truncated batch rejected");
+            eq(stats(s,id).records,4096,"invalid batches have no consumption effects");
         } else {
             plugin::Limits limits;
             if(test=="capacity")limits.operations=2;
             if(test=="timer-limit")limits.timers=1;
             if(test=="publication-limit")limits.publications=1;
-            auto id=s.devices().add(argv[5],test,grants(test=="postedge"?NetId::stimulus:NetId::skew_clk),limits);
+            auto rights=grants(test=="postedge" || test=="dynamic-zero"?NetId::stimulus:NetId::skew_clk);
+            if(test=="dynamic-timer" || test=="dynamic-zero") rights.push_back({"trigger",NetId::clk,VZLAB_READ|VZLAB_SUBSCRIBE});
+            auto id=s.devices().add(argv[5],test,std::move(rights),limits);
             s.initialize();
             if(test=="reads") { s.run_until(3); auto v=stats(s,id); eq(v.before,0,"callback reads committed old drive"); eq(v.after,1,"next zero timer sees committed new drive"); }
             else if(test=="capacity") {
@@ -159,7 +172,10 @@ int sc_main(int argc, char** argv) {
                 eq(v.timer_cookies[0],44,"zero timer deferred in cold settling"); eq(v.timer_times[0],0,"zero timer physical time");
                 eq(v.timer_cookies[1],11,"equal-deadline insertion order first"); eq(v.timer_cookies[2],22,"equal-deadline insertion order second");
                 auto p=s.devices().publications(); eq(p[1].message.value.logic.bits,0,"same callback old state"); eq(p[2].message.value.logic.bits,1,"successor timer settled state");
-            } else if(test=="postedge") {
+            } else if(test=="dynamic-timer") {
+                s.run_until(30); auto v=stats(s,id); eq(v.timer_count,3,"pin-armed deadlines not delayed to run target");
+                eq(v.timer_times[0],7,"first dynamically armed timer"); eq(v.timer_times[1],17,"second dynamically armed timer"); eq(v.timer_times[2],27,"third dynamically armed timer");
+            } else if(test=="postedge" || test=="dynamic-zero") {
                 s.schedule(1,Input::stimulus,Logic::released());
                 eq(s.run_until(5).stim_capture,0,"timer coincident with rising edge admitted after capture"); eq(s.net(NetId::stimulus).binary(),1,"timer drive visible at same physical time");
                 eq(s.run_until(15).stim_capture,1,"timer value captured at next edge");

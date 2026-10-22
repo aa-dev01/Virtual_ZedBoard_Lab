@@ -1,0 +1,33 @@
+{
+  "sources": {
+    "designs/vhdl/negative/unsupported_implicit.vhd": {
+      "sha256": "04b30bfc283c551c4523803948da5e50b352bc478d25f94e04862517f0532cb4",
+      "declarations": {
+        "state": {
+          "line": 11,
+          "explicit_initializer": false
+        },
+        "value": {
+          "line": 12,
+          "explicit_initializer": false
+        },
+        "uninitialized": {
+          "line": 13,
+          "explicit_initializer": false
+        }
+      },
+      "reviewed_policies": {
+        "state": "unsupported-implicit-enum-first-literal",
+        "value": "unsupported-implicit-integer-left-bound",
+        "uninitialized": "unsupported-implicit-std_logic-U"
+      },
+      "registered_outputs": []
+    }
+  },
+  "diagnostics": [
+    "designs/vhdl/negative/unsupported_implicit.vhd:11: state: unsupported-implicit-enum-first-literal; native defaults do not qualify binary/board startup",
+    "designs/vhdl/negative/unsupported_implicit.vhd:12: value: unsupported-implicit-integer-left-bound; native defaults do not qualify binary/board startup",
+    "designs/vhdl/negative/unsupported_implicit.vhd:13: uninitialized: unsupported-implicit-std_logic-U; native defaults do not qualify binary/board startup"
+  ],
+  "frontend_sha256": "feaba43d6a81bb12c6d7a58395b4f879b9e1050a884b532b7068277cd36ebbd7"
+}

@@ -66,6 +66,11 @@ timer reads. Timers precede the same-time external command batch; both are after
 scheduled clock activity. Zero timers run after callback return/settling. The
 passive per-time callback budget catches zero-timer loops without a watchdog.
 Actual pending deadlines schedule a SystemC wakeup; no idle polling event exists.
+If a pin callback arms an earlier deadline inside sc_start, that wakeup requests
+sc_pause and returns to the owner. The owner settles current kernel work, admits
+the timer transaction and continues toward the original run target. This also
+covers dynamically armed zero timers without giving the timer callback recursive
+kernel access or relying on a guessed delta count.
 
 Pause preserves timers and pending drives. Stop is a separate lifecycle callback,
 not sc_stop; its service effects are unavailable. It runs once after successful
@@ -108,8 +113,59 @@ cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -fPIC -shared \
 fixtures exercise failures, stale/foreign handles, capacities and timers; two
 mutant sample builds deliberately corrupt ROM output and hold open drain low.
 These are new controls, not historical experiment reproductions. Process and
-child timeouts contain potential hangs. Full validation/provenance results are
-recorded separately when this slice is completed.
+child timeouts contain potential hangs.
+
+## Validation and provenance
+
+Reproduce the complete Debug, Release and UBSan run without overwriting historical
+evidence:
+
+```bash
+python3 scripts/validate_vhdl.py \
+  --profiles vhdl-debug vhdl-release vhdl-ubsan \
+  --output docs/validation/public-plugins --skip-benchmarks
+```
+
+All three profiles pass **86/86 tests**, including all 48 previous checks and 38
+public-boundary tests. These cover C11/C++20 layout compilation, 4,096 inline
+events/future stride, independently compiled C11 ROM feedback, sole DSO exports,
+newer minor/prefix negotiation, six invalid ABI forms, null/failed create, connect
+rollback, stale/foreign handles and context/thread rights, cold setup, transaction
+failure across drives/timer cancellation/addition/publication, committed reads,
+operation/timer/publication capacities, timer order/cancellation/epoch retirement,
+exact-edge and pin-armed/zero timers, pause/resume, cleanup and sticky session
+faults. Both deliberately broken ROM and open-drain implementations are caught
+by their specific assertions; crashes/timeouts do not count as successful controls.
+Both actor construction orders produce byte-identical canonical ROM traces.
+
+| Profile | Passed | Recorded CTest elapsed |
+|---|---:|---:|
+| vhdl-debug | 86/86 | 3.52 s |
+| vhdl-release | 86/86 | 3.33 s |
+| vhdl-ubsan | 86/86 | 3.66 s |
+
+The [evidence integrity check](validation/public-plugins/evidence-integrity.json)
+matches all 58 source-file hashes, 12 C DSO receipts per profile and the completed
+qualification bundles. [results.json](validation/public-plugins/results.json)
+indexes the full run. Host compiler commands and exact compiler/dependency
+versions are retained alongside it. Dependency versions remain unchanged.
+
+The earlier VHDL suite still produces 431,424 seeded signal comparisons per
+profile plus 23,968 construction-order checks, and detects all seven old mutants
+in 18 runs each. This is finite fixture evidence, not an arbitrary-plugin proof.
+UBSan instruments project code, generated models, the C devices and the separately
+compiled C11 fixture; SystemC/GHDL dependency builds remain ordinary binaries.
+
+`docs/validation/public-plugins/` contains full logs/JUnit, source hashes, C device
+and private model build receipts, native/representative fast traces and the new
+timestamped `device-demo.csv`/`device-demo.log`. Full per-seed CSVs/frontend trees
+remain reproducible in `build/`. The C device receipts bind public/test headers,
+source, exports, recipe, C compiler/version/settings, a compiled private identity,
+actual compile commands and DSO bytes. VHDL/host inventories now include public
+headers, plugin sources and build inputs. Changed public headers or swapped DSOs
+are rejected by the provenance controls. Third-party C plugins need not carry a
+project receipt: loader ABI negotiation is not source certification or sandboxing.
+Throughput was not rebenchmarked; previous figures remain historical.
 
 ## Scope
 
