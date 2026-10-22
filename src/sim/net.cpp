@@ -41,6 +41,9 @@ DriverHandle Net::bind(ActorId owner, DriveMode mode, Logic initial) {
         throw Error("driver bindings are elaboration-only");
     validate_value(mode, initial);
     if (drivers_.size() >= 65536) throw Error("too many drivers");
+    // Reserve both backing stores before modifying binding ownership.
+    drivers_.reserve(drivers_.size() + 1);
+    scratch_.reserve(drivers_.size() + 1);
     const auto slot = static_cast<uint16_t>(drivers_.size());
     drivers_.push_back({owner, mode, initial});
     scratch_.resize(drivers_.size(), Logic::released(width_));

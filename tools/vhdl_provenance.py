@@ -105,7 +105,10 @@ def verify_prepared(model, directory):
 
 def input_files(model, build):
     project = ['CMakeLists.txt', 'cmake/Vhdl.cmake', 'dependencies.lock.json',
-               'tools/vhdl.py', 'tools/vhdl_provenance.py', 'tools/vhdl_attempt.py']
+               'tools/vhdl.py', 'tools/vhdl_provenance.py', 'tools/vhdl_attempt.py',
+               'cmake/Plugins.cmake', 'tools/plugin_provenance.py']
+    project += [str(p.relative_to(ROOT)) for p in (ROOT / 'include').rglob('*.h')]
+    project += [str(p.relative_to(ROOT)) for p in (ROOT / 'plugins').rglob('*.c')]
     if model == 'runner':
         project += ['apps/plsim/vhdl_runner.cpp']
         project += [str(p.relative_to(ROOT)) for p in (ROOT / 'src').rglob('*') if p.suffix in ['.cpp', '.hpp', '.h']]

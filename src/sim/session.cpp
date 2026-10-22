@@ -1,4 +1,5 @@
 #include "sim/session.hpp"
+#include "plugin/host.hpp"
 #include <algorithm>
 #include <limits>
 
@@ -189,22 +190,26 @@ Session::Session(const std::filesystem::path& path, Config config)
     if (config_.broken == Broken::skew_clock)
         hop_ = std::make_unique<ClockHop>("broken_clock_hop", net(NetId::clk), net(NetId::skew_clk));
     auto devices = [this] {
-        rom_ = std::make_unique<Rom>("external_rom", net(NetId::addr), net(NetId::rom_data));
+        if (config_.builtin_rom) rom_ = std::make_unique<Rom>("external_rom", net(NetId::addr), net(NetId::rom_data));
         flop_ = std::make_unique<ExternalFlop>("external_flop", net(NetId::clk), net(NetId::reset_n),
                                              net(NetId::addr), net(NetId::external_ff));
+        plugins_ = std::make_unique<plugin::Host>("device_host", *this, config_.activity_budget);
     };
     if (config_.devices_first) devices();
     adapter_ = std::make_unique<RtlAdapter>("rtl_adapter", *this, model_, config_);
     if (!config_.devices_first) devices();
     inverter_ = std::make_unique<Inverter>("loop_probe", net(NetId::loop), config_.oscillate);
 }
-Session::~Session() = default;
+Session::~Session() { plugins_->shutdown(); }
 void Session::check_live() const {
     guard_.check_owner();
-    if (faulted_) throw Error("simulation session is faulted; restart the worker process");
+    if (faulted_) throw Error("simulation session is faulted; restart the worker process: " + diagnostic_);
 }
 void Session::settle() {
-    while (sc_core::sc_pending_activity_at_current_time()) sc_core::sc_start(sc_core::SC_ZERO_TIME);
+    for (;;) {
+        while (sc_core::sc_pending_activity_at_current_time()) sc_core::sc_start(sc_core::SC_ZERO_TIME);
+        if (!plugins_->drain_due()) break;
+    }
 }
 Snapshot Session::initialize() {
     check_live();
@@ -215,11 +220,14 @@ Snapshot Session::initialize() {
         settle();
         sources_->reset(Logic::known(0));
         settle(); // Explicit reset edge, with clocks still disabled.
+        plugins_->cold_start();
+        settle(); // Plugin reset/start establish drives under asserted RTL reset.
         sources_->start();
         settle();
         initialized_ = true;
         return publish();
-    } catch (...) { faulted_ = true; throw; }
+    } catch (const std::exception& e) { fail(e.what()); throw; }
+    catch (...) { fail("unknown initialization failure"); throw; }
 }
 void Session::schedule(uint64_t time, Input target, Logic value) {
     check_live();
@@ -238,30 +246,40 @@ void Session::apply(const Command& c) {
 }
 void Session::advance_to(uint64_t horizon) {
     if (horizon < now_ps()) throw Error("cannot run backwards");
-    if (horizon > now_ps()) sc_core::sc_start(ps(horizon - now_ps()), sc_core::SC_RUN_TO_TIME);
+    while (horizon > now_ps()) {
+        sc_core::sc_start(ps(horizon - now_ps()), sc_core::SC_RUN_TO_TIME);
+        // Real timer wakeups can pause early after a pin callback arms work.
+        // Only this owner re-enters the kernel; first finish current clock work.
+        if (now_ps() < horizon) settle();
+    }
 }
 Snapshot Session::run_until(uint64_t target) {
     check_live();
     if (!initialized_) throw Error("initialize the session before running");
     if (target < now_ps()) throw Error("cannot run backwards");
     try {
-        while (!commands_.empty() && commands_.begin()->first <= target) {
-            const auto horizon = commands_.begin()->first;
+        for (;;) {
+            const auto command_time = commands_.empty() ? UINT64_MAX : commands_.begin()->first;
+            const auto horizon = std::min(command_time, plugins_->next_deadline());
+            if (horizon == UINT64_MAX || horizon > target) break;
             advance_to(horizon);
             if (config_.broken != Broken::pre_edge) settle();
             // Operational post-edge barrier: kernel clock work has finished BEFORE any drive is staged.
-            auto batch = std::move(commands_.begin()->second);
-            commands_.erase(commands_.begin());
-            for (const auto& c : batch) apply(c);
+            if (command_time == horizon) {
+                auto batch = std::move(commands_.begin()->second);
+                commands_.erase(commands_.begin());
+                for (const auto& c : batch) apply(c);
+            }
             settle();
         }
         advance_to(target);
         settle();
         return publish();
-    } catch (...) { faulted_ = true; throw; }
+    } catch (const std::exception& e) { fail(e.what()); throw; }
+    catch (...) { fail("unknown simulation failure"); throw; }
 }
 Snapshot Session::publish() {
-    if (sc_core::sc_pending_activity_at_current_time()) throw Error("attempt to publish an unsettled boundary");
+    if (!plugins_->idle() || sc_core::sc_pending_activity_at_current_time()) throw Error("attempt to publish an unsettled boundary");
     capture_.commit();
     auto get = [this](NetId id) { return static_cast<uint8_t>(net(id).binary()); };
     snapshot_ = {{now_ps(), local_delta(), 0}, ++boundary_, get(NetId::addr), get(NetId::rom_data),

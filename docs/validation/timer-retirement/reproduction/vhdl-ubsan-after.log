@@ -1,0 +1,26 @@
+$ cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -fPIC -shared -fvisibility=hidden -I include -fsanitize=undefined -fno-sanitize-recover=all /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/timer-retirement/reproduction/device.c -Wl,--version-script=src/plugin/exports.map -o /home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan.so
+
+exit=0
+$ g++ -std=c++20 -DSC_ALLOW_DEPRECATED_IEEE_API -I src -I include -I .deps/install/systemc/include -fsanitize=undefined -fno-sanitize-recover=all /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/timer-retirement/reproduction/main.cpp -Wl,--start-group build/vhdl-ubsan/libvzlab_sim.a build/vhdl-ubsan/libvzlab_plugin_host.a build/vhdl-ubsan/libvzlab_model_adapter.a build/vhdl-ubsan/libvzlab_trace.a build/vhdl-ubsan/libvzlab_common.a -Wl,--end-group -L .deps/install/systemc/lib -lsystemc -Wl,-rpath,/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/systemc/lib -ldl -pthread -o /home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan
+
+exit=0
+$ timeout 15 /home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab_semantic_model.so /home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan.so
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+before stop timers=64
+after stop timers=0
+PASS observer reclaimed timer capacity and fired at 7 ps
+
+exit=0
+$ timeout 15 /home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab_semantic_model.so /home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan.so settle
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+before stop timers=64
+after stop timers=0
+PASS observer reclaimed timer capacity and fired at 7 ps
+
+exit=0

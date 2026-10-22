@@ -1,0 +1,265 @@
+{
+  "core": {
+    "inputs": {
+      "schema": 1,
+      "model": "core",
+      "files": {
+        "project": {
+          "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+          "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+          "cmake/Vhdl.cmake": "5dac37a545557ee592b2b562266d60ed3ff924b5143fc88197d03b4c7bfa49e2",
+          "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+          "designs/vhdl/contracts.json": "9c100175e5a23d746db6b23c952d90bb9f93dcf1919b3cf6513c839f3ea0ea09",
+          "designs/vhdl/semantic_core.vhd": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+          "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+          "plugins/open_drain/open_drain.c": "b2aa757dd4ec4501eeb95ceadcf170b94ffa0d2cf1cf0d4c32dbbc7ad5af7f99",
+          "plugins/rom/rom.c": "8e6cd9da53e0a4ba5b07bc31a4a307a22c51c723ebb092fef85f013ceb8d838e",
+          "src/model/exports.map": "845a3849fe2fe15337cf684482f62dab3cf704993c52d041bebaacf67e79b251",
+          "src/model/fixture.cpp": "c474a8cae09a86695793d3436731105195061d7c66cb0bc577b2549fa7cbd3cc",
+          "src/model/private_abi.h": "a092b2ee5f71b1864766d6531348ec783efc4bfc1f3496725977447b5d9d8baf",
+          "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+          "tools/vhdl.py": "1b61e84b39c83c1699d482c4aee0b90bbb6b132f8d09c468a9f9a7e1cc7a886e",
+          "tools/vhdl_attempt.py": "ed5a6acf95e54ed60f3f20934d07e0fa1920457a3dc17250f898679c7dc2a63b",
+          "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+        },
+        "generated": {
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core.cpp": "9de3d2f69dbf071d4b6a78302f7f26edd5cf57ae30a61ca756c64de183dabc5e",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core.h": "f38733e771490a600df5380a7b978958911d1d76fa27ccf49be8380b11674f34",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core__Syms.h": "9df342606af0ea97320707af85f313fff72750304841e5e7f380bfe681edc197",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core__Syms__Slow.cpp": "d7a7284d7a970e59a8a43740288bf5422da5732295c937bd65bb57f9557f8fee",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root.h": "dedd4b3a114762d6dbdcc35d7e6fbf493cb7a01b12f7d43a14fd950d953b847d",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0.cpp": "e9f51a047f63dc79c11c19eeb9c0afa7361294619e1981e1b361079a958c2bfb",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0__Slow.cpp": "e9e36f8c29fc181cd061acc6f0a7b9a02073e74a95bba24c3ee9bc69bd693838",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__Slow.cpp": "bd203cc01a0717a7e42b99b331a02912b1ddfd17fe7dbf1aa6b8723a5ec99a17",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core__pch.h": "af39c75f16128199510ce713ec45f4fc05ccc77ae3d17ebc2349bca0d0798e54",
+          "CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/verilator_args.txt": "e7914e7506bc53378669e7b2411a13ea394773fa71fe15b42b7e7e18eaae1b09",
+          "vhdl_generated/core/audit.json": "93e804ebadaee60fa1d19163977b5d61d4ca3669431dfee53f9a9001b365d2a3",
+          "vhdl_generated/core/frontend.xml": "4e87fbf0fdf83fcf66642eb4a22c5622d210a8fb1e3ec1525d21d8645ed18fed",
+          "vhdl_generated/core/model.v": "6129c49b7ddc71de7c82c60ed8b96fb0176d4439ae2a490207dbcc0291f3cb77",
+          "vhdl_generated/core/provenance.json": "f8e1839919fc26e868c33b91a369606141894caa0bf1339cd24580d22f4b9cb5"
+        }
+      },
+      "compiler": {
+        "path": "/usr/bin/c++",
+        "sha256": "dd73caf4bfe9ea85e9d411823868211ca81c30335c3b793560f7c6aabda631b3",
+        "version": "c++ (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "verilator": {
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/bin/verilator_bin",
+        "sha256": "449b33d5779f94226db65fd9700c3e5e6e8ecabbf4ec0277b5fdf5d7bc63d311",
+        "version": "Verilator 5.052 2026-09-05 rev vUNKNOWN-built20261021"
+      },
+      "settings": [
+        "build_type=Debug",
+        "ubsan=ON",
+        "cxx_flags= -g",
+        "module_link_flags= ",
+        "executable_link_flags= ",
+        "cxx_standard=20",
+        "cmake=4.3.0",
+        "generator=Ninja"
+      ],
+      "inputs_id": "ddf20620b6498618688175e9f6160b13dd1225068836dc68989e44028dd40d9f"
+    },
+    "record": {
+      "schema": 1,
+      "model": "core",
+      "inputs_id": "ddf20620b6498618688175e9f6160b13dd1225068836dc68989e44028dd40d9f",
+      "inputs_sha256": "2c701f7d054c7f0eabffe97418baf19051840aec27f089270f8735bd5adaf0c0",
+      "artifact_sha256": "9b5bd730f776687f97bffd58d5cca9b51eac87d1536c34d2666f40342c15dc88",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/src/model/fixture.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/src/model/fixture.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/src/model/fixture.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/src/model/fixture.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/src/model/fixture.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__Slow.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__Slow.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__Slow.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__Slow.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__Slow.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0__Slow.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0__Slow.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0__Slow.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0__Slow.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core___024root__0__Slow.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core__Syms__Slow.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core__Syms__Slow.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core__Syms__Slow.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core__Syms__Slow.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir/Vhdl_core__Syms__Slow.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/.deps/install/verilator/share/verilator/include/verilated.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/.deps/install/verilator/share/verilator/include/verilated.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/verilated.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/verilated.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/.deps/install/verilator/share/verilator/include/verilated.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/.deps/install/verilator/share/verilator/include/verilated_threads.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/.deps/install/verilator/share/verilator/include/verilated_threads.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/verilated_threads.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/verilated_threads.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/.deps/install/verilator/share/verilator/include/verilated_threads.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_SAIF=0 -DVM_TRACE_VCD=0 -DVZLAB_MODEL_CLASS=Vhdl_core -DVZLAB_MODEL_HEADER=\\\"Vhdl_core.h\\\" -DVZLAB_MODEL_IDENTITY=\\\"semantic_core/ghdl-6.0.0/verilator-5.052/private-v1\\\" -Dvzlab_vhdl_core_EXPORTS -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/Vhdl_core.dir -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include -I/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/vltstd -g -std=c++20 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab_vhdl_core.dir/vhdl_generated/core/build-identity.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab_vhdl_core.dir/vhdl_generated/core/build-identity.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/core/build-identity.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/core/build-identity.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab_vhdl_core.dir/vhdl_generated/core/build-identity.cpp.o"
+        }
+      ],
+      "record_id": "b97b39643c13c7350bb77e737852bdf44a4d86bfa80a388d6d42178d5ec0cb06"
+    },
+    "provenance": {
+      "model": "core",
+      "status": "candidate-not-yet-qualified",
+      "top": "semantic_core",
+      "sources": {
+        "designs/vhdl/semantic_core.vhd": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1"
+      },
+      "ghdl": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+      "ghdl_tool": {
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+        "sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55",
+        "version": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+        "lock": {
+          "version": "6.0.0",
+          "repository": "ghdl/ghdl",
+          "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+          "kind": "prebuilt-linux-x86_64-mcode",
+          "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+          "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7",
+          "executable_sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55"
+        }
+      },
+      "ghdl_lock": {
+        "version": "6.0.0",
+        "repository": "ghdl/ghdl",
+        "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+        "kind": "prebuilt-linux-x86_64-mcode",
+        "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+        "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7",
+        "executable_sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55"
+      },
+      "commands": [
+        [
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+          "-a",
+          "--std=08",
+          "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/core/synthesis-work",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/vhdl/semantic_core.vhd"
+        ],
+        [
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+          "--synth",
+          "--std=08",
+          "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/core/synthesis-work",
+          "--out=verilog",
+          "semantic_core"
+        ]
+      ],
+      "generics": {},
+      "netlist_sha256": "6129c49b7ddc71de7c82c60ed8b96fb0176d4439ae2a490207dbcc0291f3cb77",
+      "audit_sha256": "93e804ebadaee60fa1d19163977b5d61d4ca3669431dfee53f9a9001b365d2a3",
+      "contract_sha256": "9c100175e5a23d746db6b23c952d90bb9f93dcf1919b3cf6513c839f3ea0ea09"
+    }
+  },
+  "runner": {
+    "inputs": {
+      "schema": 1,
+      "model": "runner",
+      "files": {
+        "project": {
+          "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+          "apps/plsim/vhdl_runner.cpp": "cb4b3b7c486f41a3041cddf02e54a092231f9b90fd83951d4d8723d2275b9b4d",
+          "cmake/Plugins.cmake": "e7972d9e2e391ea94b21944b9a45c5687584a97accdb29db122c40dc0bd4222e",
+          "cmake/Vhdl.cmake": "5dac37a545557ee592b2b562266d60ed3ff924b5143fc88197d03b4c7bfa49e2",
+          "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+          "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+          "plugins/open_drain/open_drain.c": "b2aa757dd4ec4501eeb95ceadcf170b94ffa0d2cf1cf0d4c32dbbc7ad5af7f99",
+          "plugins/rom/rom.c": "8e6cd9da53e0a4ba5b07bc31a4a307a22c51c723ebb092fef85f013ceb8d838e",
+          "src/common/logic.cpp": "defedd7ba3f9111120b604d2eec791a07b81aa448c4ec414f64d06e7b3e8ddd2",
+          "src/common/logic.hpp": "a21b510578e8e5e349b96446d90254c3efe7690f296f3f796a2420580639b741",
+          "src/model/fixture.cpp": "c474a8cae09a86695793d3436731105195061d7c66cb0bc577b2549fa7cbd3cc",
+          "src/model/loader.cpp": "ade6a412fba272fb6f32c4bee6a6ebcecc8be29a71e111df7c2a9c620ef367d5",
+          "src/model/loader.hpp": "75c48fe2a63a5133ddd71326e256db491355efaa1e245d793a39243d54fab4e6",
+          "src/model/private_abi.h": "a092b2ee5f71b1864766d6531348ec783efc4bfc1f3496725977447b5d9d8baf",
+          "src/plugin/host.cpp": "b4e235c3507d155d6cb755a973196eb6515984b8ed1f1252ebb2bec73f5782f3",
+          "src/plugin/host.hpp": "9cb157c90fd8dc522a698df8bd0b71f3413a212cb7ab9e1eff662e8658023cb3",
+          "src/plugin/loader.cpp": "3679dda15e0af9cb345f5efe91e255f3399b5bae560b9165ed363d8cf5a94b58",
+          "src/plugin/loader.hpp": "671ed9ad76a80b2d743e4f474e627cde86b024b47d711700dadd585cea848158",
+          "src/sim/net.cpp": "28cccf51040ae53fcebda3e6bd7cb4edbe213a624a5ca18ac43f422fb260d971",
+          "src/sim/net.hpp": "563bb23fec35fde61bcb1ec432c982b32b9755ec763e5c0edfb61849ba5ad2e1",
+          "src/sim/session.cpp": "28714b03ceb0a6077a890aff859eecfb0f11f59f895f4fd3c714638a3e612f78",
+          "src/sim/session.hpp": "2b915142a36a5f3e89d4ddc3138dbc24853a4b8e128ba0e3fec1b13b6c8366de",
+          "src/trace/capture.cpp": "b89e5e66f6142dcc5aa7783ec1c2e9753c53a6b6148ef2f5e5cdd1a303ecfbea",
+          "src/trace/capture.hpp": "8f66a0eaafcac23962d0a1cab4d90d51a1879870ce5c227109cb6ce722a81392",
+          "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+          "tools/vhdl.py": "1b61e84b39c83c1699d482c4aee0b90bbb6b132f8d09c468a9f9a7e1cc7a886e",
+          "tools/vhdl_attempt.py": "ed5a6acf95e54ed60f3f20934d07e0fa1920457a3dc17250f898679c7dc2a63b",
+          "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b"
+        },
+        "generated": {}
+      },
+      "compiler": {
+        "path": "/usr/bin/c++",
+        "sha256": "dd73caf4bfe9ea85e9d411823868211ca81c30335c3b793560f7c6aabda631b3",
+        "version": "c++ (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+      },
+      "verilator": {
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/bin/verilator_bin",
+        "sha256": "449b33d5779f94226db65fd9700c3e5e6e8ecabbf4ec0277b5fdf5d7bc63d311",
+        "version": "Verilator 5.052 2026-09-05 rev vUNKNOWN-built20261021"
+      },
+      "settings": [
+        "build_type=Debug",
+        "ubsan=ON",
+        "cxx_flags= -g",
+        "module_link_flags= ",
+        "executable_link_flags= ",
+        "cxx_standard=20",
+        "cmake=4.3.0",
+        "generator=Ninja"
+      ],
+      "inputs_id": "465da61ff5ac128b7b1ae30cf57f0ccf4b8b57425e89429b7eae89ace987e285"
+    },
+    "record": {
+      "schema": 1,
+      "model": "runner",
+      "inputs_id": "465da61ff5ac128b7b1ae30cf57f0ccf4b8b57425e89429b7eae89ace987e285",
+      "inputs_sha256": "2134e5a012a775bc1b54c84e3cbf4b693c9c2472b39041a4f0a1bf212452b736",
+      "artifact_sha256": "83552893157f6a0b4364ea9da74fbf7210bf8136418d31ed6765a19b5ac68b9e",
+      "compile_commands": [
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -isystem /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/systemc/include -g -std=c++20 -fPIE -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Wall -Wextra -Wpedantic -Werror -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab-vhdl-runner.dir/apps/plsim/vhdl_runner.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab-vhdl-runner.dir/apps/plsim/vhdl_runner.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/apps/plsim/vhdl_runner.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/apps/plsim/vhdl_runner.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab-vhdl-runner.dir/apps/plsim/vhdl_runner.cpp.o"
+        },
+        {
+          "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+          "command": "/usr/sbin/c++ -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -I/home/abdullah/projects/Virtual_ZedBoard_Lab/include -isystem /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/systemc/include -g -std=c++20 -fPIE -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Wall -Wextra -Wpedantic -Werror -fmodules-ts -fmodule-mapper=CMakeFiles/vzlab-vhdl-runner.dir/vhdl_generated/runner/build-identity.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlab-vhdl-runner.dir/vhdl_generated/runner/build-identity.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/runner/build-identity.cpp",
+          "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vhdl_generated/runner/build-identity.cpp",
+          "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/CMakeFiles/vzlab-vhdl-runner.dir/vhdl_generated/runner/build-identity.cpp.o"
+        }
+      ],
+      "record_id": "1e85f3902feb238dbb34be96b4916b6aee949f07380b806036919dc92ef81ce0"
+    },
+    "provenance": null
+  }
+}

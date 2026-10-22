@@ -1,0 +1,28 @@
+{
+  "sources": {
+    "designs/vhdl/semantic_core.vhd": {
+      "sha256": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+      "declarations": {
+        "count": {
+          "line": 18,
+          "explicit_initializer": false
+        },
+        "sync_q": {
+          "line": 19,
+          "explicit_initializer": true
+        }
+      },
+      "reviewed_policies": {
+        "count": "async-reset(reset_n)",
+        "sync_q": "explicit-init"
+      },
+      "registered_outputs": [
+        "captured",
+        "cross_capture",
+        "stim_capture"
+      ]
+    }
+  },
+  "diagnostics": [],
+  "frontend_sha256": "4e87fbf0fdf83fcf66642eb4a22c5622d210a8fb1e3ec1525d21d8645ed18fed"
+}

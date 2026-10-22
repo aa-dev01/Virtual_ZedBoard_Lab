@@ -1,0 +1,315 @@
+{
+  "timestamp": "2026-10-22T14:48:59.065492+02:00",
+  "baseline_commit": "9abeea3",
+  "baseline_tag": "phase-1a-baseline",
+  "source_sha256": {
+    "src/common/logic.cpp": "defedd7ba3f9111120b604d2eec791a07b81aa448c4ec414f64d06e7b3e8ddd2",
+    "src/common/logic.hpp": "a21b510578e8e5e349b96446d90254c3efe7690f296f3f796a2420580639b741",
+    "src/trace/capture.hpp": "8f66a0eaafcac23962d0a1cab4d90d51a1879870ce5c227109cb6ce722a81392",
+    "src/trace/capture.cpp": "b89e5e66f6142dcc5aa7783ec1c2e9753c53a6b6148ef2f5e5cdd1a303ecfbea",
+    "src/model/fixture.cpp": "c474a8cae09a86695793d3436731105195061d7c66cb0bc577b2549fa7cbd3cc",
+    "src/model/loader.cpp": "ade6a412fba272fb6f32c4bee6a6ebcecc8be29a71e111df7c2a9c620ef367d5",
+    "src/model/exports.map": "845a3849fe2fe15337cf684482f62dab3cf704993c52d041bebaacf67e79b251",
+    "src/model/private_abi.h": "a092b2ee5f71b1864766d6531348ec783efc4bfc1f3496725977447b5d9d8baf",
+    "src/model/loader.hpp": "75c48fe2a63a5133ddd71326e256db491355efaa1e245d793a39243d54fab4e6",
+    "src/sim/net.cpp": "28cccf51040ae53fcebda3e6bd7cb4edbe213a624a5ca18ac43f422fb260d971",
+    "src/sim/session.hpp": "2b915142a36a5f3e89d4ddc3138dbc24853a4b8e128ba0e3fec1b13b6c8366de",
+    "src/sim/net.hpp": "563bb23fec35fde61bcb1ec432c982b32b9755ec763e5c0edfb61849ba5ad2e1",
+    "src/sim/session.cpp": "28714b03ceb0a6077a890aff859eecfb0f11f59f895f4fd3c714638a3e612f78",
+    "src/plugin/loader.cpp": "3679dda15e0af9cb345f5efe91e255f3399b5bae560b9165ed363d8cf5a94b58",
+    "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+    "src/plugin/host.hpp": "9cb157c90fd8dc522a698df8bd0b71f3413a212cb7ab9e1eff662e8658023cb3",
+    "src/plugin/loader.hpp": "671ed9ad76a80b2d743e4f474e627cde86b024b47d711700dadd585cea848158",
+    "src/plugin/host.cpp": "edbe60a48ab83228fac042bd53a88dc9ea30bd1c316502cbe7b7de287c119d62",
+    "apps/plsim/vhdl_runner.cpp": "cb4b3b7c486f41a3041cddf02e54a092231f9b90fd83951d4d8723d2275b9b4d",
+    "apps/plsim/main.cpp": "2a11d4d3056a8e86f51150a5f163a2e4179135204abddf762e5d726a2819da05",
+    "apps/plsim/plugin_demo.cpp": "2da0fe73d32405062cae7da14419a636d8fb5331d53525c52fb97f7899f5df46",
+    "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+    "plugins/open_drain/open_drain.c": "b2aa757dd4ec4501eeb95ceadcf170b94ffa0d2cf1cf0d4c32dbbc7ad5af7f99",
+    "plugins/rom/rom.c": "8e6cd9da53e0a4ba5b07bc31a4a307a22c51c723ebb092fef85f013ceb8d838e",
+    "designs/semantic_top.sv": "d62ef2d0824ac313430b5396d779e113609cb13394ed08f2396d6deeb7814689",
+    "designs/vhdl/contracts.json": "9c100175e5a23d746db6b23c952d90bb9f93dcf1919b3cf6513c839f3ea0ea09",
+    "designs/vhdl/explicit_initialization.vhd": "4ffed9e1aefc4135fddcf11a8af312f1cacff54c6cee8861d7308dc737212841",
+    "designs/vhdl/semantic_core.vhd": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+    "designs/vhdl/counter_debounce.vhd": "ca37714826bf08a4f5ceb99335a9257d87f173a1119b1e861ca9b2c229cb21d2",
+    "designs/vhdl/negative/missing_initializer.vhd": "1ef5eb3bfff081596835eafd7617c0735d4b591429993f5c0ef912d58d1aea7e",
+    "designs/vhdl/negative/unsupported_implicit.vhd": "04b30bfc283c551c4523803948da5e50b352bc478d25f94e04862517f0532cb4",
+    "designs/vhdl/negative/unknown_reference.vhd": "506d330a09cf5de114f993007b264f429914c6cd4f281aafd3b8c2429a6812c5",
+    "designs/vhdl/negative/unsupported_meta.vhd": "b0d0cad602ad70ccaa24f1276a8234d835a8325e4fbd3241ae9d3e441dd94de9",
+    "tests/verify.py": "0e7835911c0d0223e44ddcc924428b7ad9869159473d308e06df16d6e83b8fbb",
+    "tests/semantic_tests.cpp": "ab8ace0101c0dce40bf9b63a9215b7d0c6b02009658f77901c25ffbf3b61ba91",
+    "tests/plugin_boundary.py": "afdd11f7553150e7e6331dab132fc9c39c7a16487b336280b6557c93157ebeb1",
+    "tests/plugin_tests.cpp": "764abc467634cee43675cee39d321c442212207ea30103dede233cf651bcf51e",
+    "tests/vhdl_hardening_tests.py": "a4e597adabf8743bbd72206a95537668db4330ba2604af38248dfbb4b226dae9",
+    "tests/vhdl_compare_tests.py": "9ec04f35f936a1331e52aa38a72e8c268f7a07ed558a5207e28ceacc5b942ff9",
+    "tests/plugins/timer_pool.h": "9d79cf38abda876c50b49ffa4b42ffdb1ebd83df3f2868010b40a7f770dd6aa8",
+    "tests/plugins/probe.c": "fcad8e3fb90f839f91b9b02aedebab1c01ecfb03b5101d90bf54c1839abe05e9",
+    "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+    "tests/plugins/timer_pool.c": "7b0c03f7688faf52aa4ad64aa1a2313027dba96d36555f5bc5746d0d6b8a13dc",
+    "tests/plugins/abi_cpp.cpp": "9706d4d2ed7fcb3415e6de30c6f1b7ecd06ce5a1418bb3c23e59ca1213d1d1cb",
+    "tests/plugins/abi_c.c": "d44ecbe6ffde0d0660e8714d886656e5f978bac3697bbcad2ad1484cce86bda5",
+    "tests/plugins/bad_abi.c": "2074ba7d987d6cbab22aac476232e6197b14e552c103b5619a4bb56f3ebb3e1f",
+    "tools/vhdl_attempt.py": "ed5a6acf95e54ed60f3f20934d07e0fa1920457a3dc17250f898679c7dc2a63b",
+    "tools/vhdl_provenance.py": "c53f0fe843c87bca054f35ecdb0750ef5f31b8a0c4bda17557611c5b71a8eb9b",
+    "tools/vhdl_diagnostics.py": "72c9fa06b91d28909df95ea3a598b471e68a3d239d5b81f0ed0f0e8db6c48a88",
+    "tools/vhdl.py": "1b61e84b39c83c1699d482c4aee0b90bbb6b132f8d09c468a9f9a7e1cc7a886e",
+    "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+    "tools/vhdl_compare.py": "158449eaae8ea7a749011dd685e3c3a3a8195569c54d1a85ad0bbc2aaef076d7",
+    "scripts/validate_vhdl.py": "01562e452f79764040c1e840b0c2d1af204ccff6e2eab64f60fc9bfaba20d989",
+    "scripts/validate.py": "f26774f347aa5c8455d3c3d399c98631efc498931d5588e0bc971a03f192d271",
+    "scripts/bootstrap.py": "ea7dcf31ebcd7c8c5eb0d2c779eb33e614d7c86007eba4ccb8de19ebf87b7e4b",
+    "cmake/Vhdl.cmake": "5dac37a545557ee592b2b562266d60ed3ff924b5143fc88197d03b4c7bfa49e2",
+    "cmake/Plugins.cmake": "f19f45cb09ea42edf718dbf3b3ea575acb899be5988e9dfddcebbbfc9e4ad9c5",
+    "CMakeLists.txt": "06201d10166a709afbde31a15917096f1198f07abd3131b2dad00b8192f7dbbc",
+    "CMakePresets.json": "f18aab18520f7b7844cf35a3818c120cbf951d9a99079303076e0371f17b0ca7",
+    "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3"
+  },
+  "profiles": {
+    "vhdl-debug": {
+      "tests": "89",
+      "failures": "0",
+      "qualified": [
+        {
+          "case": "counter-debounce",
+          "observations": 880,
+          "runs": 18,
+          "compared": 221760
+        },
+        {
+          "case": "initialization",
+          "observations": 100,
+          "runs": 18,
+          "compared": 25200
+        },
+        {
+          "case": "reset",
+          "observations": 80,
+          "runs": 18,
+          "compared": 20160
+        },
+        {
+          "case": "feedback",
+          "observations": 602,
+          "runs": 18,
+          "compared": 151704
+        },
+        {
+          "case": "open-drain",
+          "observations": 50,
+          "runs": 18,
+          "compared": 12600
+        }
+      ],
+      "defects": [
+        {
+          "model": "bad_debounce",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_feedback",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_reset",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_initializer",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "unknown_reference",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_od",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_step",
+          "rejected": 18,
+          "runs": 18
+        }
+      ]
+    },
+    "vhdl-release": {
+      "tests": "89",
+      "failures": "0",
+      "qualified": [
+        {
+          "case": "counter-debounce",
+          "observations": 880,
+          "runs": 18,
+          "compared": 221760
+        },
+        {
+          "case": "initialization",
+          "observations": 100,
+          "runs": 18,
+          "compared": 25200
+        },
+        {
+          "case": "reset",
+          "observations": 80,
+          "runs": 18,
+          "compared": 20160
+        },
+        {
+          "case": "feedback",
+          "observations": 602,
+          "runs": 18,
+          "compared": 151704
+        },
+        {
+          "case": "open-drain",
+          "observations": 50,
+          "runs": 18,
+          "compared": 12600
+        }
+      ],
+      "defects": [
+        {
+          "model": "bad_debounce",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_feedback",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_reset",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_initializer",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "unknown_reference",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_od",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_step",
+          "rejected": 18,
+          "runs": 18
+        }
+      ]
+    },
+    "vhdl-ubsan": {
+      "tests": "89",
+      "failures": "0",
+      "qualified": [
+        {
+          "case": "counter-debounce",
+          "observations": 880,
+          "runs": 18,
+          "compared": 221760
+        },
+        {
+          "case": "initialization",
+          "observations": 100,
+          "runs": 18,
+          "compared": 25200
+        },
+        {
+          "case": "reset",
+          "observations": 80,
+          "runs": 18,
+          "compared": 20160
+        },
+        {
+          "case": "feedback",
+          "observations": 602,
+          "runs": 18,
+          "compared": 151704
+        },
+        {
+          "case": "open-drain",
+          "observations": 50,
+          "runs": 18,
+          "compared": 12600
+        }
+      ],
+      "defects": [
+        {
+          "model": "bad_debounce",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_feedback",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_reset",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_initializer",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "unknown_reference",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_od",
+          "rejected": 18,
+          "runs": 18
+        },
+        {
+          "model": "bad_step",
+          "rejected": 18,
+          "runs": 18
+        }
+      ]
+    }
+  },
+  "benchmarks": [],
+  "ghdl_version": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n",
+  "dependencies": {
+    "systemc": {
+      "version": "3.0.2",
+      "repository": "accellera-official/systemc",
+      "commit": "70b0fc8e4a74acc677b0fc73cea08f940c2115d5",
+      "url": "https://codeload.github.com/accellera-official/systemc/tar.gz/70b0fc8e4a74acc677b0fc73cea08f940c2115d5",
+      "sha256": "69b007a1040df0c274d52ba40ab504b07de4ed7aebecf0a34fff4ae2f0058a9f"
+    },
+    "verilator": {
+      "version": "5.052",
+      "repository": "verilator/verilator",
+      "commit": "ea338be98e1e838d3518809ce8899f85a009963c",
+      "url": "https://codeload.github.com/verilator/verilator/tar.gz/ea338be98e1e838d3518809ce8899f85a009963c",
+      "sha256": "8ba141528710c835bd39f6d4c573cac72b39c46a4d69258dd470b07a3a58fada"
+    },
+    "ghdl": {
+      "version": "6.0.0",
+      "repository": "ghdl/ghdl",
+      "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+      "kind": "prebuilt-linux-x86_64-mcode",
+      "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+      "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7",
+      "executable_sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55"
+    }
+  }
+}

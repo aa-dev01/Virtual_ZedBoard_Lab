@@ -20,6 +20,7 @@ These are **fresh fixtures written from the documented contracts**. None is a co
 or reproduction of Claude's unavailable experiment sources. Historical performance
 and ABI claims are not counted as current verification.
 
-The VHDL ingestion slice of Phase 1B is implemented; see [VHDL build and qualification](docs/VHDL.md)
-and [observed results](docs/VHDL_RESULTS.md). Public plugins remain later Phase 1B work. The native bench and shared-memory
+The VHDL ingestion and public device plugin slices of Phase 1B are implemented;
+see [VHDL build and qualification](docs/VHDL.md), [observed VHDL results](docs/VHDL_RESULTS.md)
+and [public C ABI, lifecycle and validation](docs/PLUGINS.md). The native bench and shared-memory
 IPC remain Phase 1C. There is no GUI, ARM/QEMU, or physical-board fidelity claim here.
