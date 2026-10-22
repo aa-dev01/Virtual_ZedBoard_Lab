@@ -6,6 +6,7 @@
 #include <optional>
 
 namespace vzlab {
+namespace plugin { class Host; }
 enum class NetId : unsigned {
     clk, reset_n, rom_data, external_ff, stimulus, pull_low, sda,
     addr, comb, captured, cross_capture, stim_capture, sda_read, sync_count, skew_clk, loop
@@ -13,7 +14,7 @@ enum class NetId : unsigned {
 enum class Input { stimulus, pull_low, external_sda, reset_n };
 enum class Broken { none, one_eval, skew_clock, pre_edge, no_async_reset };
 struct Config {
-    bool devices_first{false}, trace{false}, clock_enabled{true}, oscillate{false};
+    bool devices_first{false}, trace{false}, clock_enabled{true}, oscillate{false}, builtin_rom{true};
     uint64_t half_period_ps{5}, reset_release_ps{2}, activity_budget{4096};
     Pull sda_pull{Pull::up};
     Broken broken{Broken::none};
@@ -54,6 +55,9 @@ public:
     uint64_t max_activity() const { return guard_.max_activity(); }
     uint64_t eval_count() const;
     bool faulted() const { return faulted_; }
+    plugin::Host& devices() { return *plugins_; }
+    const std::string& diagnostic() const { return diagnostic_; }
+    void fail(std::string diagnostic) { faulted_ = true; if (diagnostic_.empty()) diagnostic_ = std::move(diagnostic); }
     const char* model_identity() const { return model_.identity(); }
 private:
     struct Command { Input target; Logic value; };
@@ -74,9 +78,11 @@ private:
     std::unique_ptr<ExternalFlop> flop_;
     std::unique_ptr<ClockHop> hop_;
     std::unique_ptr<Inverter> inverter_;
+    std::unique_ptr<plugin::Host> plugins_;
     std::map<uint64_t, std::vector<Command>> commands_; // Admission horizons, never a time engine.
     bool initialized_{false}, faulted_{false};
     uint64_t boundary_{};
     Snapshot snapshot_{};
+    std::string diagnostic_;
 };
 } // namespace vzlab

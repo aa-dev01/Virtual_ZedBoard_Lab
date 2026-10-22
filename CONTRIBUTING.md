@@ -8,8 +8,9 @@ implementation or of the particular commit under review.
 
 ## Branches and preserved history
 
-- `stable` is the default, reviewed integration baseline: the tested VHDL slice
-  `edd3c32cbfd812f5bc75cf1cb9794fae980b2577` plus repository handoff documentation.
+- `stable` is the default, reviewed integration baseline. PR #1's approved head
+  `65cf590cd049d53edd61228a2b94ab7a935ff2ea` was merged as
+  `7629b16766941c55e89aaab6cc56760a8d909fdc` with a head-SHA guard.
   Merge later changes through reviewed PRs.
 - `fix/qualification-hardening` contains the completed hardening commit
   `eaa59d1e8deadf3c87472f0b75520dc30209f7dc`, based on `edd3c32`, and incorporates
@@ -57,7 +58,9 @@ Run all three full suites, including VHDL:
 Phase-1A-only presets are `headless-debug`, `release` and `ubsan`. The hardening
 branch retains 48-test results per profile in `docs/HARDENING.md` and
 `docs/validation/hardening/`. Before merge, `stable` has the earlier 45-test VHDL
-suite. These counts describe those revisions, not all future commits.
+  suite. PR #1 is now merged; stable includes its 48-test suite. These counts
+  describe those revisions, not all future commits. Public plugin work lives on
+  `feat/public-device-plugins`; see [docs/PLUGINS.md](docs/PLUGINS.md) on that branch.
 
 To capture new evidence on the hardening branch or after it is merged:
 
