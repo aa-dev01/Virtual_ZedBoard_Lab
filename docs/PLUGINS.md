@@ -73,9 +73,13 @@ covers dynamically armed zero timers without giving the timer callback recursive
 kernel access or relying on a guessed delta count.
 
 Pause preserves timers and pending drives. Stop is a separate lifecycle callback,
-not sc_stop; its service effects are unavailable. It runs once after successful
-connect, including fault cleanup, followed by driver release, generation retirement
-and destroy. Stale queued timers are discarded by instance generation. Teardown
+not sc_stop; its service effects are unavailable. Retirement invalidates the instance
+generation and frees its timer slots synchronously, before the stop callback. Each
+retired entry increments the stale-event diagnostic exactly once. This cleanup also
+survives stop callback failure; the next device callback can use the slots without
+an intervening settle or time advance. Dispatch retains defensive generation checks.
+The callback runs once after successful connect, including fault cleanup, followed
+by driver release and destroy. Teardown
 never resumes a failed session. Adding/replacing devices after elaboration is
 rejected. Modules remain mapped for process lifetime; replacement requires a fresh
 worker process and never relies on dlclose unmapping code. Native plugins are
@@ -117,8 +121,19 @@ child timeouts contain potential hangs.
 
 ## Validation and provenance
 
-Reproduce the complete Debug, Release and UBSan run without overwriting historical
-evidence:
+The timer-retirement follow-up adds three two-device regressions and passes
+**89/89** tests in each profile. See [TIMER_RETIREMENT.md](TIMER_RETIREMENT.md) for
+the reproduced defect, fix and new evidence. Reproduce into a fresh directory:
+
+```bash
+python3 scripts/validate_vhdl.py \
+  --profiles vhdl-debug vhdl-release vhdl-ubsan \
+  --output build/new-review-evidence --skip-benchmarks
+```
+
+The following **historical** 86-test record describes the original PR #2 head,
+`8a5602127c26611c589498c89725e3f482695da4`. Its full run used this command;
+preserve the existing output when validating a later revision:
 
 ```bash
 python3 scripts/validate_vhdl.py \

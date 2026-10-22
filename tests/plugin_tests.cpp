@@ -1,5 +1,6 @@
 #include "plugin/host.hpp"
 #include "plugins/probe.h"
+#include "plugins/timer_pool.h"
 #include <functional>
 #include <iostream>
 
@@ -114,6 +115,45 @@ int sc_main(int argc, char** argv) {
                 s.devices().stop(id); s.run_until(25); eq(s.snapshot().addr,3,"normal simulation survives plugin stop");
                 throws([&] { add_od(s,argv[4]); },"cold process restart");
             }
+        } else if (test == "timer-retirement" || test == "timer-retirement-zero" || test == "timer-retirement-full") {
+            const auto path = build / "vzlab_device_timer_pool.so";
+            const auto fill = s.devices().add(path, "fill", {});
+            const auto observer = s.devices().add(path, test == "timer-retirement-zero" ? "observe-zero" :
+                test == "timer-retirement-full" ? "observe-full" : "observe", {{"clk", NetId::clk, VZLAB_READ | VZLAB_SUBSCRIBE}});
+            const auto* inspect = static_cast<const timer_pool_api*>(s.devices().library(observer).extension("vzlab.test.timer-pool/1"));
+            check(inspect && inspect->header.abi_major == 1 && inspect->header.struct_bytes == sizeof(*inspect), "timer-pool inspection extension");
+            s.initialize(); s.pause();
+            eq(s.devices().timer_count(),64,"first device fills shared timer pool");
+            timer_pool_stats value{}; inspect->snapshot(s.devices().instance(fill), &value);
+            eq(value.accepted,64,"all cold-start timer requests admitted");
+            s.devices().stop(fill); s.devices().stop(fill);
+            eq(now_ps(),0,"stop does not advance physical time");
+            eq(s.devices().timer_count(),0,"stop removes live timers");
+            eq(s.devices().next_deadline(),UINT64_MAX,"stop cancels retired wakeup");
+            // No settle/pause/step between stop and resume: the next callback
+            // runs inside sc_start, before owner-side timer scavenging can run.
+            s.run_until(8);
+            const uint64_t count = test == "timer-retirement-full" ? 64 : 1;
+            const uint64_t time = test == "timer-retirement-zero" ? 5 : 7;
+            inspect->snapshot(s.devices().instance(observer), &value);
+            eq(value.status,VZLAB_OK,"surviving device timer admission succeeds");
+            eq(value.accepted,count,"all requested retired slots reusable"); eq(value.fired,count,"all new timers fired");
+            eq(value.last_time,time,"pin-armed timer fires at intended physical time");
+            auto messages = s.devices().publications(); eq(messages.size(),count,"only surviving device publishes");
+            for (size_t n = 0; n < messages.size(); ++n) {
+                eq(messages[n].owner,observer,"retired instance cannot publish");
+                eq(messages[n].time_ps,time,"host timer timestamp"); eq(messages[n].message.value.logic.bits,time,"public event timestamp");
+                eq(messages[n].message.cookie,99+n,"equal-deadline insertion order after reuse");
+            }
+            eq(s.devices().stale_events(),64,"every retired entry diagnosed once");
+            s.run_until(1064); // Past every retired deadline, with many resumed clocks.
+            eq(s.devices().publications().size(),count,"no retired or duplicate timer delivery");
+            eq(s.devices().timer_count(),0,"no hidden timer remains"); eq(s.devices().stale_events(),64,"retirement not counted twice");
+            timer_pool_totals total{}; inspect->totals(&total);
+            eq(total.created,2,"independent device instances"); eq(total.destroyed,1,"stopped instance destroyed once");
+            eq(total.stops,1,"stop idempotent"); eq(total.retired_callbacks,0,"no retired callback executed");
+            check(!s.faulted(),"resumed session remains live");
+            check(sc_core::sc_get_status()!=sc_core::SC_STOPPED,"device retirement does not stop SystemC");
         } else if (test == "dispatch-failure" || test == "fail-reset" || test == "fail-start" || test == "stop-failure") {
             const auto mode=test=="dispatch-failure"?"fail-dispatch":test.c_str();
             auto id=s.devices().add(argv[5],mode,grants()); const auto& inspect=inspector(s,id);

@@ -1,0 +1,90 @@
+{
+  "reviewed_commit": "8a5602127c26611c589498c89725e3f482695da4",
+  "fixture_origin": "Standalone C11 DSO and C++ driver supplied in PR #2 review, copied verbatim. Explicit settle is a diagnostic control, not a workaround.",
+  "profiles": [
+    {
+      "profile": "vhdl-debug",
+      "cases": [
+        {
+          "explicit_settle": false,
+          "exit": 1,
+          "command": [
+            "timeout",
+            "15",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-debug",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab_semantic_model.so",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-debug.so"
+          ]
+        },
+        {
+          "explicit_settle": true,
+          "exit": 0,
+          "command": [
+            "timeout",
+            "15",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-debug",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab_semantic_model.so",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-debug.so",
+            "settle"
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "vhdl-release",
+      "cases": [
+        {
+          "explicit_settle": false,
+          "exit": 1,
+          "command": [
+            "timeout",
+            "15",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-release",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-release.so"
+          ]
+        },
+        {
+          "explicit_settle": true,
+          "exit": 0,
+          "command": [
+            "timeout",
+            "15",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-release",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-release.so",
+            "settle"
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "vhdl-ubsan",
+      "cases": [
+        {
+          "explicit_settle": false,
+          "exit": 1,
+          "command": [
+            "timeout",
+            "15",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab_semantic_model.so",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan.so"
+          ]
+        },
+        {
+          "explicit_settle": true,
+          "exit": 0,
+          "command": [
+            "timeout",
+            "15",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab_semantic_model.so",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan.so",
+            "settle"
+          ]
+        }
+      ]
+    }
+  ]
+}

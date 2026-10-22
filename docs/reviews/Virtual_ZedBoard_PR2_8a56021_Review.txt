@@ -1,0 +1,135 @@
+Virtual ZedBoard Lab — PR #2 review
+Reviewed 22 October 2026. Repository: aa-dev01/Virtual_ZedBoard_Lab.
+- PR: https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/2
+- Reviewed head: 8a5602127c26611c589498c89725e3f482695da4
+- PR base: 7629b16766941c55e89aaab6cc56760a8d909fdc
+Verdict
+Hold the merge for one medium-priority timer-retirement defect. The implementation is otherwise consistent with the intended public plugin slice in the paths reviewed. All 86 existing tests passed independently in Debug, Release and UBSan, but an additional two-device integration test exposes a lifecycle/capacity failure that those tests miss.
+This review covers the named commit and supported fixture scope. It does not authorize or review later changes.
+P2 — stopped instances retain timer-pool slots until a later owner-side settle
+Locations in src/plugin/host.cpp:
+- Host::stop, line 175: retires the instance generation, releases bindings and rearms the wakeup, but does not deactivate its timer slots.
+- Host::next_deadline, line 142: ignores stopped/generation-invalid timers, so those retained slots create no wakeup.
+- Host::timer_set, line 271: searches only for !active slots and treats retired-but-still-active entries as occupied.
+- Host::drain_due, line 153: eventually scavenges the retired entries, but only when the Session owner calls it during settling.
+Pinned source: https://github.com/aa-dev01/Virtual_ZedBoard_Lab/blob/8a5602127c26611c589498c89725e3f482695da4/src/plugin/host.cpp
+Reproduced behavior
+1. Device A successfully arms all 64 shared timer slots during cold start.
+2. Device B subscribes to the source clock. On each rising edge, it requests a timer two picoseconds later.
+3. Initialization completes. Stop A at the paused t=0 boundary. timer_count() correctly reports zero live timers.
+4. Call run_until(8) directly.
+5. At the 5 ps rising edge, B calls timer_set. The 64 retired entries still have active == true, so the request incorrectly returns VZLAB_E_CAPACITY (-9). B propagates the error, faulting the session before its expected 7 ps timer can run.
+The clock callback runs inside sc_start, before the owner gets another opportunity to call drain_due. Since A's retired timers are excluded from next_deadline, they cannot trigger an earlier return to the owner either.
+Observed output, reproduced against Debug, Release and UBSan builds:
+before stop timers=64
+after stop timers=0
+FAIL at 5 ps: ... plugin review.pool/1 dispatch failed status -9 at 5 ps;
+staged effects discarded ... faulted=1
+Control: inserting run_until(now_ps()) immediately after stopping A makes the same test pass. That explicit settle scavenges the retired slots before the next clock callback:
+before stop timers=64
+after stop timers=0
+PASS observer reclaimed timer capacity and fired at 7 ps
+The extra settle is a diagnostic control, not the requested caller-side workaround. Stopping one device must not leave its retired timers exhausting another device's capacity during otherwise supported resumed execution.
+Requested change
+Reclaim the stopped instance's timer slots during retirement, or otherwise scavenge invalid generations before capacity admission can observe them. Preserve the stale-event diagnostics, callback ordering, generation protection and transaction guarantees. Do not advance simulation time or require callers to perform an undocumented settle after stop.
+Add a regression with two independently created instances, a full shared timer pool, stop followed directly by resumed clock progression, and a timer armed from the remaining device's pin callback. Assert that the new timer is accepted and fires at the intended physical time, no retired callback runs, and the session remains live. Include a zero-delay variant if the same admission path is used. Retain the existing stop, stale-event, timer and fault-cleanup tests.
+Push the fix as a follow-up commit to PR #2 and rerun Debug, Release and UBSan before requesting re-review. Keep PR #2 unmerged and Phase 1C deferred until this is resolved.
+Verification and positive findings
+Check	Independent result
+Changed implementation files fetched at the pinned GitHub SHA	Git blob hashes verified
+Recorded implementation manifest	All 58 source hashes matched
+Fresh Debug project configure/build/CTest	86/86 passed
+Fresh Release project configure/build/CTest	86/86 passed
+Fresh UBSan project configure/build/CTest	86/86 passed
+Additional full-pool/stop/resume probe	Failed with the specific capacity diagnostic in all three profiles
+Same probe with explicit owner-side settle	Passed in all three profiles
+
+
+Dependencies were the same pinned SystemC 3.0.2, Verilator 5.052 and GHDL 6.0.0 as the previous review. Project builds were fresh; the dependency installation was reused. The review compiler/tool versions were GCC 13.3.0, CMake 4.4.4 and Ninja 1.13.2. GitHub reported no CI status checks for the reviewed commit; these results are independent local review runs.
+The public C11/C++20 boundary, fixed layouts, real DSO integration, owner/rights/generation checks, staged host effects and sticky callback faults are represented in the code and exercised by the suite. The existing tests also cover dynamic timer deadlines during a long run, committed-state reads, ABI rejection, native C compilation, construction order and real ROM/open-drain behavior. The earlier qualification hardening remains enabled.
+The limitations remain material and generally disclosed: provisional Linux x86-64 ABI, trusted native plugins, fixed fixture wiring, bounded retained telemetry and unbounded capture. The native VHDL edge-coincident input restriction remains. GUI/shared-memory IPC, QEMU and checkpoint/bulk systems are outside this review.
+No production source or GitHub state was changed during this review. The reproducer is a separately compiled C11 DSO and a small standalone driver linked against the reviewed host/core libraries.
+Standalone reproducer
+After cmake --preset vhdl-debug and cmake --build --preset vhdl-debug, save the following two files in build/review-timer-pool/. Run the commands below from the checkout root. The optional final argument enables the successful explicit-settle control.
+device.c
+#include <vzlab/plugin_v1.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct state { const vzlab_host_v1* h; int fill; vzlab_pin clk; } state;
+static vzlab_status create(const vzlab_host_v1* h,const vzlab_instance_v1* d,void** out) {
+    state* s=(state*)calloc(1,sizeof(*s));if(!s)return VZLAB_E_CAPACITY;
+    s->h=h;s->fill=strcmp(d->configuration,"fill")==0;*out=s;return VZLAB_OK;
+}
+static vzlab_status connect(void* p) {
+    state* s=(state*)p;if(s->fill)return VZLAB_OK;
+    return s->h->resolve(s->h->context,"clk",1,VZLAB_READ|VZLAB_SUBSCRIBE,&s->clk);
+}
+static vzlab_status reset(void* p) { (void)p;return VZLAB_OK; }
+static vzlab_status start(void* p) {
+    state* s=(state*)p;unsigned i;
+    if(s->fill)for(i=0;i<64;i++){vzlab_status r=s->h->timer_set(s->h->context,i,1000+i);if(r)return r;}
+    return VZLAB_OK;
+}
+static vzlab_status dispatch(void* p,const vzlab_batch_v1* b) {
+    state* s=(state*)p;unsigned i;
+    for(i=0;i<b->count;i++){
+        const vzlab_event* e=(const vzlab_event*)((const unsigned char*)b->events+(size_t)i*b->stride);
+        if(e->kind==VZLAB_EVENT_PIN&&e->value.logic.bits){
+            vzlab_status r=s->h->timer_set(s->h->context,99,2);if(r)return r;
+        }else if(e->kind==VZLAB_EVENT_TIMER){
+            vzlab_message m={0};m.cookie=e->time_ps;
+            vzlab_status r=s->h->publish(s->h->context,&m);if(r)return r;
+        }
+    }
+    return VZLAB_OK;
+}
+static vzlab_status stop(void* p) { (void)p;return VZLAB_OK; }
+static void destroy(void* p) { free(p); }
+static const vzlab_plugin_v1 api={VZLAB_HEADER(vzlab_plugin_v1),"review.pool/1",create,connect,reset,start,dispatch,stop,destroy,NULL};
+VZLAB_EXPORT const vzlab_plugin_v1* vzlab_plugin_entry_v1(void) { return &api; }
+main.cpp
+#include "plugin/host.hpp"
+#include <iostream>
+int sc_main(int argc,char** argv) {
+    sc_core::sc_set_time_resolution(1,sc_core::SC_PS);
+    vzlab::Session s(argv[1]);
+    try {
+        auto fill=s.devices().add(argv[2],"fill",{});
+        s.devices().add(argv[2],"observe",{{"clk",vzlab::NetId::clk,VZLAB_READ|VZLAB_SUBSCRIBE}});
+        s.initialize();
+        std::cout<<"before stop timers="<<s.devices().timer_count()<<'\n';
+        s.devices().stop(fill);
+        std::cout<<"after stop timers="<<s.devices().timer_count()<<'\n';
+        if(argc>3)s.run_until(vzlab::now_ps());
+        s.run_until(8);
+        auto messages=s.devices().publications();
+        if(messages.size()!=1||messages[0].message.cookie!=7)throw vzlab::Error("expected observer timer at 7 ps");
+        std::cout<<"PASS observer reclaimed timer capacity and fired at 7 ps\n";
+        return 0;
+    }catch(const std::exception& e){
+        std::cerr<<"FAIL at "<<vzlab::now_ps()<<" ps: "<<e.what()<<"; faulted="<<s.faulted()<<'\n';
+        return 1;
+    }
+}
+Build and run
+review_dir=build/review-timer-pool
+cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -fPIC -shared \
+  -fvisibility=hidden -I include "$review_dir/device.c" \
+  -Wl,--version-script=src/plugin/exports.map -o "$review_dir/device.so"
+
+g++ -std=c++20 -DSC_ALLOW_DEPRECATED_IEEE_API \
+  -I src -I include -I .deps/install/systemc/include "$review_dir/main.cpp" \
+  -Wl,--start-group build/vhdl-debug/libvzlab_sim.a \
+  build/vhdl-debug/libvzlab_plugin_host.a build/vhdl-debug/libvzlab_model_adapter.a \
+  build/vhdl-debug/libvzlab_trace.a build/vhdl-debug/libvzlab_common.a \
+  -Wl,--end-group -L .deps/install/systemc/lib -lsystemc \
+  -Wl,-rpath,"$PWD/.deps/install/systemc/lib" -ldl -pthread -o "$review_dir/probe"
+
+# Fails at 5 ps on the reviewed commit (exit 1).
+timeout 15 "$review_dir/probe" "$PWD/build/vhdl-debug/vzlab_semantic_model.so" \
+  "$PWD/$review_dir/device.so"
+
+# Control passes, with the observer timer at 7 ps (exit 0).
+timeout 15 "$review_dir/probe" "$PWD/build/vhdl-debug/vzlab_semantic_model.so" \
+  "$PWD/$review_dir/device.so" settle
+For Release, link the corresponding build/vhdl-release libraries/model. For UBSan, use build/vhdl-ubsan and add -fsanitize=undefined -fno-sanitize-recover=all when compiling/linking both the C DSO and C++ driver. Both variants reproduced the same failure and successful control in this review.

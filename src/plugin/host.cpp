@@ -180,6 +180,12 @@ void Host::stop(size_t id) {
     std::string failure;
     if (i.connected && !i.stopped) {
         i.stopped = true; ++i.generation;
+        // Retire storage now: a resumed pin callback may need these slots
+        // inside sc_start, before the owner can call drain_due again. This
+        // cleanup survives stop callback failure and counts each stale entry once.
+        for (auto& t : timers_) if (t.active && t.owner == i.id) {
+            t.active = false; ++stale_events_;
+        }
         try { invoke(i, Phase::stop, [&] { return i.library.api().stop(i.state); }, false); }
         catch (const std::exception& e) { failure = e.what(); }
     }

@@ -33,6 +33,7 @@ target_link_libraries(vzlab-device-demo PRIVATE vzlab_sim)
 add_dependencies(vzlab-device-demo vzlab_semantic_model vzlab_device_rom vzlab_device_open_drain)
 if(BUILD_TESTING)
   vzlab_device(vzlab_device_probe tests/plugins/probe.c)
+  vzlab_device(vzlab_device_timer_pool tests/plugins/timer_pool.c)
   vzlab_device(vzlab_probe_prefix tests/plugins/probe.c PROBE_PREFIX=1)
   vzlab_device(vzlab_device_bad_rom plugins/rom/rom.c VZLAB_BAD_ROM=1)
   vzlab_device(vzlab_device_bad_od plugins/open_drain/open_drain.c VZLAB_STUCK_LOW=1)
@@ -43,10 +44,11 @@ if(BUILD_TESTING)
   vzlab_library(vzlab-plugin-tests)
   target_include_directories(vzlab-plugin-tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
   target_link_libraries(vzlab-plugin-tests PRIVATE vzlab_sim)
-  add_dependencies(vzlab-plugin-tests vzlab_semantic_model vzlab_device_rom vzlab_device_open_drain vzlab_device_probe)
+  add_dependencies(vzlab-plugin-tests vzlab_semantic_model vzlab_device_rom vzlab_device_open_drain vzlab_device_probe vzlab_device_timer_pool)
   foreach(case loader negotiation create-failure rollback handles owner owner-thread cold feedback feedback.devices-first open-drain pause
       stale-events dispatch-failure fail-reset fail-start stop-failure unknown released contention oscillate
-      batch reads capacity timer-limit publication-limit timers postedge dynamic-timer dynamic-zero)
+      batch reads capacity timer-limit publication-limit timers postedge dynamic-timer dynamic-zero
+      timer-retirement timer-retirement-zero timer-retirement-full)
     add_test(NAME plugin.${case} COMMAND vzlab-plugin-tests ${case} $<TARGET_FILE:vzlab_semantic_model>
       $<TARGET_FILE:vzlab_device_rom> $<TARGET_FILE:vzlab_device_open_drain> $<TARGET_FILE:vzlab_device_probe> "${CMAKE_BINARY_DIR}")
     set_tests_properties(plugin.${case} PROPERTIES TIMEOUT 15)

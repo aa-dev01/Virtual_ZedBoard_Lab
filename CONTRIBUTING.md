@@ -58,7 +58,9 @@ Run all three full suites, including VHDL:
 Phase-1A-only presets are `headless-debug`, `release` and `ubsan`. PR #1's merged
 baseline retains 48-test results in `docs/HARDENING.md` and
 `docs/validation/hardening/`. The `feat/public-device-plugins` branch adds 38
-checks and passes 86 tests per profile; see [docs/PLUGINS.md](docs/PLUGINS.md).
+checks at the original reviewed head (86 tests/profile). The timer-retirement
+follow-up adds three regressions (89 tests/profile); see
+[docs/TIMER_RETIREMENT.md](docs/TIMER_RETIREMENT.md) and [docs/PLUGINS.md](docs/PLUGINS.md).
 Those counts describe these revisions, not all future commits.
 
 To capture new evidence:

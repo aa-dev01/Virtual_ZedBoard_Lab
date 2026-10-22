@@ -1,0 +1,43 @@
+{
+  "sources": {
+    "designs/vhdl/semantic_core.vhd": {
+      "sha256": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+      "declarations": {
+        "count": {
+          "line": 18,
+          "explicit_initializer": false
+        },
+        "sync_q": {
+          "line": 19,
+          "explicit_initializer": true
+        }
+      },
+      "reviewed_policies": {
+        "count": "async-reset(reset_n)",
+        "sync_q": "explicit-init"
+      },
+      "registered_outputs": [
+        "captured",
+        "cross_capture",
+        "stim_capture"
+      ]
+    },
+    "designs/vhdl/negative/missing_initializer.vhd": {
+      "sha256": "1ef5eb3bfff081596835eafd7617c0735d4b591429993f5c0ef912d58d1aea7e",
+      "declarations": {
+        "initialized_q": {
+          "line": 13,
+          "explicit_initializer": false
+        }
+      },
+      "reviewed_policies": {
+        "initialized_q": "unsupported-missing-initializer-and-reset"
+      },
+      "registered_outputs": []
+    }
+  },
+  "diagnostics": [
+    "designs/vhdl/negative/missing_initializer.vhd:13: initialized_q: unsupported-missing-initializer-and-reset; native defaults do not qualify binary/board startup"
+  ],
+  "frontend_sha256": "b4541e6388b5e118de27d583d2f51901a0d53d6c05f61baf7febadb669bd317b"
+}

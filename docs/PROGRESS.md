@@ -2,10 +2,14 @@
 
 **Current:** Phase 1B's public C device interface and transactional host are
 implemented on `feat/public-device-plugins`, based on reviewed PR #1 merge
-`7629b16766941c55e89aaab6cc56760a8d909fdc`. Debug, Release and UBSan each pass
-**86/86** tests (48 previous checks plus 38 public-boundary checks). See
-[PLUGINS.md](PLUGINS.md) and `docs/validation/public-plugins/`. PR #2 is the
-independent review boundary; it is not merged. GUI/shared-memory IPC remain
+`7629b16766941c55e89aaab6cc56760a8d909fdc`. The PR #2 review of `8a56021`
+found a timer-retirement capacity defect beyond its 86 passing tests. The follow-up
+reclaims slots during stop and adds three two-device regressions. Debug, Release
+and UBSan each pass **89/89** tests (48 previous checks plus 41 public-boundary
+checks). See [TIMER_RETIREMENT.md](TIMER_RETIREMENT.md) and the separate
+`docs/validation/timer-retirement/` evidence; the original 86-test evidence remains
+in `docs/validation/public-plugins/`. PR #2 is held as a draft for re-review and
+is not merged. GUI/shared-memory IPC remain
 Phase 1C; QEMU, bulk buffers and checkpoints remain later work.
 
 The qualification hardening patch for all three `edd3c32` review

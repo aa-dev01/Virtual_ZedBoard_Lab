@@ -29,7 +29,7 @@ def main():
     args = parser.parse_args()
     build = args.build.resolve()
     if args.action == 'symbols':
-        for name in ['rom', 'open_drain', 'probe']:
+        for name in ['rom', 'open_drain', 'probe', 'timer_pool']:
             symbols(build / f'vzlab_device_{name}.so')
         assert (build / 'plugin-traces/feedback.csv').read_bytes() == (build / 'plugin-traces/feedback.devices-first.csv').read_bytes(), 'public-plugin construction order changed canonical raw trace'
         print('PASS one exported public entry per real C DSO; byte-identical feedback construction-order traces')

@@ -1,0 +1,81 @@
+{
+  "reviewed_before_fix_commit": "8a5602127c26611c589498c89725e3f482695da4",
+  "patched_host_sha256": "edbe60a48ab83228fac042bd53a88dc9ea30bd1c316502cbe7b7de287c119d62",
+  "profiles": {
+    "vhdl-debug": [
+      {
+        "explicit_settle": false,
+        "exit": 0,
+        "command": [
+          "timeout",
+          "15",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-debug",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab_semantic_model.so",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-debug.so"
+        ]
+      },
+      {
+        "explicit_settle": true,
+        "exit": 0,
+        "command": [
+          "timeout",
+          "15",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-debug",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab_semantic_model.so",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-debug.so",
+          "settle"
+        ]
+      }
+    ],
+    "vhdl-release": [
+      {
+        "explicit_settle": false,
+        "exit": 0,
+        "command": [
+          "timeout",
+          "15",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-release",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-release.so"
+        ]
+      },
+      {
+        "explicit_settle": true,
+        "exit": 0,
+        "command": [
+          "timeout",
+          "15",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-release",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_semantic_model.so",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-release.so",
+          "settle"
+        ]
+      }
+    ],
+    "vhdl-ubsan": [
+      {
+        "explicit_settle": false,
+        "exit": 0,
+        "command": [
+          "timeout",
+          "15",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab_semantic_model.so",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan.so"
+        ]
+      },
+      {
+        "explicit_settle": true,
+        "exit": 0,
+        "command": [
+          "timeout",
+          "15",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab_semantic_model.so",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/review-timer-pool/vhdl-ubsan.so",
+          "settle"
+        ]
+      }
+    ]
+  }
+}

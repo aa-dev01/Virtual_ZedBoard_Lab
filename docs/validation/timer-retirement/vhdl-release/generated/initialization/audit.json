@@ -1,0 +1,41 @@
+{
+  "sources": {
+    "designs/vhdl/semantic_core.vhd": {
+      "sha256": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+      "declarations": {
+        "count": {
+          "line": 18,
+          "explicit_initializer": false
+        },
+        "sync_q": {
+          "line": 19,
+          "explicit_initializer": true
+        }
+      },
+      "reviewed_policies": {
+        "count": "async-reset(reset_n)",
+        "sync_q": "explicit-init"
+      },
+      "registered_outputs": [
+        "captured",
+        "cross_capture",
+        "stim_capture"
+      ]
+    },
+    "designs/vhdl/explicit_initialization.vhd": {
+      "sha256": "4ffed9e1aefc4135fddcf11a8af312f1cacff54c6cee8861d7308dc737212841",
+      "declarations": {
+        "initialized_q": {
+          "line": 16,
+          "explicit_initializer": true
+        }
+      },
+      "reviewed_policies": {
+        "initialized_q": "explicit-init"
+      },
+      "registered_outputs": []
+    }
+  },
+  "diagnostics": [],
+  "frontend_sha256": "248b52c9ed7d1b9c6b03ac9e408e3c454ec2676024af7455046cecb32ecdbfce"
+}
