@@ -1,0 +1,1505 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=14537446590530946003 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=23774 mode=1 qemu_pid=23762 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=16675263502746947013 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control failed-state
+PASS listener usable; failed generation=16675263502746947013 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control restart
+generation=16675263502746947013 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=9545177194438795537
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=9545177194438795537 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control resume
+generation=9545177194438795537 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=9545177194438795537 request=1 command=3 status=0 time_ps=510000 boundary=11 extra=0
+snapshot state=2 time_ps=510000 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=14 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=9545177194438795537 request=1 command=4 status=0 time_ps=7620000 boundary=67 extra=0
+snapshot state=2 time_ps=7620000 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=725 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=19 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=9545177194438795537 request=1 command=5 status=0 time_ps=8880000 boundary=131 extra=0
+snapshot state=2 time_ps=8900000 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=853 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=147 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=9545177194438795537 request=1 command=6 status=0 time_ps=10300000 boundary=203 extra=0
+snapshot state=2 time_ps=10300000 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=993 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=287 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=9545177194438795537 request=1 command=7 status=0 time_ps=11770000 boundary=273 extra=0
+snapshot state=2 time_ps=11770000 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1140 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=9545177194438795537 request=1 command=8 status=0 time_ps=41663000 boundary=375 extra=0
+snapshot state=2 time_ps=41663000 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4129 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control pause
+generation=9545177194438795537 request=1 command=9 status=0 time_ps=47063000 boundary=393 extra=0
+snapshot state=1 time_ps=47063000 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4669 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=9545177194438795537 request=1 command=10 status=0 time_ps=47063000 boundary=394 extra=0
+snapshot state=1 time_ps=47063000 pid=23826 mode=1 qemu_pid=23809 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4669 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=1651745609869263982 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control failed-state
+PASS listener usable; failed generation=1651745609869263982 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control restart
+generation=1651745609869263982 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=6253487744279922155
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=6253487744279922155 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control resume
+generation=6253487744279922155 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=6253487744279922155 request=1 command=3 status=0 time_ps=470000 boundary=9 extra=0
+snapshot state=2 time_ps=470000 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=10 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=6253487744279922155 request=1 command=4 status=0 time_ps=7560000 boundary=65 extra=0
+snapshot state=2 time_ps=7580000 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=721 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=15 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=6253487744279922155 request=1 command=5 status=0 time_ps=8920000 boundary=134 extra=0
+snapshot state=2 time_ps=8920000 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=855 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=149 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=6253487744279922155 request=1 command=6 status=0 time_ps=10380000 boundary=208 extra=0
+snapshot state=2 time_ps=10380000 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1001 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=295 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=6253487744279922155 request=1 command=7 status=0 time_ps=12334000 boundary=277 extra=0
+snapshot state=2 time_ps=12334000 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1196 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=57 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=6253487744279922155 request=1 command=8 status=0 time_ps=41743000 boundary=377 extra=0
+snapshot state=2 time_ps=41743000 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4137 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control pause
+generation=6253487744279922155 request=1 command=9 status=0 time_ps=48063000 boundary=399 extra=0
+snapshot state=1 time_ps=48063000 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4769 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=6253487744279922155 request=1 command=10 status=0 time_ps=48063000 boundary=400 extra=0
+snapshot state=1 time_ps=48063000 pid=23907 mode=1 qemu_pid=23890 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4769 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=1420475898775239954 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control failed-state
+PASS listener usable; failed generation=1420475898775239954 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control restart
+generation=1420475898775239954 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=18340730390601427160
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=18340730390601427160 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control resume
+generation=18340730390601427160 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=18340730390601427160 request=1 command=3 status=0 time_ps=450000 boundary=8 extra=0
+snapshot state=2 time_ps=450000 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=8 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=18340730390601427160 request=1 command=4 status=0 time_ps=7720000 boundary=72 extra=0
+snapshot state=2 time_ps=7720000 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=735 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=29 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=18340730390601427160 request=1 command=5 status=0 time_ps=9120000 boundary=143 extra=0
+snapshot state=2 time_ps=9120000 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=875 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=169 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=18340730390601427160 request=1 command=6 status=0 time_ps=10420000 boundary=209 extra=0
+snapshot state=2 time_ps=10420000 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1005 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=299 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=18340730390601427160 request=1 command=7 status=0 time_ps=12002000 boundary=275 extra=0
+snapshot state=2 time_ps=12002000 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1163 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=24 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=18340730390601427160 request=1 command=8 status=0 time_ps=47451000 boundary=396 extra=0
+snapshot state=2 time_ps=47451000 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4708 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control pause
+generation=18340730390601427160 request=1 command=9 status=0 time_ps=54051000 boundary=418 extra=0
+snapshot state=1 time_ps=54051000 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5368 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=18340730390601427160 request=1 command=10 status=0 time_ps=54051000 boundary=419 extra=0
+snapshot state=1 time_ps=54051000 pid=23990 mode=1 qemu_pid=23971 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5368 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=14088020102197818506 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-RoYVbb/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control failed-state
+PASS listener usable; failed generation=14088020102197818506 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control restart
+generation=14088020102197818506 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=3679142725215865174
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=3679142725215865174 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control resume
+generation=3679142725215865174 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=3679142725215865174 request=1 command=3 status=0 time_ps=490000 boundary=10 extra=0
+snapshot state=2 time_ps=490000 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=12 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=3679142725215865174 request=1 command=4 status=0 time_ps=6700000 boundary=70 extra=0
+snapshot state=2 time_ps=6720000 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=635 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=29 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=3679142725215865174 request=1 command=5 status=0 time_ps=8100000 boundary=141 extra=0
+snapshot state=2 time_ps=8100000 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=773 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=167 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=3679142725215865174 request=1 command=6 status=0 time_ps=9460000 boundary=210 extra=0
+snapshot state=2 time_ps=9460000 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=909 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=303 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=3679142725215865174 request=1 command=7 status=0 time_ps=11961000 boundary=277 extra=0
+snapshot state=2 time_ps=11961000 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1159 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=120 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=3679142725215865174 request=1 command=8 status=0 time_ps=51290000 boundary=411 extra=0
+snapshot state=2 time_ps=51290000 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5092 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control pause
+generation=3679142725215865174 request=1 command=9 status=0 time_ps=58050000 boundary=434 extra=0
+snapshot state=1 time_ps=58050000 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=4
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5768 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=3679142725215865174 request=1 command=10 status=0 time_ps=58050000 boundary=435 extra=0
+snapshot state=1 time_ps=58050000 pid=24500 mode=1 qemu_pid=24487 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5768 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=2900212792938886339 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-7rjsdj/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control failed-state
+PASS listener usable; failed generation=2900212792938886339 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control restart
+generation=2900212792938886339 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=4231373364183947033
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=4231373364183947033 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control resume
+generation=4231373364183947033 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=4231373364183947033 request=1 command=3 status=0 time_ps=450000 boundary=8 extra=0
+snapshot state=2 time_ps=450000 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=8 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=4231373364183947033 request=1 command=4 status=0 time_ps=7720000 boundary=73 extra=0
+snapshot state=2 time_ps=7720000 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=735 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=29 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=4231373364183947033 request=1 command=5 status=0 time_ps=9540000 boundary=165 extra=0
+snapshot state=2 time_ps=9540000 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=917 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=211 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=4231373364183947033 request=1 command=6 status=0 time_ps=10920000 boundary=235 extra=0
+snapshot state=2 time_ps=10920000 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1055 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=349 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=4231373364183947033 request=1 command=7 status=0 time_ps=19983000 boundary=308 extra=0
+snapshot state=2 time_ps=19983000 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1961 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control pause
+generation=4231373364183947033 request=1 command=8 status=0 time_ps=25063000 boundary=327 extra=0
+snapshot state=1 time_ps=25063000 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=4231373364183947033 request=1 command=9 status=0 time_ps=25063000 boundary=328 extra=0
+snapshot state=1 time_ps=25063000 pid=25171 mode=1 qemu_pid=25148 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=8982892130863355781 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-agL8Lq/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-arm-controls /tmp/vzco-vhlt1gfr/control failed-state
+PASS listener usable; failed generation=8982892130863355781 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control restart
+generation=8982892130863355781 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=13235277376796126602
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=13235277376796126602 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=25308 mode=1 qemu_pid=25304 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control resume
+generation=13235277376796126602 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=25308 mode=1 qemu_pid=25304 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=13235277376796126602 request=1 command=3 status=0 time_ps=470000 boundary=9 extra=0
+snapshot state=2 time_ps=470000 pid=25308 mode=1 qemu_pid=25304 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=10 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=13235277376796126602 request=1 command=4 status=0 time_ps=8000000 boundary=86 extra=0
+snapshot state=2 time_ps=8000000 pid=25308 mode=1 qemu_pid=25304 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=763 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=57 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=13235277376796126602 request=1 command=5 status=0 time_ps=9800000 boundary=177 extra=0
+snapshot state=2 time_ps=9800000 pid=25308 mode=1 qemu_pid=25304 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=943 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=237 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=13235277376796126602 request=1 command=6 status=0 time_ps=11480000 boundary=262 extra=0
+snapshot state=2 time_ps=11480000 pid=25308 mode=1 qemu_pid=25304 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1111 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=1 x=0 z=0
+signal=13 bits=405 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control status
+generation=13235277376796126602 request=1 command=7 status=0 time_ps=39063000 boundary=367 extra=0
+snapshot state=2 time_ps=39063000 pid=25308 mode=1 qemu_pid=25304 telemetry=0 dropped=4
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=3869 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control pause
+generation=13235277376796126602 request=1 command=8 status=0 time_ps=44063000 boundary=386 extra=0
+snapshot state=1 time_ps=44063000 pid=25308 mode=1 qemu_pid=25304 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4369 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl --socket /tmp/vzco-vhlt1gfr/control stop
+generation=13235277376796126602 request=1 command=0 status=0 time_ps=44063000 boundary=386 extra=13235277376796126602

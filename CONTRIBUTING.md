@@ -82,6 +82,10 @@ SDK. See [docs/PHASE2A.md](docs/PHASE2A.md) for dependency pins, production laun
 direct GDB and full `validate_phase2a.py` commands. Fresh author results are in
 [docs/PHASE2A_RESULTS.md](docs/PHASE2A_RESULTS.md): 124 tests/profile, actual-display
 checks and explicit timing/sanitizer limits. Keep PR #4 unmerged for review.
+Its `79ee547` independent review requested three control fixes; see
+[PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md) for the follow-up's 130-test
+suites, focused ASan prerequisites, paired/GDB/GUI reruns and fresh evidence.
+The original Phase 2A evidence is preserved separately.
 
 To capture new evidence:
 

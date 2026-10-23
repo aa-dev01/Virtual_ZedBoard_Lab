@@ -3,8 +3,13 @@
 **Current review follow-up:** independent review of PR #4 head `79ee547` requested
 three P2 control fixes. Client failure delivery, joint ARM mode admission and
 transactional pair startup have been corrected with focused ASan and actual
-paired-process regressions. Full rerun evidence is pending; PR #4 is draft and
-unmerged. See [PHASE2A_HARDENING.md](PHASE2A_HARDENING.md). No next milestone has
+paired-process regressions. Debug/Release/UBSan pass **130/130** each, preserving
+all 124 reviewed tests; focused ASan, actual-display ARM/PL and PL-only GUI,
+paired lifecycle/GDB, exact reviewed negative controls and a separate PL-only
+**91/91** build pass. Executed source `c2a296b` is bound by 131 hashes. A failed
+first rerun exposed an additional response/invalidation race; both its evidence
+and the corrected final run are preserved. PR #4 remains unmerged for independent
+re-review. See [PHASE2A_HARDENING.md](PHASE2A_HARDENING.md). No next milestone has
 started. The original author results below remain historical evidence, not
 independent approval or coverage of the newly reported paths.
 

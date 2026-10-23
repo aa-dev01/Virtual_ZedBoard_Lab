@@ -1,0 +1,86 @@
+$ /tmp/vz-reviewed-lvcqqg44/reviewed-r1-asan pause
+worker_reaped pid=32239 wait_status=15 graceful=1
+=================================================================
+==32238==ERROR: AddressSanitizer: heap-use-after-free on address 0x6f7ec98e0230 at pc 0x00000043824f bp 0x7ffd2c92bbe0 sp 0x7ffd2c92bbd8
+WRITE of size 8 at 0x6f7ec98e0230 thread T0
+    #0 0x00000043824e in void std::deque<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::_M_push_back_aux<vzlab::ipc::Message const&>(vzlab::ipc::Message const&) /usr/include/c++/16/bits/deque.tcc:497
+    #1 0x000000411558 in std::deque<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::push_back(vzlab::ipc::Message const&) /usr/include/c++/16/bits/stl_deque.h:1614
+    #2 0x000000411558 in handle /tmp/vz-reviewed-lvcqqg44/reviewed/src/control/supervisor.cpp:156
+    #3 0x00000042acdf in run /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp:39
+    #4 0x0000004314d7 in main /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp:66
+    #5 0x731eca60a680 in __libc_start_call_main (/lib64/libc.so.6+0x3680) (BuildId: 17f2e1fd905f485786f6fd6e3bede4ad737137e7)
+    #6 0x731eca60a797 in __libc_start_main@GLIBC_2.2.5 (/lib64/libc.so.6+0x3797) (BuildId: 17f2e1fd905f485786f6fd6e3bede4ad737137e7)
+    #7 0x000000400d24 in _start (/tmp/vz-reviewed-lvcqqg44/reviewed-r1-asan+0x400d24) (BuildId: 2ebe14f363a2e55996fe167cb476efc52f8ed511)
+
+0x6f7ec98e0230 is located 48 bytes inside of 64-byte region [0x6f7ec98e0200,0x6f7ec98e0240)
+freed by thread T0 here:
+    #0 0x731ecacf13bf in operator delete(void*, unsigned long) (/lib64/libasan.so.8+0xf13bf) (BuildId: 61e8165ca90f7a4f06b73f064a938c76deaae079)
+    #1 0x000000437499 in std::__new_allocator<vzlab::ipc::Message*>::deallocate(vzlab::ipc::Message**, unsigned long) /usr/include/c++/16/bits/new_allocator.h:183
+    #2 0x000000437499 in std::allocator<vzlab::ipc::Message*>::deallocate(vzlab::ipc::Message**, unsigned long) /usr/include/c++/16/bits/allocator.h:218
+    #3 0x000000437499 in std::allocator_traits<std::allocator<vzlab::ipc::Message*> >::deallocate(std::allocator<vzlab::ipc::Message*>&, vzlab::ipc::Message**, unsigned long) /usr/include/c++/16/bits/alloc_traits.h:689
+    #4 0x000000437499 in std::_Deque_base<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::_M_deallocate_map(vzlab::ipc::Message**, unsigned long) /usr/include/c++/16/bits/stl_deque.h:607
+    #5 0x000000437499 in std::_Deque_base<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::~_Deque_base() /usr/include/c++/16/bits/stl_deque.h:627
+    #6 0x00000040e710 in std::deque<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::~deque() /usr/include/c++/16/bits/stl_deque.h:1042
+    #7 0x00000040e710 in ~Peer /tmp/vz-reviewed-lvcqqg44/reviewed/src/control/supervisor.cpp:23
+    #8 0x00000040e710 in _M_destroy /usr/include/c++/16/optional:323
+    #9 0x00000040e710 in _M_reset /usr/include/c++/16/optional:359
+    #10 0x00000040e710 in _M_reset /usr/include/c++/16/optional:581
+    #11 0x00000040e710 in reset /usr/include/c++/16/optional:1467
+    #12 0x00000040e710 in close_peer /tmp/vz-reviewed-lvcqqg44/reviewed/src/control/supervisor.cpp:118
+    #13 0x00000040f109 in lose_clients /tmp/vz-reviewed-lvcqqg44/reviewed/src/control/supervisor.cpp:209
+    #14 0x00000041136d in handle /tmp/vz-reviewed-lvcqqg44/reviewed/src/control/supervisor.cpp:154
+    #15 0x00000042acdf in run /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp:39
+    #16 0x0000004314d7 in main /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp:66
+    #17 0x731eca60a680 in __libc_start_call_main (/lib64/libc.so.6+0x3680) (BuildId: 17f2e1fd905f485786f6fd6e3bede4ad737137e7)
+    #18 0x731eca60a797 in __libc_start_main@GLIBC_2.2.5 (/lib64/libc.so.6+0x3797) (BuildId: 17f2e1fd905f485786f6fd6e3bede4ad737137e7)
+    #19 0x000000400d24 in _start (/tmp/vz-reviewed-lvcqqg44/reviewed-r1-asan+0x400d24) (BuildId: 2ebe14f363a2e55996fe167cb476efc52f8ed511)
+
+previously allocated by thread T0 here:
+    #0 0x731ecacf04ff in operator new(unsigned long) (/lib64/libasan.so.8+0xf04ff) (BuildId: 61e8165ca90f7a4f06b73f064a938c76deaae079)
+    #1 0x000000437582 in std::__new_allocator<vzlab::ipc::Message*>::allocate(unsigned long, void const*) /usr/include/c++/16/bits/new_allocator.h:162
+    #2 0x000000437582 in std::allocator<vzlab::ipc::Message*>::allocate(unsigned long) /usr/include/c++/16/bits/allocator.h:206
+    #3 0x000000437582 in std::allocator_traits<std::allocator<vzlab::ipc::Message*> >::allocate(std::allocator<vzlab::ipc::Message*>&, unsigned long) /usr/include/c++/16/bits/alloc_traits.h:638
+    #4 0x000000437582 in std::_Deque_base<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::_M_allocate_map(unsigned long) /usr/include/c++/16/bits/stl_deque.h:600
+    #5 0x000000437582 in std::_Deque_base<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::_M_initialize_map(unsigned long) /usr/include/c++/16/bits/stl_deque.h:648
+    #6 0x0000004240a5 in std::_Deque_base<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::_Deque_base() /usr/include/c++/16/bits/stl_deque.h:463
+    #7 0x0000004240a5 in std::deque<vzlab::ipc::Message, std::allocator<vzlab::ipc::Message> >::deque() /usr/include/c++/16/bits/stl_deque.h:857
+    #8 0x0000004240a5 in Peer /tmp/vz-reviewed-lvcqqg44/reviewed/src/control/supervisor.cpp:23
+    #9 0x0000004240a5 in run /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp:29
+    #10 0x0000004314d7 in main /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp:66
+    #11 0x731eca60a680 in __libc_start_call_main (/lib64/libc.so.6+0x3680) (BuildId: 17f2e1fd905f485786f6fd6e3bede4ad737137e7)
+    #12 0x731eca60a797 in __libc_start_main@GLIBC_2.2.5 (/lib64/libc.so.6+0x3797) (BuildId: 17f2e1fd905f485786f6fd6e3bede4ad737137e7)
+    #13 0x000000400d24 in _start (/tmp/vz-reviewed-lvcqqg44/reviewed-r1-asan+0x400d24) (BuildId: 2ebe14f363a2e55996fe167cb476efc52f8ed511)
+
+SUMMARY: AddressSanitizer: heap-use-after-free /tmp/vz-reviewed-lvcqqg44/reviewed/src/control/supervisor.cpp:156 in handle
+Shadow bytes around the buggy address:
+  0x6f7ec98dff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x6f7ec98e0000: fa fa fa fa 00 00 00 00 00 00 05 fa fa fa fa fa
+  0x6f7ec98e0080: fd fd fd fd fd fd fd fa fa fa fa fa 00 00 00 00
+  0x6f7ec98e0100: 00 00 03 fa fa fa fa fa fd fd fd fd fd fd fd fa
+  0x6f7ec98e0180: fa fa fa fa fd fd fd fd fd fd fd fa fa fa fa fa
+=>0x6f7ec98e0200: fd fd fd fd fd fd[fd]fd fa fa fa fa fd fd fd fd
+  0x6f7ec98e0280: fd fd fd fd fa fa fa fa 00 00 00 00 00 00 00 00
+  0x6f7ec98e0300: fa fa fa fa fd fd fd fd fd fd fd fd fa fa fa fa
+  0x6f7ec98e0380: 00 00 00 00 00 00 00 01 fa fa fa fa 00 00 00 00
+  0x6f7ec98e0400: 00 00 00 06 fa fa fa fa fa fa fa fa fa fa fa fa
+  0x6f7ec98e0480: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==32238==ABORTING

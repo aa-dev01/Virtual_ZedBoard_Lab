@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-gl3qiqbs/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-gl3qiqbs/worker",
+      "--qemu",
+      "/tmp/vzco-gl3qiqbs/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-gl3qiqbs/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-gl3qiqbs/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}

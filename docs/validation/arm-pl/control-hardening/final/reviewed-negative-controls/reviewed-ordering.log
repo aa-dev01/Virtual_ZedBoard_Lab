@@ -1,0 +1,12 @@
+$ python3 /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py --build /tmp/vz-reviewed-lvcqqg44/build --case ordering
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py", line 113, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py", line 47, in main
+    run([b/'vzlab-arm-controls',sock,'ordering'],timeout=15)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py", line 28, in run
+    assert r.returncode==0,(r.returncode,r.stdout,r.stderr);return r.stdout
+           ^^^^^^^^^^^^^^^
+AssertionError: (1, '', 'ASSERT overlapping transition rejected before effects\n')

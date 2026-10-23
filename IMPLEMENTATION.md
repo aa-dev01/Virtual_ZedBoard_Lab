@@ -38,3 +38,7 @@ ARM firmware, plus paired supervision and an ARM/PL bench mode. See
 [PHASE2A.md](docs/PHASE2A.md) for isolated setup, firmware/GDB commands,
 timing/control semantics and entry gates, and [PHASE2A_RESULTS.md](docs/PHASE2A_RESULTS.md)
 for fresh executed results and limits. PR #4 remains unmerged for review.
+The independent review of `79ee547` requested three control fixes; their
+follow-up, 130-test suites, focused ASan and paired/GUI revalidation are recorded
+in [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md). Review the new PR head;
+the original source review does not approve later commits.

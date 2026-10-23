@@ -1,0 +1,1363 @@
+{
+  "status": "passed",
+  "baseline": "954f0a06c24150e614d0d9804f65b625a57e1664",
+  "source_commit": "c2a296ba8a8ec63193770c45a7ea0c96e3265a1f",
+  "source_sha256": {
+    "CMakeLists.txt": "8602a6bcd07595bdaadac6d0a5c806629cf269d0ed415103756d6026567b896a",
+    "CMakePresets.json": "f18aab18520f7b7844cf35a3818c120cbf951d9a99079303076e0371f17b0ca7",
+    "apps/bench/main.cpp": "04749f957f33f7fc9eec224243a8c742b58b615adba9d16e1b9dab908eecaa34",
+    "apps/ctl/main.cpp": "c9b8bf11fdf8ef9944674a1ac5f639088c7827bff2774260ded34e03100b7e4e",
+    "apps/plsim/main.cpp": "f60a32b8316db12023220c1227601a400a5ea9754b2fdc71c81d80b212db0ca8",
+    "apps/plsim/plugin_demo.cpp": "2da0fe73d32405062cae7da14419a636d8fb5331d53525c52fb97f7899f5df46",
+    "apps/plsim/vhdl_runner.cpp": "cb4b3b7c486f41a3041cddf02e54a092231f9b90fd83951d4d8723d2275b9b4d",
+    "arm-dependencies.lock.json": "75b79f029f0aacc7f61c865633f0a97aa1846c193e85c6af7d28079898c0f78a",
+    "boards/zedboard/phase2a/hardware.dts": "224c58c56c40d2c7e41c842f8d8916c329149caeb2594b56725731fa217da955",
+    "cmake/Arm.cmake": "08dbac41c25b8762bc8e8a988166a524cf210bedfbe781944f822e08b9bfde61",
+    "cmake/BenchModel.cmake": "616c83efd065471b7633c89d0d948670dda7e46b95a6a3010ee4fdfae12932df",
+    "cmake/Desktop.cmake": "938e0b0c435babada3b2b5f3503432b31b9de602b22f97f81a01b5817cbb8393",
+    "cmake/Ipc.cmake": "acdbd1bd774d36d4742fd12a27e78d9ee10d0e2cfae5d140bd7b173b08e6abb2",
+    "cmake/Phase1cReceipts.cmake": "74948fbab1127e37f2665c1c45c3ddc031ace5dfa2f6cf1db93cb8c703ff7329",
+    "cmake/Plugins.cmake": "f19f45cb09ea42edf718dbf3b3ea575acb899be5988e9dfddcebbbfc9e4ad9c5",
+    "cmake/Vhdl.cmake": "bfea5c04e6627247621d29678462885852baa11368db924160099c770c12bd94",
+    "dependencies.lock.json": "6a95f49a64f07adea503398764e44231ccc09a8c0cff754abefc641271873af3",
+    "designs/arm/contracts.json": "29fe0752c1074308441bb782554da9298904d22ea6fdc846be6bf87b218a4d80",
+    "designs/arm/lab_axil.vhd": "f7a3b42b774ffc0ceb0b9765ae471b92e0841dab428194f9a3639f0b232c97b7",
+    "designs/arm/registers.json": "f98a4f7391fecb1172fa6c82bddeae7662694878de5a8fe5c3a5ff2a158468c6",
+    "designs/bench/contracts.json": "20e77c69c781673fdfdba2833c3e8597409fb1e8644c38dfe6a323a85bb97526",
+    "designs/bench/native_bench.vhd": "49a79a614cf2488a2bcc810d1f84ad8c142abb47d9928854961ea6cebd7b6cf6",
+    "designs/semantic_top.sv": "d62ef2d0824ac313430b5396d779e113609cb13394ed08f2396d6deeb7814689",
+    "designs/vhdl/contracts.json": "9c100175e5a23d746db6b23c952d90bb9f93dcf1919b3cf6513c839f3ea0ea09",
+    "designs/vhdl/counter_debounce.vhd": "ca37714826bf08a4f5ceb99335a9257d87f173a1119b1e861ca9b2c229cb21d2",
+    "designs/vhdl/explicit_initialization.vhd": "4ffed9e1aefc4135fddcf11a8af312f1cacff54c6cee8861d7308dc737212841",
+    "designs/vhdl/negative/missing_initializer.vhd": "1ef5eb3bfff081596835eafd7617c0735d4b591429993f5c0ef912d58d1aea7e",
+    "designs/vhdl/negative/unknown_reference.vhd": "506d330a09cf5de114f993007b264f429914c6cd4f281aafd3b8c2429a6812c5",
+    "designs/vhdl/negative/unsupported_implicit.vhd": "04b30bfc283c551c4523803948da5e50b352bc478d25f94e04862517f0532cb4",
+    "designs/vhdl/negative/unsupported_meta.vhd": "b0d0cad602ad70ccaa24f1276a8234d835a8325e4fbd3241ae9d3e441dd94de9",
+    "designs/vhdl/semantic_core.vhd": "8d270254e91832f2b1855222f63b9cb757081d419036ac85221116c173718af1",
+    "desktop-dependencies.lock.json": "a15c17b8dc73ab022635a85cc496e180381d0c9e1d7413cb2bec2c1f82adc40b",
+    "firmware/phase2a/link.ld": "97f4eb4420110924115209b79c9e23d09e60f475665f34d98e6c0d8fb5f608a4",
+    "firmware/phase2a/main.c": "802ff8900eda7f6ccf5109ab9099542aa5f940a3a4e1ee665e10674a43d4391a",
+    "firmware/phase2a/start.S": "d2c13ce829415ea1c112390bc9fde9ecd6717f4efb6f369fc05e99041dc7e99a",
+    "include/vzlab/plugin_v1.h": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e",
+    "patches/phase2a/0001-axilite-complete-reset-during-w.patch": "95dcf434793a79f4f16075e96a0490c2888d96aa7adf969395f28f5469130021",
+    "patches/phase2a/0002-qemu-fixed-fclk-and-irq-observation.patch": "65b96206f151cb28e8210ba37078da21cb45ad4b1b57e086281d0b93d549b839",
+    "patches/phase2a/0003-remote-port-owner-cooperative-io.patch": "c6f47c2d37a7e46a2c1e945ca4e86e9ca2ca518768a3161c9a07fbbf5a6c6f16",
+    "patches/phase2a/0004-qemu-arm-irq-entry-observation.patch": "1e50e7d77cf2f7a58d17bc7178ba069603925cd786ced6e9f0f3579892e5347a",
+    "patches/phase2a/0005-qemu-remote-port-timer-bql-wakeup.patch": "b3774d86fe26bc3f44aedfbd2384063a06ef727b4533a24e238c30c078765e6a",
+    "plugins/open_drain/open_drain.c": "b2aa757dd4ec4501eeb95ceadcf170b94ffa0d2cf1cf0d4c32dbbc7ad5af7f99",
+    "plugins/rom/rom.c": "8e6cd9da53e0a4ba5b07bc31a4a307a22c51c723ebb092fef85f013ceb8d838e",
+    "scripts/bootstrap.py": "ea7dcf31ebcd7c8c5eb0d2c779eb33e614d7c86007eba4ccb8de19ebf87b7e4b",
+    "scripts/bootstrap_arm.py": "59e608075982e399a2fbac33f064119d8b63c1d32810678efbdd53ef64f3fe47",
+    "scripts/bootstrap_desktop.py": "2703c6fd6454b677531fab386be3055f37a776bf56d40c8f1bfbd12048b46ed6",
+    "scripts/validate.py": "f26774f347aa5c8455d3c3d399c98631efc498931d5588e0bc971a03f192d271",
+    "scripts/validate_arm_gui.py": "1efd30a7f9c4b2f89c888b9d187d2016183ab5c2ef33d7788cd3b4529fb1a3a6",
+    "scripts/validate_control_hardening.py": "1bd9cd885436e6edd86217184d9e4425466f710f3122b9f6ff0dbc909e1d56d5",
+    "scripts/validate_gui.py": "743ff91b8e484a265598730972705e18c849b855f4784810a39155cd97a2f9de",
+    "scripts/validate_phase1c.py": "cb4b5367482539d248a16d1f7209aae9fcd5c05b53e3207c2d370c8b23627461",
+    "scripts/validate_phase2a.py": "1628815a1af1e288dfdb6cca261299e6efb33d940d0b1c02fca5eb970ac7a20f",
+    "scripts/validate_vhdl.py": "cbbc1ed6c3a55e969032cdf0dee4c761a966ca34861a282a54dce059802ac26a",
+    "src/arm/axi_signals.hpp": "4bb99f53209c5f51f2f122757d88c608038261ffc020cee783f258f34246bdec",
+    "src/arm/exports.map": "0f46a3174bde995ded2180845d08f10875aca6f42897df777b685f0b0d716e50",
+    "src/arm/model.cpp": "f1772266346d88bc85d27620c29b5cb33eed0f3dfda3a972e41234e53f65ea0f",
+    "src/arm/model_abi.h": "bb628f2d37d942f16bb4e567ed3ce9917d550118f607982fe76f1e3bdff63e31",
+    "src/arm/platform.cpp": "a1aba7b50d10bb01c5222fa4a96564968c41d7566bb92f22b8e5b31ab030b35c",
+    "src/arm/platform.hpp": "7c0a097b37d4fa515b10e5748b8d6f959d0e10d2e2a462414cfb89868a911cbe",
+    "src/arm/worker.cpp": "5c3eb7af843fd9dd6ad1bf081c99286b682ce5427e70b5ea603965dee0e2d62a",
+    "src/arm/worker.hpp": "b27ce36effc7d0de8f8c99d6615e8645b0c6cc5831cdbe7dca14ec7e0386af70",
+    "src/bench/controls.hpp": "29e2bb781c5f49f5518598e4539d89e323268b49235751a0b67bfc39c5877347",
+    "src/common/logic.cpp": "defedd7ba3f9111120b604d2eec791a07b81aa448c4ec414f64d06e7b3e8ddd2",
+    "src/common/logic.hpp": "a21b510578e8e5e349b96446d90254c3efe7690f296f3f796a2420580639b741",
+    "src/control/arm_pair.cpp": "959a6f97e2358e89e3212cbda682b7967b0c143128d4611b57ad81d3f228f656",
+    "src/control/arm_pair.hpp": "a08e971d1017bde83d27d0ebfb8a6e6724d24decd761193a29e956685ace52e3",
+    "src/control/client.cpp": "0093283c699f190905b80173618298a257d23b39a1e77657be1b0e71eca85bbb",
+    "src/control/client.hpp": "f9d80dcbdc820a365190292467d1f0d4a78d333f44ec58937ae9bd9a8f2678d3",
+    "src/control/supervisor.cpp": "ccae0b3ef28b7810bb6b066b1a28b98bcf58a10c98148bb09a403c706dfd9178",
+    "src/ipc/protocol.hpp": "8c94f9a0ea64d617ad1fb03c66fda7e5a960c068eefcc985a9c4c7ed371ae958",
+    "src/ipc/transport.cpp": "c6900424f4e4466c34346e59893799321061208ed6f9e65cda8c82305adc7f6c",
+    "src/ipc/transport.hpp": "671f93a90c870ee4fa009d5bab4197f1d94e81b2ed7dc302e097827c472b1f4c",
+    "src/model/exports.map": "845a3849fe2fe15337cf684482f62dab3cf704993c52d041bebaacf67e79b251",
+    "src/model/fixture.cpp": "45af3f56b23e64a6deee26050054ce907f68e74fbbe688ec615e7ec663aff79c",
+    "src/model/loader.cpp": "399b17c5e1047936ea1880868120624032bd2e639f6dcbee17f628fd25c1419a",
+    "src/model/loader.hpp": "75c48fe2a63a5133ddd71326e256db491355efaa1e245d793a39243d54fab4e6",
+    "src/model/private_abi.h": "0bb375d2df748ffebb7d1f1b8bb3b392d28ff2ff083c32a3ed855e76e36b4d40",
+    "src/plugin/exports.map": "e087718220a204c7ad1cc5beb31cfe9e9b27221a9339d6c2741f802ed1edce1f",
+    "src/plugin/host.cpp": "199c04e560600a324d78f512ca8d1d637cbdc2596bdc048bfb4abc3a150ffa4d",
+    "src/plugin/host.hpp": "13d6ff05428d2b34f96258be8c96cd6e9c58438a03c5f30bd405dbd6275d0ea9",
+    "src/plugin/loader.cpp": "3679dda15e0af9cb345f5efe91e255f3399b5bae560b9165ed363d8cf5a94b58",
+    "src/plugin/loader.hpp": "671ed9ad76a80b2d743e4f474e627cde86b024b47d711700dadd585cea848158",
+    "src/sim/net.cpp": "28cccf51040ae53fcebda3e6bd7cb4edbe213a624a5ca18ac43f422fb260d971",
+    "src/sim/net.hpp": "563bb23fec35fde61bcb1ec432c982b32b9755ec763e5c0edfb61849ba5ad2e1",
+    "src/sim/session.cpp": "f00ade66647295648d117a639a112a4d46a94aed17e0e90cfd15dc88fa2f9cd2",
+    "src/sim/session.hpp": "590da672003106bf9d058e8aae67ba63d02604f740630d3fe954d428f3e48b4b",
+    "src/trace/capture.cpp": "b89e5e66f6142dcc5aa7783ec1c2e9753c53a6b6148ef2f5e5cdd1a303ecfbea",
+    "src/trace/capture.hpp": "8f66a0eaafcac23962d0a1cab4d90d51a1879870ce5c227109cb6ce722a81392",
+    "src/worker/worker.cpp": "ae12186435a62c36f427bc36a0903aded57e283e86c8392b46f29eb84c05c2e8",
+    "src/worker/worker.hpp": "43871d6b23057c9786a965cdba7de31036329652754a0aabb843c214a3cb0b43",
+    "tests/arm/access.cpp": "280144f773205da7a1da9dd4b659ee4c617e636f04b4d861d0fd4cd38d479847",
+    "tests/arm/boot.py": "073632a9ab00ca53c3c0464b128d4141bc66543cf19a32880e706f80e08c1f9f",
+    "tests/arm/bridge.cpp": "560b8b321cbf7ace0dd6169aeb7eeb8759909b840ca095da9bca7b0f3c3b31da",
+    "tests/arm/control.py": "f6a06f2434e2445d739ed92dfaac72027b107ee2ded46d9350f76b0f5822854d",
+    "tests/arm/controls.cpp": "cc4d62dd33151f0cd4017f0f6422d951432b84302476d486358068d6c938f22a",
+    "tests/arm/entry.cpp": "a1814c5f501594e8277294c43119d20dd79fdd5e1ceb9e4fee1624b636b1e117",
+    "tests/arm/model_probe.cpp": "2976899a64b905e71875d908cae28195cd4c1919975b6c74869ca7de357af117",
+    "tests/arm/native_tb.vhd": "0044a51b4d9811ecdeec10fdf384541bc888019f176b0b1145445344b4aeec08",
+    "tests/arm/pair.py": "23d2d4df84d5bf3dbaebf0088f5f2a39aafb3e1990bfdc215d8ac582b1bb83cf",
+    "tests/arm/pending.cpp": "620b95732e81ec0d1e9b72f94eb4de578115b1cfc229e6d5b5c1b51e2954206d",
+    "tests/arm/peripheral.py": "fc165fc16739d52394918278bd38e2331c227a7bc428526bf87149cec957e698",
+    "tests/bench_boundary.py": "c31a7bfbc4f5731531d85223746adfa0041eac0c41ed1409edb8543d128b3062",
+    "tests/bench_controls.cpp": "99e1ccaa114803acff652c7afc43a547134652ca157dc40109a0a9eb4f333902",
+    "tests/bench_qualification.py": "d153d637267fc4a85800ffab798f5e46500e97ce9228a66e729f43043fa15689",
+    "tests/board_probe.cpp": "1a32f455fd5de03581ba649814c389433f8490d510fee080004afc748134b51c",
+    "tests/control/supervisor_failure.cpp": "53b1133f16536bbeb80a5c263a5df2ae5e3db7a76e11131568ba0a6cb1b91601",
+    "tests/ipc_tests.cpp": "60f8fe754c5e9bc82116eda692ac452d72c1a5fa77c02fe36672facdea3ddde7",
+    "tests/plugin_boundary.py": "afdd11f7553150e7e6331dab132fc9c39c7a16487b336280b6557c93157ebeb1",
+    "tests/plugin_tests.cpp": "764abc467634cee43675cee39d321c442212207ea30103dede233cf651bcf51e",
+    "tests/plugins/abi_c.c": "d44ecbe6ffde0d0660e8714d886656e5f978bac3697bbcad2ad1484cce86bda5",
+    "tests/plugins/abi_cpp.cpp": "9706d4d2ed7fcb3415e6de30c6f1b7ecd06ce5a1418bb3c23e59ca1213d1d1cb",
+    "tests/plugins/bad_abi.c": "2074ba7d987d6cbab22aac476232e6197b14e552c103b5619a4bb56f3ebb3e1f",
+    "tests/plugins/probe.c": "fcad8e3fb90f839f91b9b02aedebab1c01ecfb03b5101d90bf54c1839abe05e9",
+    "tests/plugins/probe.h": "32f7f0a71f30116539a01a53b719cb8bf52065e799652355a629f508e1bc6e8c",
+    "tests/plugins/timer_pool.c": "7b0c03f7688faf52aa4ad64aa1a2313027dba96d36555f5bc5746d0d6b8a13dc",
+    "tests/plugins/timer_pool.h": "9d79cf38abda876c50b49ffa4b42ffdb1ebd83df3f2868010b40a7f770dd6aa8",
+    "tests/semantic_tests.cpp": "ab8ace0101c0dce40bf9b63a9215b7d0c6b02009658f77901c25ffbf3b61ba91",
+    "tests/verify.py": "0e7835911c0d0223e44ddcc924428b7ad9869159473d308e06df16d6e83b8fbb",
+    "tests/vhdl_compare_tests.py": "9ec04f35f936a1331e52aa38a72e8c268f7a07ed558a5207e28ceacc5b942ff9",
+    "tests/vhdl_hardening_tests.py": "a4e597adabf8743bbd72206a95537668db4330ba2604af38248dfbb4b226dae9",
+    "tools/arm_model.py": "abbdaeddfd0ee067bb5262f999aec5aa7a4f63a90f16198ec020777d637a4f0e",
+    "tools/arm_provenance.py": "7e16ee468e2ffb70c1f8485b22a47ed97e4902e6a8756b4e3ed5d9650632e294",
+    "tools/arm_registers.py": "99427459abf742e4c6acd6358f29a055cc9641d00e2e9bf13637cb05399ba3a3",
+    "tools/bench_model.py": "7aea515be53326d3b8cfad390b939c197ec4f5091e2a3b518f7a7a871c2aa198",
+    "tools/phase1c_provenance.py": "1ed8b9444fd686f9749ca0e2bf80ef7c6489ebb30e58d4816d838b6b335d815d",
+    "tools/plugin_provenance.py": "a0e6b05c6e387e10e1bda4cde5bedf19d414bda97e8ad01e4a41611af7ef3a62",
+    "tools/vhdl.py": "1b61e84b39c83c1699d482c4aee0b90bbb6b132f8d09c468a9f9a7e1cc7a886e",
+    "tools/vhdl_attempt.py": "ed5a6acf95e54ed60f3f20934d07e0fa1920457a3dc17250f898679c7dc2a63b",
+    "tools/vhdl_compare.py": "158449eaae8ea7a749011dd685e3c3a3a8195569c54d1a85ad0bbc2aaef076d7",
+    "tools/vhdl_diagnostics.py": "72c9fa06b91d28909df95ea3a598b471e68a3d239d5b81f0ed0f0e8db6c48a88",
+    "tools/vhdl_provenance.py": "23f17d07fe7ed5f4fbfc323902cb290637351eeaf6a2b4f1db4075c011c13a37"
+  },
+  "profiles": {
+    "vhdl-debug": {
+      "tests": 130,
+      "failures": 0,
+      "previous_tests_preserved": 108,
+      "reviewed_tests_preserved": 124,
+      "control_hardening_tests": [
+        "arm.control-ordering",
+        "arm.control-startup-rollback",
+        "control.asan-disconnect-pause",
+        "control.asan-disconnect-resume",
+        "control.disconnect-pause",
+        "control.disconnect-resume"
+      ],
+      "control_hardening_artifacts_sha256": {
+        "vzlab-control-failure-tests": "68c158309a6140848f3f3a8507dc283d6e069683aa24c20ac1efd9e6375151ae",
+        "vzlab-control-failure-asan": "9100a7d0ead713d0bdf25b2dfb76326fd8bfec40754c51ba612817d2ac671422",
+        "vzlab-arm-controls": "d648b47154414deaa10c263318f4292749b1a605602f625942d6fe9352091598"
+      },
+      "interrupt_measurements": [
+        {
+          "session": "11226665751391564025",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 5496,
+          "qemu_receipt_raw_ns": 5496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 556.0,
+          "qemu_entry_after_receipt_ns": 1000,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "11226665751391564025",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "11226665751391564025",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 17002,
+          "qemu_receipt_raw_ns": 17002,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 17002,
+          "firmware_isr_observed_rtl_tick": 1663,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1242.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 124
+        },
+        {
+          "session": "2874553918585640008",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 6496,
+          "qemu_receipt_raw_ns": 6496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1556.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "2874553918585640008",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "2874553918585640008",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 17014,
+          "qemu_receipt_raw_ns": 17014,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 17014,
+          "firmware_isr_observed_rtl_tick": 1665,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1254.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 126
+        },
+        {
+          "session": "821827823099637908",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 6496,
+          "qemu_receipt_raw_ns": 6496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1556.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "821827823099637908",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "821827823099637908",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 17002,
+          "qemu_receipt_raw_ns": 17002,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 17002,
+          "firmware_isr_observed_rtl_tick": 1663,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1242.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 124
+        }
+      ],
+      "gui_arm": {
+        "passed": true,
+        "commands": [
+          [
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+            "--socket",
+            "/tmp/vzag-jq6ujden/control",
+            "--arm",
+            "serve"
+          ],
+          [
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-bench",
+            "--socket",
+            "/tmp/vzag-jq6ujden/control",
+            "--arm-smoke",
+            "/tmp/vzag-jq6ujden/images"
+          ],
+          [
+            "gdb",
+            "-q",
+            "--nx",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/arm_generated/firmware.elf"
+          ]
+        ],
+        "pause_ns": 32475027,
+        "frames": 50,
+        "max_frame_gap_ns": 43017980,
+        "screenshots_sha256": {
+          "arm-restarted.png": "82289bd0ab2a1003a297f84f12e8b48ace7c388d41848c6736eb07f9e229d713",
+          "arm-peer-lost.png": "fb14684a73e31f3668a9671a2937dd54ab880089af407a40c690c02d5b5bdc24",
+          "arm-cold.png": "b2ad2ed7ec663ac48d8075e814a4009767876d1d96515b8b89c8968b2dc797c4",
+          "arm-shutdown.png": "e5a33fa3c54525ca11340bd85c57ddcafcfd5c32ac3b362de1ea78d0e1332b21",
+          "arm-gdb-paused.png": "6645f515ad270b9fb98234f219b8a7995320fb2080a911ded3301f0f7d704db6",
+          "arm-firmware.png": "217fb82f0b991e4c1e1903e7fb8ace71385a58bee76f7e7524312b95ca02d3f8"
+        },
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "qualification": "Actual display; SDL-injected input; real ARM/RTL, supervisor, peer death and GDB; no manual or Wayland qualification claim"
+      },
+      "gui_pl_only": {
+        "timestamp": "2026-10-23T10:09:50.948721+02:00",
+        "status": "passed",
+        "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "command": [
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-bench",
+          "--socket",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/gui-25436.sock",
+          "--smoke",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/gui-images-25436"
+        ],
+        "environment": {
+          "DISPLAY": ":0",
+          "WAYLAND_DISPLAY": "wayland-0",
+          "XDG_RUNTIME_DIR": "/run/user/1000"
+        },
+        "observations": [
+          "mouse switch -> worker -> LED",
+          "mouse hold + six cycles -> debounced count 1",
+          "external seven-segment A5 confirmed",
+          "edge step confirmed",
+          "confirmed worker death; GUI remains responsive",
+          "cold restart new generation",
+          "faulted session shown; normal controls disabled",
+          "cold restart after session fault",
+          "worker shutdown confirmed"
+        ],
+        "pause_ns": 32264372,
+        "frames": 63,
+        "max_frame_gap_ns": 30877576,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots_sha256": {
+          "cold.png": "1594d0b0cc7f1fd6c11c03202ee122de838ffaed97d5347ff05b904457348771",
+          "switches.png": "962c37835f462d3baf4f8865875c8334516a8cf50f8c1c2d58e2679d9ba0031f",
+          "count.png": "c2eb72dabced78dcef86164dbe84ef8fd569845a13ad266558ef5100ff80f5bf",
+          "external-panel.png": "15afda1e2f78bedbaef198ea553e9cbe87499a849d2fc67595622805db5dc42f",
+          "worker-exited.png": "b197242ebd1002c56e383c988e4fb940ce0223d25293a40e4ee4c1a38c212608",
+          "restarted.png": "39f600b3a31dcfa3a81a8eb64572e43d1d69575711fc7f867b79960823e466d8",
+          "faulted.png": "269a52f3b348dbd9e0f1e96a6780fddd013e84faa59b8a098fb2cbe50aa4494a",
+          "shutdown.png": "6a657317f2b50cbb613e6ac816cbb5feb5fb3ec665973bc5c593b9f2457db8b7"
+        },
+        "qualification": "actual WSLg window; SDL-injected mouse/keyboard events; real supervisor/worker/IPC; no manual interaction claim"
+      }
+    },
+    "vhdl-release": {
+      "tests": 130,
+      "failures": 0,
+      "previous_tests_preserved": 108,
+      "reviewed_tests_preserved": 124,
+      "control_hardening_tests": [
+        "arm.control-ordering",
+        "arm.control-startup-rollback",
+        "control.asan-disconnect-pause",
+        "control.asan-disconnect-resume",
+        "control.disconnect-pause",
+        "control.disconnect-resume"
+      ],
+      "control_hardening_artifacts_sha256": {
+        "vzlab-control-failure-tests": "9ff7b386fac420e0245af9d0b8f135c588dc6c721c9fc6b52d07359af956dc6d",
+        "vzlab-control-failure-asan": "54d08f662bd609215265cc47342cacc2d95a3cddd7e793610151d0aa04c329c4",
+        "vzlab-arm-controls": "0dfaf2e8afa3cd2a4bf53a3fdc57adf72254103400d1928a8792820eaca7db19"
+      },
+      "interrupt_measurements": [
+        {
+          "session": "13205482724627904146",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 6496,
+          "qemu_receipt_raw_ns": 6496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1556.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "13205482724627904146",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "13205482724627904146",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 16002,
+          "qemu_receipt_raw_ns": 16002,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 16002,
+          "firmware_isr_observed_rtl_tick": 1563,
+          "apparent_cross_domain_receipt_minus_assert_ns": 242.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 24
+        },
+        {
+          "session": "6610675671978573676",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 6496,
+          "qemu_receipt_raw_ns": 6496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1556.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "6610675671978573676",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "6610675671978573676",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 17002,
+          "qemu_receipt_raw_ns": 17002,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 17002,
+          "firmware_isr_observed_rtl_tick": 1663,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1242.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 124
+        },
+        {
+          "session": "7001407185374790490",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 6496,
+          "qemu_receipt_raw_ns": 6496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1556.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "7001407185374790490",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "7001407185374790490",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 16014,
+          "qemu_receipt_raw_ns": 16014,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 16014,
+          "firmware_isr_observed_rtl_tick": 1565,
+          "apparent_cross_domain_receipt_minus_assert_ns": 254.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 26
+        }
+      ],
+      "gui_arm": {
+        "passed": true,
+        "commands": [
+          [
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+            "--socket",
+            "/tmp/vzag-lmh1juvu/control",
+            "--arm",
+            "serve"
+          ],
+          [
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-bench",
+            "--socket",
+            "/tmp/vzag-lmh1juvu/control",
+            "--arm-smoke",
+            "/tmp/vzag-lmh1juvu/images"
+          ],
+          [
+            "gdb",
+            "-q",
+            "--nx",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/firmware.elf"
+          ]
+        ],
+        "pause_ns": 32167555,
+        "frames": 49,
+        "max_frame_gap_ns": 25367128,
+        "screenshots_sha256": {
+          "arm-restarted.png": "2ed90e03e17429992018a2740839debf898c1414c909e9ef44eeab26ae322e80",
+          "arm-peer-lost.png": "eb3b93f691e7459c3faabbbb1f8ba77794e1e46eb4ac4f36d395772706f1ecfc",
+          "arm-cold.png": "55494685695f523393bba3383d5c8663abd1213c8ed0d17792e24dec92b058af",
+          "arm-shutdown.png": "16d70f3e42cef14ff31178fe13fe45d90e14d1b9118011107a5648bc79a7b5c4",
+          "arm-gdb-paused.png": "26a524d993d79b269dd487bcf256d9ae1d7e0f9a2ba48118bb8c07a526492371",
+          "arm-firmware.png": "a41c605e74c0378d54efacbe06cfab2d9429902ecefc45880c2abd8d84898cef"
+        },
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "qualification": "Actual display; SDL-injected input; real ARM/RTL, supervisor, peer death and GDB; no manual or Wayland qualification claim"
+      },
+      "gui_pl_only": {
+        "timestamp": "2026-10-23T10:10:37.444303+02:00",
+        "status": "passed",
+        "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+        "command": [
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-bench",
+          "--socket",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/gui-28915.sock",
+          "--smoke",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/gui-images-28915"
+        ],
+        "environment": {
+          "DISPLAY": ":0",
+          "WAYLAND_DISPLAY": "wayland-0",
+          "XDG_RUNTIME_DIR": "/run/user/1000"
+        },
+        "observations": [
+          "mouse switch -> worker -> LED",
+          "mouse hold + six cycles -> debounced count 1",
+          "external seven-segment A5 confirmed",
+          "edge step confirmed",
+          "confirmed worker death; GUI remains responsive",
+          "cold restart new generation",
+          "faulted session shown; normal controls disabled",
+          "cold restart after session fault",
+          "worker shutdown confirmed"
+        ],
+        "pause_ns": 32175500,
+        "frames": 63,
+        "max_frame_gap_ns": 24774319,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots_sha256": {
+          "cold.png": "2fce1ee5c200144ac24a9b86e8a4bf32b469e5faa14e1a986b88fcefb5a831c0",
+          "switches.png": "5845041c14af93035f807319b93319af22be50a09084dadfd6aa86feba95654a",
+          "count.png": "0b88b9f63d6becd8f558be831c7ace0d2b832f1a42769186b7273d60f8abd187",
+          "external-panel.png": "b5d18ea248fc7c47837b0ef0d3138c72a928b0b876a785f350e4cf338a7bfa22",
+          "worker-exited.png": "17acb77058015830f9a87f361ca197c84eb064d474733439486558997165e388",
+          "restarted.png": "2d78d02979a1d0ab583adb5a68ba290971ee057585c89b0ac9576f1bd4c0a957",
+          "faulted.png": "aa7d2a093dffc7e0a51cf834eae68393dcb201492344f258239d6568245baee8",
+          "shutdown.png": "d0c1a55e3e61603613f1e5283d6fb8da0d127af4294ac2e099b296edf747e01c"
+        },
+        "qualification": "actual WSLg window; SDL-injected mouse/keyboard events; real supervisor/worker/IPC; no manual interaction claim"
+      }
+    },
+    "vhdl-ubsan": {
+      "tests": 130,
+      "failures": 0,
+      "previous_tests_preserved": 108,
+      "reviewed_tests_preserved": 124,
+      "control_hardening_tests": [
+        "arm.control-ordering",
+        "arm.control-startup-rollback",
+        "control.asan-disconnect-pause",
+        "control.asan-disconnect-resume",
+        "control.disconnect-pause",
+        "control.disconnect-resume"
+      ],
+      "control_hardening_artifacts_sha256": {
+        "vzlab-control-failure-tests": "6f26e3cf18d2734c5aa494ccb2a11f655c506a017e478b759511453d4a143255",
+        "vzlab-control-failure-asan": "ee71981b556125322d0067bbb622f4f9add951040f32544ad3a0667d103c57cf",
+        "vzlab-arm-controls": "97aa92f0e3140e74320ac8827eeddb75ad473cb8eff6c1d958f70ee3f2cc881b"
+      },
+      "interrupt_measurements": [
+        {
+          "session": "13618920203576124643",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 6496,
+          "qemu_receipt_raw_ns": 6496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1556.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "13618920203576124643",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "13618920203576124643",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 17002,
+          "qemu_receipt_raw_ns": 17002,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 17002,
+          "firmware_isr_observed_rtl_tick": 1663,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1242.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 124
+        },
+        {
+          "session": "18233756080236598111",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 6496,
+          "qemu_receipt_raw_ns": 6496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1556.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "18233756080236598111",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "18233756080236598111",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 17002,
+          "qemu_receipt_raw_ns": 17002,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 17002,
+          "firmware_isr_observed_rtl_tick": 1663,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1242.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 124
+        },
+        {
+          "session": "4642928490079649903",
+          "mode": "RAM",
+          "pl_assert_ps": 4940000,
+          "rtl_assert_tick": 457,
+          "qemu_receipt_normalized_ns": 6496,
+          "qemu_receipt_raw_ns": 6496,
+          "rp_packet_pl_ns": 5940,
+          "qemu_irq_exception_entry_ns": 6496,
+          "firmware_isr_observed_rtl_tick": 613,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1556.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 156
+        },
+        {
+          "session": "4642928490079649903",
+          "mode": "MMIO",
+          "pl_assert_ps": 11430000,
+          "rtl_assert_tick": 1106,
+          "qemu_receipt_normalized_ns": 9251,
+          "qemu_receipt_raw_ns": 9251,
+          "rp_packet_pl_ns": 11431,
+          "qemu_irq_exception_entry_ns": 9251,
+          "firmware_isr_observed_rtl_tick": 1107,
+          "apparent_cross_domain_receipt_minus_assert_ns": -2179.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 1
+        },
+        {
+          "session": "4642928490079649903",
+          "mode": "WFI",
+          "pl_assert_ps": 15760000,
+          "rtl_assert_tick": 1539,
+          "qemu_receipt_normalized_ns": 17002,
+          "qemu_receipt_raw_ns": 17002,
+          "rp_packet_pl_ns": 16760,
+          "qemu_irq_exception_entry_ns": 17002,
+          "firmware_isr_observed_rtl_tick": 1663,
+          "apparent_cross_domain_receipt_minus_assert_ns": 1242.0,
+          "qemu_entry_after_receipt_ns": 0,
+          "isr_observation_after_assert_fclk_ticks": 124
+        }
+      ],
+      "gui_arm": {
+        "passed": true,
+        "commands": [
+          [
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlabctl",
+            "--socket",
+            "/tmp/vzag-djk_q4hb/control",
+            "--arm",
+            "serve"
+          ],
+          [
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab-bench",
+            "--socket",
+            "/tmp/vzag-djk_q4hb/control",
+            "--arm-smoke",
+            "/tmp/vzag-djk_q4hb/images"
+          ],
+          [
+            "gdb",
+            "-q",
+            "--nx",
+            "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/arm_generated/firmware.elf"
+          ]
+        ],
+        "pause_ns": 32164937,
+        "frames": 56,
+        "max_frame_gap_ns": 43189497,
+        "screenshots_sha256": {
+          "arm-restarted.png": "5de8136942f917bbfdf74d135b83014f0157cde02c92ccfbc03b05c1d5f0b461",
+          "arm-peer-lost.png": "5fb5efa318fbc4acfb0de9e4d595562c90198ecc027b83070428bc0ca28f92f5",
+          "arm-cold.png": "f6160f4b2134c610d44e0e7590525659834ce65440574e34b3ff27b68e6e4cdc",
+          "arm-shutdown.png": "9736d2f16e2da49bbbb8fe010b5e643227b8ec19fb1760e7e714fd1c918d134d",
+          "arm-gdb-paused.png": "fb88a2987eb47b9a34fbf888530ee837dd2b43630ad0d1e3e770cec631844a6a",
+          "arm-firmware.png": "ec0577d9170cc212ba5fa89a324a126a58a503644297ebf86fa9dae097d1d8aa"
+        },
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "qualification": "Actual display; SDL-injected input; real ARM/RTL, supervisor, peer death and GDB; no manual or Wayland qualification claim"
+      },
+      "gui_pl_only": {
+        "timestamp": "2026-10-23T10:11:23.107793+02:00",
+        "status": "passed",
+        "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+        "command": [
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab-bench",
+          "--socket",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/gui-31592.sock",
+          "--smoke",
+          "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/gui-images-31592"
+        ],
+        "environment": {
+          "DISPLAY": ":0",
+          "WAYLAND_DISPLAY": "wayland-0",
+          "XDG_RUNTIME_DIR": "/run/user/1000"
+        },
+        "observations": [
+          "mouse switch -> worker -> LED",
+          "mouse hold + six cycles -> debounced count 1",
+          "external seven-segment A5 confirmed",
+          "edge step confirmed",
+          "confirmed worker death; GUI remains responsive",
+          "cold restart new generation",
+          "faulted session shown; normal controls disabled",
+          "cold restart after session fault",
+          "worker shutdown confirmed"
+        ],
+        "pause_ns": 32200188,
+        "frames": 63,
+        "max_frame_gap_ns": 27091896,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots_sha256": {
+          "cold.png": "a271284a798010b2e037d8800eef4c1b727bea5373d88e4366f624123cdc8c33",
+          "switches.png": "016e35cf4e462c1c95c24cd1ce5f6e7e14c4b011d7d724ad46892e3b40dda7a2",
+          "count.png": "116c09f080021aa97b01285b7b75bc64325c531addfcbd95188d76e90d9163ba",
+          "external-panel.png": "25f14dca9a322d6c87d25a9de49aaa9efdf8971bffe6b51411b7dd6c73efce57",
+          "worker-exited.png": "a2dce96bd93eed67a4d45ac8d03f8cc34a61b2acea742ec08342d98eaa190c6d",
+          "restarted.png": "52ad4f7631471e94f355268378c7f605ccb6a4734ba0aa98510f70a108a4c634",
+          "faulted.png": "4657e599d18f6dd2345f126506459d685ff816e073f7e05f6d5814ba29545727",
+          "shutdown.png": "62ec1d868153e429d72439a681138a8e312ac0867047cb5dcab0e7d87608b214"
+        },
+        "qualification": "actual WSLg window; SDL-injected mouse/keyboard events; real supervisor/worker/IPC; no manual interaction claim"
+      }
+    }
+  },
+  "commands": [
+    {
+      "command": [
+        "python3",
+        "scripts/bootstrap_arm.py",
+        "--verify-only"
+      ],
+      "log": "dependency-verification.log",
+      "returncode": 0,
+      "wall_seconds": 0.668055824000021
+    },
+    {
+      "command": [
+        "rpm",
+        "-q",
+        "gcc",
+        "gcc-c++",
+        "glibc",
+        "cmake",
+        "ninja-build",
+        "meson",
+        "glib2-devel",
+        "pixman-devel",
+        "libfdt-devel",
+        "dtc",
+        "libgcrypt-devel",
+        "arm-none-eabi-gcc-cs",
+        "arm-none-eabi-binutils-cs",
+        "gdb",
+        "python3",
+        "libubsan",
+        "libasan"
+      ],
+      "log": "host-packages.log",
+      "returncode": 0,
+      "wall_seconds": 0.01830192800025543
+    },
+    {
+      "command": [
+        "uname",
+        "-a"
+      ],
+      "log": "host-platform.log",
+      "returncode": 0,
+      "wall_seconds": 0.0034824590002244804
+    },
+    {
+      "command": [
+        "cmake",
+        "--preset",
+        "vhdl-debug",
+        "-DVZLAB_ARM=ON",
+        "-DVZLAB_BENCH=ON"
+      ],
+      "log": "vhdl-debug/configure.log",
+      "returncode": 0,
+      "wall_seconds": 8.944336283000212
+    },
+    {
+      "command": [
+        "cmake",
+        "--build",
+        "--preset",
+        "vhdl-debug"
+      ],
+      "log": "vhdl-debug/build.log",
+      "returncode": 0,
+      "wall_seconds": 8.59830184700013
+    },
+    {
+      "command": [
+        "ctest",
+        "--preset",
+        "vhdl-debug",
+        "--output-junit",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-debug/tests.xml"
+      ],
+      "log": "vhdl-debug/tests.log",
+      "returncode": 0,
+      "wall_seconds": 10.097056926999812
+    },
+    {
+      "command": [
+        "ldd",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-control-failure-asan"
+      ],
+      "log": "vhdl-debug/focused-asan-runtime.log",
+      "returncode": 0,
+      "wall_seconds": 0.010501324999950157
+    },
+    {
+      "command": [
+        "python3",
+        "tests/arm/pair.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "--case",
+        "gdb"
+      ],
+      "log": "vhdl-debug/gdb-repeat-0.log",
+      "returncode": 0,
+      "wall_seconds": 0.31721671500008597
+    },
+    {
+      "command": [
+        "python3",
+        "tests/arm/pair.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "--case",
+        "gdb"
+      ],
+      "log": "vhdl-debug/gdb-repeat-1.log",
+      "returncode": 0,
+      "wall_seconds": 0.31783010600020134
+    },
+    {
+      "command": [
+        "python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/phase1c_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug"
+      ],
+      "log": "vhdl-debug/phase1c_provenance.py.log",
+      "returncode": 0,
+      "wall_seconds": 0.1671761869997681
+    },
+    {
+      "command": [
+        "python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/arm_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug"
+      ],
+      "log": "vhdl-debug/arm_provenance.py.log",
+      "returncode": 0,
+      "wall_seconds": 0.6690992479998386
+    },
+    {
+      "command": [
+        "python3",
+        "tools/plugin_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/public_plugins/manifest.json"
+      ],
+      "log": "vhdl-debug/public-plugins-provenance.log",
+      "returncode": 0,
+      "wall_seconds": 0.11691776499992557
+    },
+    {
+      "command": [
+        "ninja",
+        "-C",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "-t",
+        "commands",
+        "vzlab-arm-firmware"
+      ],
+      "log": "vhdl-debug/firmware-build-commands.log",
+      "returncode": 0,
+      "wall_seconds": 0.009679786999640783
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/validate_gui.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-debug/gui-pl-only"
+      ],
+      "log": "vhdl-debug/gui-pl-validation.log",
+      "returncode": 0,
+      "wall_seconds": 4.685055446000206
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/validate_arm_gui.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-debug/gui-arm"
+      ],
+      "log": "vhdl-debug/gui-arm-validation.log",
+      "returncode": 0,
+      "wall_seconds": 3.0271978480000143
+    },
+    {
+      "command": [
+        "cmake",
+        "--preset",
+        "vhdl-release",
+        "-DVZLAB_ARM=ON",
+        "-DVZLAB_BENCH=ON"
+      ],
+      "log": "vhdl-release/configure.log",
+      "returncode": 0,
+      "wall_seconds": 9.195886277999762
+    },
+    {
+      "command": [
+        "cmake",
+        "--build",
+        "--preset",
+        "vhdl-release"
+      ],
+      "log": "vhdl-release/build.log",
+      "returncode": 0,
+      "wall_seconds": 18.12930022499995
+    },
+    {
+      "command": [
+        "ctest",
+        "--preset",
+        "vhdl-release",
+        "--output-junit",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-release/tests.xml"
+      ],
+      "log": "vhdl-release/tests.log",
+      "returncode": 0,
+      "wall_seconds": 10.04490068799987
+    },
+    {
+      "command": [
+        "ldd",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-control-failure-asan"
+      ],
+      "log": "vhdl-release/focused-asan-runtime.log",
+      "returncode": 0,
+      "wall_seconds": 0.005383992999668408
+    },
+    {
+      "command": [
+        "python3",
+        "tests/arm/pair.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+        "--case",
+        "gdb"
+      ],
+      "log": "vhdl-release/gdb-repeat-0.log",
+      "returncode": 0,
+      "wall_seconds": 0.3157628079998176
+    },
+    {
+      "command": [
+        "python3",
+        "tests/arm/pair.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+        "--case",
+        "gdb"
+      ],
+      "log": "vhdl-release/gdb-repeat-1.log",
+      "returncode": 0,
+      "wall_seconds": 0.31694041399987327
+    },
+    {
+      "command": [
+        "python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/phase1c_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+      ],
+      "log": "vhdl-release/phase1c_provenance.py.log",
+      "returncode": 0,
+      "wall_seconds": 0.11658273200009717
+    },
+    {
+      "command": [
+        "python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/arm_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release"
+      ],
+      "log": "vhdl-release/arm_provenance.py.log",
+      "returncode": 0,
+      "wall_seconds": 0.6183269829998608
+    },
+    {
+      "command": [
+        "python3",
+        "tools/plugin_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/public_plugins/manifest.json"
+      ],
+      "log": "vhdl-release/public-plugins-provenance.log",
+      "returncode": 0,
+      "wall_seconds": 0.11636959199995545
+    },
+    {
+      "command": [
+        "ninja",
+        "-C",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+        "-t",
+        "commands",
+        "vzlab-arm-firmware"
+      ],
+      "log": "vhdl-release/firmware-build-commands.log",
+      "returncode": 0,
+      "wall_seconds": 0.010329057000035391
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/validate_gui.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-release/gui-pl-only"
+      ],
+      "log": "vhdl-release/gui-pl-validation.log",
+      "returncode": 0,
+      "wall_seconds": 4.5828161220001675
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/validate_arm_gui.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-release/gui-arm"
+      ],
+      "log": "vhdl-release/gui-arm-validation.log",
+      "returncode": 0,
+      "wall_seconds": 2.6245642119997683
+    },
+    {
+      "command": [
+        "cmake",
+        "--preset",
+        "vhdl-ubsan",
+        "-DVZLAB_ARM=ON",
+        "-DVZLAB_BENCH=ON"
+      ],
+      "log": "vhdl-ubsan/configure.log",
+      "returncode": 0,
+      "wall_seconds": 9.747203323000122
+    },
+    {
+      "command": [
+        "cmake",
+        "--build",
+        "--preset",
+        "vhdl-ubsan"
+      ],
+      "log": "vhdl-ubsan/build.log",
+      "returncode": 0,
+      "wall_seconds": 11.558310371000061
+    },
+    {
+      "command": [
+        "ctest",
+        "--preset",
+        "vhdl-ubsan",
+        "--output-junit",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-ubsan/tests.xml"
+      ],
+      "log": "vhdl-ubsan/tests.log",
+      "returncode": 0,
+      "wall_seconds": 15.469605521000176
+    },
+    {
+      "command": [
+        "ldd",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab-control-failure-asan"
+      ],
+      "log": "vhdl-ubsan/focused-asan-runtime.log",
+      "returncode": 0,
+      "wall_seconds": 0.010189396999976452
+    },
+    {
+      "command": [
+        "python3",
+        "tests/arm/pair.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+        "--case",
+        "gdb"
+      ],
+      "log": "vhdl-ubsan/gdb-repeat-0.log",
+      "returncode": 0,
+      "wall_seconds": 0.3164967209995666
+    },
+    {
+      "command": [
+        "python3",
+        "tests/arm/pair.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+        "--case",
+        "gdb"
+      ],
+      "log": "vhdl-ubsan/gdb-repeat-1.log",
+      "returncode": 0,
+      "wall_seconds": 0.3168374560000302
+    },
+    {
+      "command": [
+        "python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/phase1c_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan"
+      ],
+      "log": "vhdl-ubsan/phase1c_provenance.py.log",
+      "returncode": 0,
+      "wall_seconds": 0.16685242700032177
+    },
+    {
+      "command": [
+        "python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/arm_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan"
+      ],
+      "log": "vhdl-ubsan/arm_provenance.py.log",
+      "returncode": 0,
+      "wall_seconds": 0.6689287300000615
+    },
+    {
+      "command": [
+        "python3",
+        "tools/plugin_provenance.py",
+        "verify",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/public_plugins/manifest.json"
+      ],
+      "log": "vhdl-ubsan/public-plugins-provenance.log",
+      "returncode": 0,
+      "wall_seconds": 0.16777342700015652
+    },
+    {
+      "command": [
+        "ninja",
+        "-C",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+        "-t",
+        "commands",
+        "vzlab-arm-firmware"
+      ],
+      "log": "vhdl-ubsan/firmware-build-commands.log",
+      "returncode": 0,
+      "wall_seconds": 0.010539185000197904
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/validate_gui.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-ubsan/gui-pl-only"
+      ],
+      "log": "vhdl-ubsan/gui-pl-validation.log",
+      "returncode": 0,
+      "wall_seconds": 4.582415567000226
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/validate_arm_gui.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-ubsan/gui-arm"
+      ],
+      "log": "vhdl-ubsan/gui-arm-validation.log",
+      "returncode": 0,
+      "wall_seconds": 3.2306006660001003
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/validate_control_hardening.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/reviewed-negative-controls"
+      ],
+      "log": "reviewed-negative-controls.log",
+      "returncode": 0,
+      "wall_seconds": 12.966183545999684
+    }
+  ],
+  "reproducible_boot_artifacts": {
+    "vhdl-debug": {
+      "firmware.elf": "153ec2977dd10718ed6d3be22f0854a445d0af3c28873e9a0c724c99c8d6cf5e",
+      "hardware.dtb": "030e8f9e29b6f1d450291549f0de4ccfb2c3b41168fbef92f2d110d49a6904f4"
+    },
+    "vhdl-release": {
+      "firmware.elf": "153ec2977dd10718ed6d3be22f0854a445d0af3c28873e9a0c724c99c8d6cf5e",
+      "hardware.dtb": "030e8f9e29b6f1d450291549f0de4ccfb2c3b41168fbef92f2d110d49a6904f4"
+    },
+    "vhdl-ubsan": {
+      "firmware.elf": "153ec2977dd10718ed6d3be22f0854a445d0af3c28873e9a0c724c99c8d6cf5e",
+      "hardware.dtb": "030e8f9e29b6f1d450291549f0de4ccfb2c3b41168fbef92f2d110d49a6904f4"
+    }
+  }
+}
