@@ -32,13 +32,18 @@ public:
     const std::filesystem::path& runtime()const{return runtime_;}
     std::filesystem::path bus_log()const{return evidence_.empty()?std::filesystem::path{}:evidence_/"bus.log";}
 private:
+    friend struct ArmConsoleTest; // focused pipe/lifetime fixture; no public ABI
     std::string line(int timeout_ms);
     std::string command(const char* operation);
+    void console_bytes(const char* bytes,size_t count);
+    void reset_console();
     ArmConfig config_;
     std::filesystem::path runtime_,evidence_;
     pid_t pid_{-1};
     ipc::Fd pidfd_,qmp_,uart_,error_;
     std::string pending_,uart_tail_,error_tail_,verdict_;
+    std::string console_scan_;
+    bool verdict_failed_{},verdict_open_{};
     uint64_t next_id_{1}; size_t captured_{};
     bool boot_started_{};
 };

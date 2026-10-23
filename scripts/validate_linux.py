@@ -18,6 +18,7 @@ def main():
         assert r.returncode==0,'Required gate failed; attempt retained: '+str(out/name)
     save()
     try:
+        run(['python3','scripts/validate_linux_hardening.py','--build',ROOT/'build/vhdl-debug','--output',out/'reviewed-pr5-negative-controls'],'reviewed-pr5-negative-controls.log',timeout=180)
         run(['python3','scripts/validate_phase2a.py','--linux','--output',out/'full',*(['--skip-gui']if a.skip_gui else[])],'full.log',timeout=3600)
         # This separate cache has no ARM, Linux, GHDL or desktop dependency paths.
         b=ROOT/'build/linux-pl-only';core=ROOT/'build/linux-core-deps-only';core.mkdir(exist_ok=True)

@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "specific_failure": "premature debugger exit",
+  "observed": [
+    {
+      "mode": "zero-exit",
+      "returncode": 0,
+      "diagnostic": "debugger exited before release (status 0): 0x00013ee4 in ?? ()\npc             0x13ee4             0x13ee4\ncpsr           0x60000010          1610612752\n=> 0x13ee4:\tpop\t{r4, r5, r7}\nVZLAB_LINUX_GDB_HALTED {\"nonce\": \"47acf9f3c9ff495e8b9e25c67b138510\", \"stopped\": true, \"connection\": \"remote\", \"pc\": 81636, \"cpsr\": 1610612752, \"instruction\": {\"addr\": 81636, \"asm\": \"pop\\t{r4, r5, r7}\", \"length\": 4}, \"thread\": 1}\n[Inferior 1 (process 1) detached]\n"
+    },
+    {
+      "mode": "killed",
+      "returncode": -9,
+      "diagnostic": "debugger exited before release (status -9): 0xffff0008 in __vectors_lma ()\npc             0xffff0008          0xffff0008 <__vectors_lma+1072123912>\ncpsr           0x60000093          1610612883\n=> 0xffff0008 <__vectors_lma+1072123912>:\tldr\tpc, [pc, #4080]\t@ 0xffff1000 <__stubs_lma+1072127968>\nVZLAB_LINUX_GDB_HALTED {\"nonce\": \"7161181b67f049a7aa43706a113dcbc9\", \"stopped\": true, \"connection\": \"remote\", \"pc\": 4294901768, \"cpsr\": 1610612883, \"instruction\": {\"addr\": 4294901768, \"asm\": \"ldr\\tpc, [pc, #4080]\\t@ 0xffff1000 <__stubs_lma+1072127968>\", \"length\": 4}, \"thread\": 1}\n"
+    }
+  ]
+}

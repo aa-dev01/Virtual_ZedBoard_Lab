@@ -164,6 +164,43 @@ real halt/register/instruction inspection, not source-level guest debugging.
 diagnostics identify the Linux profile and latch guest results independently of
 the rolling UART tail. No native pointer or kernel object is placed in IPC.
 
+### Console verdict and debugger qualification corrections
+
+PR #5's independent audit of `5dd65a7` found two P2 qualification defects,
+reproduced before correction. Console bytes are now processed incrementally
+**before** display-tail eviction, across reads and collection batches. A bounded
+20-byte suffix recognizes PASS/FAIL and kernel-panic markers even on long lines;
+the first failure is sticky for the generation and retains up to 170 printable
+characters of its first-line diagnostic. Later PASS/output cannot clear it.
+Cold `ArmPair::start()` clears complete and partial verdict state after stopping
+the old pair; stop retains the old generation's diagnostic. The 2 KiB display
+tail, four-read service budget and capped opt-in capture policy are unchanged.
+This recognizes trusted guest notification markers; it is not arbitrary console
+JSON certification or a guarantee that uncollected bytes survive process loss.
+
+Linux headless and actual-display GDB gates share `tests/linux/debugger.py`.
+Direct GDB runs a batch/Python command file. Attach, connected remote inferior,
+stopped thread, target PC/CPSR register reads and instruction inspection must all
+succeed before GDB atomically publishes a nonce-bound stopped-target receipt.
+Errors identify their stage and exit nonzero; a printed marker or exit zero
+alone is never sufficient. The parent requires the matching receipt and a live
+debugger before confirming the GUI flag. It rejects a saved receipt after GDB
+exits, including exit zero, and reaps GDB on failure/timeout. A release token
+holds the debugger across pause/restart/shutdown tests; connection-loss messages
+after deliberately terminating the target are expected during final release,
+not accepted as attachment/inspection proof. The receipt describes the inspected
+stop on that target, not continuous execution or the replacement worker's state.
+
+Fresh correction evidence/results are in [PHASE2B_HARDENING.md](PHASE2B_HARDENING.md).
+The original 138-test/GUI author records remain historical: their unconditional
+Linux GDB marker gate did not prove successful attachment. Independent review
+verified the 148 source hashes and 95 selected headless regressions, not these
+new correction runs.
+
+The GDB script uses the documented [stopped-thread API](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Threads-In-Python.html)
+and [batch error semantics](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Mode-Options.html),
+qualified with the actual Fedora GDB 17.2 executable, not inferred from exit zero.
+
 The Bootlin SDK is GCC 14.3.0, binutils 2.43.1, musl 1.2.5 and GDB 15.2;
 its retained README/buildroot.config specifies the source reproduction tag
 `toolchains.bootlin.com-2025.08.1` of bootlin/buildroot-toolchains. The kernel

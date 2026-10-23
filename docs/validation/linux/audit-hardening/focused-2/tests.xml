@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="7"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="13"
+	timestamp="2026-10-23T18:03:13"
+	>
+	<testcase name="linux.console-burst" classname="linux.console-burst" time="0.0194681" status="run">
+		<properties/>
+		<system-out>PASS production console burst
+</system-out>
+	</testcase>
+	<testcase name="linux.console-split-markers" classname="linux.console-split-markers" time="0.00566988" status="run">
+		<properties/>
+		<system-out>PASS production console split-markers
+</system-out>
+	</testcase>
+	<testcase name="linux.console-sticky" classname="linux.console-sticky" time="0.00225606" status="run">
+		<properties/>
+		<system-out>PASS production console sticky
+</system-out>
+	</testcase>
+	<testcase name="linux.console-generation-reset" classname="linux.console-generation-reset" time="0.0555972" status="run">
+		<properties/>
+		<system-out>qemu_started pid=127223 generation=123 gdb="/tmp/vzarm-ofK7jS/gdb"
+qemu_reaped pid=127223 wait_status=15
+qemu_started pid=127231 generation=124 gdb="/tmp/vzarm-cimJG7/gdb"
+qemu_reaped pid=127231 wait_status=15
+PASS production console generation-reset
+</system-out>
+	</testcase>
+	<testcase name="linux.gdb-unavailable" classname="linux.gdb-unavailable" time="0.204904" status="run">
+		<properties/>
+		<system-out>PASS debugger rejection unavailable
+</system-out>
+	</testcase>
+	<testcase name="linux.gdb-premature-exit" classname="linux.gdb-premature-exit" time="7.53565" status="run">
+		<properties/>
+		<system-out>PASS debugger rejection premature-exit
+</system-out>
+	</testcase>
+	<testcase name="linux.gdb" classname="linux.gdb" time="13.5215" status="run">
+		<properties/>
+		<system-out>PASS production Linux gdb boots 2
+</system-out>
+	</testcase>
+</testsuite>

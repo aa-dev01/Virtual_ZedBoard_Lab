@@ -33,6 +33,8 @@ def main():
         hardened=ET.parse(ROOT/'docs/validation/arm-pl/control-hardening/final/vhdl-debug/tests.xml').getroot()
         hardened_names={t.get('name')for t in hardened.findall('testcase')};assert len(hardened_names)==130
         if a.linux:
+            prior_linux=ET.parse(ROOT/'docs/validation/linux/final/full/vhdl-debug/tests.xml').getroot()
+            prior_linux_names={t.get('name')for t in prior_linux.findall('testcase')};assert len(prior_linux_names)==138
             run(['python3','scripts/bootstrap_linux.py','--verify-only','--verify-sources'],Path('linux-dependency-verification.log'))
             shutil.copyfile(ROOT/'.deps/phase2b/receipt.json',out/'linux-dependencies.json')
             shutil.copyfile(ROOT/'.deps/phase2b/install/kernel.config',out/'linux-kernel.config')
@@ -51,6 +53,10 @@ def main():
             assert hardened_names<=names,'reviewed hardening test removed'
             result=dict(tests=int(suite.get('tests')),failures=0,previous_tests_preserved=108,reviewed_tests_preserved=124)
             result['hardened_tests_preserved']=130
+            if a.linux:
+                assert prior_linux_names<=names,'reviewed Phase 2B test removed'
+                result['reviewed_linux_tests_preserved']=138
+                result['linux_hardening_artifacts_sha256']={'vzlab-arm-console-tests':sha(b/'vzlab-arm-console-tests')}
             control_tests={name for name in names if name.startswith(('control.','arm.control-'))}
             result['control_hardening_tests']=sorted(control_tests)
             result['control_hardening_artifacts_sha256']={name:sha(b/name)for name in('vzlab-control-failure-tests','vzlab-control-failure-asan','vzlab-arm-controls')if(b/name).is_file()}
@@ -68,7 +74,7 @@ def main():
                         if f.is_file()and f.suffix in('.json','.dts','.h','.vhd','.cpp'):
                             target=dest/directory/f.relative_to(b/directory);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(f,target)
                 result['linux']={str(f.relative_to(dest/'linux')):json.loads(f.read_text())for f in(dest/'linux').rglob('results.json')}
-                assert len(result['linux'])==7,'missing Linux functional/control evidence'
+                assert len(result['linux'])==9,'missing Linux functional/control/debugger evidence'
             run(['python3','tools/plugin_provenance.py','verify','--build',b,'--output',b/'public_plugins/manifest.json'],Path(profile)/'public-plugins-provenance.log')
             for directory in ('arm_receipts','phase1c_receipts','arm_generated','bench_generated'):
                 for f in (b/directory).rglob('*'):

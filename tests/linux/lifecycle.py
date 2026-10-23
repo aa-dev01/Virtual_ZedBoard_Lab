@@ -3,6 +3,7 @@
 import argparse,json,os,re,signal,subprocess,time
 from pathlib import Path
 from session import Session,ROOT
+from debugger import GdbHalt
 def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--case',choices=['lifecycle','gdb'],required=True);a=p.parse_args();b=a.build.resolve()
     out=(Path(os.environ['VZLAB_LINUX_TEST_OUTPUT'])/a.case if os.getenv('VZLAB_LINUX_TEST_OUTPUT')else b/'linux-tests'/a.case);boots=[];observed=set();gdb=None
@@ -33,22 +34,17 @@ def main():
             else:
                 for repeat in range(2):
                     paths=re.findall(r'gdb="([^"]+)"',(s.out/'supervisor.log').read_text());assert paths;path=paths[-1]
-                    glog=s.out/f'gdb-{repeat}.log'
-                    with glog.open('w')as f:
-                        cmd=['gdb','-q','--nx',str(ROOT/'.deps/phase2b/install/vmlinux')];s.commands.append(cmd)
-                        gdb=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=f,stderr=f,text=True)
-                        gdb.stdin.write(f'set pagination off\nset confirm off\ntarget remote {path}\ninfo registers pc cpsr\nx/i $pc\nprintf "VZLAB_LINUX_GDB_HALTED\\n"\n');gdb.stdin.flush()
-                        deadline=time.monotonic()+6
-                        while 'VZLAB_LINUX_GDB_HALTED'not in glog.read_text():assert time.monotonic()<deadline,'Linux GDB halt deadline';time.sleep(.01)
-                        for _ in range(3):
-                            s.control('pause');held,_=current();time.sleep(.01);assert current()[0]['time_ps']==held['time_ps'],'Linux pause not established while GDB held'
-                        if repeat==0:meta=restart(meta)
-                        else:
-                            s.control('shutdown');deadline=time.monotonic()+3
-                            while any(Path(f'/proc/{p}').exists()for p in(meta['pid'],meta['qemu_pid']))and time.monotonic()<deadline:time.sleep(.01)
-                            assert not any(Path(f'/proc/{p}').exists()for p in(meta['pid'],meta['qemu_pid'])),'halted Linux shutdown not confirmed'
-                        assert not Path(path).exists(),'held debugger endpoint survived paired death'
-                        gdb.stdin.write('quit\n');gdb.stdin.flush();gdb.wait(timeout=3);gdb=None
+                    gdb=GdbHalt(ROOT/'.deps/phase2b/install/vmlinux',path,s.out/f'gdb-{repeat}');s.commands.append(gdb.command)
+                    gdb.wait()
+                    for _ in range(3):
+                        gdb.ready();s.control('pause');held,_=current();time.sleep(.01);assert current()[0]['time_ps']==held['time_ps'],'Linux pause not established while GDB held'
+                    if repeat==0:meta=restart(meta)
+                    else:
+                        s.control('shutdown');deadline=time.monotonic()+3
+                        while any(Path(f'/proc/{p}').exists()for p in(meta['pid'],meta['qemu_pid']))and time.monotonic()<deadline:time.sleep(.01)
+                        assert not any(Path(f'/proc/{p}').exists()for p in(meta['pid'],meta['qemu_pid'])),'halted Linux shutdown not confirmed'
+                    gdb.ready();assert not Path(path).exists(),'held debugger endpoint survived paired death'
+                    gdb.close();gdb=None
             if a.case=='lifecycle':s.control('shutdown')
             deadline=time.monotonic()+3
             while any(Path(f'/proc/{p}').exists()for p in(meta['pid'],meta['qemu_pid']))and time.monotonic()<deadline:time.sleep(.01)
@@ -57,8 +53,5 @@ def main():
             (s.out/'results.json').write_text(json.dumps(dict(passed=True,case=a.case,boot_wall_seconds=boots,observed_pids=sorted(observed)),indent=2)+'\n')
             print('PASS production Linux',a.case,'boots',len(boots),flush=True)
         finally:
-            if gdb and gdb.poll()is None:
-                gdb.terminate()
-                try:gdb.wait(timeout=2)
-                except subprocess.TimeoutExpired:gdb.kill();gdb.wait()
+            if gdb:gdb.close(checked=False)
 if __name__=='__main__':main()
