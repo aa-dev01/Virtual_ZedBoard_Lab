@@ -1,0 +1,42 @@
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/linux.py", line 29, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/linux.py", line 12, in main
+    elapsed=s.boot(timeout=180);uart=s.uart();assert 'VZLAB DMA PASS'in uart,'missing real DMA guest acceptance'
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 38, in boot
+    generation=self.status()[0]['generation'];self.control('resume');start=time.monotonic();end=start+timeout
+               ~~~~~~~~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 33, in status
+    text=self.control('status');meta={k:int(v)for k,v in re.findall(r'(generation|pid|qemu_pid|time_ps|state|mode)=(\d+)',text)}
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 30, in control
+    if ok and r.returncode:raise RuntimeError(r.stdout+r.stderr)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: generation=8452880698097034418 request=1 command=1 status=-32 time_ps=0 boundary=0 extra=0
+snapshot state=4 time_ps=0 pid=181572 mode=1 qemu_pid=181568 telemetry=0 dropped=1
+signal=0 bits=0 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: worker exited, wait status 6; ed int _Nm = 21; reference = vzlab::ipc::Value&; size_type = long unsigned int]: Assertion '__n < this->size()' failed.
+
+worker exited, wait status 6; ed int _Nm = 21; reference = vzlab::ipc::Value&; size_type = long unsigned int]: Assertion '__n < this->size()' failed.
+
+

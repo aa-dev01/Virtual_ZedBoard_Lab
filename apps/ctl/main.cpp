@@ -23,6 +23,8 @@ int main(int argc,char** argv) {
         for(int n=1;n<argc;++n) {
             std::string arg=argv[n];
             if(arg=="--arm") {arm.enabled=true;continue;}
+            if(arg=="--dma") {arm.enabled=true;arm.linux_profile=true;arm.dma_profile=true;continue;}
+            if(arg=="--dma-model") {if(++n==argc)throw vzlab::ipc::Error("missing DMA model");arm.dma_model=argv[n];continue;}
             if(arg=="--linux") {arm.enabled=true;arm.linux_profile=true;continue;}
             if(arg=="--linux-image" || arg=="--guest-dtb" || arg=="--initramfs") {
                 if(++n==argc)throw vzlab::ipc::Error("missing Linux option value");
@@ -43,7 +45,7 @@ int main(int argc,char** argv) {
         if(arguments.empty() || arguments[0]=="--help") {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
                 "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve\n"
-                "vzlabctl [--socket PATH] --linux [--arm-evidence DIR] serve\n"
+                "vzlabctl [--socket PATH] --linux|--dma [--arm-evidence DIR] serve\n"
                 "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
         }
         if(arguments[0]=="serve") {
@@ -63,6 +65,17 @@ int main(int argc,char** argv) {
                 if(arm.initramfs.empty())arm.initramfs=VZLAB_LINUX_INITRAMFS;
 #else
                 throw vzlab::ipc::Error("Linux is optional; explicitly bootstrap and enable VZLAB_LINUX");
+#endif
+            }
+            if(arm.dma_profile){
+#ifdef VZLAB_DMA_ENABLED
+                if(arm.dma_model.empty())arm.dma_model=VZLAB_DMA_MODEL;
+                if(!hardware_given)arm.hardware=VZLAB_DMA_HARDWARE;
+                if(arm.kernel==VZLAB_LINUX_IMAGE)arm.kernel=VZLAB_DMA_IMAGE;
+                if(arm.guest_dtb==VZLAB_LINUX_GUEST_DTB)arm.guest_dtb=VZLAB_DMA_GUEST_DTB;
+                if(arm.initramfs==VZLAB_LINUX_INITRAMFS)arm.initramfs=VZLAB_DMA_INITRAMFS;
+#else
+                throw vzlab::ipc::Error("DMA is optional; explicitly bootstrap and enable VZLAB_DMA");
 #endif
             }
             return vzlab::control::supervise(socket,worker,model,arm);

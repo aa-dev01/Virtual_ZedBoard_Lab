@@ -1,0 +1,12 @@
+PASS pinned Linux kernel/toolchain/config/artifacts
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/bootstrap_dma.py", line 48, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/bootstrap_dma.py", line 43, in main
+    with(attempt/(name+'.log')).open('w')as f:subprocess.run(cmd,env=env,stdout=f,stderr=subprocess.STDOUT,check=True)
+                                              ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['make', '-C', '/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/9763edfca8367748/kernel', 'O=/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/9763edfca8367748/build', '-j6', 'Image']' returned non-zero exit status 2.

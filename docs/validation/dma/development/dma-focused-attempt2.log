@@ -1,0 +1,60 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug
+      Start 145: dma.adapter-copy
+ 1/11 Test #145: dma.adapter-copy .................   Passed    0.04 sec
+      Start 146: dma.adapter-range
+ 2/11 Test #146: dma.adapter-range ................   Passed    0.00 sec
+      Start 147: dma.adapter-error
+ 3/11 Test #147: dma.adapter-error ................   Passed    0.00 sec
+      Start 148: dma.adapter-cancel
+ 4/11 Test #148: dma.adapter-cancel ...............   Passed    0.00 sec
+      Start 149: dma.adapter-reset-read
+ 5/11 Test #149: dma.adapter-reset-read ...........   Passed    0.00 sec
+      Start 150: dma.adapter-reset-write
+ 6/11 Test #150: dma.adapter-reset-write ..........   Passed    0.00 sec
+      Start 151: dma.detect-premature
+ 7/11 Test #151: dma.detect-premature .............   Passed    0.03 sec
+      Start 152: dma.detect-corrupt
+ 8/11 Test #152: dma.detect-corrupt ...............   Passed    0.02 sec
+      Start 153: dma.vhdl-native
+ 9/11 Test #153: dma.vhdl-native ..................***Failed    0.15 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/peripheral.py", line 66, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/peripheral.py", line 56, in main
+    for i,f,n,label in checks:assert ref[i][f]==n,(label,i,f,hex(ref[i][f]),hex(n))
+                                     ^^^^^^^^^^^^
+AssertionError: ('RTL address sequence', 1499, 1, '0x0', '0x1000')
+
+      Start 154: dma.vhdl-premature
+10/11 Test #154: dma.vhdl-premature ...............***Failed    0.15 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/peripheral.py", line 66, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/peripheral.py", line 56, in main
+    for i,f,n,label in checks:assert ref[i][f]==n,(label,i,f,hex(ref[i][f]),hex(n))
+                                     ^^^^^^^^^^^^
+AssertionError: ('RTL address sequence', 1499, 1, '0x0', '0x1000')
+
+      Start 155: dma.vhdl-corrupt
+11/11 Test #155: dma.vhdl-corrupt .................***Failed    0.15 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/peripheral.py", line 66, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/peripheral.py", line 56, in main
+    for i,f,n,label in checks:assert ref[i][f]==n,(label,i,f,hex(ref[i][f]),hex(n))
+                                     ^^^^^^^^^^^^
+AssertionError: ('RTL address sequence', 1499, 1, '0x0', '0x1000')
+
+
+73% tests passed, 3 tests failed out of 11
+
+Total Test time (real) =   0.56 sec
+
+The following tests FAILED:
+	153 - dma.vhdl-native (Failed)
+	154 - dma.vhdl-premature (Failed)
+	155 - dma.vhdl-corrupt (Failed)
+Errors while running CTest

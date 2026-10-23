@@ -81,3 +81,27 @@ WSLg/direct-GDB runs have fresh evidence bound to source/build/ELF/DTB/netlists/
 dependencies. Capture remains bounded/opt-in. Throughput is end-to-end observed
 simulation throughput, not hardware bandwidth. No new SMP, networking, vendor
 DMA clone, SG, dynamic clock, checkpoint or general interconnect framework.
+
+## Driver and observation details
+
+The driver follows the [Linux 6.12 DMA API](https://docs.kernel.org/6.12/core-api/dma-api-howto.html):
+27-bit coherent DMA mask, `dma_alloc_coherent`, `dma_wmb` before START and
+`dma_rmb` after the terminal response. It is built in, with binding suppression;
+there is no hot unbind. Buffers are allocated once and retained until platform
+loss. The ioctl accepts complete 4096-byte buffers, checked offsets/length/tag;
+returns complete buffers/status/progress/error/cumulative IRQ count. No mmap,
+user pointer or arbitrary DMA address is accepted. Invalid ioctl fields reject
+before any buffer/register mutation. Close follows the synchronous terminal path.
+A named one-NOP driver observation point after a 1024-byte START supports a real
+GDB breakpoint; it does not provide a delay, memory copy or completion shortcut.
+
+IPC layout version4 adds mode2 for ARM/PL DMA, retaining the fixed layout size.
+Modes0/1 keep their old meanings. DMA snapshot19 is status bits0..4 plus IRQ bit5;
+snapshot20 is completed bytes. Old clients reject the new version. The bench
+shows these committed observations; all buffer operations remain in Linux.
+The kernel IRQ number printed at probe is a Linux virtual IRQ, not GIC ID62.
+
+The negative managed-transport hardware DT deliberately leaves DDR
+0x07000000..0x07001000 unmapped; separate bare-metal test firmware checks the
+actual QEMU decode error, recovery, last allowed word and fabric reset while
+DMA is pending. It is a qualification fixture, not the Linux hardware DT.

@@ -224,3 +224,15 @@ comparison and recorded seed sweeps, public C plugin loading, and failure-safe
 plugin lifecycle staging. **Phase 1C retains the native bench and shared-memory
 IPC exit requirement.** ARM/QEMU integration remains Phase 2. No unresolved blocker
 prevents continuing from the completed Phase 1A core.
+
+Phase 2C implementation checkpoint (author execution, 23 October 2026): real
+Linux coherent-buffer -> compiled VHDL -> RP channel11 -> QEMU-managed DDR passed
+15 jobs / 2,046 data beats, whole buffers/guards and IRQ rearming. The 13 initial
+RTL/adapter/native-reference checks passed, including three specific defective
+controls and 18 initialization runs. A later 19-check focused attempt passed
+18; its lifecycle stimulus raced a short transfer and is being replaced with a
+verified real-GDB post-START breakpoint. Direct pending-DMA GDB/pause/cold-restart
+passed separately. Full profiles, refreshed lifecycle and display gates remain
+pending; PR #7 stays draft. Development failures and first results are retained
+under `docs/validation/dma/development/`. This is author execution; no independent
+Phase 2C review has taken place.

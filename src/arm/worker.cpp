@@ -25,13 +25,14 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     // Bus capture is opt-in and bounded by the fixture/evidence runner. The
     // production bench keeps it off; UART retention belongs to its supervisor.
     const char* evidence=std::getenv("VZLAB_ARM_BUS_LOG");
-    Platform platform("arm_pl",remote,model,evidence?evidence:"");
+    const char* dma_model=std::getenv("VZLAB_DMA_MODEL");
+    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"");
     Capture capture(false);ActivityGuard guard(4096);
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
     const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
     platform.endpoint_reset=true;sc_start(1,SC_PS);platform.endpoint_reset=false;sc_start(320,SC_NS);settle();
-    bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=1;
+    bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=dma_model && *dma_model?2:1;
     uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
     auto publish=[&]{
         guard.check_owner();settle();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
@@ -41,6 +42,10 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
         signal(0,platform.fclk0.read(),1);signal(1,platform.fabric_reset[0].read(),1);
         signal(7,platform.values.ticks,32);signal(13,platform.values.count,32);signal(12,platform.values.irq,1);
         signal(16,switches.binary(),8);signal(17,buttons.binary(),5);signal(18,platform.values.gpio&255,8);
+        #ifdef VZLAB_DMA_ENABLED
+        if(platform.dma){signal(19,platform.dma->values.status|(platform.dma->active()?16:0)|(platform.dma->irq.read()?32:0),32);
+            signal(20,platform.dma->values.bytes,32);}
+#endif
         // Unconnected PL-only signals retain width=0: not fabricated zeros.
         std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"ARM/PL: fixed FCLK0 100 MHz; reset_seen=%d release_seen=%d; cold restart loses firmware/RAM",platform.reset_observed,platform.release_observed);
         ipc::publish(region,snapshot);ipc::notify(shared.response.value);
@@ -73,7 +78,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
         }
         const bool can_run=running && !ipc::full(region.acks);
         pollfd fds[]{{parent.value,POLLIN,0},{shared.notify.value,POLLIN,0},
-            {can_run && platform.rp.waiting?remote:-1,static_cast<short>(platform.rp.writing?POLLOUT:POLLIN),0}};
+            {can_run && platform.rp.waiting?remote:-1,platform.rp.poll_events(),0}};
         int rc;do{rc=poll(fds,3,can_run && !platform.rp.waiting?0:-1);}while(rc<0 && errno==EINTR);
         if(rc<0)throw ipc::Error("ARM owner poll failed");
         if(fds[0].revents)return 2;

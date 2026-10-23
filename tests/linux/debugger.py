@@ -9,7 +9,7 @@ import hashlib,json,os,shutil,subprocess,time,uuid
 from pathlib import Path
 class DebuggerFailure(RuntimeError):pass
 class GdbHalt:
-    def __init__(self,elf,target,directory):
+    def __init__(self,elf,target,directory,breakpoint=None):
         self.out=Path(directory);self.out.mkdir(parents=True,exist_ok=False)
         self.nonce=uuid.uuid4().hex;self.ack=self.out/'stopped.json';self.log=self.out/'gdb.log';self.script=self.out/'probe.gdb'
         self.executable=Path(shutil.which('gdb')).resolve();self.started=time.monotonic();self.closed=False
@@ -23,6 +23,13 @@ try:
     gdb.execute("set remotetimeout 3")
     stage="attach"
     gdb.execute("target remote "+TARGET)
+    if BREAKPOINT is not None:
+        stage="DMA-start breakpoint"
+        expected=int(gdb.parse_and_eval("(unsigned int)&"+BREAKPOINT))
+        gdb.Breakpoint("*"+str(expected),internal=True)
+        gdb.execute("continue")
+        if int(gdb.newest_frame().read_register("pc"))!=expected:
+            raise gdb.GdbError("did not stop at requested DMA-start PC")
     stage="stopped-target"
     inferior=gdb.selected_inferior()
     thread=gdb.selected_thread()
@@ -53,7 +60,7 @@ except BaseException as error:
 gdb.execute("quit 0")
 end
 '''
-        definitions='TARGET='+repr(str(target))+'\nACK='+repr(str(self.ack))+'\nNONCE='+repr(self.nonce)+'\n'
+        definitions='BREAKPOINT='+repr(breakpoint)+'\nTARGET='+repr(str(target))+'\nACK='+repr(str(self.ack))+'\nNONCE='+repr(self.nonce)+'\n'
         self.script.write_text(code.replace('import gdb,json,os,sys\n','import gdb,json,os,sys\n'+definitions))
         (self.out/'invocation.json').write_text(json.dumps(dict(command=self.command,gdb_sha256=hashlib.sha256(self.executable.read_bytes()).hexdigest(),gdb_version=subprocess.check_output([self.executable,'--version'],text=True).splitlines()[0],nonce=self.nonce),indent=2)+'\n')
         self.stream=self.log.open('w')
@@ -71,13 +78,13 @@ end
             return data
         if time.monotonic()-self.started>timeout:raise DebuggerFailure('debugger attach/inspection deadline: '+self.log.read_text()[-3000:])
         return None
-    def wait(self):
+    def wait(self,timeout=6):
         while True:
-            data=self.ready()
+            data=self.ready(timeout=timeout)
             if data:return data
             time.sleep(.01)
-    def publish(self,path):
-        data=self.ready()
+    def publish(self,path,timeout=6):
+        data=self.ready(timeout=timeout)
         if data:Path(path).write_text(json.dumps(data)+'\n')
         return data
     def close(self,checked=True):

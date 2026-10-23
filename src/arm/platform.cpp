@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
+#include <mutex>
 
 namespace vzlab::arm {
 ssize_t Endpoint::rp_read(void* ptr,size_t count) {
@@ -14,20 +15,21 @@ ssize_t Endpoint::rp_read(void* ptr,size_t count) {
         if(r>0) {done+=r;continue;}
         if(r<0 && errno==EINTR) continue;
         if(r<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) {
-            waiting=true;writing=false;sc_pause();wait(ready);waiting=false;continue;
+            reading_wait_=true;refresh();sc_pause();wait(ready);reading_wait_=false;refresh();continue;
         }
         throw std::runtime_error("Remote-Port peer lost during read");
     }
     return done;
 }
 ssize_t Endpoint::rp_write(const void* ptr,size_t count) {
+    std::unique_lock<sc_mutex> lock(send_lock_);
     size_t done=0;
     while(done<count) {
         const auto r=send(socket,static_cast<const char*>(ptr)+done,count-done,MSG_DONTWAIT|MSG_NOSIGNAL);
         if(r>0) {done+=r;continue;}
         if(r<0 && errno==EINTR) continue;
         if(r<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) {
-            waiting=true;writing=true;sc_pause();wait(ready);waiting=false;continue;
+            writing_wait_=true;refresh();sc_pause();wait(ready);writing_wait_=false;refresh();continue;
         }
         throw std::runtime_error("Remote-Port peer lost during write");
     }
@@ -38,15 +40,17 @@ void Router::transport(tlm::tlm_generic_payload& tr,sc_time& delay) {
     const auto* enables=tr.get_byte_enable_ptr();const auto enable_size=tr.get_byte_enable_length();
     bool invalid_enables=(!enables && enable_size) || (enables && (!enable_size || enable_size>size));
     if(enables && enable_size<=4)for(unsigned n=0;n<enable_size;++n)if(enables[n]!=0 && enables[n]!=0xff)invalid_enables=true;
-    if(address<0x43c00000 || address>=0x43c01000) tr.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
+    const bool dma_access=dma_enabled && address>=0x43c10000 && address<0x43c11000;
+    if(!dma_access && (address<0x43c00000 || address>=0x43c01000)) tr.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
     else if(invalid_enables)tr.set_response_status(tlm::TLM_BYTE_ENABLE_ERROR_RESPONSE);
     else if(!tr.get_data_ptr() || (size!=1 && size!=2 && size!=4) || address%size ||
             tr.get_streaming_width()<size || (tr.get_byte_enable_ptr() && !tr.get_byte_enable_length()) ||
             (!tr.is_read() && !tr.is_write())) tr.set_response_status(tlm::TLM_BURST_ERROR_RESPONSE);
+    else if(dma_access && (size!=4 || enables))tr.set_response_status(tlm::TLM_BURST_ERROR_RESPONSE);
     else {
         // The exact bridge uses address low bits for byte-lane placement.
-        tr.set_address(address-0x43c00000);
-        initiator->b_transport(tr,delay);
+        tr.set_address(address-(dma_access?0x43c10000:0x43c00000));
+        if(dma_access)dma_initiator->b_transport(tr,delay);else initiator->b_transport(tr,delay);
         tr.set_address(address);
     }
     ++transactions;
@@ -58,14 +62,25 @@ void Router::transport(tlm::tlm_generic_payload& tr,sc_time& delay) {
             <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';log->flush();
     }
 }
-Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed)
-    :sc_module(name),rp("remote_port",socket) {
+Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model)
+    :sc_module(name),rp("remote_port",socket),irq_wires("irqf2p",dma_model.empty()?1:2,0) {
     library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);
     if(!library_) throw std::runtime_error(dlerror());
     auto entry=reinterpret_cast<const vzlab_arm_api*(*)()>(dlsym(library_,"vzlab_arm_model_entry_v1"));
     if(!entry || !(api_=entry()) || api_->version!=1 || api_->bytes!=sizeof(vzlab_arm_api) || !api_->create || !api_->destroy || !api_->eval) throw std::runtime_error("incompatible private ARM model");
     if(!(model_=api_->create(mode,seed))) throw std::runtime_error("ARM model creation failed");
     if(!log.empty()) {log_.open(log);if(!log_) throw std::runtime_error("cannot open ARM bus evidence");router.log=&log_;}
+    #ifdef VZLAB_DMA_ENABLED
+    if(!dma_model.empty()){
+        dma=std::make_unique<vzlab::dma::Engine>("dma",dma_model,&log_,mode,seed);
+        ddr=std::make_unique<remoteport_tlm_memory_slave>("qemu_managed_ddr");
+        dma->clk(fclk0);dma->reset_n(fabric_reset[0]);dma->memory.bind(ddr->sk);
+        rp.register_dev(11,ddr.get());router.dma_enabled=true;router.dma_initiator.bind(dma->bridge.tgt_socket);
+        irq_wires.wires_in[1](dma->irq);
+    }
+#else
+    if(!dma_model.empty())throw std::runtime_error("DMA profile is not configured");
+#endif
     bridge.clk(fclk0);bridge.resetn(fabric_reset[0]);pins.bind(bridge);
     rp.rst(endpoint_reset);rp.register_dev(7,&gp0);rp.register_dev(9,&irq_wires);rp.register_dev(10,&reset_wires);
     for(unsigned i=0;i<17;++i)reset_wires.wires_out[i](fabric_reset[i]);

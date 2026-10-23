@@ -14,6 +14,9 @@
 #include <time.h>
 #include <unistd.h>
 #include "registers.h"
+#ifdef VZLAB_DMA
+void vzlab_dma_test(void);
+#endif
 static volatile uint32_t *regs;
 static void barrier(void){__asm__ volatile("dmb sy":::"memory");}
 static uint32_t rd(unsigned offset){barrier();uint32_t v=regs[offset/4];barrier();return v;}
@@ -53,6 +56,9 @@ int main(void){
         check(write(fd,&enable,4)==4,"uio_rearm");check(poll(&p,1,0)==0,"ack_no_extra_event");
         printf("VZLAB LINUX IRQ {\"event\":%u,\"pending\":0,\"rearmed\":1}\n",event);
     }
+    #ifdef VZLAB_DMA
+    vzlab_dma_test();
+    #endif
     wr(LAB_GPIO,0xa5);
     printf("VZLAB PASS LINUX-UIO {\"result\":\"PASS\",\"id\":%u,\"version\":%u,\"irqs\":%u,\"inputs\":%u}\n",rd(LAB_ID),rd(LAB_VERSION),previous,rd(LAB_INPUTS));
     uint32_t last=0; // Initial zero input keeps the demonstrated A5 output.

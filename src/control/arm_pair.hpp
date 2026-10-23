@@ -8,6 +8,8 @@ struct ArmConfig {
     bool enabled{};
     std::filesystem::path qemu,firmware,hardware,evidence;
     bool linux_profile{};
+    bool dma_profile{};
+    std::filesystem::path dma_model;
     std::filesystem::path kernel,guest_dtb,initramfs;
 };
 // No SystemC dependency. Owns confirmed QEMU lifetime, not PL physical time.
@@ -25,6 +27,8 @@ public:
     int uart_event()const{return uart_.value;}
     int log_event()const{return error_.value;}
     pid_t pid()const{return pid_;}
+    const std::filesystem::path& dma_model()const{return config_.dma_model;}
+    bool dma_profile()const{return config_.dma_profile;}
     bool linux_profile()const{return config_.linux_profile;}
     const std::string& uart()const{return uart_tail_;}
     const std::string& diagnostic()const{return error_tail_;}
