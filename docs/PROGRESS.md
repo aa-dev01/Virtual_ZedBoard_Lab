@@ -1,6 +1,13 @@
 # Project progress — 23 October 2026
 
-**Current:** PR #5's Phase 2B audit corrections are complete on the existing
+**Current:** Phase 2C managed DDR DMA is authorized on `feat/managed-pl-dma`,
+from merge `3b2b8d3859e44fc624728bae76fb0f28e7ac995d`. PR #5 merged approved
+`212b6d9`; independent re-review closed F1/F2 without new blocking findings.
+The baseline's 152 source hashes match; author full suites/Linux/display and
+independent focused checks remain separate. No tests were rerun merely for the
+merge. See [PHASE2C.md](PHASE2C.md). Historical reports/evidence below are retained.
+
+**Historical Phase 2B correction run:** PR #5's audit corrections are complete on the existing
 `feat/linux-pl-bringup` branch, with additive commits and PR unmerged for re-review.
 Both P2 findings reproduce at reviewed `5dd65a7`: eviction of a split FAIL behind
 PASS, and failed GDB attachment falsely confirmed by an unconditional marker.

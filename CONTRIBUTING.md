@@ -95,7 +95,8 @@ The original Phase 2A evidence is preserved separately.
 Phase 2B adds optional `VZLAB_LINUX=ON` after explicit
 `python3 scripts/bootstrap_linux.py --jobs 6`; it requires `VZLAB_ARM=ON`.
 The real Linux/UIO → QEMU/Remote-Port → compiled VHDL path is qualified on
-`feat/linux-pl-bringup`, PR #5, which remains unmerged for independent review.
+reviewed PR #5, merged as `3b2b8d3859e44fc624728bae76fb0f28e7ac995d` with an
+exact-head guard on approved `212b6d9a8935643625228b9dd703048493b8af3b`.
 See [PHASE2B.md](docs/PHASE2B.md) for pinned setup, guest/host DTs and launch/GDB
 commands; [PHASE2B_RESULTS.md](docs/PHASE2B_RESULTS.md) records 138/138 per full
 profile, 91/91 separate PL-only and actual-display GUI in all three modes/profiles.
@@ -104,7 +105,10 @@ two P2 verdict/debugger-gate defects. Their correction and fresh **144/144** per
 full profile, **91/91** PL-only and strict Linux GDB/actual-display results are in
 [PHASE2B_HARDENING.md](docs/PHASE2B_HARDENING.md). The original 138-test evidence
 is historical; its Linux marker gate did not prove attachment. All 138 test names
-remain, with six new checks. PR #5 stays unmerged for independent re-review.
+remain, with six new checks. Independent re-review closed F1/F2 without new
+blocking findings; author suites/display evidence remains separately attributed.
+No tests were rerun merely for the merge. Phase 2C proceeds separately on
+`feat/managed-pl-dma`; see [PHASE2C.md](docs/PHASE2C.md).
 To reproduce every gate without overwriting historical evidence:
 
 ```bash

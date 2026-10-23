@@ -45,8 +45,10 @@ slice follows [PHASE2B.md](docs/PHASE2B.md) on its own feature branch.
 It now boots a pinned UP Linux kernel/initramfs and static musl PID1 through the
 real UIO/Remote-Port/VHDL path. [Phase 2B author results](docs/PHASE2B_RESULTS.md)
 record 138/138 per full profile, separate PL-only 91/91, real Linux bench/GDB/
-lifecycle checks and artifact provenance. PR #5 remains unmerged for independent
-review; the Phase 2B results do not expand the finite board/HDL or timing claims.
+lifecycle checks and artifact provenance. PR #5 merged approved `212b6d9` as
+`3b2b8d3859e44fc624728bae76fb0f28e7ac995d`; independent re-review closed F1/F2.
+No tests were rerun merely to merge; suites/display remain author evidence.
+The Phase 2B results do not expand the finite board/HDL or timing claims.
 The `5dd65a7` independent audit found two P2 console/debugger qualification
 defects beyond its 148 matching hashes and 95 passing selected regressions.
 [Phase 2B hardening](docs/PHASE2B_HARDENING.md) supersedes the original Linux
