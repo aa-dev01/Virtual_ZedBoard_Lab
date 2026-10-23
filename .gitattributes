@@ -8,3 +8,6 @@ docs/validation/native-bench/** -whitespace linguist-generated=true
 # Preserve unified patch context and fresh Phase 2A tool evidence verbatim.
 patches/phase2a/*.patch -whitespace
 docs/validation/arm-pl/** -whitespace linguist-generated=true
+
+# Linux UART uses CRLF; retain raw console and qualification evidence verbatim.
+docs/validation/linux/** -whitespace linguist-generated=true

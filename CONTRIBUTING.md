@@ -92,6 +92,23 @@ Its `79ee547` independent review requested three control fixes; see
 suites, focused ASan prerequisites, paired/GDB/GUI reruns and fresh evidence.
 The original Phase 2A evidence is preserved separately.
 
+Phase 2B adds optional `VZLAB_LINUX=ON` after explicit
+`python3 scripts/bootstrap_linux.py --jobs 6`; it requires `VZLAB_ARM=ON`.
+The real Linux/UIO → QEMU/Remote-Port → compiled VHDL path is qualified on
+`feat/linux-pl-bringup`, PR #5, which remains unmerged for independent review.
+See [PHASE2B.md](docs/PHASE2B.md) for pinned setup, guest/host DTs and launch/GDB
+commands; [PHASE2B_RESULTS.md](docs/PHASE2B_RESULTS.md) records 138/138 per full
+profile, 91/91 separate PL-only and actual-display GUI in all three modes/profiles.
+To reproduce every gate without overwriting historical evidence:
+
+```bash
+python3 scripts/validate_linux.py --output build/new-linux-evidence
+```
+
+The existing full commands above use the current cache settings. Explicitly set
+`-DVZLAB_LINUX=OFF` when reusing a Linux-enabled cache for an ARM-only build.
+Fresh PL-only/headless caches have all integration/desktop options disabled.
+
 To capture new evidence:
 
 ```bash

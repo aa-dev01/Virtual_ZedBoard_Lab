@@ -46,6 +46,26 @@ must be derived from the actual pinned implementation and proved by boot/timers/
 interrupt tests. ARM/RP remains approximate (icount shift 0, 1000 ns quantum);
 SystemC remains the sole PL time authority and one kernel owner.
 
+The selected finite hardware is:
+
+| Resource | Hardware/guest contract |
+|---|---|
+| CPU | Cortex-A9 r3p0, MIDR 0x413fc090, UP; no second CPU node |
+| RAM | 128 MiB at zero; last MiB reserved for shim, Linux section alignment leaves approximately 126 MiB usable |
+| Global timer | 0xf8f00200, fixed 100 MHz, PPI11 = GIC ID27 |
+| GIC | Distributor 0xf8f01000; CPU interface 0xf8f00100 |
+| Cadence UART | 0xe0000000, uart_clk 50 MHz / pclk 100 MHz, SPI27 = ID59 |
+| PL | RP GP0 channel7, IRQ channel9 line0, SPI29 = ID61; reset channel10 wire0 active-low |
+| Fabric clock | FCLK0 100 MHz; independent identity from the PL-only external GCLK |
+
+The QEMU hardware description instantiates `arm.cortex-a9-global-timer` with
+`num-cpu=1` and `clock-frequency=100000000`; the guest binds the upstream
+`arm,cortex-a9-global-timer` driver. The standard GIC DT SPI indices already
+exclude 32; the binding adds it once. PPI indices exclude 16. These are distinct
+from Linux's allocated virtual IRQ numbers. No IRQ-number conversion is guessed
+from a guest `/proc/interrupts` value. Neither DT contains a Linux SLCR clock
+provider, a network device, a second CPU or a DMA driver.
+
 ## Guest UIO and observations
 
 Use the upstream `uio_pdrv_genirq` dedicated-interrupt driver with an explicit

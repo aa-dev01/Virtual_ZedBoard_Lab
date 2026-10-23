@@ -42,6 +42,11 @@ for historical executed results and limits. PR #4 merged approved `6839433` as
 R1–R3 with selected Debug/control checks; complete suites/GUI remain author
 evidence. No tests were rerun merely to merge. The authorized Phase 2B Linux
 slice follows [PHASE2B.md](docs/PHASE2B.md) on its own feature branch.
+It now boots a pinned UP Linux kernel/initramfs and static musl PID1 through the
+real UIO/Remote-Port/VHDL path. [Phase 2B author results](docs/PHASE2B_RESULTS.md)
+record 138/138 per full profile, separate PL-only 91/91, real Linux bench/GDB/
+lifecycle checks and artifact provenance. PR #5 remains unmerged for independent
+review; the Phase 2B results do not expand the finite board/HDL or timing claims.
 The independent review of `79ee547` requested three control fixes; their
 follow-up, 130-test suites, focused ASan and paired/GUI revalidation are recorded
 in [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md). Review the new PR head;

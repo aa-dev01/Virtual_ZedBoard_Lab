@@ -1,0 +1,535 @@
+{
+  "passed": true,
+  "case": "startup-rollback",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-ejeibca6/worker",
+      "--qemu",
+      "/tmp/vzco-ejeibca6/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "restart-fails",
+      "cannot spawn simulation worker: 2"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "failed-state"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "restart-fails",
+      "cannot spawn simulation worker: 2"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "failed-state"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "restart-fails",
+      "cannot spawn simulation worker: 2"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "failed-state"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "restart-fails",
+      "QEMU setup socket unavailable:"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "failed-state"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "restart-fails",
+      "QEMU setup socket unavailable:"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "failed-state"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "restart-fails",
+      "QEMU setup socket unavailable:"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-arm-controls",
+      "/tmp/vzco-ejeibca6/control",
+      "failed-state"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ejeibca6/control",
+      "stop"
+    ]
+  ],
+  "observations": [
+    {
+      "failure": "missing-worker",
+      "repeat": 0,
+      "root_diagnostic": "cannot spawn simulation worker: 2",
+      "new_qemu_pids": [
+        "101666"
+      ],
+      "new_worker_pids": [],
+      "invalidated_generations": [
+        16246197141919701118
+      ],
+      "children_after_response": []
+    },
+    {
+      "failure": "missing-worker",
+      "repeat": 1,
+      "root_diagnostic": "cannot spawn simulation worker: 2",
+      "new_qemu_pids": [
+        "101742"
+      ],
+      "new_worker_pids": [],
+      "invalidated_generations": [
+        3113743829539268761
+      ],
+      "children_after_response": []
+    },
+    {
+      "failure": "missing-worker",
+      "repeat": 2,
+      "root_diagnostic": "cannot spawn simulation worker: 2",
+      "new_qemu_pids": [
+        "101816"
+      ],
+      "new_worker_pids": [],
+      "invalidated_generations": [
+        6624328899055825030
+      ],
+      "children_after_response": []
+    },
+    {
+      "failure": "no-qmp",
+      "repeat": 0,
+      "root_diagnostic": "QEMU setup socket unavailable:",
+      "new_qemu_pids": [
+        "101898"
+      ],
+      "new_worker_pids": [
+        "101914"
+      ],
+      "invalidated_generations": [
+        18343136701780423051
+      ],
+      "children_after_response": []
+    },
+    {
+      "failure": "no-qmp",
+      "repeat": 1,
+      "root_diagnostic": "QEMU setup socket unavailable:",
+      "new_qemu_pids": [
+        "102471"
+      ],
+      "new_worker_pids": [
+        "102487"
+      ],
+      "invalidated_generations": [
+        3887453798817475139
+      ],
+      "children_after_response": []
+    },
+    {
+      "failure": "no-qmp",
+      "repeat": 2,
+      "root_diagnostic": "QEMU setup socket unavailable:",
+      "new_qemu_pids": [
+        "103176"
+      ],
+      "new_worker_pids": [
+        "103179"
+      ],
+      "invalidated_generations": [
+        8903865695523518854
+      ],
+      "children_after_response": []
+    }
+  ]
+}

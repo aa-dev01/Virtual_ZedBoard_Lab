@@ -1,11 +1,19 @@
 # Project progress — 23 October 2026
 
-**Current:** Phase 2B minimal single-core Linux is authorized on `feat/linux-pl-bringup`,
+**Current:** Phase 2B minimal single-core Linux is implemented on `feat/linux-pl-bringup`,
 from stable merge `75b48b81f7fe23893f6fb6d982e1e7a7fa7311e4`. PR #4 merged
 approved head `6839433` unchanged. Independent re-review closed R1–R3, passed
 95 selected Debug checks and focused ASan/control probes; full 130-test suites,
 91 PL-only and real QEMU/GDB/GUI are retained author evidence. No tests were
-rerun merely to merge. See [PHASE2B.md](PHASE2B.md). Historical reports below
+rerun merely to merge. PR #5 remains unmerged for independent review. Fresh author
+Debug/Release/UBSan pass **138/138** each, preserving all 130 historical checks;
+separate PL-only passes **91/91**. Real Linux/UIO/RTL, eight repeated IRQs,
+SDL controls/LEDs, paired lifecycle/startup rollback and direct GDB pass. Actual
+display GUI passes in PL-only, bare-metal ARM and Linux modes in every profile.
+All 148 source hashes match executed `5f7fe838d66df7690b8e6f08c152bb381895a8d9`;
+boot assets match across profiles. See [PHASE2B.md](PHASE2B.md),
+[PHASE2B_RESULTS.md](PHASE2B_RESULTS.md) and
+[the fresh evidence index](validation/linux/README.md). Historical reports below
 retain their original status/source identity.
 
 **Historical Phase 2A review follow-up:** independent review of PR #4 head `79ee547` requested

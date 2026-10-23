@@ -1,0 +1,57 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-wsxmpuhc/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/linux/final/full/vhdl-release/linux/broken-irq/sessions",
+      "--guest-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/linux_generated/guest-bad-irq.dtb",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-wsxmpuhc/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-wsxmpuhc/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-wsxmpuhc/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9578269984776853
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.8372499998804415
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 7.156142000894761
+    }
+  ],
+  "success": true
+}

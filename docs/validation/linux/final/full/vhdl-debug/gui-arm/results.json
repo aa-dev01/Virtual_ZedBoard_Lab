@@ -1,0 +1,42 @@
+{
+  "passed": true,
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzag-sa38kr89/control",
+      "--arm",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-bench",
+      "--socket",
+      "/tmp/vzag-sa38kr89/control",
+      "--arm-smoke",
+      "/tmp/vzag-sa38kr89/images"
+    ],
+    [
+      "gdb",
+      "-q",
+      "--nx",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/arm_generated/firmware.elf"
+    ]
+  ],
+  "pause_ns": 32176678,
+  "frames": 63,
+  "max_frame_gap_ns": 34633714,
+  "screenshots_sha256": {
+    "arm-restarted.png": "f63ad95efd21358712bd7f5daa7d78d3f05467dbb747bf236480f34f8d9eccb5",
+    "arm-peer-lost.png": "2c7ac89bfdf6c4a44b52ae8123bb5841ca126e32bf0d50b7d0cc6eca429054f8",
+    "arm-cold.png": "bf05c0dee866c724fcc87998e2640a087abcd9f02d786a10dc27936d79b5c6d7",
+    "arm-shutdown.png": "3bc92c01b375a3e480e012a041effbbfdc0d723e3ace4093a72e352df4b23208",
+    "arm-gdb-paused.png": "a6d09d261d5f5ee870744530738efd704d07cf41d74d3e0353e733e26c51c092",
+    "arm-firmware.png": "f0b6fad2e5748934f542c8beb228793e2b351f37366b7c9577cc3d5224a269e4"
+  },
+  "backend": [
+    "SDL driver=x11",
+    "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+    "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+  ],
+  "qualification": "Actual display; SDL-injected input; real ARM/RTL, supervisor, peer death and GDB; no manual or Wayland qualification claim"
+}

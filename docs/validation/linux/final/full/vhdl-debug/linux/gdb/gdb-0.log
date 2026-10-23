@@ -1,0 +1,18 @@
+Reading symbols from /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux...
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <ima:enforcing>
+  <https://debuginfod.fedoraproject.org/>
+  <ima:ignore>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+(No debugging symbols found in /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux)
+(gdb) (gdb) (gdb) Remote debugging using /tmp/vzarm-pX25zW/gdb
+0x00010884 in ?? ()
+(gdb) pc             0x10884             0x10884
+cpsr           0x20000010          536870928
+(gdb) => 0x10884:	dmb	sy
+(gdb) VZLAB_LINUX_GDB_HALTED
+(gdb) Detaching from program: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux, process 1
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

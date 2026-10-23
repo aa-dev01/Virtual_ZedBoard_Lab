@@ -1,0 +1,133 @@
+
+Discarded input sections
+
+ .comment       0x00000000       0x24 /tmp/cc0qGghN.o
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+RAM              0x00100000         0x00100000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD /tmp/cchQIUJ8.o
+LOAD /tmp/cc0qGghN.o
+                0x00100000                        . = ORIGIN (RAM)
+
+.vectors        0x00100000       0x20
+ *(.vectors)
+ .vectors       0x00100000       0x20 /tmp/cchQIUJ8.o
+                0x00100000                _start
+
+.text           0x00100020      0x83a
+ *(.text*)
+ .text          0x00100020       0x78 /tmp/cchQIUJ8.o
+ .text          0x00100098      0x5f4 /tmp/cc0qGghN.o
+                0x00100338                exception_fail
+                0x00100348                irq_handler
+                0x001003d8                firmware_main
+ *(.rodata*)
+ .rodata.str1.4
+                0x0010068c      0x1ce /tmp/cc0qGghN.o
+
+.glue_7         0x0010085c        0x0
+ .glue_7        0x0010085c        0x0 linker stubs
+
+.glue_7t        0x0010085c        0x0
+ .glue_7t       0x0010085c        0x0 linker stubs
+
+.vfp11_veneer   0x0010085c        0x0
+ .vfp11_veneer  0x0010085c        0x0 linker stubs
+
+.v4_bx          0x0010085c        0x0
+ .v4_bx         0x0010085c        0x0 linker stubs
+
+.iplt           0x0010085c        0x0
+ .iplt          0x0010085c        0x0 /tmp/cchQIUJ8.o
+
+.rel.dyn        0x0010085c        0x0
+ .rel.iplt      0x0010085c        0x0 /tmp/cchQIUJ8.o
+
+.data           0x0010085a        0x0
+ *(.data*)
+ .data          0x0010085a        0x0 /tmp/cchQIUJ8.o
+ .data          0x0010085a        0x0 /tmp/cc0qGghN.o
+
+.igot.plt       0x0010085c        0x0
+ .igot.plt      0x0010085c        0x0 /tmp/cchQIUJ8.o
+
+.bss            0x0010085c        0xc
+                0x0010085c                        . = ALIGN (0x4)
+                0x0010085c                        __bss_start = .
+ *(.bss*)
+ .bss           0x0010085c        0x0 /tmp/cchQIUJ8.o
+ .bss           0x0010085c        0xc /tmp/cc0qGghN.o
+ *(COMMON)
+                0x00100868                        . = ALIGN (0x4)
+                0x00100868                        __bss_end = .
+                0x00100870                        . = ALIGN (0x10)
+                0x00101870                        . = (. + 0x1000)
+                0x00101870                        __fault_stack_top = .
+                0x00105870                        . = (. + 0x4000)
+                0x00105870                        __irq_stack_top = .
+                0x00109870                        . = (. + 0x4000)
+                0x00109870                        __stack_top = .
+
+/DISCARD/
+ *(.comment)
+ *(.ARM.exidx*)
+ *(.ARM.extab*)
+OUTPUT(/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/firmware.elf elf32-littlearm)
+LOAD linker stubs
+
+.ARM.attributes
+                0x00000000       0x35
+ .ARM.attributes
+                0x00000000       0x27 /tmp/cchQIUJ8.o
+ .ARM.attributes
+                0x00000027       0x33 /tmp/cc0qGghN.o
+
+.debug_line     0x00000000      0xbea
+ .debug_line    0x00000000       0x78 /tmp/cchQIUJ8.o
+ .debug_line    0x00000078      0xb72 /tmp/cc0qGghN.o
+
+.debug_line_str
+                0x00000000       0x15
+ .debug_line_str
+                0x00000000       0x15 /tmp/cchQIUJ8.o
+
+.debug_info     0x00000000     0x1673
+ .debug_info    0x00000000       0x23 /tmp/cchQIUJ8.o
+ .debug_info    0x00000023     0x1650 /tmp/cc0qGghN.o
+
+.debug_abbrev   0x00000000      0x2a5
+ .debug_abbrev  0x00000000       0x12 /tmp/cchQIUJ8.o
+ .debug_abbrev  0x00000012      0x293 /tmp/cc0qGghN.o
+
+.debug_aranges  0x00000000       0x48
+ .debug_aranges
+                0x00000000       0x28 /tmp/cchQIUJ8.o
+ .debug_aranges
+                0x00000028       0x20 /tmp/cc0qGghN.o
+
+.debug_str      0x00000000      0x1a0
+ .debug_str     0x00000000      0x1a0 /tmp/cchQIUJ8.o
+                                 0x21 (size before relaxing)
+ .debug_str     0x000001a0        0x0 /tmp/cc0qGghN.o
+                                0x1ca (size before relaxing)
+
+.debug_rnglists
+                0x00000000      0x127
+ .debug_rnglists
+                0x00000000       0x19 /tmp/cchQIUJ8.o
+ .debug_rnglists
+                0x00000019      0x10e /tmp/cc0qGghN.o
+
+.debug_loclists
+                0x00000000      0xaee
+ .debug_loclists
+                0x00000000      0xaee /tmp/cc0qGghN.o
+
+.debug_frame    0x00000000       0xc8
+ .debug_frame   0x00000000       0xc8 /tmp/cc0qGghN.o

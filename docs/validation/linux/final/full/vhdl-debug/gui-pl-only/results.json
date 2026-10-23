@@ -1,0 +1,47 @@
+{
+  "timestamp": "2026-10-23T15:56:35.811251+02:00",
+  "status": "passed",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+  "command": [
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-bench",
+    "--socket",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/gui-99516.sock",
+    "--smoke",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/gui-images-99516"
+  ],
+  "environment": {
+    "DISPLAY": ":0",
+    "WAYLAND_DISPLAY": "wayland-0",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "observations": [
+    "mouse switch -> worker -> LED",
+    "mouse hold + six cycles -> debounced count 1",
+    "external seven-segment A5 confirmed",
+    "edge step confirmed",
+    "confirmed worker death; GUI remains responsive",
+    "cold restart new generation",
+    "faulted session shown; normal controls disabled",
+    "cold restart after session fault",
+    "worker shutdown confirmed"
+  ],
+  "pause_ns": 32258413,
+  "frames": 63,
+  "max_frame_gap_ns": 26337507,
+  "backend": [
+    "SDL driver=x11",
+    "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+    "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+  ],
+  "screenshots_sha256": {
+    "cold.png": "a3e10a715c6549a966b22b350154dd075d8e586fe15f48bfc168e90c9fbeddef",
+    "switches.png": "fd8da97cf5d405ed60983e36873b2da9a594284544b8f7bba02b8e660315f840",
+    "count.png": "f85ece8b35331c9f124a3e874de3f2ae8142525138f2b030a77b66fa9e1afe36",
+    "external-panel.png": "88224422208ba0f6c43e9da876c18535fae0d179342d65ae7a2c091355397ec3",
+    "worker-exited.png": "9d5e8fc9e34a7e8539993f5e8f966804028f444c4facfd62f6723c51b37c530a",
+    "restarted.png": "4e0f4fdc1a4b53a3631015c62bfb83ddabb5f4e29d4a3cc0fdaa03b0ca744527",
+    "faulted.png": "c300b1704e905a39185e20c73d11d31187ec311be4e08833b64bd4be13f2a4e5",
+    "shutdown.png": "da61c25af319609ef505a5675722868c419d1f4635450112e8a12ec459c3513d"
+  },
+  "qualification": "actual WSLg window; SDL-injected mouse/keyboard events; real supervisor/worker/IPC; no manual interaction claim"
+}
