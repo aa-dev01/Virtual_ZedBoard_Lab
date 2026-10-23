@@ -1,0 +1,39 @@
+{
+  "target": "vzlabctl",
+  "inputs_id": "f4f2e686ca1a6b8537a8b745ad1e7e59d8e85d40d3db7a950b1a16408b9a2bfb",
+  "artifact_sha256": "2e96cc495e33bd0a7784975474dcf11422012c5c4a098390c523bef0e7b8b203",
+  "inputs_sha256": "c2ee217a9498b440648f236c2285736631f5e328a4018c439391205769343558",
+  "compile_commands": [
+    {
+      "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+      "command": "/usr/sbin/c++ -DVZLAB_ARM_ENABLED=1 -DVZLAB_ARM_FIRMWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/firmware.elf\\\" -DVZLAB_ARM_HARDWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/hardware.dtb\\\" -DVZLAB_ARM_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_arm_native.so\\\" -DVZLAB_QEMU=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64\\\" -DVZLAB_WORKER=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plsim\\\" -DVZLAB_WORKER_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_bench_native.so\\\" -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -O3 -DNDEBUG -std=c++20 -fPIE -Wall -Wextra -Wpedantic -Werror -fmodules-ts -fmodule-mapper=CMakeFiles/vzlabctl.dir/apps/ctl/main.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlabctl.dir/apps/ctl/main.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/apps/ctl/main.cpp",
+      "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/apps/ctl/main.cpp",
+      "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/CMakeFiles/vzlabctl.dir/apps/ctl/main.cpp.o"
+    },
+    {
+      "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+      "command": "/usr/sbin/c++ -DVZLAB_ARM_ENABLED=1 -DVZLAB_ARM_FIRMWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/firmware.elf\\\" -DVZLAB_ARM_HARDWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/hardware.dtb\\\" -DVZLAB_ARM_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_arm_native.so\\\" -DVZLAB_QEMU=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64\\\" -DVZLAB_WORKER=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plsim\\\" -DVZLAB_WORKER_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_bench_native.so\\\" -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -O3 -DNDEBUG -std=c++20 -fPIE -Wall -Wextra -Wpedantic -Werror -fmodules-ts -fmodule-mapper=CMakeFiles/vzlabctl.dir/src/control/supervisor.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlabctl.dir/src/control/supervisor.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/supervisor.cpp",
+      "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/supervisor.cpp",
+      "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/CMakeFiles/vzlabctl.dir/src/control/supervisor.cpp.o"
+    },
+    {
+      "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+      "command": "/usr/sbin/c++ -DVZLAB_ARM_ENABLED=1 -DVZLAB_ARM_FIRMWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/firmware.elf\\\" -DVZLAB_ARM_HARDWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/hardware.dtb\\\" -DVZLAB_ARM_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_arm_native.so\\\" -DVZLAB_QEMU=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64\\\" -DVZLAB_WORKER=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plsim\\\" -DVZLAB_WORKER_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_bench_native.so\\\" -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -O3 -DNDEBUG -std=c++20 -fPIE -Wall -Wextra -Wpedantic -Werror -fmodules-ts -fmodule-mapper=CMakeFiles/vzlabctl.dir/src/control/arm_pair.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlabctl.dir/src/control/arm_pair.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/arm_pair.cpp",
+      "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/arm_pair.cpp",
+      "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/CMakeFiles/vzlabctl.dir/src/control/arm_pair.cpp.o"
+    },
+    {
+      "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+      "command": "/usr/sbin/c++ -DVZLAB_ARM_ENABLED=1 -DVZLAB_ARM_FIRMWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/firmware.elf\\\" -DVZLAB_ARM_HARDWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/hardware.dtb\\\" -DVZLAB_ARM_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_arm_native.so\\\" -DVZLAB_QEMU=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64\\\" -DVZLAB_WORKER=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plsim\\\" -DVZLAB_WORKER_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_bench_native.so\\\" -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -O3 -DNDEBUG -std=c++20 -fPIE -Wall -Wextra -Wpedantic -Werror -fmodules-ts -fmodule-mapper=CMakeFiles/vzlabctl.dir/phase1c_receipts/vzlabctl/identity.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlabctl.dir/phase1c_receipts/vzlabctl/identity.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/phase1c_receipts/vzlabctl/identity.cpp",
+      "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/phase1c_receipts/vzlabctl/identity.cpp",
+      "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/CMakeFiles/vzlabctl.dir/phase1c_receipts/vzlabctl/identity.cpp.o"
+    },
+    {
+      "directory": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release",
+      "command": "/usr/sbin/c++ -DVZLAB_ARM_ENABLED=1 -DVZLAB_ARM_FIRMWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/firmware.elf\\\" -DVZLAB_ARM_HARDWARE=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_generated/hardware.dtb\\\" -DVZLAB_ARM_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_arm_native.so\\\" -DVZLAB_QEMU=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64\\\" -DVZLAB_WORKER=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab-plsim\\\" -DVZLAB_WORKER_MODEL=\\\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/vzlab_bench_native.so\\\" -I/home/abdullah/projects/Virtual_ZedBoard_Lab/src -O3 -DNDEBUG -std=c++20 -fPIE -Wall -Wextra -Wpedantic -Werror -fmodules-ts -fmodule-mapper=CMakeFiles/vzlabctl.dir/arm_receipts/identity.cpp.o.modmap -MD -fdeps-format=p1689r5 -x c++ -o CMakeFiles/vzlabctl.dir/arm_receipts/identity.cpp.o -c /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_receipts/identity.cpp",
+      "file": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/arm_receipts/identity.cpp",
+      "output": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-release/CMakeFiles/vzlabctl.dir/arm_receipts/identity.cpp.o"
+    }
+  ],
+  "record_id": "e79aa7f2b1443e21b1e5ef0e0846969d7060f76381388c2bfbafe6ef23ca65dd"
+}

@@ -14,7 +14,11 @@ implementation or of the particular commit under review.
   Merge later changes through reviewed PRs.
 - Reviewed PR #2 head `68b06d5e0192c30134520f8aa2c42fc7147e4ada` was merged with
   an exact head guard as `4c6b7b018a2486cdd7e492904a81afc4881d0353`.
-  `feat/native-bench-ipc` / PR #3 contains Phase 1C and is left unmerged for review.
+  PR #3's approved head `438c3c7b64217fa3d53e1e0331e467a4c36a41e5` was merged
+  with an exact head guard as `954f0a06c24150e614d0d9804f65b625a57e1664`.
+  Independent review passed 95 tests/profile and 20,520 direct-worker comparisons/
+  profile. Full 108-test suites and GUI runs are retained author evidence; no tests
+  were rerun merely to merge. Phase 2A uses `feat/arm-pl-bringup` and a separate PR.
 - `fix/qualification-hardening` contains the completed hardening commit
   `eaa59d1e8deadf3c87472f0b75520dc30209f7dc`, based on `edd3c32`, and incorporates
   these instructions. Its PR addresses
@@ -71,6 +75,17 @@ Phase 1C's desktop-enabled full builds pass 108 tests per profile, including all
 see [docs/PHASE1C.md](docs/PHASE1C.md) for SDL3/ImGui/OpenGL setup, supervisor,
 bench and CLI commands, and [docs/NATIVE_BENCH_RESULTS.md](docs/NATIVE_BENCH_RESULTS.md)
 for actual GUI/sanitizer coverage. Use `-DVZLAB_BENCH=OFF` for headless builds.
+
+Optional Phase 2A builds use `VZLAB_ARM=ON` after explicit
+`scripts/bootstrap_arm.py`. PL-only builds require no integration or firmware
+SDK. See [docs/PHASE2A.md](docs/PHASE2A.md) for dependency pins, production launch,
+direct GDB and full `validate_phase2a.py` commands. Fresh author results are in
+[docs/PHASE2A_RESULTS.md](docs/PHASE2A_RESULTS.md): 124 tests/profile, actual-display
+checks and explicit timing/sanitizer limits. Keep PR #4 unmerged for review.
+Its `79ee547` independent review requested three control fixes; see
+[PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md) for the follow-up's 130-test
+suites, focused ASan prerequisites, paired/GDB/GUI reruns and fresh evidence.
+The original Phase 2A evidence is preserved separately.
 
 To capture new evidence:
 

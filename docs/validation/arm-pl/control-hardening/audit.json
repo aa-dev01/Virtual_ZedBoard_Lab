@@ -1,0 +1,66 @@
+{
+  "reviewed_head": "79ee54702abc71ce9d503057a0382a8902e00a32",
+  "baseline": "954f0a06c24150e614d0d9804f65b625a57e1664",
+  "executed_source": "c2a296ba8a8ec63193770c45a7ea0c96e3265a1f",
+  "source_count": 131,
+  "source_hashes_match_git_and_worktree": true,
+  "final_evidence_count": 772,
+  "final_evidence_hashes_verified": true,
+  "profiles": {
+    "vhdl-debug": {
+      "tests": 130,
+      "reviewed_tests_preserved": 124,
+      "new_cases": [
+        "arm.control-ordering",
+        "arm.control-startup-rollback",
+        "control.asan-disconnect-pause",
+        "control.asan-disconnect-resume",
+        "control.disconnect-pause",
+        "control.disconnect-resume"
+      ],
+      "gui_arm": true,
+      "gui_pl": "passed"
+    },
+    "vhdl-release": {
+      "tests": 130,
+      "reviewed_tests_preserved": 124,
+      "new_cases": [
+        "arm.control-ordering",
+        "arm.control-startup-rollback",
+        "control.asan-disconnect-pause",
+        "control.asan-disconnect-resume",
+        "control.disconnect-pause",
+        "control.disconnect-resume"
+      ],
+      "gui_arm": true,
+      "gui_pl": "passed"
+    },
+    "vhdl-ubsan": {
+      "tests": 130,
+      "reviewed_tests_preserved": 124,
+      "new_cases": [
+        "arm.control-ordering",
+        "arm.control-startup-rollback",
+        "control.asan-disconnect-pause",
+        "control.asan-disconnect-resume",
+        "control.disconnect-pause",
+        "control.disconnect-resume"
+      ],
+      "gui_arm": true,
+      "gui_pl": "passed"
+    }
+  },
+  "sensitivity": "passed-specific-defects-detected",
+  "first_attempt": {
+    "source": "e3292d2194b82a5218ce7eb42bb17fe8ff5d1275",
+    "status": "failed",
+    "debug_passed": 130,
+    "release_passed": 129,
+    "release_failed": 1,
+    "ubsan_executed": false,
+    "reason": "Old client mapping invalidation happened after restart response; fixed before final run"
+  },
+  "pl_only": 91,
+  "baseline_tag": "9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52",
+  "limits": "New author results, independent re-review pending. PR review head is supplied in its description."
+}

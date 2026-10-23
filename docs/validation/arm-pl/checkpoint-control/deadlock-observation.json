@@ -1,0 +1,6 @@
+{
+  "scope": "Fresh development backtrace before the Remote-Port timer wakeup patch; diagnostic evidence, not the final qualification run",
+  "qemu_pin": "488775712d92e26f0bae2af8993a2f073371004b",
+  "old_qemu_binary_sha256": "f82e3504982ee35ed6f6d3ec5620b35b99592052564daf65f9ce2217ead1d0c2",
+  "observation": "Main thread holds BQL while qemu_clock_enable waits for vCPU timer; timer notify_packet waits to reacquire BQL. Worker owner remains in its IPC/transport poll loop."
+}

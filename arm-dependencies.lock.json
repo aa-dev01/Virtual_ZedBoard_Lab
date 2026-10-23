@@ -1,0 +1,48 @@
+{
+  "dependencies": {
+    "libsystemctlm-soc": {
+      "commit": "788e8b24b5d658780a55e97511082b1540fe92ab",
+      "url": "https://codeload.github.com/Xilinx/libsystemctlm-soc/tar.gz/788e8b24b5d658780a55e97511082b1540fe92ab",
+      "sha256": "96a443aebb882384a3d0b327dfef924f5c8cc729945c825d62efe6e12b1b2a33"
+    },
+    "qemu": {
+      "commit": "488775712d92e26f0bae2af8993a2f073371004b",
+      "url": "https://codeload.github.com/Xilinx/qemu/tar.gz/488775712d92e26f0bae2af8993a2f073371004b",
+      "sha256": "82724669dc9be06597b5fb29cb24cc2c4f6965c73b59d82896c72c9ca4318a4f"
+    },
+    "qemu-devicetrees": {
+      "commit": "f5fc4213431edb730a8b808119c693f34d863822",
+      "url": "https://codeload.github.com/Xilinx/qemu-devicetrees/tar.gz/f5fc4213431edb730a8b808119c693f34d863822",
+      "sha256": "3364be91bcd1f421c180ef9a39eec386a46391f1a786574cc5f62dfcb157318a"
+    },
+    "keycodemapdb": {
+      "commit": "f5772a62ec52591ff6870b7e8ef32482371f22c6",
+      "url": "https://codeload.github.com/qemu/keycodemapdb/tar.gz/f5772a62ec52591ff6870b7e8ef32482371f22c6",
+      "sha256": "d014b53382dbb17b8196ad12f50de7f20d0ef1b9f7d54b0be51a6cbb14209195"
+    },
+    "berkeley-softfloat-3": {
+      "commit": "b64af41c3276f97f0e181920400ee056b9c88037",
+      "url": "https://codeload.github.com/qemu/berkeley-softfloat-3/tar.gz/b64af41c3276f97f0e181920400ee056b9c88037",
+      "sha256": "faae889814ea6a292f7ca03d9b36e6c7e95bab2a64777804883cc822b8d48757"
+    },
+    "berkeley-testfloat-3": {
+      "commit": "e7af9751d9f9fd3b47911f51a5cfd08af256a9ab",
+      "url": "https://codeload.github.com/qemu/berkeley-testfloat-3/tar.gz/e7af9751d9f9fd3b47911f51a5cfd08af256a9ab",
+      "sha256": "e7a09d51dc7e96cb8422c919c85fc3833d4f788567638c9162ef5cd7db59b1df"
+    }
+  },
+  "toolchain": {
+    "arm-none-eabi-gcc": "15.2.0",
+    "host_packages": "Fedora arm-none-eabi-gcc-cs-15.2.0-4.fc44 and arm-none-eabi-binutils-cs; exact RPM identities retained with evidence"
+  },
+  "qemu_configure": [
+    "--target-list=aarch64-softmmu",
+    "--without-default-features",
+    "--enable-fdt",
+    "--disable-docs",
+    "--disable-tools",
+    "--disable-werror",
+    "--disable-download",
+    "--enable-gcrypt"
+  ]
+}

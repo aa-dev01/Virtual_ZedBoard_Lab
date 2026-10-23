@@ -1,0 +1,266 @@
+$ ctest --preset vhdl-ubsan --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/arm-pl/control-hardening/final/vhdl-ubsan/tests.xml
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan
+        Start  40: plugin.feedback.devices-first
+        Start  39: plugin.feedback
+        Start  87: vhdl.hardening.lifecycle
+        Start 116: arm.paired-lifecycle
+  1/130 Test  #40: plugin.feedback.devices-first ..............   Passed    0.05 sec
+  2/130 Test  #39: plugin.feedback ............................   Passed    0.04 sec
+        Start  88: vhdl.hardening.provenance
+        Start  72: vhdl.counter-debounce
+  3/130 Test  #72: vhdl.counter-debounce ......................   Passed    1.01 sec
+        Start  75: vhdl.feedback
+  4/130 Test  #88: vhdl.hardening.provenance ..................   Passed    1.26 sec
+        Start  81: vhdl.detect.debounce
+  5/130 Test #116: arm.paired-lifecycle .......................   Passed    1.53 sec
+        Start 130: arm.build-provenance
+  6/130 Test  #75: vhdl.feedback ..............................   Passed    0.83 sec
+        Start  77: vhdl.detect.counter-step
+  7/130 Test  #81: vhdl.detect.debounce .......................   Passed    0.73 sec
+        Start  78: vhdl.detect.combinational
+  8/130 Test #130: arm.build-provenance .......................   Passed    0.73 sec
+        Start 108: bench.qualify
+  9/130 Test  #77: vhdl.detect.counter-step ...................   Passed    0.63 sec
+        Start  73: vhdl.initialization
+ 10/130 Test  #78: vhdl.detect.combinational ..................   Passed    0.61 sec
+        Start  84: vhdl.diagnostics
+ 11/130 Test #108: bench.qualify ..............................   Passed    0.64 sec
+        Start  74: vhdl.reset
+ 12/130 Test  #73: vhdl.initialization ........................   Passed    0.48 sec
+        Start  76: vhdl.open-drain
+ 13/130 Test  #84: vhdl.diagnostics ...........................   Passed    0.49 sec
+        Start  83: vhdl.detect.reference-unknown
+ 14/130 Test  #74: vhdl.reset .................................   Passed    0.47 sec
+        Start  82: vhdl.detect.initialization
+ 15/130 Test  #76: vhdl.open-drain ............................   Passed    0.45 sec
+        Start  80: vhdl.detect.reset
+ 16/130 Test  #83: vhdl.detect.reference-unknown ..............   Passed    0.43 sec
+        Start  79: vhdl.detect.open-drain
+ 17/130 Test  #87: vhdl.hardening.lifecycle ...................   Passed    3.72 sec
+        Start 115: arm.paired-firmware
+ 18/130 Test  #82: vhdl.detect.initialization .................   Passed    0.48 sec
+        Start  86: vhdl.contention
+ 19/130 Test  #80: vhdl.detect.reset ..........................   Passed    0.48 sec
+        Start 117: arm.paired-gdb
+ 20/130 Test  #79: vhdl.detect.open-drain .....................   Passed    0.49 sec
+        Start  67: plugin.external-c11
+ 21/130 Test #115: arm.paired-firmware ........................   Passed    0.48 sec
+        Start 122: arm.peripheral
+ 22/130 Test  #86: vhdl.contention ............................   Passed    0.38 sec
+        Start 123: arm.detect-broken
+ 23/130 Test #117: arm.paired-gdb .............................   Passed    0.31 sec
+        Start  98: ipc.responsive
+ 24/130 Test  #67: plugin.external-c11 ........................   Passed    0.24 sec
+        Start 119: arm.boot
+ 25/130 Test  #98: ipc.responsive .............................   Passed    0.15 sec
+        Start 105: ipc.cycles
+ 26/130 Test #122: arm.peripheral .............................   Passed    0.18 sec
+        Start 112: ipc.build-provenance
+ 27/130 Test #123: arm.detect-broken ..........................   Passed    0.18 sec
+        Start 109: bench.detect-broken
+ 28/130 Test #119: arm.boot ...................................   Passed    0.12 sec
+        Start  68: plugin.provenance
+ 29/130 Test #112: ipc.build-provenance .......................   Passed    0.13 sec
+        Start  66: plugin.symbols-and-order
+ 30/130 Test  #68: plugin.provenance ..........................   Passed    0.10 sec
+        Start  89: vhdl.hardening.timing
+ 31/130 Test #105: ipc.cycles .................................   Passed    0.14 sec
+        Start 120: arm.boot-bad-clock
+ 32/130 Test #109: bench.detect-broken ........................   Passed    0.12 sec
+        Start 121: arm.boot-no-release
+ 33/130 Test #120: arm.boot-bad-clock .........................   Passed    0.06 sec
+        Start 111: bench.process-link-boundary
+ 34/130 Test  #89: vhdl.hardening.timing ......................   Passed    0.06 sec
+ 35/130 Test #121: arm.boot-no-release ........................   Passed    0.06 sec
+        Start 100: ipc.slow-reader
+        Start  29: integration.model-symbols
+ 36/130 Test  #66: plugin.symbols-and-order ...................   Passed    0.08 sec
+        Start 106: ipc.disconnect
+ 37/130 Test #111: bench.process-link-boundary ................   Passed    0.04 sec
+        Start  30: integration.console
+ 38/130 Test  #29: integration.model-symbols ..................   Passed    0.04 sec
+        Start  99: ipc.pressure
+ 39/130 Test #100: ipc.slow-reader ............................   Passed    0.04 sec
+        Start  28: integration.trace-and-construction-order
+ 40/130 Test #106: ipc.disconnect .............................   Passed    0.03 sec
+        Start 101: ipc.failure-restart
+ 41/130 Test  #30: integration.console ........................   Passed    0.03 sec
+        Start  24: safety.oscillation
+ 42/130 Test  #99: ipc.pressure ...............................   Passed    0.03 sec
+        Start 103: ipc.startup-failure
+ 43/130 Test  #28: integration.trace-and-construction-order ...   Passed    0.03 sec
+        Start  97: ipc.ack-pressure
+ 44/130 Test #101: ipc.failure-restart ........................   Passed    0.03 sec
+        Start 129: arm.detect-upstream-reset-hang
+ 45/130 Test #103: ipc.startup-failure ........................   Passed    0.03 sec
+        Start 102: ipc.fault-cleanup
+ 46/130 Test  #24: safety.oscillation .........................   Passed    0.03 sec
+        Start   8: semantic.pause-before-reset
+ 47/130 Test  #97: ipc.ack-pressure ...........................   Passed    0.02 sec
+        Start  65: plugin.detect.bad-od
+ 48/130 Test #129: arm.detect-upstream-reset-hang .............   Passed    0.03 sec
+        Start  23: sensitivity.missing-async-reset
+ 49/130 Test #102: ipc.fault-cleanup ..........................   Passed    0.02 sec
+ 50/130 Test   #8: semantic.pause-before-reset ................   Passed    0.02 sec
+        Start  27: safety.contention
+        Start  26: safety.unknown-z
+ 51/130 Test  #65: plugin.detect.bad-od .......................   Passed    0.02 sec
+        Start  22: sensitivity.pre-edge
+ 52/130 Test  #23: sensitivity.missing-async-reset ............   Passed    0.02 sec
+        Start 104: ipc.supervisor-exit-order
+ 53/130 Test  #26: safety.unknown-z ...........................   Passed    0.03 sec
+        Start  64: plugin.detect.bad-rom
+ 54/130 Test  #27: safety.contention ..........................   Passed    0.03 sec
+        Start   7: semantic.pause
+ 55/130 Test  #22: sensitivity.pre-edge .......................   Passed    0.03 sec
+        Start  21: sensitivity.clock-skew
+ 56/130 Test #104: ipc.supervisor-exit-order ..................   Passed    0.02 sec
+        Start  25: safety.unknown-x
+ 57/130 Test   #7: semantic.pause .............................   Passed    0.02 sec
+        Start  20: sensitivity.one-eval
+ 58/130 Test  #64: plugin.detect.bad-rom ......................   Passed    0.03 sec
+        Start 107: ipc.detect-broken-ownership
+ 59/130 Test  #21: sensitivity.clock-skew .....................   Passed    0.03 sec
+        Start  85: vhdl.comparator-rules
+ 60/130 Test  #25: safety.unknown-x ...........................   Passed    0.03 sec
+        Start   4: semantic.feedback
+ 61/130 Test   #4: semantic.feedback ..........................   Passed    0.02 sec
+        Start  16: semantic.feedback.devices-first
+ 62/130 Test  #20: sensitivity.one-eval .......................   Passed    0.03 sec
+        Start  94: ipc.atomic
+ 63/130 Test #107: ipc.detect-broken-ownership ................   Passed    0.03 sec
+        Start 118: arm.access
+ 64/130 Test  #85: vhdl.comparator-rules ......................   Passed    0.03 sec
+        Start  63: plugin.timer-retirement-full
+ 65/130 Test  #94: ipc.atomic .................................   Passed    0.02 sec
+        Start  61: plugin.timer-retirement
+ 66/130 Test  #63: plugin.timer-retirement-full ...............   Passed    0.01 sec
+        Start  62: plugin.timer-retirement-zero
+ 67/130 Test  #16: semantic.feedback.devices-first ............   Passed    0.02 sec
+        Start 124: arm.bridge-reset-AW
+ 68/130 Test #118: arm.access .................................   Passed    0.02 sec
+        Start  11: semantic.open-drain
+ 69/130 Test  #61: plugin.timer-retirement ....................   Passed    0.01 sec
+        Start   3: semantic.handles
+ 70/130 Test  #62: plugin.timer-retirement-zero ...............   Passed    0.01 sec
+        Start   1: semantic.logic
+ 71/130 Test  #11: semantic.open-drain ........................   Passed    0.01 sec
+        Start   2: semantic.resolution
+ 72/130 Test   #1: semantic.logic .............................   Passed    0.00 sec
+        Start  71: plugin.demo
+ 73/130 Test #124: arm.bridge-reset-AW ........................   Passed    0.01 sec
+ 74/130 Test   #3: semantic.handles ...........................   Passed    0.01 sec
+        Start  51: plugin.oscillate
+        Start  38: plugin.cold
+ 75/130 Test   #2: semantic.resolution ........................   Passed    0.01 sec
+        Start 127: arm.bridge-reset-AR
+ 76/130 Test  #51: plugin.oscillate ...........................   Passed    0.00 sec
+        Start 128: arm.bridge-reset-R
+ 77/130 Test #127: arm.bridge-reset-AR ........................   Passed    0.00 sec
+        Start  13: semantic.fault-sticky
+ 78/130 Test  #38: plugin.cold ................................   Passed    0.01 sec
+ 79/130 Test  #71: plugin.demo ................................   Passed    0.01 sec
+        Start  41: plugin.open-drain
+        Start  42: plugin.pause
+ 80/130 Test #128: arm.bridge-reset-R .........................   Passed    0.01 sec
+        Start  95: ipc.ownership
+ 81/130 Test  #13: semantic.fault-sticky ......................   Passed    0.01 sec
+        Start  57: plugin.timers
+ 82/130 Test  #42: plugin.pause ...............................   Passed    0.00 sec
+ 83/130 Test  #41: plugin.open-drain ..........................   Passed    0.01 sec
+        Start  17: semantic.coincident.devices-first
+        Start  52: plugin.batch
+ 84/130 Test  #95: ipc.ownership ..............................   Passed    0.00 sec
+        Start  49: plugin.released
+ 85/130 Test  #57: plugin.timers ..............................   Passed    0.00 sec
+ 86/130 Test  #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+        Start  54: plugin.capacity
+        Start  50: plugin.contention
+ 87/130 Test  #49: plugin.released ............................   Passed    0.00 sec
+ 88/130 Test  #52: plugin.batch ...............................   Passed    0.01 sec
+        Start  37: plugin.owner-thread
+        Start  32: plugin.negotiation
+ 89/130 Test  #54: plugin.capacity ............................   Passed    0.01 sec
+        Start  55: plugin.timer-limit
+ 90/130 Test  #50: plugin.contention ..........................   Passed    0.01 sec
+        Start  43: plugin.stale-events
+ 91/130 Test  #37: plugin.owner-thread ........................   Passed    0.01 sec
+        Start  48: plugin.unknown
+ 92/130 Test  #32: plugin.negotiation .........................   Passed    0.01 sec
+        Start   5: semantic.coincident
+ 93/130 Test  #55: plugin.timer-limit .........................   Passed    0.01 sec
+        Start  33: plugin.create-failure
+ 94/130 Test  #43: plugin.stale-events ........................   Passed    0.01 sec
+        Start  47: plugin.stop-failure
+ 95/130 Test  #48: plugin.unknown .............................   Passed    0.01 sec
+        Start  31: plugin.loader
+ 96/130 Test   #5: semantic.coincident ........................   Passed    0.01 sec
+        Start 126: arm.bridge-reset-B
+ 97/130 Test  #33: plugin.create-failure ......................   Passed    0.00 sec
+        Start  12: semantic.quiet
+ 98/130 Test  #47: plugin.stop-failure ........................   Passed    0.00 sec
+        Start  46: plugin.fail-start
+ 99/130 Test  #31: plugin.loader ..............................   Passed    0.00 sec
+        Start   6: semantic.endpoint
+100/130 Test  #12: semantic.quiet .............................   Passed    0.00 sec
+        Start  53: plugin.reads
+101/130 Test #126: arm.bridge-reset-B .........................   Passed    0.01 sec
+        Start 125: arm.bridge-reset-W
+102/130 Test  #46: plugin.fail-start ..........................   Passed    0.01 sec
+        Start  34: plugin.rollback
+103/130 Test   #6: semantic.endpoint ..........................   Passed    0.01 sec
+        Start  35: plugin.handles
+104/130 Test  #53: plugin.reads ...............................   Passed    0.00 sec
+        Start  14: semantic.owner-thread
+105/130 Test #125: arm.bridge-reset-W .........................   Passed    0.00 sec
+        Start  58: plugin.postedge
+106/130 Test  #34: plugin.rollback ............................   Passed    0.00 sec
+        Start  15: semantic.invalid-control
+107/130 Test  #35: plugin.handles .............................   Passed    0.00 sec
+        Start  56: plugin.publication-limit
+108/130 Test  #14: semantic.owner-thread ......................   Passed    0.00 sec
+        Start  45: plugin.fail-reset
+109/130 Test  #58: plugin.postedge ............................   Passed    0.00 sec
+        Start  10: semantic.reset-postedge
+110/130 Test  #15: semantic.invalid-control ...................   Passed    0.00 sec
+        Start  36: plugin.owner
+111/130 Test  #56: plugin.publication-limit ...................   Passed    0.00 sec
+        Start  44: plugin.dispatch-failure
+112/130 Test  #45: plugin.fail-reset ..........................   Passed    0.00 sec
+        Start  18: semantic.reset.devices-first
+113/130 Test  #10: semantic.reset-postedge ....................   Passed    0.00 sec
+        Start  59: plugin.dynamic-timer
+114/130 Test  #36: plugin.owner ...............................   Passed    0.00 sec
+        Start   9: semantic.reset
+115/130 Test  #44: plugin.dispatch-failure ....................   Passed    0.00 sec
+        Start  19: semantic.open-drain.devices-first
+116/130 Test  #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+        Start  60: plugin.dynamic-zero
+117/130 Test  #59: plugin.dynamic-timer .......................   Passed    0.00 sec
+        Start  96: ipc.malformed
+118/130 Test   #9: semantic.reset .............................   Passed    0.00 sec
+119/130 Test  #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+        Start 110: bench.input-backpressure
+        Start  70: plugin.abi-cxx20
+120/130 Test  #60: plugin.dynamic-zero ........................   Passed    0.01 sec
+121/130 Test  #96: ipc.malformed ..............................   Passed    0.01 sec
+122/130 Test #110: bench.input-backpressure ...................   Passed    0.00 sec
+        Start  69: plugin.abi-c11
+        Start  90: control.disconnect-pause
+        Start  91: control.disconnect-resume
+123/130 Test  #70: plugin.abi-cxx20 ...........................   Passed    0.01 sec
+124/130 Test  #69: plugin.abi-c11 .............................   Passed    0.00 sec
+        Start  92: control.asan-disconnect-pause
+        Start  93: control.asan-disconnect-resume
+125/130 Test  #90: control.disconnect-pause ...................   Passed    0.50 sec
+126/130 Test  #91: control.disconnect-resume ..................   Passed    0.50 sec
+        Start 113: arm.control-ordering
+        Start 114: arm.control-startup-rollback
+127/130 Test  #93: control.asan-disconnect-resume .............   Passed    0.51 sec
+128/130 Test  #92: control.asan-disconnect-pause ..............   Passed    0.51 sec
+129/130 Test #113: arm.control-ordering .......................   Passed    0.21 sec
+130/130 Test #114: arm.control-startup-rollback ...............   Passed   10.01 sec
+
+100% tests passed, 0 tests failed out of 130
+
+Total Test time (real) =  15.42 sec

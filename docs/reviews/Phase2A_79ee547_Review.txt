@@ -1,0 +1,69 @@
+Phase 2A independent review — changes requested
+Date: 23 October 2026
+Repository: aa-dev01/Virtual_ZedBoard_Lab
+PR: #4
+Reviewed head: 79ee54702abc71ce9d503057a0382a8902e00a32
+Baseline: 954f0a06c24150e614d0d9804f65b625a57e1664
+Recommendation
+Keep PR #4 unmerged and fix the three P2 findings below before proceeding. The bridge and peripheral component checks provide useful positive evidence, but the supervisor has gaps in control ordering and failure cleanup that the reported passing suites do not cover.
+No repository source fixes, GitHub comments/reviews, merge or branch mutations were performed during this review. Focused test harnesses and build outputs were created separately from the fetched source. All 127 implementation-source hashes match the reviewed head.
+R1 — P2: client disconnect during failed ARM control causes a use-after-free
+Location: src/control/supervisor.cpp, failed ARM control handler.
+handle() captures auto& peer = *peers_[n]. If ArmPair::pause() or resume() fails, its catch block calls lose_clients(why, false), then uses that saved reference to append and flush the current reply.
+lose_clients() can destroy that same Peer: it flushes outstanding output, catches a send failure, and calls close_peer(n), which resets the optional client record. A controller that disconnects while a control operation is failing can therefore cause the subsequent peer.output.push_back(reply) to access an already destroyed deque. This can crash or corrupt the supervisor instead of containing the session failure.
+Independent result: AddressSanitizer reports a heap-use-after-free in the production handle() → lose_clients() → close_peer() path. The focused harness uses a real closed SOCK_SEQPACKET socketpair and queued client output, injects a failed ARM control state, and retains the production output flushing and failure handling. A test-only constructor/private-access seam avoids starting the external supervisor listener; this is not a full QEMU run.
+A local review-copy control that rechecks the client slot after loss handling eliminates this ASan failure. That control was not applied to repository source.
+Relevant sanitizer evidence:
+ERROR: AddressSanitizer: heap-use-after-free
+WRITE of size 8
+std::deque<...>::push_back
+handle                         [use after lose_clients]
+
+freed by:
+Peer::~Peer
+close_peer
+lose_clients
+handle                         [failed ARM control]
+Required fix and regression: do not retain a client reference across an operation that may close clients. Revalidate the client slot before replying, or arrange outcome delivery so loss handling owns the remaining response safely. Exercise a disconnected controller with queued output while ARM pause/resume fails; the supervisor must survive, remaining controllers must remain usable, and pending outcomes must be reconciled once. Run this focused regression under ASan where available; the author's existing UBSan coverage does not establish absence of this memory error.
+R2 — P2: QEMU run-state effects bypass worker command ordering
+Location: src/control/supervisor.cpp, pause/resume admission, together with src/arm/worker.cpp.
+The broker executes arm_->pause() or arm_->resume() immediately during request admission. It only then enqueues the corresponding worker command. Another client or a pipelined sender can submit the opposite operation before the worker has consumed the first one.
+For example, a pause stops QEMU and queues a worker pause; a subsequent resume continues QEMU while that pause is still pending. The worker later handles the older pause by setting its local running=false and publishing a successful paused completion. It neither checks nor re-establishes the QEMU stop. There is no protocol barrier tying the joint pause condition to that worker boundary.
+Independent result: a focused harness executes the unchanged production request handler and the real ArmPair::pause()/resume() implementations against an owned child process. After admitting pause then resume, waitpid(WCONTINUED) confirms the child was continued while the oldest unconsumed worker command remains pause and both commands remain queued. Only construction and client-output delivery are test seams; no worker or QEMU execution is claimed for this probe.
+REPRODUCED: real child resumed while the oldest unconsumed worker command
+is pause; queued=2, worker pause completion has not happened
+Consequence inferred from the two production handlers: under overlapping control requests, a successful paused publication can lack the documented joint condition of a settled PL boundary plus stopped QEMU. The ordinary sequential CLI tests do not establish this concurrent ordering property.
+Required fix and regression: coordinate platform mode transitions through worker completion, preserving FIFO effects. A later transition must not alter QEMU ahead of an earlier unfinished transition. Explicit backpressure before effects is acceptable; do not silently drop accepted requests or block the kernel owner. Add actual production-path tests with pipelined controls and two clients, a delayed worker, both pause/resume orderings, and assertions that the joint state is established at the acknowledged boundary. Merely adding a mutex around the current broker calls does not fix this single-threaded ordering gap.
+R3 — P2: failed paired restart retains a partially launched peer
+Location: src/control/supervisor.cpp, startup sequence and restart exception handler.
+start() launches QEMU before creating/spawning the worker. If a later startup step throws—for example, the worker executable is unavailable and posix_spawn returns ENOENT—the restart catch block sets the snapshot to exited and reports a fault, but does not clean up the partially started pair.
+The replacement QEMU can remain alive after the failed restart response, with no worker. Resources are retained until a later stop/restart or supervisor destruction. The mapping created at the beginning of startup also needs explicit invalidation when startup is rolled back. Initial run() failure eventually invokes the destructor; the caught restart failure does not have that protection.
+Independent result: a focused lifecycle harness runs the production start() and restart handler, uses an owned child as the QEMU launcher seam, and supplies an intentionally missing worker executable. The real worker posix_spawn fails with ENOENT. The replacement child remains alive after the handler returns with an exited snapshot; explicit test cleanup then reaps it.
+REPRODUCED: restart failed: cannot spawn simulation worker: 2;
+supervisor reported EXITED but replacement child remained alive
+until explicit cleanup
+Required fix and regression: make paired startup transactional. Any failure after launching either peer must terminate/reap all newly started peers, invalidate the new generation/mappings and remove its runtime resources before reporting the failed restart. Preserve the root diagnostic and a usable supervisor control channel. Inject failures before worker spawn and after worker spawn/setup, verify zero surviving replacement children/resources after the failure response, then verify a successful retry.
+Independent validation and evidence limits
+The independent component build uses the exact fetched project bridge/platform/model/test sources, the SHA-256-verified pinned SystemC/Verilator/GHDL sources or release, and the pinned libsystemctlm-soc archive with the two applicable patches. A separate review CMake file builds these components without QEMU, firmware or the desktop target. It is not the project's full ARM configuration.
+Check	Independent observation
+Source identity	127/127 recorded source hashes match the exact reviewed head
+Retained full suites	Each committed XML has 124 tests, zero failures, and all 108 previous test names
+Selected ARM components	8/8 isolated ARM component checks passed in each of Debug, Release and UBSan
+Peripheral qualification	100,656 fresh native-GHDL/compiled-model comparisons per profile; 18 initialization runs and 363 independent assertions/run; inverted GPIO mutant rejected
+Upstream reset control	Unpatched W-reset case fails the specific bounded completion/recovery assertion
+R1 memory-error probe	ASan confirms heap-use-after-free in the failed-control/disconnect path
+R2 ordering probe	Real child continues before the queued worker pause is consumed
+R3 startup rollback probe	Failed worker spawn leaves the replacement child alive until explicit cleanup
+Existing headless regressions	95/95 selected Debug headless/VHDL regressions passed with ARM and desktop targets disabled; 12 listener-dependent cases explicitly excluded
+Retained ARM GUI	Release log and firmware screenshot inspected; screenshot hash matches its recorded SHA-256
+
+
+The author evidence reports full Debug/Release/UBSan suites, firmware UART PASS, paired QEMU runs, GDB scenarios and actual-display ARM/PL and PL-only GUI execution. The retained XML and selected GUI records agree with that report. The firmware screenshot hash is 768cb9dc3e4a7901ad8adf8995ec63722f9bf229cdbe824421fc2ab1e798f12c.
+This review environment denies AF_UNIX socket creation/bind operations needed for the external listener and QEMU session paths. Socketpairs and the isolated component/failure tests used above are available. The pinned ARM GCC 15.2.0 toolchain and desktop SDK were not installed here. The full 124-test configuration, actual QEMU boot, debugger/BQL-deadlock fix, paired lifecycle run, GUI and ELF/DTB reproducibility were not independently executed. Their retained author results must remain labelled accordingly.
+The review host uses Ubuntu 24.04/GCC 13.3, differing from the author's Fedora/GCC environment. The focused ASan probe covers only its supervisor failure path. Component UBSan covers its project/model/bridge/Remote-Port build; it does not instrument SystemC, GHDL, QEMU or firmware.
+Positive assessment and scope
+The actual source path routes successful register transactions into the selected bridge and compiled VHDL rather than host register storage. The project-owned register map, explicit boot/reset/FCLK contract, narrow access validation and native/reference sensitivity checks are useful foundations. The one-line W-reset ownership fix passes the exercised bridge cases, while the unpatched control fails as intended.
+The interrupt report correctly distinguishes physical PL assertion, quantum-keeper packet time, normalized/raw QEMU receipt and later firmware observations. The negative cross-domain observation is disclosed; neither instruction replay nor a one-quantum IRQ bound should be inferred. The QEMU timer/BQL patch was inspected against its pinned upstream code, but its runtime deadlock regression remains author evidence here.
+Linux guests, DMA, another active CPU, networking, arbitrary HDL/board ingestion and later milestones should remain deferred.
+Handoff
+Fix R1–R3 on PR #4, add focused regressions, and retain the existing evidence unchanged. Use a fresh validation directory for the new implementation head. Rerun the required Debug/Release/UBSan suites and paired-process/GDB/GUI checks, report the exact new SHA and source/artifact identities, and request independent re-review. Keep the PR unmerged and do not start the next milestone yet.

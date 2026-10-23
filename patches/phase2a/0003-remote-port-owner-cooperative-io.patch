@@ -1,0 +1,13 @@
+--- a/libremote-port/remote-port-tlm.h
++++ b/libremote-port/remote-port-tlm.h
+@@ -166,8 +166,8 @@
+ 	Iremoteport_tlm_sync *sync;
+ 
+ 	bool rp_process(bool sync);
+-	ssize_t rp_read(void *rbuf, size_t count);
+-	ssize_t rp_write(const void *wbuf, size_t count);
++	virtual ssize_t rp_read(void *rbuf, size_t count);
++	virtual ssize_t rp_write(const void *wbuf, size_t count);
+ 	int64_t rp_map_time(sc_core::sc_time t);
+ 	void account_time(int64_t rp_time_ns);
+ 	// Returns true if the current SC_THREAD is the remote-port

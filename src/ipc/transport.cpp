@@ -50,7 +50,7 @@ void validate(const Region& r,uint64_t gen,uint32_t role) {
        h.slot_count!=snapshot_slots || h.capacity!=queue_size || h.role!=role) throw Error("invalid IPC layout or stale generation");
 }
 Shared create_shared(uint64_t gen,uint32_t role) {
-    Shared s; s.memory=Fd(memfd_create("vzlab-ipc-v2",MFD_CLOEXEC|MFD_ALLOW_SEALING));
+    Shared s; s.memory=Fd(memfd_create("vzlab-ipc-v3",MFD_CLOEXEC|MFD_ALLOW_SEALING));
     if(!s.memory || ftruncate(s.memory.value,sizeof(Region))<0) failed("create memfd");
     if(fcntl(s.memory.value,F_ADD_SEALS,F_SEAL_SHRINK|F_SEAL_GROW|F_SEAL_SEAL)<0) failed("seal memfd");
     s.mapping=Mapping(s.memory.value); auto& r=*new(&s.region()) Region{};
@@ -79,11 +79,12 @@ bool latest(Region& r,uint64_t gen,Snapshot& out) {
     for(auto& slot:r.slots) if(claim(slot.ownership,ready,reading)) {
         const auto value=slot.value; store(slot.ownership,free_slot);
         if(value.generation!=gen) throw Error("stale snapshot generation");
-        if(value.reserved || value.state<State::paused || value.state>State::exited || value.sda_o>1 || value.sda_oe>1) throw Error("malformed snapshot state");
+        if(value.mode>1 || (!value.mode && value.qemu_pid) || value.qemu_pid>INT32_MAX || value.state<State::paused || value.state>State::exited || value.sda_o>1 || value.sda_oe>1) throw Error("malformed snapshot state");
         constexpr unsigned widths[]{1,1,8,1,1,1,1,8,8,8,1,1,1,8,1,1,8,5,8,7,7};
+        constexpr unsigned arm_widths[]{1,1,0,0,0,0,0,32,0,0,0,0,1,32,0,0,8,5,8,0,0};
         for(size_t n=0;n<signal_count;++n) {
             const auto& v=value.signals[n];
-            if(v.reserved || (value.boundary && v.width!=widths[n]) || v.width>64) throw Error("malformed snapshot signal width");
+            if(v.reserved || (value.boundary && v.width!=(value.mode?arm_widths[n]:widths[n])) || v.width>64) throw Error("malformed snapshot signal width");
             const auto mask=v.width==64?UINT64_MAX:v.width?(uint64_t{1}<<v.width)-1:0;
             if(((v.bits|v.x|v.z)&~mask) || (v.bits&v.x) || (v.bits&v.z) || (v.x&v.z)) throw Error("malformed four-state snapshot value");
         }

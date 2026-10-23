@@ -1,0 +1,43 @@
+$ cmake --build build/phase2a-pl-only -j2
+[0/2] Re-checking globbed directories...
+[1/81] Generating CXX dyndep file CMakeFiles/vzlab_trace.dir/CXX.dd
+[2/79] Generating CXX dyndep file CMakeFiles/vzlab_common.dir/CXX.dd
+[3/77] Generating CXX dyndep file CMakeFiles/vzlab_model_adapter.dir/CXX.dd
+[4/75] Generating CXX dyndep file CMakeFiles/vzlab_plugin_host.dir/CXX.dd
+[5/72] Generating CXX dyndep file CMakeFiles/vzlab_sim.dir/CXX.dd
+[6/69] Generating CXX dyndep file CMakeFiles/vzlab_semantic_model.dir/CXX.dd
+[7/60] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/phase2a-pl-only/phase1c_receipts/vzlab-plsim/identity.cpp for CXX dependencies
+[8/60] Generating CXX dyndep file CMakeFiles/vzlab_ipc.dir/CXX.dd
+[9/57] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/supervisor.cpp for CXX dependencies
+[10/57] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/arm_pair.cpp for CXX dependencies
+[11/57] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/phase2a-pl-only/phase1c_receipts/vzlabctl/identity.cpp for CXX dependencies
+[12/57] Generating CXX dyndep file CMakeFiles/vzlab-plsim.dir/CXX.dd
+[13/55] Generating CXX dyndep file CMakeFiles/vzlabctl.dir/CXX.dd
+[14/54] Building CXX object CMakeFiles/vzlab-plsim.dir/phase1c_receipts/vzlab-plsim/identity.cpp.o
+[15/54] Building CXX object CMakeFiles/vzlabctl.dir/src/control/arm_pair.cpp.o
+[16/54] Building CXX object CMakeFiles/vzlabctl.dir/phase1c_receipts/vzlabctl/identity.cpp.o
+[17/54] Building CXX object CMakeFiles/vzlabctl.dir/src/control/supervisor.cpp.o
+[18/54] Linking CXX executable vzlab-plsim
+[19/54] Linking CXX executable vzlabctl
+[20/54] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp for CXX dependencies
+[21/54] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/arm_pair.cpp for CXX dependencies
+[22/54] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp for CXX dependencies
+[23/54] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/arm_pair.cpp for CXX dependencies
+[24/54] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/client.cpp for CXX dependencies
+[25/54] Generating CXX dyndep file CMakeFiles/vzlab-semantic-tests.dir/CXX.dd
+[26/52] Generating CXX dyndep file CMakeFiles/vzlab-device-demo.dir/CXX.dd
+[27/50] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/ipc/transport.cpp for CXX dependencies
+[28/50] Generating CXX dyndep file CMakeFiles/vzlab-plugin-tests.dir/CXX.dd
+[29/48] Generating CXX dyndep file CMakeFiles/vzlab-control-failure-tests.dir/CXX.dd
+[30/48] Generating CXX dyndep file CMakeFiles/vzlab-abi-cpp.dir/CXX.dd
+[31/46] Generating CXX dyndep file CMakeFiles/vzlab-control-failure-asan.dir/CXX.dd
+[32/46] Generating CXX dyndep file CMakeFiles/vzlab-ipc-tests.dir/CXX.dd
+[33/44] Generating CXX dyndep file CMakeFiles/vzlab-bench-controls.dir/CXX.dd
+[34/42] Building CXX object CMakeFiles/vzlab-control-failure-tests.dir/src/control/arm_pair.cpp.o
+[35/42] Building CXX object CMakeFiles/vzlab-control-failure-tests.dir/tests/control/supervisor_failure.cpp.o
+[36/42] Building CXX object CMakeFiles/vzlab-control-failure-asan.dir/src/control/arm_pair.cpp.o
+[37/42] Building CXX object CMakeFiles/vzlab-control-failure-asan.dir/tests/control/supervisor_failure.cpp.o
+[38/42] Building CXX object CMakeFiles/vzlab-control-failure-asan.dir/src/control/client.cpp.o
+[39/42] Linking CXX executable vzlab-control-failure-tests
+[40/42] Building CXX object CMakeFiles/vzlab-control-failure-asan.dir/src/ipc/transport.cpp.o
+[41/42] Linking CXX executable vzlab-control-failure-asan

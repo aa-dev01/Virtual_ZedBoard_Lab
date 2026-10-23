@@ -1,0 +1,46 @@
+--- a/hw/core/remote-port.c
++++ b/hw/core/remote-port.c
+@@ -785,6 +785,16 @@
+  * Notify a new packet has been received. This is the counterpart of
+  * wait_for_packet().
+  */
++/* Defer coroutine entry to its owning AioContext without releasing the BQL
++ * inside a vCPU timer callback. vm_stop holds the BQL while waiting for that
++ * callback to complete; unlocking/relocking here creates a lock inversion. */
++static void rp_wake_read_bh(void *opaque)
++{
++    QIOChannel *chan = opaque;
++    qio_channel_wake_read(chan);
++    object_unref(OBJECT(chan));
++}
++
+ static coroutine_mixed_fn void notify_packet(RemotePort *s)
+ {
+     /*
+@@ -798,22 +808,10 @@
+ 
+     if (!qemu_in_coroutine()) {
+         if (current_cpu) {
+-            /*
+-             * On a vCPU thread, unlock the BQL before calling
+-             * qio_channel_wake_read. This ensures the coroutine won't be
+-             * entered on a vCPU thread. This is necessary because the coroutine
+-             * might have yielded in the middle of a memory region access
+-             * waiting for an response from the peer. In that case the RCU
+-             * thread will assert because the RCU lock/unlock pair in the memory
+-             * subsystem won't happen on the same threads.
+-             */
+-            bql_unlock();
+-        }
+-
+-        qio_channel_wake_read(s->chan);
+-
+-        if (current_cpu) {
+-            bql_lock();
++            object_ref(OBJECT(s->chan));
++            aio_bh_schedule_oneshot(qemu_get_aio_context(), rp_wake_read_bh, s->chan);
++        } else {
++            qio_channel_wake_read(s->chan);
+         }
+     }
+ }

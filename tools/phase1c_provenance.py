@@ -10,6 +10,7 @@ def sources():
     paths = []
     for pattern in ['src/**/*', 'apps/**/*', 'include/**/*', 'plugins/**/*', 'designs/**/*',
                     'tests/**/*', 'tools/*.py', 'scripts/*.py', 'cmake/*.cmake',
+                    'boards/**/*', 'firmware/**/*', 'patches/**/*',
                     'CMakeLists.txt', 'CMakePresets.json', '*dependencies.lock.json']:
         paths += [p for p in ROOT.glob(pattern) if p.is_file() and '__pycache__' not in p.parts]
     return {str(p.relative_to(ROOT)): digest(p) for p in sorted(set(paths))}
@@ -70,7 +71,7 @@ def verify(build):
         path = directory(build, target)
         data = json.loads((path / 'inputs.json').read_text())
         settings = dict(s.split('=', 1) for s in data['settings'])
-        for name, key in [('build_type', 'CMAKE_BUILD_TYPE'), ('ubsan', 'VZLAB_UBSAN'), ('bench', 'VZLAB_BENCH')]:
+        for name, key in [('build_type', 'CMAKE_BUILD_TYPE'), ('ubsan', 'VZLAB_UBSAN'), ('bench', 'VZLAB_BENCH'), ('arm', 'VZLAB_ARM')]:
             require_equal(settings[name], cache.get(key, 'OFF'), 'configured Phase 1C ' + name)
         require_equal(json.loads((path / 'record.json').read_text()), verify_inputs(build, target), 'phase1c linked record ' + target)
         count += 1

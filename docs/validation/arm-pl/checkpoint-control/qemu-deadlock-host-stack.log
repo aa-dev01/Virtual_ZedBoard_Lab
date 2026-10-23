@@ -1,0 +1,68 @@
+[New LWP 157133]
+[New LWP 157132]
+[New LWP 157131]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib64/libthread_db.so.1".
+0x0000753709eeb37d in syscall () from /lib64/libc.so.6
+
+Thread 4 (Thread 0x753709d146c0 (LWP 157131) "qemu-system-aar"):
+#0  0x0000753709eeb37d in syscall () from /lib64/libc.so.6
+#1  0x000063c4a2a09fe2 in qemu_futex_wait (val=<optimized out>, f=<optimized out>) at /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/include/qemu/futex.h:47
+#2  qemu_event_wait (ev=ev@entry=0x63c4a45e60a8 <rcu_call_ready_event>) at ../src/qemu/util/event.c:162
+#3  0x000063c4a2a13b6c in call_rcu_thread (opaque=<optimized out>) at ../src/qemu/util/rcu.c:304
+#4  0x000063c4a2a084d7 in qemu_thread_start (args=0x63c4c706a630) at ../src/qemu/util/qemu-thread-posix.c:393
+#5  0x0000753709e69c19 in start_thread () from /lib64/libc.so.6
+#6  0x0000753709eed5cc in __clone3 () from /lib64/libc.so.6
+
+Thread 3 (Thread 0x7537093916c0 (LWP 157132) "qemu-system-aar"):
+#0  0x0000753709e72312 in __syscall_cancel_arch () from /lib64/libc.so.6
+#1  0x0000753709e6652c in __internal_syscall_cancel () from /lib64/libc.so.6
+#2  0x0000753709e66574 in __syscall_cancel () from /lib64/libc.so.6
+#3  0x0000753709ee0426 in ppoll () from /lib64/libc.so.6
+#4  0x000075370a045165 in g_main_context_iterate_unlocked.isra () from /lib64/libglib-2.0.so.0
+#5  0x000075370a045327 in g_main_loop_run () from /lib64/libglib-2.0.so.0
+#6  0x000063c4a28f1747 in iothread_run (opaque=0x63c4c757cc90) at ../src/qemu/iothread.c:70
+#7  0x000063c4a2a084d7 in qemu_thread_start (args=0x63c4c7163dd0) at ../src/qemu/util/qemu-thread-posix.c:393
+#8  0x0000753709e69c19 in start_thread () from /lib64/libc.so.6
+#9  0x0000753709eed5cc in __clone3 () from /lib64/libc.so.6
+
+Thread 2 (Thread 0x753708a0a6c0 (LWP 157133) "qemu-system-aar"):
+#0  0x0000753709e66aae in __lll_lock_wait () from /lib64/libc.so.6
+#1  0x0000753709e6d454 in pthread_mutex_lock@@GLIBC_2.2.5 () from /lib64/libc.so.6
+#2  0x000063c4a2a086fa in qemu_mutex_lock_impl (mutex=0x63c4a4565ce0 <bql>, file=0x63c4a2fdc648 "../src/qemu/hw/core/remote-port.c", line=816) at ../src/qemu/util/qemu-thread-posix.c:94
+#3  0x000063c4a2879474 in notify_packet (s=0x753708a0b010) at ../src/qemu/hw/core/remote-port.c:816
+#4  recv_one (can_yield=true, s=0x753708a0b010, dpkt=<optimized out>) at ../src/qemu/hw/core/remote-port.c:857
+#5  recv_one (s=0x753708a0b010, dpkt=<optimized out>, can_yield=true) at ../src/qemu/hw/core/remote-port.c:827
+#6  0x000063c4a287a780 in rp_wait_resp (s=0x753708a0b010) at ../src/qemu/hw/core/remote-port.c:170
+#7  0x000063c4a287a87a in sync_timer_hit (opaque=<optimized out>) at ../src/qemu/hw/core/remote-port.c:290
+#8  0x000063c4a21c654a in ptimer_trigger (s=0x63c4c998ae10) at ../src/qemu/hw/core/ptimer.c:48
+#9  ptimer_tick (opaque=opaque@entry=0x63c4c998ae10) at ../src/qemu/hw/core/ptimer.c:195
+#10 0x000063c4a2a20687 in timerlist_run_timers (timer_list=0x63c4c71290a0) at ../src/qemu/util/qemu-timer.c:563
+#11 0x000063c4a2a20805 in timerlist_run_timers (timer_list=<optimized out>) at ../src/qemu/util/qemu-timer.c:500
+#12 0x000063c4a2557b80 in icount_notify_aio_contexts () at ../src/qemu/accel/tcg/tcg-accel-ops-icount.c:73
+#13 0x000063c4a25585c6 in rr_cpu_thread_fn (arg=<optimized out>) at ../src/qemu/accel/tcg/tcg-accel-ops-rr.c:251
+#14 0x000063c4a2a084d7 in qemu_thread_start (args=0x63c4c98e8f50) at ../src/qemu/util/qemu-thread-posix.c:393
+#15 0x0000753709e69c19 in start_thread () from /lib64/libc.so.6
+#16 0x0000753709eed5cc in __clone3 () from /lib64/libc.so.6
+
+Thread 1 (Thread 0x753709d18600 (LWP 157130) "qemu-system-aar"):
+#0  0x0000753709eeb37d in syscall () from /lib64/libc.so.6
+#1  0x000063c4a2a09fe2 in qemu_futex_wait (val=<optimized out>, f=<optimized out>) at /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/include/qemu/futex.h:47
+#2  qemu_event_wait (ev=ev@entry=0x63c4c7129100) at ../src/qemu/util/event.c:162
+#3  0x000063c4a2a1f9c9 in qemu_clock_enable (type=type@entry=QEMU_CLOCK_VIRTUAL, enabled=enabled@entry=false) at ../src/qemu/util/qemu-timer.c:168
+#4  0x000063c4a2490ebd in pause_all_vcpus () at ../src/qemu/system/cpus.c:646
+#5  0x000063c4a249106d in do_vm_stop (state=state@entry=RUN_STATE_PAUSED, send_stop=send_stop@entry=true) at ../src/qemu/system/cpus.c:304
+#6  0x000063c4a2491395 in vm_stop (state=state@entry=RUN_STATE_PAUSED) at ../src/qemu/system/cpus.c:766
+#7  0x000063c4a217d7c1 in gdb_chr_event (event=<optimized out>, opaque=<optimized out>) at ../src/qemu/gdbstub/system.c:100
+#8  gdb_chr_event (opaque=0x63c4a4540a80 <gdbserver_state>, event=<optimized out>) at ../src/qemu/gdbstub/system.c:85
+#9  0x000063c4a296dbbc in tcp_chr_new_client (chr=0x63c4c7584960, sioc=0x63c4c7129e30) at ../src/qemu/chardev/char-socket.c:926
+#10 0x000063c4a28d1b34 in qio_net_listener_channel_func (ioc=<optimized out>, condition=<optimized out>, opaque=<optimized out>) at ../src/qemu/io/net-listener.c:79
+#11 0x000075370a040f64 in g_main_context_dispatch_unlocked.lto_priv () from /lib64/libglib-2.0.so.0
+#12 0x000075370a041225 in g_main_context_dispatch () from /lib64/libglib-2.0.so.0
+#13 0x000063c4a2a1d3b0 in glib_pollfds_poll () at ../src/qemu/util/main-loop.c:290
+#14 os_host_main_loop_wait (timeout=<optimized out>) at ../src/qemu/util/main-loop.c:313
+#15 main_loop_wait (nonblocking=nonblocking@entry=0) at ../src/qemu/util/main-loop.c:592
+#16 0x000063c4a24b3a8b in qemu_main_loop () at ../src/qemu/system/runstate.c:903
+#17 0x000063c4a297727c in qemu_default_main (opaque=opaque@entry=0x0) at ../src/qemu/system/main.c:50
+#18 0x000063c4a213e1f8 in main (argc=<optimized out>, argv=<optimized out>) at ../src/qemu/system/main.c:93
+[Inferior 1 (process 157130) detached]

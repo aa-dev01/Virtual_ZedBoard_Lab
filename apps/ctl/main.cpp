@@ -14,19 +14,40 @@ uint64_t number(const std::string& text) {
 int main(int argc,char** argv) {
     try {
         std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",worker=VZLAB_WORKER,model=VZLAB_WORKER_MODEL;
+        vzlab::control::ArmConfig arm;
+#ifdef VZLAB_ARM_ENABLED
+        arm.qemu=VZLAB_QEMU;arm.firmware=VZLAB_ARM_FIRMWARE;arm.hardware=VZLAB_ARM_HARDWARE;
+#endif
+        [[maybe_unused]] bool model_given=false;
         std::vector<std::string> arguments;
         for(int n=1;n<argc;++n) {
             std::string arg=argv[n];
+            if(arg=="--arm") {arm.enabled=true;continue;}
+            if(arg=="--qemu" || arg=="--firmware" || arg=="--hardware" || arg=="--arm-evidence") {
+                if(++n==argc)throw vzlab::ipc::Error("missing ARM option value");
+                (arg=="--qemu"?arm.qemu:arg=="--firmware"?arm.firmware:arg=="--hardware"?arm.hardware:arm.evidence)=argv[n];continue;
+            }
             if(arg=="--socket" || arg=="--worker" || arg=="--model") {
                 if(++n==argc) throw vzlab::ipc::Error("missing option value");
+                if(arg=="--model")model_given=true;
                 (arg=="--socket"?socket:arg=="--worker"?worker:model)=argv[n];
             } else arguments.push_back(arg);
         }
         if(arguments.empty() || arguments[0]=="--help") {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
+                "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve\n"
                 "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
         }
-        if(arguments[0]=="serve") return vzlab::control::supervise(socket,worker,model);
+        if(arguments[0]=="serve") {
+            if(arm.enabled) {
+#ifdef VZLAB_ARM_ENABLED
+                if(!model_given)model=VZLAB_ARM_MODEL;
+#else
+                throw vzlab::ipc::Error("ARM/PL is optional; explicitly bootstrap and enable VZLAB_ARM");
+#endif
+            }
+            return vzlab::control::supervise(socket,worker,model,arm);
+        }
         const std::map<std::string,vzlab::ipc::Op> operations{{"status",vzlab::ipc::Op::status},{"inputs",vzlab::ipc::Op::inputs},
             {"pause",vzlab::ipc::Op::pause},{"resume",vzlab::ipc::Op::resume},{"step",vzlab::ipc::Op::step},
             {"advance",vzlab::ipc::Op::advance},{"restart",vzlab::ipc::Op::restart},{"shutdown",vzlab::ipc::Op::shutdown},{"stop",vzlab::ipc::Op::server_stop},{"sda-drive",vzlab::ipc::Op::sda_drive}};
@@ -46,8 +67,9 @@ int main(int argc,char** argv) {
             }
         }
         if(snapshot_ready) {
-            std::cout<<"snapshot state="<<snapshot.state<<" time_ps="<<snapshot.time_ps<<" pid="<<snapshot.worker_pid<<" telemetry="<<snapshot.telemetry<<" dropped="<<snapshot.dropped<<'\n';
+            std::cout<<"snapshot state="<<snapshot.state<<" time_ps="<<snapshot.time_ps<<" pid="<<snapshot.worker_pid<<" mode="<<snapshot.mode<<" qemu_pid="<<snapshot.qemu_pid<<" telemetry="<<snapshot.telemetry<<" dropped="<<snapshot.dropped<<'\n';
             for(size_t n=0;n<snapshot.signals.size();++n) std::cout<<"signal="<<n<<" bits="<<snapshot.signals[n].bits<<" x="<<snapshot.signals[n].x<<" z="<<snapshot.signals[n].z<<'\n';
+            if(*snapshot.diagnostic)std::cout<<"diagnostic: "<<snapshot.diagnostic<<'\n';
         }
         if(*reply.diagnostic) std::cerr<<reply.diagnostic<<'\n';
         return reply.status?vzlab::ipc::again==reply.status?2:1:0;

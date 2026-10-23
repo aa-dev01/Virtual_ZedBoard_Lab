@@ -11,6 +11,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(VZLAB_UBSAN "Instrument project code and generated model with UBSan" OFF)
 option(VZLAB_VHDL "Build the pinned GHDL fixture ingestion/qualification slice" OFF)
+option(VZLAB_ARM "Build optional pinned Phase 2A ARM/Remote-Port integration" OFF)
 if(VZLAB_UBSAN)
   add_compile_options(-fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   add_link_options(-fsanitize=undefined -fno-sanitize-recover=all)
@@ -111,6 +112,9 @@ endif()
 include(cmake/Ipc.cmake)
 include(cmake/Desktop.cmake)
 include(cmake/Phase1cReceipts.cmake)
+if(VZLAB_ARM)
+  include(cmake/Arm.cmake)
+endif()
 
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/build-provenance.txt" CONTENT
   "Project: ${PROJECT_VERSION}\nC++: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}\nCMake: ${CMAKE_VERSION}\nSystemC: 3.0.2, C++${SystemC_CXX_STANDARD}\nVerilator: ${VZLAB_VERILATOR_VERSION}\nBuild type: ${CMAKE_BUILD_TYPE}\nUBSan: ${VZLAB_UBSAN}\nDependency lock: ${CMAKE_SOURCE_DIR}/dependencies.lock.json\n")

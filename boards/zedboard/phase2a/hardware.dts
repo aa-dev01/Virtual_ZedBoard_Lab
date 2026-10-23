@@ -1,0 +1,45 @@
+/dts-v1/;
+// Emulator hardware description for -hw-dtb, NOT a Linux guest DT.
+// Project-owned minimal direct-entry fixture. RP channel/wire identities follow
+// pinned qemu-devicetrees/zynq-pl-remoteport.dtsi; unused PS devices are absent.
+/ {
+    compatible = "vzlab,zedboard-direct-elf-v1", "xlnx,zynq-7000";
+    #address-cells = <1>; #size-cells = <1>;
+    memory@0 { device_type = "memory"; compatible = "qemu:memory-region";
+        qemu,ram = <1>; reg = <0 0x08000000>;
+        reg-extended = <&system_memory 0 0x08000000>; };
+    system_memory: amba {
+    compatible = "qemu:system-memory"; #address-cells = <1>; #size-cells = <1>;
+    cpus { #address-cells = <1>; #size-cells = <0>;
+        cpu0: cpu@0 { device_type = "cpu"; compatible = "arm,cortex-a9";
+            reg = <0>; #interrupt-cells = <1>; interrupt-controller; };
+    };
+    intc: interrupt-controller@f8f01000 {
+        compatible = "arm,cortex-a9-gic";
+        #interrupt-cells = <3>; interrupt-controller;
+        reg = <0xf8f01000 0x1000>, <0xf8f00100 0x100>;
+        interrupt-parent = <&cpu0>; interrupts = <0 1>;
+        num-cpu = <1>; num-irq = <96>;
+    };
+    slcr: slcr@f8000000 { compatible = "xlnx,zynq-slcr";
+        reg = <0xf8000000 0x1000>; #gpio-cells = <1>; gpio-controller;
+        vzlab-fixed-fclk = <1>; };
+    uart0: uart@e0000000 { compatible = "xlnx,xuartps";
+        reg = <0xe0000000 0x1000>; clock-frequency = <50000000>;
+        interrupt-parent = <&intc>; interrupts = <0 27 4>; };
+    cosim: cosim@0 { compatible = "remote-port";
+        sync = <1>; sync-quantum = <1000>;
+    };
+    gp0@40000000 { compatible = "remote-port-memory-master";
+        remote-ports = <&cosim 7>; reg = <0x40000000 0x40000000>; };
+    irqf2p { compatible = "remote-port-gpio";
+        remote-ports = <&cosim 9>; num-gpios = <1>;
+        interrupt-parent = <&intc>; interrupts = <0 29 4>; };
+    fabric-resets { compatible = "remote-port-gpio";
+        remote-ports = <&cosim 10>; num-gpios = <17>;
+        gpios = <&slcr 2 &slcr 3 &slcr 4 &slcr 5 &slcr 6 &slcr 7
+                 &slcr 8 &slcr 9 &slcr 10 &slcr 11 &slcr 12 &slcr 13
+                 &slcr 14 &slcr 15 &slcr 16 &slcr 17 &slcr 18>;
+    };
+    };
+};
