@@ -10,6 +10,7 @@ foreach(target vzlab-plsim vzlabctl vzlab_bench_native vzlab_bench_broken vzlab-
       --build "${CMAKE_BINARY_DIR}" --target "${target}" --compiler "${CMAKE_CXX_COMPILER}"
       --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}" --setting "bench=${VZLAB_BENCH}"
       --setting "arm=${VZLAB_ARM}"
+      --setting "linux=${VZLAB_LINUX}"
       --setting "cxx_flags=${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${build_upper}}"
       --setting "executable_link_flags=${CMAKE_EXE_LINKER_FLAGS} ${CMAKE_EXE_LINKER_FLAGS_${build_upper}}"
       --setting "module_link_flags=${CMAKE_MODULE_LINKER_FLAGS} ${CMAKE_MODULE_LINKER_FLAGS_${build_upper}}"

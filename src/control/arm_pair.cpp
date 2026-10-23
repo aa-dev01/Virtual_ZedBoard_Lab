@@ -47,6 +47,15 @@ Fd ArmPair::start(uint64_t generation){
         "-qmp","unix:"+(runtime_/"qmp").string()+",server=on,wait=off",
         "-gdb","unix:"+(runtime_/"gdb").string()+",server=on,wait=off",
         "-global","xilinx-zynq_slcr.vzlab-fixed-fclk=on"};
+    if(config_.linux_profile) {
+        // Actual QEMU generic loaders populate non-overlapping guest RAM;
+        // the directly entered ELF shim establishes the ARM Linux protocol.
+        for(const auto& [file,address]:std::vector<std::pair<std::filesystem::path,const char*>>{
+                {config_.kernel,"0x00008000"},{config_.initramfs,"0x04000000"},{config_.guest_dtb,"0x06000000"}}) {
+            if(file.string().find(',')!=std::string::npos) throw Error("Linux image path cannot contain QEMU option separator");
+            args.insert(args.end(),{"-device","loader,file="+file.string()+",addr="+address+",force-raw=on"});
+        }
+    }
     std::vector<char*> raw;for(auto& a:args)raw.push_back(a.data());raw.push_back(nullptr);
     posix_spawn_file_actions_t actions;posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_adddup2(&actions,uw.value,STDOUT_FILENO);posix_spawn_file_actions_adddup2(&actions,ew.value,STDERR_FILENO);
@@ -58,7 +67,7 @@ Fd ArmPair::start(uint64_t generation){
     const int rc=posix_spawn(&pid_,config_.qemu.c_str(),&actions,&attr,raw.data(),env.data());
     posix_spawnattr_destroy(&attr);posix_spawn_file_actions_destroy(&actions);
     if(rc){pid_=-1;throw Error("QEMU spawn failed: "+std::to_string(rc));}
-    uart_=std::move(ur);error_=std::move(er);uart_tail_.clear();error_tail_.clear();pending_.clear();captured_=0;boot_started_=false;
+    uart_=std::move(ur);error_=std::move(er);uart_tail_.clear();error_tail_.clear();verdict_.clear();pending_.clear();captured_=0;boot_started_=false;
     pidfd_=Fd(static_cast<int>(syscall(SYS_pidfd_open,pid_,0)));if(!pidfd_)throw Error("QEMU pidfd unavailable");
     std::cout<<"qemu_started pid="<<pid_<<" generation="<<generation<<" gdb="<<(runtime_/"gdb")<<std::endl;
     if(!evidence_.empty()){std::ofstream f(evidence_/"qemu-command.txt");for(const auto& a:args)f<<a<<'\n';}
@@ -123,6 +132,17 @@ void ArmPair::collect(){
     auto drain=[&](Fd& fd,std::string& tail,const char* name){if(!fd)return;char buf[512];for(unsigned batch=0;batch<4;++batch){const auto n=read(fd.value,buf,sizeof(buf));if(n<=0){if(!n)fd=Fd{};break;}tail.append(buf,size_t(n));if(tail.size()>2048)tail.erase(0,tail.size()-2048);
         if(!evidence_.empty() && captured_<1048576){std::ofstream f(evidence_/name,std::ios::app);const auto len=std::min(size_t(n),1048576-captured_);f.write(buf,ssize_t(len));captured_+=len;}}};
     drain(uart_,uart_tail_,"uart.log");drain(error_,error_tail_,"qemu.log");
+    if(config_.linux_profile) {
+        // Retain a bounded result independently of the rolling console tail.
+        // A guest failure is a guest diagnostic, not a fabricated worker fault.
+        const auto failed=uart_tail_.rfind("VZLAB FAIL LINUX-UIO");
+        const auto passed=uart_tail_.rfind("VZLAB PASS LINUX-UIO");
+        const auto panic=uart_tail_.rfind("Kernel panic");
+        if(panic!=std::string::npos)verdict_="VZLAB FAIL LINUX-UIO: "+uart_tail_.substr(panic,135);
+        else if(failed!=std::string::npos)verdict_=uart_tail_.substr(failed,170);
+        else if(passed!=std::string::npos && !verdict_.starts_with("VZLAB FAIL"))verdict_=uart_tail_.substr(passed,170);
+        if(const auto end=verdict_.find_first_of("\r\n");end!=std::string::npos)verdict_.resize(end);
+    }
 }
 void ArmPair::stop() noexcept{
     if(pid_>0){kill(pid_,SIGTERM);kill(pid_,SIGCONT);if(!pidfd_ || !ipc::wait(pidfd_.value,200))kill(pid_,SIGKILL);int status{};while(waitpid(pid_,&status,0)<0 && errno==EINTR){};collect();std::cout<<"qemu_reaped pid="<<pid_<<" wait_status="<<status<<std::endl;}

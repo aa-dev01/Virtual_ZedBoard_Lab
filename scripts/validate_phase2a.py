@@ -7,9 +7,9 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tools'))
 from phase1c_provenance import sources
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--profiles',nargs='+',default=['vhdl-debug','vhdl-release','vhdl-ubsan']);p.add_argument('--output',type=Path,required=True);p.add_argument('--skip-gui',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--profiles',nargs='+',default=['vhdl-debug','vhdl-release','vhdl-ubsan']);p.add_argument('--output',type=Path,required=True);p.add_argument('--skip-gui',action='store_true');p.add_argument('--linux',action='store_true',help='Also qualify the optional Phase 2B Linux profile');a=p.parse_args()
     out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
-    record=dict(status='running',baseline='954f0a06c24150e614d0d9804f65b625a57e1664',source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),source_sha256=sources(),profiles={},commands=[])
+    record=dict(status='running',baseline='75b48b81f7fe23893f6fb6d982e1e7a7fa7311e4'if a.linux else'954f0a06c24150e614d0d9804f65b625a57e1664',source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),source_sha256=sources(),profiles={},commands=[])
     def save():(out/'results.json').write_text(json.dumps(record,indent=2)+'\n')
     def run(cmd,path,env=None,timeout=1200):
         cmd=list(map(str,cmd));path=out/path;path.parent.mkdir(parents=True,exist_ok=True);start=time.monotonic()
@@ -30,16 +30,27 @@ def main():
         old_names={t.get('name')for t in old.findall('testcase')};assert len(old_names)==108
         reviewed=ET.parse(ROOT/'docs/validation/arm-pl/final-current/vhdl-debug/tests.xml').getroot()
         reviewed_names={t.get('name')for t in reviewed.findall('testcase')};assert len(reviewed_names)==124
+        hardened=ET.parse(ROOT/'docs/validation/arm-pl/control-hardening/final/vhdl-debug/tests.xml').getroot()
+        hardened_names={t.get('name')for t in hardened.findall('testcase')};assert len(hardened_names)==130
+        if a.linux:
+            run(['python3','scripts/bootstrap_linux.py','--verify-only','--verify-sources'],Path('linux-dependency-verification.log'))
+            shutil.copyfile(ROOT/'.deps/phase2b/receipt.json',out/'linux-dependencies.json')
+            shutil.copyfile(ROOT/'.deps/phase2b/install/kernel.config',out/'linux-kernel.config')
+            for f in (ROOT/'.deps/phase2b/logs').glob('*.log'):shutil.copyfile(f,out/('linux-'+f.name))
+            run(['rpm','-q','bc','flex','bison','openssl-devel'],Path('linux-host-packages.log'))
         for profile in a.profiles:
             dest=out/profile;dest.mkdir();b=ROOT/'build'/profile
             env={**os.environ,'VZLAB_ARM_TEST_OUTPUT':str(dest/'arm')}
-            run(['cmake','--preset',profile,'-DVZLAB_ARM=ON','-DVZLAB_BENCH=ON'],Path(profile)/'configure.log')
+            if a.linux:env['VZLAB_LINUX_TEST_OUTPUT']=str(dest/'linux')
+            run(['cmake','--preset',profile,'-DVZLAB_ARM=ON','-DVZLAB_BENCH=ON','-DVZLAB_LINUX='+('ON'if a.linux else'OFF')],Path(profile)/'configure.log')
             run(['cmake','--build','--preset',profile],Path(profile)/'build.log')
             run(['ctest','--preset',profile,'--output-junit',str(dest/'tests.xml')],Path(profile)/'tests.log',env=env,timeout=600)
             suite=ET.parse(dest/'tests.xml').getroot();names={t.get('name')for t in suite.findall('testcase')}
             assert old_names<=names,'prior Phase 1C test removed';assert int(suite.get('failures'))==0
             assert reviewed_names<=names,'reviewed Phase 2A test removed'
+            assert hardened_names<=names,'reviewed hardening test removed'
             result=dict(tests=int(suite.get('tests')),failures=0,previous_tests_preserved=108,reviewed_tests_preserved=124)
+            result['hardened_tests_preserved']=130
             control_tests={name for name in names if name.startswith(('control.','arm.control-'))}
             result['control_hardening_tests']=sorted(control_tests)
             result['control_hardening_artifacts_sha256']={name:sha(b/name)for name in('vzlab-control-failure-tests','vzlab-control-failure-asan','vzlab-arm-controls')if(b/name).is_file()}
@@ -50,6 +61,14 @@ def main():
                 run(['python3','tests/arm/pair.py','--build',b,'--case','gdb'],Path(profile)/f'gdb-repeat-{repeat}.log',env=extra_env,timeout=30)
             for tool in ('phase1c_provenance.py','arm_provenance.py'):
                 run(['python3',ROOT/'tools'/tool,'verify','--build',b],Path(profile)/(tool+'.log'))
+            if a.linux:
+                run(['python3','tools/linux_provenance.py','verify','--build',b],Path(profile)/'linux-provenance.log')
+                for directory in ('linux_receipts','linux_generated'):
+                    for f in (b/directory).rglob('*'):
+                        if f.is_file()and f.suffix in('.json','.dts','.h','.vhd','.cpp'):
+                            target=dest/directory/f.relative_to(b/directory);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(f,target)
+                result['linux']={str(f.relative_to(dest/'linux')):json.loads(f.read_text())for f in(dest/'linux').rglob('results.json')}
+                assert len(result['linux'])==7,'missing Linux functional/control evidence'
             run(['python3','tools/plugin_provenance.py','verify','--build',b,'--output',b/'public_plugins/manifest.json'],Path(profile)/'public-plugins-provenance.log')
             for directory in ('arm_receipts','phase1c_receipts','arm_generated','bench_generated'):
                 for f in (b/directory).rglob('*'):
@@ -76,6 +95,9 @@ def main():
                 run(['python3','scripts/validate_gui.py','--build',b,'--output',dest/'gui-pl-only'],Path(profile)/'gui-pl-validation.log',timeout=90)
                 run(['python3','scripts/validate_arm_gui.py','--build',b,'--output',dest/'gui-arm'],Path(profile)/'gui-arm-validation.log',timeout=90)
                 result['gui_arm']=json.loads((dest/'gui-arm/results.json').read_text());result['gui_pl_only']=json.loads((dest/'gui-pl-only/results.json').read_text())
+                if a.linux:
+                    run(['python3','scripts/validate_linux_gui.py','--build',b,'--output',dest/'gui-linux'],Path(profile)/'gui-linux-validation.log',timeout=240)
+                    result['gui_linux']=json.loads((dest/'gui-linux/results.json').read_text())
             record['profiles'][profile]=result;save();print(profile,result['tests'],'tests passed; IRQ observations',len(measured),flush=True)
         run(['python3','scripts/validate_control_hardening.py','--build',ROOT/'build'/a.profiles[0],
              '--output',out/'reviewed-negative-controls'],Path('reviewed-negative-controls.log'),timeout=120)
@@ -86,11 +108,16 @@ def main():
         assert len({x['firmware.elf']for x in identities.values()})==1,'firmware ELF is not reproducible across equivalent builds'
         assert len({x['hardware.dtb']for x in identities.values()})==1,'hardware DTB differs across builds'
         record['reproducible_boot_artifacts']=identities
+        if a.linux:
+            linux_ids={profile:json.loads((out/profile/'linux_generated/receipt.json').read_text())['artifacts_sha256']for profile in a.profiles}
+            for name in ('boot.elf','init','initramfs.cpio.gz','guest.dtb','guest-bad-irq.dtb','guest-bad-mmio.dtb','hardware.dtb'):
+                assert len({v[name]for v in linux_ids.values()})==1,('Linux boot asset differs across equivalent profiles',name)
+            record['reproducible_linux_artifacts']=linux_ids
         assert sources()==record['source_sha256'],'source changed during evidence run'
         record['status']='incomplete-gui-not-run'if a.skip_gui else'passed';save()
         # Integrity inventory of this completed attempt, including XML/screenshots.
         (out/'evidence-sha256.json').write_text(json.dumps({str(f.relative_to(out)):sha(f)for f in sorted(out.rglob('*'))if f.is_file()and'work'not in f.relative_to(out).parts},indent=2)+'\n')
-        print('Phase 2A evidence:',out,flush=True)
+        print('Phase 2B evidence:'if a.linux else'Phase 2A evidence:',out,flush=True)
     except BaseException as e:
         record['status']='failed';record['failure']=str(e);save();raise
 if __name__=='__main__':main()

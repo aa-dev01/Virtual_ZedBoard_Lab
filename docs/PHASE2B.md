@@ -24,6 +24,9 @@ QEMU still directly enters a project ELF bootshim in the qualified generic
 machine. The shim initializes the **real** SLCR with the supported fixed IO PLL /
 FCLK0 constants, level shifters and active-low fabric reset, initializes UART,
 checks RTL reset/ID and enters the raw Linux Image under the ARM boot protocol.
+SLCR stays unlocked under the existing fixed-profile guard: unexpected kernel
+clock-control writes therefore diagnose rather than being ignored as locked.
+The guest DT deliberately exposes no dynamic SLCR clock provider.
 No shadow SLCR, forced readback, arbitrary startup delay, clock-driver emulation
 or general ps7_init/physical DDR/PLL-lock claim is permitted.
 
@@ -57,6 +60,13 @@ dedicated IRQ; userspace reads its event count, disables the RTL source, writes
 W1C ACK, verifies deassertion, then reenables UIO and rearms the source. Repeated
 delivery must have consecutive counts and no extra event after deassertion.
 No raw guest-RAM pointers or emulated-success host registers are introduced.
+The pinned UIO physical mapping uses `pgprot_noncached` in `drivers/uio/uio.c`;
+the userspace barriers/readbacks complement this ARM I/O mapping. Guest UART
+records eight consecutive event counts and verifies no extra event while masked
+or after ACK. The negative MMIO guest DT maps 0x43c01000 (unmapped GP0), requiring
+an actual decode error and a caught SIGBUS `MMIO_BUS` diagnosis. The negative IRQ
+guest DT uses SPI30; `IRQ_ROUTE` requires an asserted RTL source, enabled status,
+counter progress and a working monotonic timer, plus host pin/transport evidence.
 
 PID1 mounts proc/sysfs/devtmpfs, runs ID/version/reset/GPIO/counter/IRQ assertions,
 emits a machine-readable UART PASS/FAIL record, and continues reading real RTL
@@ -93,3 +103,56 @@ new peripheral families remain deferred.
 - [UIO dedicated IRQ contract](https://docs.kernel.org/driver-api/uio-howto.html).
 - [Bootlin published toolchains](https://toolchains.bootlin.com/).
 The exact selected kernel/QEMU sources are the implementation-level reference.
+
+## Build, launch and direct debugging
+
+```bash
+sudo dnf install bc flex bison openssl-devel
+python3 scripts/bootstrap.py --jobs 4
+python3 scripts/bootstrap_arm.py --jobs 4
+python3 scripts/bootstrap_linux.py --jobs 6
+python3 scripts/bootstrap_linux.py --verify-only --verify-sources
+python3 scripts/bootstrap_desktop.py --jobs 4 # optional display target
+cmake --preset vhdl-debug -DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_BENCH=ON
+cmake --build --preset vhdl-debug
+ctest --preset vhdl-debug
+# All historical + Linux gates, three profiles, three GUI modes and PL-only:
+python3 scripts/validate_linux.py --output docs/validation/linux/final
+```
+
+Linux bootstrap reconstructs verified archives and cleans old kernel objects
+before rebuilding, so edited dependency sources cannot be blessed as the pin.
+Normal configure verifies installed images and the SDK compiler/header/static
+library inputs; explicit `--verify-sources` also rehashes complete dependency
+trees. No configure/build downloads occur. Licenses, SDK build source/tag/commit,
+configs and exact compiler/build commands are in the lock/receipts.
+
+```bash
+./build/vhdl-debug/vzlabctl --socket /tmp/vzlinux.sock --linux serve
+./build/vhdl-debug/vzlab-bench --socket /tmp/vzlinux.sock # separate terminal
+./build/vhdl-debug/vzlabctl --socket /tmp/vzlinux.sock resume
+# pause, inputs SWITCHES BUTTONS, restart, shutdown and stop retain existing semantics
+gdb -q .deps/phase2b/install/vmlinux
+# GDB: target remote /tmp/vzarm-<current>/gdb  (printed by the supervisor)
+# GDB: info registers pc cpsr; x/i $pc; continue
+```
+
+The kernel retains symbols, without DWARF debug info; this example qualifies a
+real halt/register/instruction inspection, not source-level guest debugging.
+`--arm` still selects the old bare-metal profile. Linux/ARM both retain IPC mode
+1 and the existing layout: signal meanings and lifecycle are the same; bounded
+diagnostics identify the Linux profile and latch guest results independently of
+the rolling UART tail. No native pointer or kernel object is placed in IPC.
+
+The Bootlin SDK is GCC 14.3.0, binutils 2.43.1, musl 1.2.5 and GDB 15.2;
+its retained README/buildroot.config specifies the source reproduction tag
+`toolchains.bootlin.com-2025.08.1` of bootlin/buildroot-toolchains. The kernel
+fragment enables COMPILE_TEST solely to expose the otherwise hidden global-timer
+driver option on the generic UP DT platform; the generated configuration is
+retained and checked. This does not instantiate additional hardware or enable
+the Zynq SLCR clock driver.
+The Linux hardware profile declares Cortex-A9 r3p0 MIDR 0x413fc090, matching
+the pinned fork's Zynq machine revision constant. The generic CPU default r0p0
+is rejected by Linux's global-timer driver (erratum 740657); the first retained
+boot probe diagnosed that failure. This is a documented CPU profile property,
+not a kernel workaround or a change to the qualified bare-metal profile.

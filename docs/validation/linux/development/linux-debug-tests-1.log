@@ -1,0 +1,37 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug
+    Start 131: linux.boot
+    Start 132: linux.broken-mmio
+    Start 133: linux.broken-irq
+    Start 134: linux.control-ordering
+1/8 Test #132: linux.broken-mmio ................***Failed    9.51 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/boot.py", line 46, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/boot.py", line 12, in main
+    boot=s.boot(expected);uart=s.uart()
+         ^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 39, in boot
+    assert expect is None,'deliberate defect passed Linux';return time.monotonic()-start
+           ^^^^^^^^^^^^^^
+AssertionError: deliberate defect passed Linux
+
+    Start 135: linux.control-startup-rollback
+2/8 Test #131: linux.boot .......................   Passed    9.67 sec
+    Start 136: linux.lifecycle
+3/8 Test #134: linux.control-ordering ...........   Passed    9.68 sec
+    Start 137: linux.gdb
+4/8 Test #133: linux.broken-irq .................   Passed   10.66 sec
+    Start 138: linux.build-provenance
+5/8 Test #138: linux.build-provenance ...........   Passed    9.17 sec
+6/8 Test #137: linux.gdb ........................   Passed   18.04 sec
+7/8 Test #135: linux.control-startup-rollback ...   Passed   28.00 sec
+8/8 Test #136: linux.lifecycle ..................   Passed   37.57 sec
+
+88% tests passed, 1 tests failed out of 8
+
+Total Test time (real) =  47.24 sec
+
+The following tests FAILED:
+	132 - linux.broken-mmio (Failed)
+Errors while running CTest
