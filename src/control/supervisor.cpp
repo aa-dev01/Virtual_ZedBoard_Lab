@@ -34,6 +34,20 @@ public:
     }
     ~Supervisor() { stop_child(); ::unlink(path_.c_str()); sigprocmask(SIG_SETMASK,&old_mask_,nullptr); }
     void start() {
+        // A generation is not usable until every setup step succeeds. This
+        // rollback also covers caught restart failures, where no destructor runs.
+        try { start_pair(); }
+        catch(...) {
+            stop_child();
+            if(shared_.memory) store(shared_.region().alive,0);
+            shared_=Shared{};
+            snapshot_={}; snapshot_.generation=generation_;
+            snapshot_.state=State::exited; snapshot_.mode=arm_?1:0;
+            throw; // retain the original setup diagnostic
+        }
+    }
+private:
+    void start_pair() {
         generation_=ipc::generation(); next_id_=1; serial_=0; shared_=create_shared(generation_,1);
         Fd remote; if(arm_) remote=arm_->start(generation_);
         int pair[2]; if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) throw Error("worker socketpair failed");
@@ -54,6 +68,7 @@ public:
         const int result=posix_spawn(&pid_,worker_.c_str(),&actions,&attr,args.data(),env.data());
         posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attr);
         if(result) { pid_=-1; throw Error("cannot spawn simulation worker: "+std::to_string(result)); }
+        std::cout<<"worker_spawned pid="<<pid_<<" generation="<<generation_<<std::endl;
         log_=std::move(log_read); log_tail_.clear(); log_forwarded_=0;
         parent_=std::move(parent); pidfd_=Fd(static_cast<int>(syscall(SYS_pidfd_open,pid_,0)));
         if(!pidfd_) { stop_child(); throw Error("pidfd_open is required for confirmed worker lifetime"); }
@@ -63,6 +78,7 @@ public:
         if(arm_) {arm_->ready();snapshot_.mode=1;snapshot_.qemu_pid=arm_->pid();}
         std::cout<<"worker_started pid="<<pid_<<" generation="<<generation_<<std::endl;
     }
+public:
     int run() {
         start(); bool finish=false;
         while(!finish) {
@@ -98,7 +114,16 @@ public:
         return 0;
     }
 private:
+#ifdef VZLAB_CONTROL_TESTS
+    friend struct SupervisorTest;
+#endif
     void flush(Peer& peer) { while(!peer.output.empty() && ipc::send(peer.socket.value,peer.output.front())) peer.output.pop_front(); }
+    void reply_to(size_t n,const Message& reply) {
+        // Loss reconciliation may close this slot while flushing other outcomes.
+        // Never keep a Peer reference across that operation.
+        if(!peers_[n]) return;
+        peers_[n]->output.push_back(reply); flush(*peers_[n]);
+    }
     void accept_peer() {
         Fd socket(accept4(listener_.value,nullptr,nullptr,SOCK_CLOEXEC|SOCK_NONBLOCK)); if(!socket) return;
         size_t index=0; while(index<peers_.size() && peers_[index]) ++index;
@@ -117,7 +142,6 @@ private:
         peers_[n].reset();
     }
     bool handle(size_t n,Message request) {
-        auto& peer=*peers_[n];
         Message reply=request; reply.generation=generation_; reply.kind=Kind::completed;
         reply.time_ps=snapshot_.time_ps; reply.boundary=snapshot_.boundary;
         if(request.kind!=Kind::request || !request.request_id) reply.status=Status::invalid;
@@ -136,13 +160,23 @@ private:
             reply.extra=generation_;
             // This connection receives a final response where possible. EOF is
             // an explicit session-loss outcome for every other old request.
-            try { ipc::send(peer.socket.value,reply); } catch(...) {}
+            if(peers_[n]) try { ipc::send(peers_[n]->socket.value,reply); } catch(...) {}
             lose_clients("cold restart or supervisor shutdown"); return !restart;
         } else if(pid_<0) {
             reply.status=Status::lost; std::snprintf(reply.diagnostic,sizeof(reply.diagnostic),"%s",snapshot_.diagnostic);
         } else {
             auto slot=std::find_if(pending_.begin(),pending_.end(),[](auto& p){return !p;});
-            if(slot==pending_.end() || peer.output.size()+2*peer.pending>=60 || next_id_==UINT64_MAX || full(shared_.region().commands)) reply.status=Status::again;
+            // A platform mode effect spans QEMU confirmation and a worker
+            // completion. Keep the barrier even if its originating client left.
+            // Rejections occur BEFORE either a QEMU effect or worker admission.
+            const bool platform_control=request.op==Op::pause || request.op==Op::resume || request.op==Op::shutdown;
+            const bool transition_pending=arm_ && platform_control && std::any_of(pending_.begin(),pending_.end(),[](const auto& p){
+                return p && (p->op==Op::pause || p->op==Op::resume || p->op==Op::shutdown);
+            });
+            if(slot==pending_.end() || peers_[n]->output.size()+2*peers_[n]->pending>=60 || next_id_==UINT64_MAX || full(shared_.region().commands) || transition_pending) {
+                reply.status=Status::again;
+                if(transition_pending) std::snprintf(reply.diagnostic,sizeof(reply.diagnostic),"ARM platform transition pending; no effects admitted; retry explicitly after its completion");
+            }
             else {
                 if(arm_ && (request.op==Op::pause || request.op==Op::resume)) {
                     try {if(request.op==Op::pause)arm_->pause();else arm_->resume();}
@@ -152,16 +186,16 @@ private:
                         std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",why.c_str());
                         lose_clients(why,false);reply.status=Status::lost;
                         std::snprintf(reply.diagnostic,sizeof(reply.diagnostic),"%s",why.c_str());
-                        peer.output.push_back(reply);flush(peer);return false;
+                        reply_to(n,reply);return false;
                     }
                 }
                 request.command_id=next_id_++; request.generation=generation_;
                 if(!push(shared_.region().commands,request)) throw Error("reserved command capacity changed");
-                *slot=Pending{request.command_id,request.request_id,n,request.op}; ++peer.pending;
+                *slot=Pending{request.command_id,request.request_id,n,request.op}; ++peers_[n]->pending;
                 reply.kind=Kind::accepted; reply.command_id=request.command_id; notify(shared_.notify.value);
             }
         }
-        peer.output.push_back(reply); flush(peer); return false;
+        reply_to(n,reply); return false;
     }
     void collect() {
         if(pid_<0) return; // dead-generation publications cannot revive a session
@@ -237,9 +271,9 @@ private:
             }
         } catch(...) {}
         if(!graceful) kill(pid_,SIGTERM);
-        if(!ipc::wait(pidfd_.value,graceful?500:100)) {
+        if(!pidfd_ || !ipc::wait(pidfd_.value,graceful?500:100)) {
             kill(pid_,SIGTERM);
-            if(!ipc::wait(pidfd_.value,100)) kill(pid_,SIGKILL);
+            if(!pidfd_ || !ipc::wait(pidfd_.value,100)) kill(pid_,SIGKILL);
         }
         int status{}; while(waitpid(pid_,&status,0)<0 && errno==EINTR) {}
         std::cout<<"worker_reaped pid="<<pid_<<" wait_status="<<status<<" graceful="<<graceful<<std::endl;

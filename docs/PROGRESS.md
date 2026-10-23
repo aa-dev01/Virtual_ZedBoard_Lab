@@ -1,6 +1,14 @@
-# Project progress — 22 October 2026
+# Project progress — 23 October 2026
 
-**Current:** Phase 2A is implemented on `feat/arm-pl-bringup`, from Phase 1C merge
+**Current review follow-up:** independent review of PR #4 head `79ee547` requested
+three P2 control fixes. Client failure delivery, joint ARM mode admission and
+transactional pair startup have been corrected with focused ASan and actual
+paired-process regressions. Full rerun evidence is pending; PR #4 is draft and
+unmerged. See [PHASE2A_HARDENING.md](PHASE2A_HARDENING.md). No next milestone has
+started. The original author results below remain historical evidence, not
+independent approval or coverage of the newly reported paths.
+
+**Original Phase 2A author run:** implemented on `feat/arm-pl-bringup`, from Phase 1C merge
 `954f0a06c24150e614d0d9804f65b625a57e1664`. PR #4 is left unmerged for independent
 review. Fresh Debug/Release/UBSan each pass **124/124**, retaining all 108 prior
 checks. Real ARM-to-RTL firmware/IRQ, paired lifecycle/direct GDB and actual WSLg

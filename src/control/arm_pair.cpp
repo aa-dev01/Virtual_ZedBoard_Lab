@@ -33,10 +33,14 @@ Fd connect_stream(const std::filesystem::path& path,int timeout_ms,pid_t pid){
 }
 }
 Fd ArmPair::start(uint64_t generation){
-    stop();char name[]="/tmp/vzarm-XXXXXX";char* dir=mkdtemp(name);if(!dir)throw Error("ARM runtime directory creation failed");runtime_=dir;
+    stop();
+    try {
+    char name[]="/tmp/vzarm-XXXXXX";char* dir=mkdtemp(name);if(!dir)throw Error("ARM runtime directory creation failed");runtime_=dir;
     if(!config_.evidence.empty()){evidence_=config_.evidence/std::to_string(generation);std::filesystem::create_directories(evidence_);}
-    int up[2],ep[2];if(pipe2(up,O_CLOEXEC|O_NONBLOCK) || pipe2(ep,O_CLOEXEC|O_NONBLOCK))throw Error("ARM output pipe failed");
-    Fd ur(up[0]),uw(up[1]),er(ep[0]),ew(ep[1]);
+    int up[2],ep[2];if(pipe2(up,O_CLOEXEC|O_NONBLOCK))throw Error("ARM UART pipe failed");
+    Fd ur(up[0]),uw(up[1]);
+    if(pipe2(ep,O_CLOEXEC|O_NONBLOCK))throw Error("ARM diagnostic pipe failed");
+    Fd er(ep[0]),ew(ep[1]);
     std::vector<std::string> args{config_.qemu.string(),"-M","arm-generic-fdt,linux=off,ignore-mem-tx-failures=off","-smp","1","-m","128M",
         "-hw-dtb",config_.hardware.string(),"-kernel",config_.firmware.string(),"-display","none","-serial","stdio","-monitor","none","-nic","none",
         "-machine-path",runtime_.string(),"-sync-quantum","1000","-icount","shift=0,align=off,sleep=off","-S",
@@ -58,8 +62,8 @@ Fd ArmPair::start(uint64_t generation){
     pidfd_=Fd(static_cast<int>(syscall(SYS_pidfd_open,pid_,0)));if(!pidfd_)throw Error("QEMU pidfd unavailable");
     std::cout<<"qemu_started pid="<<pid_<<" generation="<<generation<<" gdb="<<(runtime_/"gdb")<<std::endl;
     if(!evidence_.empty()){std::ofstream f(evidence_/"qemu-command.txt");for(const auto& a:args)f<<a<<'\n';}
-    try {return connect_stream(runtime_/"qemu-rport-_amba_cosim@0",3000,pid_);}
-    catch(...){collect();stop();throw;}
+    return connect_stream(runtime_/"qemu-rport-_amba_cosim@0",3000,pid_);
+    } catch(...){stop();throw;}
 }
 std::string ArmPair::line(int timeout_ms){
     const auto end=monotonic_ns()+uint64_t(timeout_ms)*1000000;
@@ -121,7 +125,7 @@ void ArmPair::collect(){
     drain(uart_,uart_tail_,"uart.log");drain(error_,error_tail_,"qemu.log");
 }
 void ArmPair::stop() noexcept{
-    if(pid_>0){kill(pid_,SIGTERM);kill(pid_,SIGCONT);if(pidfd_ && !ipc::wait(pidfd_.value,200))kill(pid_,SIGKILL);int status{};while(waitpid(pid_,&status,0)<0 && errno==EINTR){};collect();std::cout<<"qemu_reaped pid="<<pid_<<" wait_status="<<status<<std::endl;}
+    if(pid_>0){kill(pid_,SIGTERM);kill(pid_,SIGCONT);if(!pidfd_ || !ipc::wait(pidfd_.value,200))kill(pid_,SIGKILL);int status{};while(waitpid(pid_,&status,0)<0 && errno==EINTR){};collect();std::cout<<"qemu_reaped pid="<<pid_<<" wait_status="<<status<<std::endl;}
     pid_=-1;pidfd_=Fd{};qmp_=Fd{};uart_=Fd{};error_=Fd{};
     if(!runtime_.empty()){std::error_code ec;std::filesystem::remove_all(runtime_,ec);runtime_.clear();}
 }

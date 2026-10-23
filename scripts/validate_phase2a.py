@@ -24,10 +24,12 @@ def main():
         shutil.copyfile(ROOT/'.deps/phase2a/receipt.json',out/'integration-dependencies.json')
         for name in ('qemu-configure.log','qemu-clean.log','qemu-build.log'):
             shutil.copyfile(ROOT/'.deps/phase2a/logs'/name,out/name)
-        run(['rpm','-q','gcc','gcc-c++','glibc','cmake','ninja-build','meson','glib2-devel','pixman-devel','libfdt-devel','dtc','libgcrypt-devel','arm-none-eabi-gcc-cs','arm-none-eabi-binutils-cs','gdb','python3','libubsan'],Path('host-packages.log'))
+        run(['rpm','-q','gcc','gcc-c++','glibc','cmake','ninja-build','meson','glib2-devel','pixman-devel','libfdt-devel','dtc','libgcrypt-devel','arm-none-eabi-gcc-cs','arm-none-eabi-binutils-cs','gdb','python3','libubsan','libasan'],Path('host-packages.log'))
         run(['uname','-a'],Path('host-platform.log'))
         old=ET.parse(ROOT/'docs/validation/native-bench/final/vhdl-debug/tests.xml').getroot()
         old_names={t.get('name')for t in old.findall('testcase')};assert len(old_names)==108
+        reviewed=ET.parse(ROOT/'docs/validation/arm-pl/final-current/vhdl-debug/tests.xml').getroot()
+        reviewed_names={t.get('name')for t in reviewed.findall('testcase')};assert len(reviewed_names)==124
         for profile in a.profiles:
             dest=out/profile;dest.mkdir();b=ROOT/'build'/profile
             env={**os.environ,'VZLAB_ARM_TEST_OUTPUT':str(dest/'arm')}
@@ -36,7 +38,13 @@ def main():
             run(['ctest','--preset',profile,'--output-junit',str(dest/'tests.xml')],Path(profile)/'tests.log',env=env,timeout=600)
             suite=ET.parse(dest/'tests.xml').getroot();names={t.get('name')for t in suite.findall('testcase')}
             assert old_names<=names,'prior Phase 1C test removed';assert int(suite.get('failures'))==0
-            result=dict(tests=int(suite.get('tests')),failures=0,previous_tests_preserved=108)
+            assert reviewed_names<=names,'reviewed Phase 2A test removed'
+            result=dict(tests=int(suite.get('tests')),failures=0,previous_tests_preserved=108,reviewed_tests_preserved=124)
+            control_tests={name for name in names if name.startswith(('control.','arm.control-'))}
+            result['control_hardening_tests']=sorted(control_tests)
+            result['control_hardening_artifacts_sha256']={name:sha(b/name)for name in('vzlab-control-failure-tests','vzlab-control-failure-asan','vzlab-arm-controls')if(b/name).is_file()}
+            if 'control.asan-disconnect-pause'in names:
+                run(['ldd',b/'vzlab-control-failure-asan'],Path(profile)/'focused-asan-runtime.log')
             for repeat in range(2):
                 extra_env={**os.environ,'VZLAB_ARM_TEST_OUTPUT':str(dest/'gdb-repeats'/str(repeat))}
                 run(['python3','tests/arm/pair.py','--build',b,'--case','gdb'],Path(profile)/f'gdb-repeat-{repeat}.log',env=extra_env,timeout=30)
@@ -69,6 +77,8 @@ def main():
                 run(['python3','scripts/validate_arm_gui.py','--build',b,'--output',dest/'gui-arm'],Path(profile)/'gui-arm-validation.log',timeout=90)
                 result['gui_arm']=json.loads((dest/'gui-arm/results.json').read_text());result['gui_pl_only']=json.loads((dest/'gui-pl-only/results.json').read_text())
             record['profiles'][profile]=result;save();print(profile,result['tests'],'tests passed; IRQ observations',len(measured),flush=True)
+        run(['python3','scripts/validate_control_hardening.py','--build',ROOT/'build'/a.profiles[0],
+             '--output',out/'reviewed-negative-controls'],Path('reviewed-negative-controls.log'),timeout=120)
         identities={}
         for profile in a.profiles:
             sealed=json.loads((out/profile/'arm_receipts/record.json').read_text())['artifacts_sha256']

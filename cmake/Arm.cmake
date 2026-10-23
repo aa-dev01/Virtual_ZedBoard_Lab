@@ -87,6 +87,13 @@ target_compile_definitions(vzlabctl PRIVATE VZLAB_ARM_ENABLED=1 VZLAB_ARM_MODEL=
   VZLAB_QEMU="${arm_deps}/install/qemu/bin/qemu-system-aarch64"
   VZLAB_ARM_FIRMWARE="${firmware}" VZLAB_ARM_HARDWARE="${dtb}")
 if(BUILD_TESTING)
+  add_executable(vzlab-arm-controls tests/arm/controls.cpp)
+  vzlab_library(vzlab-arm-controls)
+  target_link_libraries(vzlab-arm-controls PRIVATE vzlab_ipc)
+  foreach(case ordering startup-rollback)
+    add_test(NAME arm.control-${case} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/arm/control.py" --build "${CMAKE_BINARY_DIR}" --case ${case})
+    set_tests_properties(arm.control-${case} PROPERTIES TIMEOUT 90)
+  endforeach()
   add_executable(vzlab-arm-pending tests/arm/pending.cpp)
   target_include_directories(vzlab-arm-pending PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(vzlab-arm-pending PRIVATE vzlab_ipc)

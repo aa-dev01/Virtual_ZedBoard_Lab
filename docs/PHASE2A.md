@@ -118,6 +118,14 @@ nor aborted by pause. Resume uses SIGCONT; only the initial `-S` boot needs QMP
 step/advance and SDA controls return an explicit unsupported-operation error in
 ARM mode. No warm-reset command is exposed.
 
+ARM mode transitions (`pause`, `resume`, `shutdown`) have one in-flight barrier
+through the worker's completion, including when the originating client disconnects.
+A later transition receives EAGAIN **before** any QEMU effect or worker admission;
+it must be retried explicitly. Accepted transitions are never silently replaced
+or replayed. This ties the QEMU stop/run effect to its assigned worker boundary,
+rather than relying on serialized broker function calls alone. Cold restart/stop
+may cancel the generation and reconcile all pending actions as session loss.
+
 Remote-Port reads/writes are overridden through two virtual hooks in the pinned
 private adapter. Nonblocking I/O suspends its SC_THREAD and requests `sc_pause`;
 the owner loop services IPC and polls transport readiness before resuming. The
@@ -132,6 +140,12 @@ cannot poison a retained supervisor connection. Each pair has a private runtime
 directory and new shared-memory generation; old commands are not replayed.
 Normal shutdown requests owner cleanup; unresponsive children receive bounded
 TERM/KILL and are reaped. A stopped QEMU is continued for termination.
+
+Pair startup is transactional: spawn, mapping/setup and QMP failures terminate
+and reap every newly launched peer, invalidate and release its worker mapping,
+and remove its runtime directory before reporting restart failure. The root
+diagnostic is retained. The supervisor listener remains available for an explicit
+retry; old client connections/mappings still follow cold restart's loss contract.
 
 IPC layout version 3 adds mode and QEMU PID: `Snapshot` is 968 bytes, signals
 start at offset 104. Header/message/ring ownership contracts remain unchanged.
