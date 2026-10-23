@@ -81,7 +81,12 @@ Optional Phase 2A builds use `VZLAB_ARM=ON` after explicit
 SDK. See [docs/PHASE2A.md](docs/PHASE2A.md) for dependency pins, production launch,
 direct GDB and full `validate_phase2a.py` commands. Fresh author results are in
 [docs/PHASE2A_RESULTS.md](docs/PHASE2A_RESULTS.md): 124 tests/profile, actual-display
-checks and explicit timing/sanitizer limits. Keep PR #4 unmerged for review.
+checks and explicit timing/sanitizer limits. PR #4 was merged with an exact head guard
+as `75b48b81f7fe23893f6fb6d982e1e7a7fa7311e4`, preserving approved head
+`68394337f3d8b86c391a4278fd4460680526144f`. Independent re-review closed R1–R3;
+95 selected Debug tests and focused control probes are separate from author full
+suites/GUI. No tests were rerun merely to merge. Phase 2B is on
+`feat/linux-pl-bringup`; see [PHASE2B.md](docs/PHASE2B.md).
 Its `79ee547` independent review requested three control fixes; see
 [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md) for the follow-up's 130-test
 suites, focused ASan prerequisites, paired/GDB/GUI reruns and fresh evidence.

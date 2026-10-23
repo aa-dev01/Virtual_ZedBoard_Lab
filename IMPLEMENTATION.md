@@ -37,7 +37,11 @@ reset-qualified AXI-Lite bridge, project-owned VHDL peripheral and direct-entry
 ARM firmware, plus paired supervision and an ARM/PL bench mode. See
 [PHASE2A.md](docs/PHASE2A.md) for isolated setup, firmware/GDB commands,
 timing/control semantics and entry gates, and [PHASE2A_RESULTS.md](docs/PHASE2A_RESULTS.md)
-for fresh executed results and limits. PR #4 remains unmerged for review.
+for historical executed results and limits. PR #4 merged approved `6839433` as
+`75b48b81f7fe23893f6fb6d982e1e7a7fa7311e4`. Independent re-review closed
+R1–R3 with selected Debug/control checks; complete suites/GUI remain author
+evidence. No tests were rerun merely to merge. The authorized Phase 2B Linux
+slice follows [PHASE2B.md](docs/PHASE2B.md) on its own feature branch.
 The independent review of `79ee547` requested three control fixes; their
 follow-up, 130-test suites, focused ASan and paired/GUI revalidation are recorded
 in [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md). Review the new PR head;

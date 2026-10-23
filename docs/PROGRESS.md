@@ -1,6 +1,14 @@
 # Project progress — 23 October 2026
 
-**Current review follow-up:** independent review of PR #4 head `79ee547` requested
+**Current:** Phase 2B minimal single-core Linux is authorized on `feat/linux-pl-bringup`,
+from stable merge `75b48b81f7fe23893f6fb6d982e1e7a7fa7311e4`. PR #4 merged
+approved head `6839433` unchanged. Independent re-review closed R1–R3, passed
+95 selected Debug checks and focused ASan/control probes; full 130-test suites,
+91 PL-only and real QEMU/GDB/GUI are retained author evidence. No tests were
+rerun merely to merge. See [PHASE2B.md](PHASE2B.md). Historical reports below
+retain their original status/source identity.
+
+**Historical Phase 2A review follow-up:** independent review of PR #4 head `79ee547` requested
 three P2 control fixes. Client failure delivery, joint ARM mode admission and
 transactional pair startup have been corrected with focused ASan and actual
 paired-process regressions. Debug/Release/UBSan pass **130/130** each, preserving
