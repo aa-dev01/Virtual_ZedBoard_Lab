@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "specific_failure": "premature debugger exit",
+  "observed": [
+    {
+      "mode": "zero-exit",
+      "returncode": 0,
+      "diagnostic": "debugger exited before release (status 0): 0x00013ee4 in ?? ()\npc             0x13ee4             0x13ee4\ncpsr           0x60000010          1610612752\n=> 0x13ee4:\tpop\t{r4, r5, r7}\nVZLAB_LINUX_GDB_HALTED {\"nonce\": \"93c5661b19a94552b8b5715327201ae4\", \"stopped\": true, \"connection\": \"remote\", \"pc\": 81636, \"cpsr\": 1610612752, \"instruction\": {\"addr\": 81636, \"asm\": \"pop\\t{r4, r5, r7}\", \"length\": 4}, \"thread\": 1}\n[Inferior 1 (process 1) detached]\n"
+    },
+    {
+      "mode": "killed",
+      "returncode": -9,
+      "diagnostic": "debugger exited before release (status -9): 0x00013ee4 in ?? ()\npc             0x13ee4             0x13ee4\ncpsr           0x60000010          1610612752\n=> 0x13ee4:\tpop\t{r4, r5, r7}\nVZLAB_LINUX_GDB_HALTED {\"nonce\": \"b399cf5cf19b4d899625b776f35c03aa\", \"stopped\": true, \"connection\": \"remote\", \"pc\": 81636, \"cpsr\": 1610612752, \"instruction\": {\"addr\": 81636, \"asm\": \"pop\\t{r4, r5, r7}\", \"length\": 4}, \"thread\": 1}\n"
+    }
+  ]
+}

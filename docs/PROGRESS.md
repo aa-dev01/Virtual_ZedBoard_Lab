@@ -1,6 +1,20 @@
 # Project progress — 23 October 2026
 
-**Current:** Phase 2B minimal single-core Linux is implemented on `feat/linux-pl-bringup`,
+**Current:** PR #5's Phase 2B audit corrections are complete on the existing
+`feat/linux-pl-bringup` branch, with additive commits and PR unmerged for re-review.
+Both P2 findings reproduce at reviewed `5dd65a7`: eviction of a split FAIL behind
+PASS, and failed GDB attachment falsely confirmed by an unconditional marker.
+Incremental bounded/sticky verdict parsing and conditional direct-GDB receipts
+correct them. Debug/Release/UBSan pass **144/144** each, retaining all 138 names;
+PL-only passes **91/91**. Strict Linux headless and actual-display GDB, negative
+attachment/exit controls, reviewed-code sensitivity and all three GUI modes/profile
+pass. All **152** source hashes match executed `595e7cd2ae5d7f9cd3e94e7f682fca599f811a69`.
+The independent audit's 148 hashes / 95 selected passing tests are separate from
+these author results. See [PHASE2B_HARDENING.md](PHASE2B_HARDENING.md) and
+[fresh evidence](validation/linux/audit-hardening/README.md). Original evidence,
+reviewed ancestry, dependency/guest artifacts and the Phase 1A tag are unchanged.
+
+**Original Phase 2B author run:** minimal single-core Linux is implemented on `feat/linux-pl-bringup`,
 from stable merge `75b48b81f7fe23893f6fb6d982e1e7a7fa7311e4`. PR #4 merged
 approved head `6839433` unchanged. Independent re-review closed R1–R3, passed
 95 selected Debug checks and focused ASan/control probes; full 130-test suites,

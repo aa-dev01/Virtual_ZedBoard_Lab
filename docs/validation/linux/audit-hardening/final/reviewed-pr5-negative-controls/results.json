@@ -1,0 +1,145 @@
+{
+  "status": "passed-specific-defects-detected",
+  "reviewed_head": "5dd65a739520a4941d07fde2a1e6dd30a1eff8e9",
+  "current_head": "595e7cd2ae5d7f9cd3e94e7f682fca599f811a69",
+  "reviewed_sources": {
+    "src/control/arm_pair.cpp": "76fbdc8b58309f1bc879e6f833ea7b52eeefb6ed4ad13089a5ba515f271a73fe",
+    "src/control/arm_pair.hpp": "2e709bae64e9089c47bb77253ab81d508ee2bccaefffb1be7538ab3768c96156",
+    "src/ipc/transport.cpp": "c6900424f4e4466c34346e59893799321061208ed6f9e65cda8c82305adc7f6c",
+    "src/ipc/transport.hpp": "671f93a90c870ee4fa009d5bab4197f1d94e81b2ed7dc302e097827c472b1f4c",
+    "src/ipc/protocol.hpp": "8c94f9a0ea64d617ad1fb03c66fda7e5a960c068eefcc985a9c4c7ed371ae958",
+    "tests/linux/lifecycle.py": "691fabda1003405d596b7da0d9df2f4c5ba50ad7d00093af732ec53e94a78ed3",
+    "scripts/validate_linux_gui.py": "4a2d541d277f1f04739f828f9f136a286f27dcfd7da9a0ad68d30e5125f7e136"
+  },
+  "current_fixture_sha256": {
+    "tests/control/arm_console.cpp": "f6d52f56048581617df1491f39f51d83339ecc947fb81265e6e9d5159d73e16a",
+    "tests/linux/debugger.py": "3e8a98d699bf5657ec0baf730e31dce0620b99a0f8975a1fc3e224b63919cb69",
+    "tests/linux/debugger_checks.py": "49e0b0d61bd77abdd78980eda8cda8e1f45c145ea8b2ac35dc1176a0a052b79d"
+  },
+  "commands": [
+    {
+      "command": [
+        "/usr/bin/g++",
+        "-std=c++20",
+        "-pthread",
+        "-O0",
+        "-g",
+        "-DVZLAB_REVIEWED_PRIVATE_ACCESS",
+        "-I/tmp/vz-pr5-negative-r79vxnrb/reviewed/src",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/arm_console.cpp",
+        "/tmp/vz-pr5-negative-r79vxnrb/reviewed/src/control/arm_pair.cpp",
+        "/tmp/vz-pr5-negative-r79vxnrb/reviewed/src/ipc/transport.cpp",
+        "-o",
+        "/tmp/vz-pr5-negative-r79vxnrb/console-Debug"
+      ],
+      "log": "Debug-compile.log",
+      "returncode": 0
+    },
+    {
+      "command": [
+        "/tmp/vz-pr5-negative-r79vxnrb/console-Debug",
+        "burst",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab"
+      ],
+      "log": "Debug-reviewed-console.log",
+      "returncode": 1
+    },
+    {
+      "command": [
+        "/usr/bin/g++",
+        "-std=c++20",
+        "-pthread",
+        "-O2",
+        "-DVZLAB_REVIEWED_PRIVATE_ACCESS",
+        "-I/tmp/vz-pr5-negative-r79vxnrb/reviewed/src",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/arm_console.cpp",
+        "/tmp/vz-pr5-negative-r79vxnrb/reviewed/src/control/arm_pair.cpp",
+        "/tmp/vz-pr5-negative-r79vxnrb/reviewed/src/ipc/transport.cpp",
+        "-o",
+        "/tmp/vz-pr5-negative-r79vxnrb/console-Release"
+      ],
+      "log": "Release-compile.log",
+      "returncode": 0
+    },
+    {
+      "command": [
+        "/tmp/vz-pr5-negative-r79vxnrb/console-Release",
+        "burst",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab"
+      ],
+      "log": "Release-reviewed-console.log",
+      "returncode": 1
+    },
+    {
+      "command": [
+        "/usr/bin/g++",
+        "-std=c++20",
+        "-pthread",
+        "-O1",
+        "-g",
+        "-fsanitize=undefined",
+        "-fno-sanitize-recover=all",
+        "-DVZLAB_REVIEWED_PRIVATE_ACCESS",
+        "-I/tmp/vz-pr5-negative-r79vxnrb/reviewed/src",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/arm_console.cpp",
+        "/tmp/vz-pr5-negative-r79vxnrb/reviewed/src/control/arm_pair.cpp",
+        "/tmp/vz-pr5-negative-r79vxnrb/reviewed/src/ipc/transport.cpp",
+        "-o",
+        "/tmp/vz-pr5-negative-r79vxnrb/console-UBSan"
+      ],
+      "log": "UBSan-compile.log",
+      "returncode": 0
+    },
+    {
+      "command": [
+        "/tmp/vz-pr5-negative-r79vxnrb/console-UBSan",
+        "burst",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab"
+      ],
+      "log": "UBSan-reviewed-console.log",
+      "returncode": 1
+    },
+    {
+      "command": [
+        "/usr/libexec/gdb",
+        "-q",
+        "--nx",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux"
+      ],
+      "log": "lifecycle-reviewed-gdb.log",
+      "returncode": 0
+    },
+    {
+      "command": [
+        "/usr/libexec/gdb",
+        "-q",
+        "--nx",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux"
+      ],
+      "log": "validate_linux_gui-reviewed-gdb.log",
+      "returncode": 0
+    }
+  ],
+  "findings": {
+    "F1": "new pipe regression rejects reviewed collect() in Debug/Release/UBSan builds with the specific split-failure assertion",
+    "tests/linux/lifecycle.py": {
+      "old_gate_accepted_failed_attach": true,
+      "gdb_returncode": 0,
+      "new_regression_rejection": "ASSERT unavailable target cannot confirm halt"
+    },
+    "scripts/validate_linux_gui.py": {
+      "old_gate_accepted_failed_attach": true,
+      "gdb_returncode": 0,
+      "new_regression_rejection": "ASSERT unavailable target cannot confirm halt"
+    }
+  },
+  "access_seam": "VZLAB_REVIEWED_PRIVATE_ACCESS changes private access in the fixture header include only; no reviewed source is edited.",
+  "gdb": {
+    "path": "/usr/libexec/gdb",
+    "sha256": "f65a5802ae79706b3eeff45aaefb53581ccfa0b30d06530ee3831dba235f27a8",
+    "version": "GNU gdb (Fedora Linux) 17.2-2.fc44"
+  }
+}

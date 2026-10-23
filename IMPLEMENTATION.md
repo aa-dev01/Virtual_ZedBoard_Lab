@@ -47,6 +47,12 @@ real UIO/Remote-Port/VHDL path. [Phase 2B author results](docs/PHASE2B_RESULTS.m
 record 138/138 per full profile, separate PL-only 91/91, real Linux bench/GDB/
 lifecycle checks and artifact provenance. PR #5 remains unmerged for independent
 review; the Phase 2B results do not expand the finite board/HDL or timing claims.
+The `5dd65a7` independent audit found two P2 console/debugger qualification
+defects beyond its 148 matching hashes and 95 passing selected regressions.
+[Phase 2B hardening](docs/PHASE2B_HARDENING.md) supersedes the original Linux
+verdict/GDB gate claims with incremental sticky verdicts, verified direct-GDB
+receipts, 144/144 per full profile and fresh actual-display checks. All 138
+original names, historical records and baseline tags remain preserved.
 The independent review of `79ee547` requested three control fixes; their
 follow-up, 130-test suites, focused ASan and paired/GUI revalidation are recorded
 in [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md). Review the new PR head;

@@ -1,0 +1,9 @@
+$ python3 /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py --build /tmp/vz-reviewed-6rl0rjjl/build --case startup-rollback
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py", line 123, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py", line 79, in main
+    assert children()==[],'failed startup returned with surviving replacement child'
+           ^^^^^^^^^^^^^^
+AssertionError: failed startup returned with surviving replacement child

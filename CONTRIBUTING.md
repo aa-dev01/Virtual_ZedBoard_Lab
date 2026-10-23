@@ -99,6 +99,12 @@ The real Linux/UIO → QEMU/Remote-Port → compiled VHDL path is qualified on
 See [PHASE2B.md](docs/PHASE2B.md) for pinned setup, guest/host DTs and launch/GDB
 commands; [PHASE2B_RESULTS.md](docs/PHASE2B_RESULTS.md) records 138/138 per full
 profile, 91/91 separate PL-only and actual-display GUI in all three modes/profiles.
+The independent audit of `5dd65a7` verified 148 hashes/95 selected tests and found
+two P2 verdict/debugger-gate defects. Their correction and fresh **144/144** per
+full profile, **91/91** PL-only and strict Linux GDB/actual-display results are in
+[PHASE2B_HARDENING.md](docs/PHASE2B_HARDENING.md). The original 138-test evidence
+is historical; its Linux marker gate did not prove attachment. All 138 test names
+remain, with six new checks. PR #5 stays unmerged for independent re-review.
 To reproduce every gate without overwriting historical evidence:
 
 ```bash
