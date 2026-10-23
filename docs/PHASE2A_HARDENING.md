@@ -34,6 +34,9 @@ to fail after real worker spawn/setup. Each injection is repeated three times,
 with no children/resources retained after the response and a real firmware PASS
 after each repaired retry. The post-spawn test holds the actual failed worker
 memfd and checks its invalidation after rollback.
+Old client mappings are invalidated before the restart response is sent. The
+first full rerun caught a real race in the original response-before-invalidation
+ordering; its failed Release record is retained in the first attempt directory.
 
 On Fedora, install `libasan` explicitly if the runtime is absent (the compiler's
 linker script alone is insufficient): `sudo dnf install libasan`. This run uses

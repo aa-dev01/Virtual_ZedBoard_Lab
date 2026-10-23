@@ -160,6 +160,9 @@ private:
             reply.extra=generation_;
             // This connection receives a final response where possible. EOF is
             // an explicit session-loss outcome for every other old request.
+            // Invalidate before publishing that response: a fast reader must
+            // never see a completed restart with its old mapping still live.
+            invalidate_clients();
             if(peers_[n]) try { ipc::send(peers_[n]->socket.value,reply); } catch(...) {}
             lose_clients("cold restart or supervisor shutdown"); return !restart;
         } else if(pid_<0) {
@@ -222,8 +225,11 @@ private:
             for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
         }
     }
-    void lose_clients(const std::string& why,bool close=true) {
+    void invalidate_clients() {
         for(auto& peer:peers_) if(peer) store(peer->shared.region().alive,0);
+    }
+    void lose_clients(const std::string& why,bool close=true) {
+        invalidate_clients();
         for(auto& pending:pending_) {
             if(pending && pending->peer<peers_.size() && peers_[pending->peer]) {
                 Message reply; reply.kind=Kind::session_lost; reply.status=Status::lost;
