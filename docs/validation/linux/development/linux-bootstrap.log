@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/bootstrap_linux.py", line 49, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/bootstrap_linux.py", line 34, in main
+    compilers=[f for f in(BASE/'src/toolchain/bin').glob('*-gcc')if f.is_file()];assert len(compilers)==1,compilers
+                                                                                        ^^^^^^^^^^^^^^^^^
+AssertionError: [PosixPath('/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-linux-gcc'), PosixPath('/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-gcc')]

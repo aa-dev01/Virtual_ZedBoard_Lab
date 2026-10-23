@@ -1,0 +1,260 @@
+{
+  "case": "gdb",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "--arm",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/linux/final/full/vhdl-debug/arm/paired/gdb/sessions",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "resume"
+    ],
+    [
+      "gdb",
+      "-q",
+      "--nx",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/arm_generated/firmware.elf"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-lhe75lfm/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": "status",
+      "wall_ms": 2.265453,
+      "returncode": 0
+    },
+    {
+      "command": "resume",
+      "wall_ms": 2.41449,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 3.784692,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.135978,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.101998,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 2.005042,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.102524,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.803775,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 1.595717,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.29055,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.050867,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 1.701323,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.975482,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.35848,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 1.866402,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.984157,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.264666,
+      "returncode": 0
+    },
+    {
+      "command": "restart",
+      "wall_ms": 33.586983,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.801794,
+      "returncode": 0
+    },
+    {
+      "command": "shutdown",
+      "wall_ms": 2.187262,
+      "returncode": 0
+    },
+    {
+      "command": "stop",
+      "wall_ms": 2.486451,
+      "returncode": 0
+    }
+  ],
+  "observed_pids": [
+    99006,
+    99014,
+    99087,
+    99094
+  ],
+  "passed": true
+}

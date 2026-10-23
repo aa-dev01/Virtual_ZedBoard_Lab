@@ -37,7 +37,22 @@ reset-qualified AXI-Lite bridge, project-owned VHDL peripheral and direct-entry
 ARM firmware, plus paired supervision and an ARM/PL bench mode. See
 [PHASE2A.md](docs/PHASE2A.md) for isolated setup, firmware/GDB commands,
 timing/control semantics and entry gates, and [PHASE2A_RESULTS.md](docs/PHASE2A_RESULTS.md)
-for fresh executed results and limits. PR #4 remains unmerged for review.
+for historical executed results and limits. PR #4 merged approved `6839433` as
+`75b48b81f7fe23893f6fb6d982e1e7a7fa7311e4`. Independent re-review closed
+R1–R3 with selected Debug/control checks; complete suites/GUI remain author
+evidence. No tests were rerun merely to merge. The authorized Phase 2B Linux
+slice follows [PHASE2B.md](docs/PHASE2B.md) on its own feature branch.
+It now boots a pinned UP Linux kernel/initramfs and static musl PID1 through the
+real UIO/Remote-Port/VHDL path. [Phase 2B author results](docs/PHASE2B_RESULTS.md)
+record 138/138 per full profile, separate PL-only 91/91, real Linux bench/GDB/
+lifecycle checks and artifact provenance. PR #5 remains unmerged for independent
+review; the Phase 2B results do not expand the finite board/HDL or timing claims.
+The `5dd65a7` independent audit found two P2 console/debugger qualification
+defects beyond its 148 matching hashes and 95 passing selected regressions.
+[Phase 2B hardening](docs/PHASE2B_HARDENING.md) supersedes the original Linux
+verdict/GDB gate claims with incremental sticky verdicts, verified direct-GDB
+receipts, 144/144 per full profile and fresh actual-display checks. All 138
+original names, historical records and baseline tags remain preserved.
 The independent review of `79ee547` requested three control fixes; their
 follow-up, 130-test suites, focused ASan and paired/GUI revalidation are recorded
 in [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md). Review the new PR head;

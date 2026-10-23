@@ -81,11 +81,39 @@ Optional Phase 2A builds use `VZLAB_ARM=ON` after explicit
 SDK. See [docs/PHASE2A.md](docs/PHASE2A.md) for dependency pins, production launch,
 direct GDB and full `validate_phase2a.py` commands. Fresh author results are in
 [docs/PHASE2A_RESULTS.md](docs/PHASE2A_RESULTS.md): 124 tests/profile, actual-display
-checks and explicit timing/sanitizer limits. Keep PR #4 unmerged for review.
+checks and explicit timing/sanitizer limits. PR #4 was merged with an exact head guard
+as `75b48b81f7fe23893f6fb6d982e1e7a7fa7311e4`, preserving approved head
+`68394337f3d8b86c391a4278fd4460680526144f`. Independent re-review closed R1–R3;
+95 selected Debug tests and focused control probes are separate from author full
+suites/GUI. No tests were rerun merely to merge. Phase 2B is on
+`feat/linux-pl-bringup`; see [PHASE2B.md](docs/PHASE2B.md).
 Its `79ee547` independent review requested three control fixes; see
 [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md) for the follow-up's 130-test
 suites, focused ASan prerequisites, paired/GDB/GUI reruns and fresh evidence.
 The original Phase 2A evidence is preserved separately.
+
+Phase 2B adds optional `VZLAB_LINUX=ON` after explicit
+`python3 scripts/bootstrap_linux.py --jobs 6`; it requires `VZLAB_ARM=ON`.
+The real Linux/UIO → QEMU/Remote-Port → compiled VHDL path is qualified on
+`feat/linux-pl-bringup`, PR #5, which remains unmerged for independent review.
+See [PHASE2B.md](docs/PHASE2B.md) for pinned setup, guest/host DTs and launch/GDB
+commands; [PHASE2B_RESULTS.md](docs/PHASE2B_RESULTS.md) records 138/138 per full
+profile, 91/91 separate PL-only and actual-display GUI in all three modes/profiles.
+The independent audit of `5dd65a7` verified 148 hashes/95 selected tests and found
+two P2 verdict/debugger-gate defects. Their correction and fresh **144/144** per
+full profile, **91/91** PL-only and strict Linux GDB/actual-display results are in
+[PHASE2B_HARDENING.md](docs/PHASE2B_HARDENING.md). The original 138-test evidence
+is historical; its Linux marker gate did not prove attachment. All 138 test names
+remain, with six new checks. PR #5 stays unmerged for independent re-review.
+To reproduce every gate without overwriting historical evidence:
+
+```bash
+python3 scripts/validate_linux.py --output build/new-linux-evidence
+```
+
+The existing full commands above use the current cache settings. Explicitly set
+`-DVZLAB_LINUX=OFF` when reusing a Linux-enabled cache for an ARM-only build.
+Fresh PL-only/headless caches have all integration/desktop options disabled.
 
 To capture new evidence:
 

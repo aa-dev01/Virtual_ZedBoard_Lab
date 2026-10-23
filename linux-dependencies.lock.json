@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kernel": {
+    "version": "6.12.114",
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.114.tar.xz",
+    "sha256": "7a8589912bd7a8adb07fed074283652cf482a35facef8954554654f0154b4af3",
+    "license": "GPL-2.0-only WITH Linux-syscall-note for UAPI; see COPYING/LICENSES in archive"
+  },
+  "toolchain": {
+    "release": "armv7-eabihf--musl--stable-2025.08-1",
+    "url": "https://toolchains.bootlin.com/downloads/releases/toolchains/armv7-eabihf/tarballs/armv7-eabihf--musl--stable-2025.08-1.tar.xz",
+    "sha256": "2f3a34458c3a8b961bd09f89669130fcdc4c1dbc6e31ada720527e4ad3741c11",
+    "source": "https://toolchains.bootlin.com/",
+    "build_source": "https://github.com/bootlin/buildroot-toolchains",
+    "build_tag": "toolchains.bootlin.com-2025.08.1",
+    "build_commit": "83947c7bb6158072bc2f52b58e90891cd3dc04a2",
+    "components": {"gcc":"14.3.0","binutils":"2.43.1","musl":"1.2.5","gdb":"15.2"},
+    "component_sources": "https://toolchains.bootlin.com/downloads/releases/sources/",
+    "component_licenses": "https://toolchains.bootlin.com/downloads/releases/licenses/",
+    "license": "GCC GPL-3.0-or-later with runtime exception; binutils GPL; musl MIT; component manifests/licenses retained from archive"
+  },
+  "userspace": "Project-owned guest/linux/init.c, static musl executable; no external distribution/rootfs",
+  "source_date_epoch": 1731888000
+}

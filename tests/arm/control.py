@@ -5,8 +5,9 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--case',choices=['ordering','startup-rollback'],required=True);a=p.parse_args()
-    b=a.build.resolve();out=(Path(os.environ['VZLAB_ARM_TEST_OUTPUT'])/'controls'/a.case if os.getenv('VZLAB_ARM_TEST_OUTPUT')else b/'arm-control-tests'/a.case)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--case',choices=['ordering','startup-rollback'],required=True);p.add_argument('--linux',action='store_true');a=p.parse_args()
+    env_name='VZLAB_LINUX_TEST_OUTPUT'if a.linux else'VZLAB_ARM_TEST_OUTPUT'
+    b=a.build.resolve();out=(Path(os.environ[env_name])/'controls'/a.case if os.getenv(env_name)else b/('linux-control-tests'if a.linux else'arm-control-tests')/a.case)
     out.mkdir(parents=True,exist_ok=True);commands=[];observations=[]
     with tempfile.TemporaryDirectory(prefix='vzco-')as d,(out/'supervisor.log').open('w')as log:
         d=Path(d);sock=d/'control';base=[str(b/'vzlabctl'),'--socket',str(sock)]
@@ -20,7 +21,7 @@ def main():
             +f'with Path({str(out/"qemu-invocations.jsonl")!r}).open("a") as f: f.write(json.dumps(dict(mode=mode,args=args))+"\\n")\n'
             +f'os.execv({str(qemu)!r},[{str(qemu)!r},*args])\n')
         wrapper.chmod(0o755)
-        launch=base+['--arm','--worker',str(worker),'--qemu',str(wrapper),'serve'];commands.append(launch)
+        launch=base+['--linux'if a.linux else'--arm','--worker',str(worker),'--qemu',str(wrapper),'serve'];commands.append(launch)
         supervisor=subprocess.Popen(launch,stdout=log,stderr=log)
         def run(cmd,timeout=10):
             commands.append(list(map(str,cmd)));r=subprocess.run(cmd,capture_output=True,text=True,timeout=timeout)
@@ -29,6 +30,12 @@ def main():
         def children():return Path(f'/proc/{supervisor.pid}/task/{supervisor.pid}/children').read_text().split()
         def current():
             text=run(base+['status']);return {k:int(v)for k,v in re.findall(r'(generation|pid|qemu_pid)=(\d+)',text)}
+        def boot_linux():
+            run(base+['resume']);deadline=time.monotonic()+180
+            while True:
+                text=run(base+['status'])
+                if 'VZLAB PASS LINUX-UIO'in text:return
+                assert 'VZLAB FAIL'not in text and time.monotonic()<deadline,'Linux retry boot failure';time.sleep(.02)
         def live_memfds():
             result=[]
             for fd in Path(f'/proc/{supervisor.pid}/fd').iterdir():
@@ -43,12 +50,13 @@ def main():
             end=time.monotonic()+8
             while 'worker_started'not in(out/'supervisor.log').read_text():
                 assert supervisor.poll()is None,(out/'supervisor.log').read_text();assert time.monotonic()<end,'initial setup deadline';time.sleep(.01)
+            if a.linux:boot_linux()
             if a.case=='ordering':
                 run([b/'vzlab-arm-controls',sock,'ordering'],timeout=15)
             else:
                 baseline_fds=len(list(Path(f'/proc/{supervisor.pid}/fd').iterdir()))
                 for failure in ('missing-worker','no-qmp'):
-                    for repeat in range(3):
+                    for repeat in range(1 if a.linux else 3):
                         old=current();before=(out/'supervisor.log').read_text()
                         if failure=='missing-worker':worker.unlink();expected='cannot spawn simulation worker: 2'
                         else:mode.write_text('no-qmp');expected='QEMU setup socket unavailable:'
@@ -94,13 +102,15 @@ def main():
                         else:mode.write_text('normal')
                         run(base+['restart']);new=current();assert new['generation']!=old['generation']
                         assert len(children())==2,'retry must own exactly two peers'
-                        run(base+['resume']);deadline=time.monotonic()+5
-                        while True:
-                            text=run(base+['status'])
-                            if 'VZLAB PASS ARM-RP-AXIL-RTL'in text:break
-                            assert 'VZLAB FAIL'not in text and time.monotonic()<deadline,'retry firmware failure';time.sleep(.01)
+                        if a.linux:boot_linux()
+                        else:
+                            run(base+['resume']);deadline=time.monotonic()+5
+                            while True:
+                                text=run(base+['status'])
+                                if 'VZLAB PASS ARM-RP-AXIL-RTL'in text:break
+                                assert 'VZLAB FAIL'not in text and time.monotonic()<deadline,'retry firmware failure';time.sleep(.01)
                         run(base+['pause'])
-                assert len(observations)==6
+                assert len(observations)==(2 if a.linux else 6)
             run(base+['stop']);assert supervisor.wait(timeout=3)==0
             for path in re.findall(r'gdb="([^"]+)"',(out/'supervisor.log').read_text()):assert not Path(path).parent.exists(),'runtime directory leaked'
             (out/'results.json').write_text(json.dumps(dict(passed=True,case=a.case,commands=commands,observations=observations),indent=2)+'\n')

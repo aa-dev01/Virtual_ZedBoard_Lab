@@ -1,0 +1,188 @@
+$ ctest --test-dir /home/abdullah/projects/Virtual_ZedBoard_Lab/build/linux-pl-only -j4 --output-on-failure --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/linux/audit-hardening/final/pl-tests.xml
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/linux-pl-only
+      Start 39: plugin.feedback
+      Start 40: plugin.feedback.devices-first
+      Start 74: control.asan-disconnect-pause
+      Start 75: control.asan-disconnect-resume
+ 1/91 Test #39: plugin.feedback ............................   Passed    0.03 sec
+ 2/91 Test #40: plugin.feedback.devices-first ..............   Passed    0.01 sec
+      Start 72: control.disconnect-pause
+      Start 73: control.disconnect-resume
+ 3/91 Test #75: control.asan-disconnect-resume .............   Passed    0.51 sec
+      Start 67: plugin.external-c11
+ 4/91 Test #74: control.asan-disconnect-pause ..............   Passed    0.51 sec
+      Start 80: ipc.responsive
+ 5/91 Test #72: control.disconnect-pause ...................   Passed    0.50 sec
+      Start 87: ipc.cycles
+ 6/91 Test #73: control.disconnect-resume ..................   Passed    0.50 sec
+      Start 68: plugin.provenance
+ 7/91 Test #68: plugin.provenance ..........................   Passed    0.10 sec
+      Start 66: plugin.symbols-and-order
+ 8/91 Test #87: ipc.cycles .................................   Passed    0.10 sec
+      Start 91: ipc.build-provenance
+ 9/91 Test #80: ipc.responsive .............................   Passed    0.14 sec
+      Start 29: integration.model-symbols
+10/91 Test #91: ipc.build-provenance .......................   Passed    0.04 sec
+      Start 88: ipc.disconnect
+11/91 Test #29: integration.model-symbols ..................   Passed    0.03 sec
+      Start 82: ipc.slow-reader
+12/91 Test #66: plugin.symbols-and-order ...................   Passed    0.07 sec
+      Start 28: integration.trace-and-construction-order
+13/91 Test #88: ipc.disconnect .............................   Passed    0.03 sec
+      Start 81: ipc.pressure
+14/91 Test #28: integration.trace-and-construction-order ...   Passed    0.02 sec
+      Start 65: plugin.detect.bad-od
+15/91 Test #67: plugin.external-c11 ........................   Passed    0.20 sec
+      Start 30: integration.console
+16/91 Test #81: ipc.pressure ...............................   Passed    0.03 sec
+      Start 83: ipc.failure-restart
+17/91 Test #82: ipc.slow-reader ............................   Passed    0.04 sec
+      Start 85: ipc.startup-failure
+18/91 Test #65: plugin.detect.bad-od .......................   Passed    0.02 sec
+      Start 79: ipc.ack-pressure
+19/91 Test #30: integration.console ........................   Passed    0.02 sec
+      Start 86: ipc.supervisor-exit-order
+20/91 Test #83: ipc.failure-restart ........................   Passed    0.03 sec
+      Start 24: safety.oscillation
+21/91 Test #85: ipc.startup-failure ........................   Passed    0.03 sec
+      Start 84: ipc.fault-cleanup
+22/91 Test #79: ipc.ack-pressure ...........................   Passed    0.02 sec
+      Start  8: semantic.pause-before-reset
+23/91 Test #86: ipc.supervisor-exit-order ..................   Passed    0.02 sec
+      Start 64: plugin.detect.bad-rom
+24/91 Test #24: safety.oscillation .........................   Passed    0.02 sec
+      Start 27: safety.contention
+25/91 Test #84: ipc.fault-cleanup ..........................   Passed    0.02 sec
+      Start 22: sensitivity.pre-edge
+26/91 Test  #8: semantic.pause-before-reset ................   Passed    0.03 sec
+      Start 23: sensitivity.missing-async-reset
+27/91 Test #64: plugin.detect.bad-rom ......................   Passed    0.02 sec
+      Start 20: sensitivity.one-eval
+28/91 Test #27: safety.contention ..........................   Passed    0.02 sec
+      Start  7: semantic.pause
+29/91 Test #22: sensitivity.pre-edge .......................   Passed    0.02 sec
+      Start 21: sensitivity.clock-skew
+30/91 Test #23: sensitivity.missing-async-reset ............   Passed    0.02 sec
+      Start 26: safety.unknown-z
+31/91 Test #20: sensitivity.one-eval .......................   Passed    0.02 sec
+      Start 25: safety.unknown-x
+32/91 Test  #7: semantic.pause .............................   Passed    0.02 sec
+33/91 Test #21: sensitivity.clock-skew .....................   Passed    0.02 sec
+      Start 89: ipc.detect-broken-ownership
+      Start 76: ipc.atomic
+34/91 Test #26: safety.unknown-z ...........................   Passed    0.02 sec
+      Start  4: semantic.feedback
+35/91 Test #25: safety.unknown-x ...........................   Passed    0.02 sec
+      Start 16: semantic.feedback.devices-first
+36/91 Test #76: ipc.atomic .................................   Passed    0.01 sec
+      Start 63: plugin.timer-retirement-full
+37/91 Test  #4: semantic.feedback ..........................   Passed    0.01 sec
+      Start 62: plugin.timer-retirement-zero
+38/91 Test #63: plugin.timer-retirement-full ...............   Passed    0.00 sec
+      Start 61: plugin.timer-retirement
+39/91 Test #16: semantic.feedback.devices-first ............   Passed    0.01 sec
+      Start 32: plugin.negotiation
+40/91 Test #32: plugin.negotiation .........................   Passed    0.00 sec
+      Start 35: plugin.handles
+41/91 Test #89: ipc.detect-broken-ownership ................   Passed    0.02 sec
+      Start 45: plugin.fail-reset
+42/91 Test #62: plugin.timer-retirement-zero ...............   Passed    0.01 sec
+      Start 31: plugin.loader
+43/91 Test #61: plugin.timer-retirement ....................   Passed    0.00 sec
+      Start 52: plugin.batch
+44/91 Test #35: plugin.handles .............................   Passed    0.00 sec
+      Start 50: plugin.contention
+45/91 Test #45: plugin.fail-reset ..........................   Passed    0.00 sec
+      Start 60: plugin.dynamic-zero
+46/91 Test #31: plugin.loader ..............................   Passed    0.00 sec
+      Start 51: plugin.oscillate
+47/91 Test #52: plugin.batch ...............................   Passed    0.00 sec
+      Start 71: plugin.demo
+48/91 Test #50: plugin.contention ..........................   Passed    0.00 sec
+49/91 Test #60: plugin.dynamic-zero ........................   Passed    0.00 sec
+50/91 Test #51: plugin.oscillate ...........................   Passed    0.00 sec
+      Start 33: plugin.create-failure
+      Start 59: plugin.dynamic-timer
+      Start 53: plugin.reads
+51/91 Test #33: plugin.create-failure ......................   Passed    0.00 sec
+      Start 57: plugin.timers
+52/91 Test #59: plugin.dynamic-timer .......................   Passed    0.00 sec
+53/91 Test #71: plugin.demo ................................   Passed    0.00 sec
+      Start 58: plugin.postedge
+      Start 46: plugin.fail-start
+54/91 Test #53: plugin.reads ...............................   Passed    0.00 sec
+55/91 Test #57: plugin.timers ..............................   Passed    0.00 sec
+      Start 42: plugin.pause
+      Start 56: plugin.publication-limit
+56/91 Test #58: plugin.postedge ............................   Passed    0.00 sec
+57/91 Test #46: plugin.fail-start ..........................   Passed    0.00 sec
+      Start 47: plugin.stop-failure
+      Start 49: plugin.released
+58/91 Test #42: plugin.pause ...............................   Passed    0.00 sec
+59/91 Test #56: plugin.publication-limit ...................   Passed    0.00 sec
+      Start  5: semantic.coincident
+      Start 41: plugin.open-drain
+60/91 Test #47: plugin.stop-failure ........................   Passed    0.00 sec
+61/91 Test #49: plugin.released ............................   Passed    0.00 sec
+      Start 55: plugin.timer-limit
+      Start 54: plugin.capacity
+62/91 Test  #5: semantic.coincident ........................   Passed    0.00 sec
+63/91 Test #41: plugin.open-drain ..........................   Passed    0.00 sec
+      Start 36: plugin.owner
+      Start 48: plugin.unknown
+64/91 Test #55: plugin.timer-limit .........................   Passed    0.00 sec
+65/91 Test #54: plugin.capacity ............................   Passed    0.00 sec
+      Start 37: plugin.owner-thread
+      Start 38: plugin.cold
+66/91 Test #36: plugin.owner ...............................   Passed    0.00 sec
+67/91 Test #48: plugin.unknown .............................   Passed    0.00 sec
+      Start 34: plugin.rollback
+      Start 43: plugin.stale-events
+68/91 Test #37: plugin.owner-thread ........................   Passed    0.00 sec
+69/91 Test #38: plugin.cold ................................   Passed    0.00 sec
+      Start 44: plugin.dispatch-failure
+      Start 77: ipc.ownership
+70/91 Test #34: plugin.rollback ............................   Passed    0.00 sec
+71/91 Test #43: plugin.stale-events ........................   Passed    0.00 sec
+      Start  6: semantic.endpoint
+      Start 18: semantic.reset.devices-first
+72/91 Test #44: plugin.dispatch-failure ....................   Passed    0.00 sec
+      Start 90: bench.input-backpressure
+73/91 Test  #6: semantic.endpoint ..........................   Passed    0.00 sec
+74/91 Test #77: ipc.ownership ..............................   Passed    0.00 sec
+75/91 Test #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+      Start 14: semantic.owner-thread
+      Start  2: semantic.resolution
+      Start 78: ipc.malformed
+76/91 Test #90: bench.input-backpressure ...................   Passed    0.00 sec
+      Start  9: semantic.reset
+77/91 Test  #2: semantic.resolution ........................   Passed    0.00 sec
+78/91 Test #14: semantic.owner-thread ......................   Passed    0.00 sec
+      Start 11: semantic.open-drain
+      Start  1: semantic.logic
+79/91 Test #78: ipc.malformed ..............................   Passed    0.00 sec
+80/91 Test  #9: semantic.reset .............................   Passed    0.00 sec
+      Start 15: semantic.invalid-control
+      Start 13: semantic.fault-sticky
+81/91 Test #11: semantic.open-drain ........................   Passed    0.00 sec
+82/91 Test  #1: semantic.logic .............................   Passed    0.00 sec
+      Start 17: semantic.coincident.devices-first
+      Start 19: semantic.open-drain.devices-first
+83/91 Test #15: semantic.invalid-control ...................   Passed    0.00 sec
+84/91 Test #13: semantic.fault-sticky ......................   Passed    0.00 sec
+      Start 12: semantic.quiet
+      Start 10: semantic.reset-postedge
+85/91 Test #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+86/91 Test #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+      Start  3: semantic.handles
+      Start 70: plugin.abi-cxx20
+87/91 Test #12: semantic.quiet .............................   Passed    0.00 sec
+88/91 Test #10: semantic.reset-postedge ....................   Passed    0.00 sec
+89/91 Test  #3: semantic.handles ...........................   Passed    0.00 sec
+      Start 69: plugin.abi-c11
+90/91 Test #70: plugin.abi-cxx20 ...........................   Passed    0.00 sec
+91/91 Test #69: plugin.abi-c11 .............................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 91
+
+Total Test time (real) =   0.89 sec

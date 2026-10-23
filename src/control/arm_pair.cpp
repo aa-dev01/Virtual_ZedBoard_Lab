@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <charconv>
 #include <cctype>
+#include <string_view>
 extern char** environ;
 namespace vzlab::control {
 using namespace ipc;
@@ -34,6 +35,7 @@ Fd connect_stream(const std::filesystem::path& path,int timeout_ms,pid_t pid){
 }
 Fd ArmPair::start(uint64_t generation){
     stop();
+    reset_console();
     try {
     char name[]="/tmp/vzarm-XXXXXX";char* dir=mkdtemp(name);if(!dir)throw Error("ARM runtime directory creation failed");runtime_=dir;
     if(!config_.evidence.empty()){evidence_=config_.evidence/std::to_string(generation);std::filesystem::create_directories(evidence_);}
@@ -47,6 +49,15 @@ Fd ArmPair::start(uint64_t generation){
         "-qmp","unix:"+(runtime_/"qmp").string()+",server=on,wait=off",
         "-gdb","unix:"+(runtime_/"gdb").string()+",server=on,wait=off",
         "-global","xilinx-zynq_slcr.vzlab-fixed-fclk=on"};
+    if(config_.linux_profile) {
+        // Actual QEMU generic loaders populate non-overlapping guest RAM;
+        // the directly entered ELF shim establishes the ARM Linux protocol.
+        for(const auto& [file,address]:std::vector<std::pair<std::filesystem::path,const char*>>{
+                {config_.kernel,"0x00008000"},{config_.initramfs,"0x04000000"},{config_.guest_dtb,"0x06000000"}}) {
+            if(file.string().find(',')!=std::string::npos) throw Error("Linux image path cannot contain QEMU option separator");
+            args.insert(args.end(),{"-device","loader,file="+file.string()+",addr="+address+",force-raw=on"});
+        }
+    }
     std::vector<char*> raw;for(auto& a:args)raw.push_back(a.data());raw.push_back(nullptr);
     posix_spawn_file_actions_t actions;posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_adddup2(&actions,uw.value,STDOUT_FILENO);posix_spawn_file_actions_adddup2(&actions,ew.value,STDERR_FILENO);
@@ -58,7 +69,7 @@ Fd ArmPair::start(uint64_t generation){
     const int rc=posix_spawn(&pid_,config_.qemu.c_str(),&actions,&attr,raw.data(),env.data());
     posix_spawnattr_destroy(&attr);posix_spawn_file_actions_destroy(&actions);
     if(rc){pid_=-1;throw Error("QEMU spawn failed: "+std::to_string(rc));}
-    uart_=std::move(ur);error_=std::move(er);uart_tail_.clear();error_tail_.clear();pending_.clear();captured_=0;boot_started_=false;
+    uart_=std::move(ur);error_=std::move(er);pending_.clear();captured_=0;boot_started_=false;
     pidfd_=Fd(static_cast<int>(syscall(SYS_pidfd_open,pid_,0)));if(!pidfd_)throw Error("QEMU pidfd unavailable");
     std::cout<<"qemu_started pid="<<pid_<<" generation="<<generation<<" gdb="<<(runtime_/"gdb")<<std::endl;
     if(!evidence_.empty()){std::ofstream f(evidence_/"qemu-command.txt");for(const auto& a:args)f<<a<<'\n';}
@@ -119,10 +130,38 @@ void ArmPair::resume(){
     // A debugger halt remains a debugger halt until GDB explicitly continues.
     if(!boot_started_){command("cont");boot_started_=true;}
 }
+void ArmPair::reset_console(){
+    uart_tail_.clear();error_tail_.clear();verdict_.clear();console_scan_.clear();
+    verdict_failed_=false;verdict_open_=false;
+}
+void ArmPair::console_bytes(const char* bytes,size_t count){
+    if(!config_.linux_profile)return;
+    // Consume before display-tail eviction. A bounded suffix recognizes markers
+    // across read/collect boundaries, even within an unterminated long line.
+    // Latch the first failure, then retain its bounded first-line diagnostic.
+    constexpr std::string_view pass="VZLAB PASS LINUX-UIO",fail="VZLAB FAIL LINUX-UIO",panic="Kernel panic";
+    constexpr size_t diagnostic_limit=170;
+    for(size_t n=0;n<count;++n){
+        const auto c=static_cast<unsigned char>(bytes[n]);
+        if(verdict_open_){
+            if(c=='\r' || c=='\n')verdict_open_=false;
+            else if(verdict_.size()<diagnostic_limit)verdict_+=c>=32 && c<127?char(c):'?';
+            if(verdict_.size()==diagnostic_limit)verdict_open_=false;
+        }
+        console_scan_+=char(c);
+        if(console_scan_.size()>fail.size())console_scan_.erase(0,console_scan_.size()-fail.size());
+        if(!verdict_failed_ && (console_scan_.ends_with(fail) || console_scan_.ends_with(panic))){
+            verdict_=console_scan_.ends_with(fail)?std::string(fail):"VZLAB FAIL LINUX-UIO: "+std::string(panic);
+            verdict_failed_=true;verdict_open_=true;
+        }else if(!verdict_failed_ && console_scan_.ends_with(pass)){
+            verdict_=pass;verdict_open_=true;
+        }
+    }
+}
 void ArmPair::collect(){
-    auto drain=[&](Fd& fd,std::string& tail,const char* name){if(!fd)return;char buf[512];for(unsigned batch=0;batch<4;++batch){const auto n=read(fd.value,buf,sizeof(buf));if(n<=0){if(!n)fd=Fd{};break;}tail.append(buf,size_t(n));if(tail.size()>2048)tail.erase(0,tail.size()-2048);
+    auto drain=[&](Fd& fd,std::string& tail,const char* name,bool console){if(!fd)return;char buf[512];for(unsigned batch=0;batch<4;++batch){const auto n=read(fd.value,buf,sizeof(buf));if(n<=0){if(!n)fd=Fd{};break;}if(console)console_bytes(buf,size_t(n));tail.append(buf,size_t(n));if(tail.size()>2048)tail.erase(0,tail.size()-2048);
         if(!evidence_.empty() && captured_<1048576){std::ofstream f(evidence_/name,std::ios::app);const auto len=std::min(size_t(n),1048576-captured_);f.write(buf,ssize_t(len));captured_+=len;}}};
-    drain(uart_,uart_tail_,"uart.log");drain(error_,error_tail_,"qemu.log");
+    drain(uart_,uart_tail_,"uart.log",true);drain(error_,error_tail_,"qemu.log",false);
 }
 void ArmPair::stop() noexcept{
     if(pid_>0){kill(pid_,SIGTERM);kill(pid_,SIGCONT);if(!pidfd_ || !ipc::wait(pidfd_.value,200))kill(pid_,SIGKILL);int status{};while(waitpid(pid_,&status,0)<0 && errno==EINTR){};collect();std::cout<<"qemu_reaped pid="<<pid_<<" wait_status="<<status<<std::endl;}

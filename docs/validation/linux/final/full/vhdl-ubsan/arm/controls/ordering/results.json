@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzco-dfs61snw/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-dfs61snw/worker",
+      "--qemu",
+      "/tmp/vzco-dfs61snw/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlab-arm-controls",
+      "/tmp/vzco-dfs61snw/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzco-dfs61snw/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}

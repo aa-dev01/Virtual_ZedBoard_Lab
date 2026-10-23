@@ -1,0 +1,44 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug
+    Start 132: linux.broken-mmio
+    Start 136: linux.lifecycle
+    Start 135: linux.control-startup-rollback
+    Start 137: linux.gdb
+1/8 Test #132: linux.broken-mmio ................***Failed    8.39 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/boot.py", line 49, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/boot.py", line 14, in main
+    assert 'VZLAB PASS LINUX-UIO'not in uart
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+
+    Start 133: linux.broken-irq
+2/8 Test #137: linux.gdb ........................   Passed   17.22 sec
+    Start 134: linux.control-ordering
+3/8 Test #133: linux.broken-irq .................   Passed    9.40 sec
+    Start 131: linux.boot
+4/8 Test #134: linux.control-ordering ...........   Passed    8.18 sec
+    Start 138: linux.build-provenance
+5/8 Test #131: linux.boot .......................***Failed    8.08 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/boot.py", line 49, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/boot.py", line 22, in main
+    counts=list(map(int,re.findall(r'VZLAB LINUX IRQ \{"event":(\d+)',uart)));assert counts==list(range(1,9)),counts
+                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8]
+
+6/8 Test #138: linux.build-provenance ...........   Passed    0.68 sec
+7/8 Test #135: linux.control-startup-rollback ...   Passed   28.07 sec
+8/8 Test #136: linux.lifecycle ..................   Passed   37.65 sec
+
+75% tests passed, 2 tests failed out of 8
+
+Total Test time (real) =  37.65 sec
+
+The following tests FAILED:
+	131 - linux.boot (Failed)
+	132 - linux.broken-mmio (Failed)
+Errors while running CTest

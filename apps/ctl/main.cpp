@@ -18,13 +18,20 @@ int main(int argc,char** argv) {
 #ifdef VZLAB_ARM_ENABLED
         arm.qemu=VZLAB_QEMU;arm.firmware=VZLAB_ARM_FIRMWARE;arm.hardware=VZLAB_ARM_HARDWARE;
 #endif
-        [[maybe_unused]] bool model_given=false;
+        [[maybe_unused]] bool model_given=false,firmware_given=false,hardware_given=false;
         std::vector<std::string> arguments;
         for(int n=1;n<argc;++n) {
             std::string arg=argv[n];
             if(arg=="--arm") {arm.enabled=true;continue;}
+            if(arg=="--linux") {arm.enabled=true;arm.linux_profile=true;continue;}
+            if(arg=="--linux-image" || arg=="--guest-dtb" || arg=="--initramfs") {
+                if(++n==argc)throw vzlab::ipc::Error("missing Linux option value");
+                (arg=="--linux-image"?arm.kernel:arg=="--guest-dtb"?arm.guest_dtb:arm.initramfs)=argv[n];continue;
+            }
             if(arg=="--qemu" || arg=="--firmware" || arg=="--hardware" || arg=="--arm-evidence") {
                 if(++n==argc)throw vzlab::ipc::Error("missing ARM option value");
+                if(arg=="--firmware")firmware_given=true;
+                if(arg=="--hardware")hardware_given=true;
                 (arg=="--qemu"?arm.qemu:arg=="--firmware"?arm.firmware:arg=="--hardware"?arm.hardware:arm.evidence)=argv[n];continue;
             }
             if(arg=="--socket" || arg=="--worker" || arg=="--model") {
@@ -36,6 +43,7 @@ int main(int argc,char** argv) {
         if(arguments.empty() || arguments[0]=="--help") {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
                 "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve\n"
+                "vzlabctl [--socket PATH] --linux [--arm-evidence DIR] serve\n"
                 "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
         }
         if(arguments[0]=="serve") {
@@ -44,6 +52,17 @@ int main(int argc,char** argv) {
                 if(!model_given)model=VZLAB_ARM_MODEL;
 #else
                 throw vzlab::ipc::Error("ARM/PL is optional; explicitly bootstrap and enable VZLAB_ARM");
+#endif
+            }
+            if(arm.linux_profile) {
+#ifdef VZLAB_LINUX_ENABLED
+                if(!firmware_given)arm.firmware=VZLAB_LINUX_BOOT;
+                if(!hardware_given)arm.hardware=VZLAB_LINUX_HARDWARE;
+                if(arm.kernel.empty())arm.kernel=VZLAB_LINUX_IMAGE;
+                if(arm.guest_dtb.empty())arm.guest_dtb=VZLAB_LINUX_GUEST_DTB;
+                if(arm.initramfs.empty())arm.initramfs=VZLAB_LINUX_INITRAMFS;
+#else
+                throw vzlab::ipc::Error("Linux is optional; explicitly bootstrap and enable VZLAB_LINUX");
 #endif
             }
             return vzlab::control::supervise(socket,worker,model,arm);

@@ -20,7 +20,7 @@ using namespace vzlab;
 using namespace vzlab::ipc;
 class Bench {
 public:
-    Bench(std::filesystem::path socket,std::filesystem::path smoke,bool arm_smoke=false):socket_(std::move(socket)),smoke_(std::move(smoke)),arm_smoke_(arm_smoke) {
+    Bench(std::filesystem::path socket,std::filesystem::path smoke,bool arm_smoke=false,bool linux_smoke=false):socket_(std::move(socket)),smoke_(std::move(smoke)),arm_smoke_(arm_smoke),linux_smoke_(linux_smoke) {
         if(!smoke_.empty()) { std::filesystem::create_directories(smoke_); observations_.open(smoke_/"observations.log"); }
     }
     void tick() {
@@ -86,10 +86,12 @@ public:
     }
     void draw() {
         const bool arm=snapshot_.mode==1;
+        const std::string diagnostic=snapshot_.diagnostic;
+        const bool linux_guest=arm&&(diagnostic.find("LINUX-UIO")!=std::string::npos||diagnostic.find("Linux/PL")!=std::string::npos);
         auto& io=ImGui::GetIO(); ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(io.DisplaySize);
         ImGui::Begin("Engineering bench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
         ImGui::TextUnformatted("VIRTUAL ZEDBOARD LAB"); ImGui::SameLine();
-        ImGui::TextDisabled("%s",arm?"  /  ARM + PL  /  direct-entry bare metal":"  /  Native engineering bench  /  PL-only");
+        ImGui::TextDisabled("%s",linux_guest?"  /  ARM + PL  /  single-core Linux UIO":arm?"  /  ARM + PL":"  /  Native engineering bench  /  PL-only");
         ImGui::Separator();
         const char* state=!client_?"DISCONNECTED":!has_snapshot_?"CONNECTING":snapshot_.state==State::faulted?"FAULTED":snapshot_.state==State::exited?"WORKER EXITED":!snapshot_.boundary?"CONNECTING":snapshot_.state==State::running?"RUNNING":"PAUSED";
         ImGui::TextColored(live()?ImVec4(.3f,.85f,.65f,1):ImVec4(1,.65f,.3f,1),"%s",state);
@@ -114,7 +116,7 @@ public:
             draw->AddCircle({pos.x+28,pos.y+20},15,IM_COL32(110,130,140,255),32,1);
             draw->AddText({pos.x+12,pos.y+43},IM_COL32(190,205,210,255),("LD"+std::to_string(n)).c_str());
         }
-        ImGui::TextDisabled("%s",arm?"LEDs = real AXI peripheral GPIO[7:0], written by ARM firmware.":"LEDs = switches XOR debounced count; BTN1 selects the free counter.");
+        ImGui::TextDisabled("%s",linux_guest?"LEDs = GPIO written by Linux PID1 through UIO and the real RTL.":arm?"LEDs = real AXI peripheral GPIO[7:0], written by ARM firmware.":"LEDs = switches XOR debounced count; BTN1 selects the free counter.");
         ImGui::Spacing(); ImGui::SeparatorText("Eight slide switches  /  keys 1-8");
         ImGui::BeginDisabled(!live());
         for(int n=7;n>=0;--n) {
@@ -179,14 +181,15 @@ public:
         ImGui::TextWrapped("%s",arm?"Fixed PS FCLK0: 100 MHz (distinct from external GCLK). Approximate Remote-Port timing.":"100 MHz model clock; host simulation throughput is independent of frame rate.");
         if(!arm) ImGui::Text("C11 publications: %llu",static_cast<unsigned long long>(snapshot_.telemetry));
         ImGui::Text("Snapshot skips: %llu",static_cast<unsigned long long>(snapshot_.dropped));
-        ImGui::TextWrapped("Capture: off (bounded IPC only)");
+        ImGui::TextWrapped("%s",arm?"Waveform capture off; optional CLI bus/UART evidence is bounded.":"Capture: off (bounded IPC only)");
         ImGui::SeparatorText("Signal meanings");
         ImGui::TextWrapped("Green: 1   Dark: 0\nAmber: X   Blue: Z\nIndicators show worker snapshots. Requested controls remain pending until acknowledged.");
-        ImGui::Spacing(); ImGui::TextWrapped("%s",arm?"Cold restart reboots QEMU and PL together. Firmware, RAM and PL state are lost; old pending actions are never replayed.":"Paused input commits at the next ps. Cold restart creates a fresh worker; no pending actions are replayed.");
+        ImGui::Spacing(); ImGui::TextWrapped("%s",linux_guest?"Cold restart recreates Linux, RAM and PL together. All guest state is lost; old pending actions are never replayed.":arm?"Cold restart reboots QEMU and PL together. Firmware, RAM and PL state are lost; old pending actions are never replayed.":"Paused input commits at the next ps. Cold restart creates a fresh worker; no pending actions are replayed.");
         ImGui::EndChild(); ImGui::End();
     }
     bool smoke(SDL_Window* window) {
         if(smoke_.empty()) return false;
+        if(linux_smoke_)return linux_smoke(window);
         if(arm_smoke_)return arm_smoke(window);
         const auto now=monotonic_ns();
         if(now-smoke_start_>30000000000ULL) throw Error("GUI smoke timeout stage="+std::to_string(stage_)+" "+message_);
@@ -224,6 +227,29 @@ public:
     }
     void log(const std::string& text) { if(observations_) observations_<<text<<std::endl; std::cout<<text<<std::endl; }
 private:
+    bool linux_smoke(SDL_Window* window) {
+        if(monotonic_ns()-smoke_start_>180000000000ULL)throw Error("Linux GUI smoke deadline stage="+std::to_string(stage_));
+        if(frame_wait_){--frame_wait_;return false;}
+        const bool ready=controls_.queue.empty();
+        const bool pass=std::string(snapshot_.diagnostic).find("VZLAB PASS LINUX-UIO")!=std::string::npos;
+        switch(stage_) {
+            case 0:if(ready&&live()&&snapshot_.mode==1){log("Linux cold paired session");screenshot_="linux-cold";key(window,SDLK_F5);++stage_;}break;
+            case 1:if(ready&&pass){require(snapshot_.signals[18].bits==0xa5,"Linux UIO GPIO LEDs");log("real Linux PID1 UIO PASS, eight interrupts and GPIO A5");screenshot_="linux-pass";mouse(window,"SW0",true);++stage_;frame_wait_=2;}break;
+            case 2:mouse(window,"SW0",false);++stage_;break;
+            case 3:if(ready&&snapshot_.signals[16].bits==1&&snapshot_.signals[18].bits==1){log("switch sampled by Linux through RTL, guest GPIO response confirmed");screenshot_="linux-input";mouse(window,"BTN0",true);++stage_;}break;
+            case 4:if(ready&&snapshot_.signals[17].bits==1&&snapshot_.signals[18].bits==0){log("PL button sampled by Linux and XOR GPIO confirmed");mouse(window,"BTN0",false);++stage_;}break;
+            case 5:if(ready&&snapshot_.signals[17].bits==0&&snapshot_.signals[18].bits==1){log("button release preserved through guest");std::ofstream(smoke_/"gdb-request").put('1');++stage_;}break;
+            case 6:if(std::filesystem::exists(smoke_/"gdb-halted")){log("external real Linux GDB halt confirmed");pause_start_=monotonic_ns();key(window,SDLK_F8);++stage_;}break;
+            case 7:if(ready&&snapshot_.state==State::paused){log("Linux GDB pause confirmation_ns="+std::to_string(monotonic_ns()-pause_start_));screenshot_="linux-gdb-paused";old_generation_=snapshot_.generation;key(window,SDLK_F9);++stage_;}break;
+            case 8:if(ready&&live()&&snapshot_.generation!=old_generation_){require(!snapshot_.signals[16].bits&&!snapshot_.signals[17].bits&&!snapshot_.signals[18].bits,"Linux restart loses RAM and old inputs");screenshot_="linux-restarted";key(window,SDLK_F5);++stage_;}break;
+            case 9:if(ready&&pass){require(snapshot_.signals[18].bits==0xa5,"fresh Linux guest PASS after held-debugger restart");log("cold Linux reboot PASS, no pending input replay");screenshot_="linux-reboot-pass";old_generation_=snapshot_.generation;kill(snapshot_.qemu_pid,SIGKILL);++stage_;}break;
+            case 10:if(ready&&snapshot_.state==State::exited){log("Linux QEMU peer loss visible; whole platform lost");screenshot_="linux-peer-lost";key(window,SDLK_F9);++stage_;}break;
+            case 11:if(ready&&live()&&snapshot_.generation!=old_generation_){require(!snapshot_.signals[16].bits&&!snapshot_.signals[18].bits,"new Linux generation is cold");key(window,SDLK_F10);++stage_;}break;
+            case 12:if(ready&&snapshot_.state==State::exited){log("Linux GUI PASS frames="+std::to_string(frames_)+" max_frame_gap_ns="+std::to_string(max_gap_));screenshot_="linux-shutdown";++stage_;frame_wait_=2;}break;
+            default:return true;
+        }
+        return false;
+    }
     bool arm_smoke(SDL_Window* window) {
         if(monotonic_ns()-smoke_start_>45000000000ULL)throw Error("ARM GUI smoke timeout stage="+std::to_string(stage_));
         if(frame_wait_){--frame_wait_;return false;}
@@ -276,15 +302,15 @@ private:
     std::filesystem::path socket_,smoke_; std::unique_ptr<control::Client> client_;
     std::future<std::unique_ptr<control::Client>> connecting_; bench::Controls controls_; Snapshot snapshot_;
     uint64_t retry_{},retry_send_{},next_id_{1},frames_{},max_gap_{},last_frame_{monotonic_ns()},smoke_start_{monotonic_ns()},pause_start_{},previous_time_{},old_generation_{};
-    uint32_t keyboard_{},mouse_{}; bool has_snapshot_{},arm_smoke_{}; double throughput_{}; unsigned stage_{},frame_wait_{};
+    uint32_t keyboard_{},mouse_{}; bool has_snapshot_{},arm_smoke_{},linux_smoke_{}; double throughput_{}; unsigned stage_{},frame_wait_{};
     std::string message_{"Connecting to supervisor"},screenshot_; std::map<std::string,ImVec2> hits_; std::ofstream observations_;
 };
 }
 int main(int argc,char** argv) {
     try {
-        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke; bool arm_smoke=false;
+        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke; bool arm_smoke=false,linux_smoke=false;
         for(int n=1;n<argc;++n) {
-            const std::string arg=argv[n]; if((arg=="--socket" || arg=="--smoke" || arg=="--arm-smoke") && n+1<argc) { (arg=="--socket"?socket:smoke)=argv[++n]; if(arg=="--arm-smoke")arm_smoke=true; }
+            const std::string arg=argv[n]; if((arg=="--socket" || arg=="--smoke" || arg=="--arm-smoke" || arg=="--linux-smoke") && n+1<argc) { (arg=="--socket"?socket:smoke)=argv[++n]; if(arg=="--arm-smoke")arm_smoke=true;if(arg=="--linux-smoke")linux_smoke=true; }
             else throw Error("usage: vzlab-bench [--socket PATH] [--smoke OUTPUT]");
         }
         if(!SDL_Init(SDL_INIT_VIDEO)) throw Error(SDL_GetError());
@@ -300,7 +326,7 @@ int main(int argc,char** argv) {
         ImGui::StyleColorsDark(); auto& style=ImGui::GetStyle(); style.WindowPadding={18,14}; style.ItemSpacing={10,12}; style.FrameRounding=4;
         style.Colors[ImGuiCol_WindowBg]={.055f,.08f,.10f,1}; style.Colors[ImGuiCol_ChildBg]={.075f,.11f,.13f,1};
         ImGui_ImplSDL3_InitForOpenGL(window,context); ImGui_ImplOpenGL3_Init("#version 330 core");
-        Bench bench(socket,smoke,arm_smoke); bench.log(std::string("SDL driver=")+SDL_GetCurrentVideoDriver());
+        Bench bench(socket,smoke,arm_smoke,linux_smoke); bench.log(std::string("SDL driver=")+SDL_GetCurrentVideoDriver());
         bench.log(std::string("OpenGL renderer=")+reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
         bench.log(std::string("OpenGL version=")+reinterpret_cast<const char*>(glGetString(GL_VERSION)));
         bool done=false;

@@ -142,6 +142,7 @@ endif()
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/arm_provenance.py" inputs --build "${CMAKE_BINARY_DIR}"
   --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}" --setting "cxx=${CMAKE_CXX_COMPILER}"
   --setting "bench=${VZLAB_BENCH}"
+  --setting "linux=${VZLAB_LINUX}"
   COMMAND_ERROR_IS_FATAL ANY)
 set(arm_receipt_targets vzlab-plsim vzlabctl vzlab_arm_native vzlab_arm_broken vzlab-arm-entry)
 if(TARGET vzlab-bench)

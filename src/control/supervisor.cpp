@@ -75,7 +75,8 @@ private:
         Message hello; hello.kind=Kind::hello; hello.generation=generation_;
         if(!ipc::send(parent_.value,hello,{shared_.memory.value,shared_.notify.value,shared_.response.value})) throw Error("worker setup backpressure");
         snapshot_={}; snapshot_.generation=generation_; snapshot_.worker_pid=pid_; snapshot_.state=State::paused;
-        if(arm_) {arm_->ready();snapshot_.mode=1;snapshot_.qemu_pid=arm_->pid();}
+        if(arm_) {arm_->ready();snapshot_.mode=1;snapshot_.qemu_pid=arm_->pid();
+            if(arm_->linux_profile())std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"Linux/PL: cold session; guest boot not started");}
         std::cout<<"worker_started pid="<<pid_<<" generation="<<generation_<<std::endl;
     }
 public:
@@ -219,7 +220,10 @@ private:
             if(arm_) {
                 snapshot_.mode=1;snapshot_.qemu_pid=arm_->pid()>0?arm_->pid():0;
                 const auto& uart=arm_->uart();const auto pos=uart.rfind("VZLAB PASS");const auto fail=uart.rfind("VZLAB FAIL");
-                if(pos!=std::string::npos || fail!=std::string::npos)std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",uart.substr(fail!=std::string::npos?fail:pos,170).c_str());
+                if(arm_->linux_profile()) {
+                    if(!arm_->guest_diagnostic().empty())std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",arm_->guest_diagnostic().c_str());
+                    else std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"Linux/PL: guest running; UART tail: %s",uart.substr(uart.size()>110?uart.size()-110:0).c_str());
+                } else if(pos!=std::string::npos || fail!=std::string::npos)std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",uart.substr(fail!=std::string::npos?fail:pos,170).c_str());
             }
             serial_=snapshot_.serial;
             for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }

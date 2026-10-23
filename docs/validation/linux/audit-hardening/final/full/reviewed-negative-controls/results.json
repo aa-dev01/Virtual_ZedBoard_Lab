@@ -1,0 +1,118 @@
+{
+  "reviewed_head": "79ee54702abc71ce9d503057a0382a8902e00a32",
+  "current_head": "595e7cd2ae5d7f9cd3e94e7f682fca599f811a69",
+  "commands": [
+    {
+      "command": [
+        "/usr/bin/g++",
+        "-std=c++20",
+        "-O1",
+        "-g",
+        "-fno-omit-frame-pointer",
+        "-pthread",
+        "-I/tmp/vz-reviewed-6rl0rjjl/reviewed/src",
+        "-fsanitize=address",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed/src/control/arm_pair.cpp",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed/src/control/client.cpp",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed/src/ipc/transport.cpp",
+        "-o",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed-r1-asan"
+      ],
+      "returncode": 0,
+      "log": "compile-r1-asan.log",
+      "expected_rejection": null
+    },
+    {
+      "command": [
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed-r1-asan",
+        "pause"
+      ],
+      "returncode": -6,
+      "log": "reviewed-r1-pause.log",
+      "expected_rejection": "AddressSanitizer: heap-use-after-free"
+    },
+    {
+      "command": [
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed-r1-asan",
+        "resume"
+      ],
+      "returncode": -6,
+      "log": "reviewed-r1-resume.log",
+      "expected_rejection": "AddressSanitizer: heap-use-after-free"
+    },
+    {
+      "command": [
+        "/usr/bin/g++",
+        "-std=c++20",
+        "-O1",
+        "-g",
+        "-fno-omit-frame-pointer",
+        "-pthread",
+        "-I/tmp/vz-reviewed-6rl0rjjl/reviewed/src",
+        "-DVZLAB_ARM_ENABLED=1",
+        "-DVZLAB_WORKER=\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab-plsim\"",
+        "-DVZLAB_WORKER_MODEL=\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab_bench_native.so\"",
+        "-DVZLAB_ARM_MODEL=\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/vzlab_arm_native.so\"",
+        "-DVZLAB_QEMU=\"/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64\"",
+        "-DVZLAB_ARM_FIRMWARE=\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/arm_generated/firmware.elf\"",
+        "-DVZLAB_ARM_HARDWARE=\"/home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-debug/arm_generated/hardware.dtb\"",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed/apps/ctl/main.cpp",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed/src/control/supervisor.cpp",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed/src/control/arm_pair.cpp",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed/src/control/client.cpp",
+        "/tmp/vz-reviewed-6rl0rjjl/reviewed/src/ipc/transport.cpp",
+        "-o",
+        "/tmp/vz-reviewed-6rl0rjjl/build/vzlabctl"
+      ],
+      "returncode": 0,
+      "log": "compile-reviewed-controller.log",
+      "expected_rejection": null
+    },
+    {
+      "command": [
+        "python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py",
+        "--build",
+        "/tmp/vz-reviewed-6rl0rjjl/build",
+        "--case",
+        "ordering"
+      ],
+      "returncode": 1,
+      "log": "reviewed-ordering.log",
+      "expected_rejection": "ASSERT overlapping transition rejected before effects"
+    },
+    {
+      "command": [
+        "python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/arm/control.py",
+        "--build",
+        "/tmp/vz-reviewed-6rl0rjjl/build",
+        "--case",
+        "startup-rollback"
+      ],
+      "returncode": 1,
+      "log": "reviewed-startup-rollback.log",
+      "expected_rejection": "failed startup returned with surviving replacement child"
+    }
+  ],
+  "reviewed_sources": {
+    "src/control/supervisor.cpp": "b8120f3da5ff13c2d9188f40b2b95e73e7468c1c0278a96abfe5b0c07de42f9e",
+    "src/control/arm_pair.cpp": "19cc45217b8f81db486c207c84e6f848975d29a1485e76a47a4854c7aee2f5f5",
+    "src/control/arm_pair.hpp": "a08e971d1017bde83d27d0ebfb8a6e6724d24decd761193a29e956685ace52e3",
+    "src/control/client.cpp": "0093283c699f190905b80173618298a257d23b39a1e77657be1b0e71eca85bbb",
+    "src/control/client.hpp": "f9d80dcbdc820a365190292467d1f0d4a78d333f44ec58937ae9bd9a8f2678d3",
+    "src/ipc/transport.cpp": "c6900424f4e4466c34346e59893799321061208ed6f9e65cda8c82305adc7f6c",
+    "src/ipc/transport.hpp": "671f93a90c870ee4fa009d5bab4197f1d94e81b2ed7dc302e097827c472b1f4c",
+    "src/ipc/protocol.hpp": "8c94f9a0ea64d617ad1fb03c66fda7e5a960c068eefcc985a9c4c7ed371ae958",
+    "apps/ctl/main.cpp": "c9b8bf11fdf8ef9944674a1ac5f639088c7827bff2774260ded34e03100b7e4e"
+  },
+  "current_fixture_sha256": {
+    "tests/control/supervisor_failure.cpp": "53b1133f16536bbeb80a5c263a5df2ae5e3db7a76e11131568ba0a6cb1b91601",
+    "tests/arm/controls.cpp": "cc4d62dd33151f0cd4017f0f6422d951432b84302476d486358068d6c938f22a",
+    "tests/arm/control.py": "4cde2abb5026ea180639c628322a6db20da07690d5b61c3a2e0e13327483dea1"
+  },
+  "status": "passed-specific-defects-detected",
+  "seam": "Only a friend declaration is added to the reviewed supervisor. Production handlers, effects, flushing and startup cleanup remain unchanged.",
+  "reviewed_supervisor_with_friend_sha256": "7c4c74826263281573b78d93c8d34a3a0dcba5d9357021b985b1c563e1b27c01"
+}
