@@ -1,0 +1,470 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=1
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control resume
+generation=11423043304701577657 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=1
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=3 status=0 time_ps=23376600000 boundary=74665 extra=0
+snapshot state=2 time_ps=23376600000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=2
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=3916 output_forwarded=3916 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2337613 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control inputs 90 3
+generation=11423043304701577657 request=1 command=4 status=0 time_ps=23378580001 boundary=74676 extra=3
+snapshot state=2 time_ps=23378580001 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=3
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=3916 output_forwarded=3916 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2337811 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=90 x=0 z=0
+signal=17 bits=3 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=5 status=0 time_ps=23381390000 boundary=74688 extra=0
+snapshot state=2 time_ps=23381390000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=2
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=3916 output_forwarded=3916 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2338092 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=90 x=0 z=0
+signal=17 bits=3 x=0 z=0
+signal=18 bits=89 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=6 status=0 time_ps=23393120000 boundary=74739 extra=0
+snapshot state=2 time_ps=23393120000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=2
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=3960 output_forwarded=3960 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2339265 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=90 x=0 z=0
+signal=17 bits=3 x=0 z=0
+signal=18 bits=89 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control inputs 255 31
+generation=11423043304701577657 request=1 command=7 status=0 time_ps=23394900001 boundary=74749 extra=31
+snapshot state=2 time_ps=23394900001 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=2
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=3960 output_forwarded=3960 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2339443 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=255 x=0 z=0
+signal=17 bits=31 x=0 z=0
+signal=18 bits=89 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=8 status=0 time_ps=23400270000 boundary=74769 extra=0
+snapshot state=2 time_ps=23400270000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=3
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4003 output_forwarded=4003 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2339980 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=255 x=0 z=0
+signal=17 bits=31 x=0 z=0
+signal=18 bits=224 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control inputs 0 0
+generation=11423043304701577657 request=1 command=9 status=0 time_ps=23404260001 boundary=74784 extra=0
+snapshot state=2 time_ps=23404260001 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=0
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4006 output_forwarded=4006 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2340379 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=224 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=10 status=0 time_ps=23409106000 boundary=74803 extra=0
+snapshot state=2 time_ps=23409466000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=1
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4045 output_forwarded=4045 output_pending=0 output_dropped=0
+signal=0 bits=0 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2340899 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control pause
+generation=11423043304701577657 request=1 command=11 status=0 time_ps=23413380000 boundary=74820 extra=0
+snapshot state=1 time_ps=23413380000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=1
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4047 output_forwarded=4047 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2341291 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=12 status=0 time_ps=23413380000 boundary=74821 extra=0
+snapshot state=1 time_ps=23413380000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=0
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4047 output_forwarded=4047 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2341291 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=13 status=0 time_ps=23413380000 boundary=74822 extra=0
+snapshot state=1 time_ps=23413380000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=1
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4047 output_forwarded=4047 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2341291 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control inputs 18 2
+generation=11423043304701577657 request=1 command=14 status=0 time_ps=23413380001 boundary=74823 extra=2
+snapshot state=1 time_ps=23413380001 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=1
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4047 output_forwarded=4047 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2341291 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=18 x=0 z=0
+signal=17 bits=2 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=15 status=0 time_ps=23413380001 boundary=74824 extra=0
+snapshot state=1 time_ps=23413380001 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=0
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4047 output_forwarded=4047 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2341291 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=18 x=0 z=0
+signal=17 bits=2 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control resume
+generation=11423043304701577657 request=1 command=16 status=0 time_ps=23413380001 boundary=74825 extra=0
+snapshot state=2 time_ps=23413380001 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=0
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4047 output_forwarded=4047 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2341291 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=18 x=0 z=0
+signal=17 bits=2 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control status
+generation=11423043304701577657 request=1 command=17 status=0 time_ps=23416190000 boundary=74837 extra=0
+snapshot state=2 time_ps=23416190000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=3
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4047 output_forwarded=4047 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2341572 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=18 x=0 z=0
+signal=17 bits=2 x=0 z=0
+signal=18 bits=16 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control pause
+generation=11423043304701577657 request=1 command=18 status=0 time_ps=23421940000 boundary=74860 extra=0
+snapshot state=1 time_ps=23421940000 pid=191984 mode=1 cpus=1 qemu_pid=191980 telemetry=0 dropped=1
+uart availability=1 epoch=11423043304701577657 endpoint=/tmp/vzarm-k2CA7q/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4091 output_forwarded=4091 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2342147 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=18 x=0 z=0
+signal=17 bits=2 x=0 z=0
+signal=18 bits=16 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl --socket /tmp/vzlinux-kregnemz/control stop
+generation=11423043304701577657 request=1 command=0 status=0 time_ps=23421940000 boundary=74860 extra=11423043304701577657

@@ -100,3 +100,22 @@ bind 209 implementation inputs, unchanged integration pins, the separate SMP
 kernel/overlay and actual artifacts/commands. PR #8 stays unmerged for independent
 review. Functional STTCG/icount/shared-memory results do not establish physical
 cache/ACP fidelity or deterministic ARM timing. Historical evidence is unchanged.
+
+
+PR #8 subsequently merged the exact reviewed Phase 2D head as
+`7e12833242e72d33d0a18d5548c751e5e9c89db3`, preserving the approved tree/all 209
+hashes and baseline tag. Independent source/selected-evidence/focused host-script
+review remains distinct from author full/live execution; no merge-time test rerun.
+
+[Phase 3A](docs/PHASE3A.md) adds optional `--uart-pty` on ARM-family sessions:
+a bounded, session-owned raw PTY with independent primary console observation,
+loss-reporting output mirror, input backpressure and fresh cold-restart epochs.
+Real Linux TTY and bare FIFO fixtures validate bidirectional binary packets;
+SMP, genuine direct GDB, peer loss, queue pressure and cleanup are exercised.
+Fresh author Debug/Release/UBSan pass 209/209 (all 191 previous names), PL-only 97/97
+and actual WSLg/SMP/DMA/GDB with an independent PTY observer pass in every profile.
+[Results](docs/PHASE3A_RESULTS.md) bind 221 inputs at the tested checkpoint,
+artifacts/commands and retained failures. No dependency pins or integration
+patches changed. PR #9 remains unmerged for independent review. The local trusted
+single-client/raw/lossy-mirror limits are explicit; no terminal GUI or later
+milestone was added. Earlier reports retain their historical attribution.

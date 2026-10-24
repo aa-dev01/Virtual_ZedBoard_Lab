@@ -1,0 +1,48 @@
+{
+  "passed": true,
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/vzlabctl",
+      "--socket",
+      "/tmp/vzag-t3pw0hpv/control",
+      "--arm",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/vzlab-bench",
+      "--socket",
+      "/tmp/vzag-t3pw0hpv/control",
+      "--arm-smoke",
+      "/tmp/vzag-t3pw0hpv/images"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/uart/full-attempt1/release/gui-arm/debugger/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/arm_generated/firmware.elf"
+    ]
+  ],
+  "pause_ns": 32347724,
+  "frames": 53,
+  "max_frame_gap_ns": 18828335,
+  "screenshots_sha256": {
+    "arm-restarted.png": "11ba2de375c94340f670dacbb2c9f270284d08b92c36eae0dcc5060582746457",
+    "arm-peer-lost.png": "3d1f3b2a4302858f87fe535a379a3ed8f4e5e846a71ac418a996d7b44c472a7f",
+    "arm-cold.png": "bdd4fbdec74fb01c2bf36bda2bc1afcf1985d38eee2857e35d8a83345ebf6f31",
+    "arm-shutdown.png": "7ec6f7f229e018c863b9a2db54e717ecf3abf1a86e9cf09a37ebc13499ebf31b",
+    "arm-gdb-paused.png": "7bf02b937fe954f91e10124b8f9b3f0f6b9cba08ef71f448e7e79909efe6cbc5",
+    "arm-firmware.png": "59090000fd0ada6ad80083452a7733844daee9cb3937ee0995a33771479b72cc"
+  },
+  "backend": [
+    "SDL driver=x11",
+    "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+    "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+  ],
+  "qualification": "Actual display; SDL-injected input; real ARM/RTL, supervisor, peer death and GDB; no manual or Wayland qualification claim"
+}

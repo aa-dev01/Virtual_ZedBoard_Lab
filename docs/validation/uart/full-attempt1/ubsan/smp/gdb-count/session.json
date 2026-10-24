@@ -1,0 +1,44 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-beh85rct/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/uart/full-attempt1/ubsan/smp/gdb-count/sessions",
+      "--dma",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-beh85rct/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-beh85rct/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.8393979955581017
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 6.800945004215464
+    }
+  ],
+  "success": true
+}

@@ -2,7 +2,7 @@
 
 Current user instructions and the binding v2.1 amendment take precedence. Base
 `7e12833242e72d33d0a18d5548c751e5e9c89db3` merges exact approved PR #8 head
-`25022a233ec5e40d3fe33a33e3051f0cef27c2a6`, identical tree/all209 hashes.
+`25022a233ec5e40d3fe33a33e3051f0cef27c2a6`, identical tree/all 209 hashes.
 Independent review checked source identities, selected retained evidence and
 focused host/script behavior. Full suites/live SMP/GDB/GUI are author evidence;
 no tests were rerun merely to merge. Preserve historical evidence and the tag.
@@ -32,13 +32,14 @@ nonblocking socketpair to QEMU stdin, with MSG_NOSIGNAL on host sends. The pinne
 Cadence UART retains partial TX writes and installs its writable watch; input
 read capacity follows the actual UART FIFO. No forced UART values/host echo.
 Before terminal fan-out or eviction, every collected output byte goes through
-the existing incremental verdict parser. Sticky first failure, bounded170-byte
-diagnostic,2048-byte display tails and bounded console evidence remain intact.
+the existing Linux/SMP incremental verdict parser. Bare-metal firmware-marker
+projection is preserved. Sticky Linux first failure, bounded 170-byte
+diagnostic, 2048-byte display tails and bounded console evidence remain intact.
 PTY readers never compete with that observer. No GUI terminal panel is added.
 
 ## Bounded admission and loss policy
 
-Each application-direction FIFO is4096 bytes. Every event-loop turn performs
+Each application-direction FIFO is 4096 bytes. Every event-loop turn performs
 bounded nonblocking IO; only pending writable descriptors request POLLOUT.
 Guest->terminal preserves FIFO order and drops NEW bytes when the mirror FIFO is
 full, independently of observer parsing/logs. Counters expose exact mirror drops;
@@ -54,7 +55,7 @@ while live. On stop/loss, input not yet forwarded is explicitly counted discarde
 forwarded bytes mean accepted by the QEMU socket, not guest consumption. Only a
 guest response proves application receipt. Terminal disconnect does not flush
 admitted bytes; reconnect in the SAME generation may read queued old output.
-No attachment/reconnect resends bytes. Tests cover binary0..255, fragmented IO,
+No attachment/reconnect resends bytes. Tests cover binary 0..255, fragmented IO,
 queue saturation, and specific deliberate data/lifecycle defects.
 
 While process-paused, accept input up to capacity but do not forward it. Resume
@@ -83,14 +84,16 @@ Retain191 existing names, fresh Debug/Release/UBSan, separate PL-only and live
 actual-display/genuine two-context GDB/DMA gates. No mocks/saved receipts replace
 live integration. Record exact sources/artifacts/commands, failures and coverage.
 
-Implementation and qualification remain in progress; the new PR stays draft
-until required gates pass and remains unmerged for independent review.
+Implementation and required author qualification are complete: 209/209 in
+Debug/Release/UBSan,97/97 PL-only and actual-display/genuine-GDB checks.
+[Results](PHASE3A_RESULTS.md) bind 221 implementation inputs and retained attempts.
+PR #9 remains unmerged for independent review.
 
 ## Setup and practical use
 
 No new dependency or QEMU/Remote-Port patch is needed. The host implementation
 uses Linux libc PTY/termios/socket primitives. Existing lockfiles, SDKs, SystemC
-3.0.2, Verilator5.052, GHDL6.0.0 and optional desktop/integration pins remain.
+3.0.2, Verilator 5.052, GHDL 6.0.0 and optional desktop/integration pins remain.
 `VZLAB_UART=ON` builds the optional qualification guests; it requires ARM/Linux.
 The runtime `--uart-pty` option works with existing ARM-family modes regardless
 of whether those additional fixtures are built. PL-only needs no QEMU/ARM SDK.
@@ -114,6 +117,7 @@ stty sane
 its local escape keys are handled by picocom, not UART data. These command
 examples are practical usage guidance; qualification uses the committed Python
 client and real PTYs, without requiring either optional terminal utility.
+Run clients inside WSL/Linux; this endpoint is not a Windows COM-port relay.
 Host PTY baud settings do not impose emulated UART timing. Client raw mode with
 TCSANOW avoids flushing pending mirror output on reopen. Existing minimal guests
 produce boot/qualification console output; they are not a login shell and do not
@@ -155,11 +159,11 @@ IPC layout version6 carries fixed-width UART counters/state/epoch and a bounded
 96-byte alias. No pointer or function table crosses IPC. CLI uses `availability`
 and `epoch` labels to distinguish UART metadata from existing snapshot state and
 generation. Text status escapes binary/control bytes as hex; PTY and `uart.log`
-retain original bytes. UART and QEMU diagnostic evidence have **independent1MiB
+retain original bytes. UART and QEMU diagnostic evidence have **independent 1 MiB
 per-generation quotas**, with an explicit quota warning; parsing continues after
 capture fills. This prevents IRQ tracing from exhausting the UART log budget.
 
-`availability=0`: disabled;1: live endpoint;2: closed. Counters describe bytes
+`availability=0`: disabled; 1: live endpoint; 2: closed. Counters describe bytes
 accepted from the PTY master, forwarded into QEMU's socket, pending in application
 queues or discarded on close; mirror counters describe observed, forwarded,
 pending and dropped-new output. They do not count unread kernel-buffered bytes as

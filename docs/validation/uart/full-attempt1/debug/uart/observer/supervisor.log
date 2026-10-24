@@ -1,0 +1,16 @@
+qemu_started pid=190194 generation=10243346138766137270 gdb="/tmp/vzarm-u35vgx/gdb"
+worker_spawned pid=190202 generation=10243346138766137270
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=190202 generation=10243346138766137270
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792864548, "microseconds": 561240}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+UART evidence quota reached for qemu.log; stream observation continues independently
+uart_mirror_overflow: output dropped; inspect UART counters
+worker_exit pid=190202 wait_status=0
+qemu_reaped pid=190194 wait_status=0

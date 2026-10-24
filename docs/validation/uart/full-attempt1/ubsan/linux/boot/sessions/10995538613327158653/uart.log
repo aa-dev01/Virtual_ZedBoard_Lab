@@ -1,0 +1,69 @@
+VZLAB LINUX BOOT zedboard-linux-uio-v1
+VZLAB LINUX BOOT entry=00008000 dtb=06000000 reset_id=PASS
+Booting Linux on physical CPU 0x0
+Linux version 6.12.114-vzlab2b (vzlab@reproducible) (arm-buildroot-linux-musleabihf-gcc.br_real (Buildroot 2021.11-18033-g83947c7bb6) 14.3.0, GNU ld (GNU Binutils) 2.43.1) #1 2024-11-18 00:00:00 +0000
+CPU: ARMv7 Processor [413fc090] revision 0 (ARMv7), cr=10c53c7d
+CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+OF: fdt: Machine model: Virtual ZedBoard finite Linux/RTL fixture
+earlycon: cdns0 at MMIO 0xe0000000 (options '')
+printk: legacy bootconsole [cdns0] enabled
+Memory policy: Data cache writeback
+Ignoring RAM at 0x07e00000-0x08000000
+Consider using a HIGHMEM enabled kernel.
+Zone ranges:
+  Normal   [mem 0x0000000000000000-0x0000000007efffff]
+Movable zone start for each node
+Early memory node ranges
+  node   0: [mem 0x0000000000000000-0x0000000007dfffff]
+Initmem setup node 0 [mem 0x0000000000000000-0x0000000007dfffff]
+OF: reserved mem: 0x07f00000..0x07ffffff (1024 KiB) nomap non-reusable bootshim@7f00000
+CPU: All CPU(s) started in SVC mode.
+Kernel command line: console=ttyPS0,115200 earlycon=cdns,mmio,0xe0000000 rdinit=/init uio_pdrv_genirq.of_id=vzlab,lab-axil panic=0
+Dentry cache hash table entries: 16384 (order: 4, 65536 bytes, linear)
+Inode-cache hash table entries: 8192 (order: 3, 32768 bytes, linear)
+Built 1 zonelists, mobility grouping on.  Total pages: 32256
+mem auto-init: stack:all(pattern), heap alloc:off, heap free:off
+SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+NR_IRQS: 16, nr_irqs: 16, preallocated irqs: 16
+clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+sched_clock: 64 bits at 100MHz, resolution 10ns, wraps every 4398046511100ns
+clocksource: arm_global_timer: mask: 0xffffffffffffffff max_cycles: 0x171024e7e0, max_idle_ns: 440795205315 ns
+Switching to timer-based delay loop, resolution 10ns
+Calibrating delay loop (skipped), value calculated using timer frequency.. 200.00 BogoMIPS (lpj=1000000)
+CPU: Testing write buffer coherency: ok
+Spectre V2: workarounds disabled by configuration
+pid_max: default: 32768 minimum: 301
+Mount-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Mountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Setting up static identity map for 0x81e0 - 0x8240
+Memory: 125228K/129024K available (1264K kernel code, 448K rwdata, 152K rodata, 132K init, 166K bss, 3464K reserved, 0K cma-reserved)
+devtmpfs: initialized
+VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+futex hash table entries: 256 (order: 0, 3072 bytes, linear)
+DMA: preallocated 256 KiB pool for atomic coherent allocations
+e0000000.uart: ttyPS0 at MMIO 0xe0000000 (irq = 17, base_baud = 3125000) is a xuartps
+printk: legacy console [ttyPS0] enabled
+printk: legacy console [ttyPS0] enabled
+printk: legacy bootconsole [cdns0] disabled
+printk: legacy bootconsole [cdns0] disabled
+clocksource: Switched to clocksource arm_global_timer
+Unpacking initramfs...
+Freeing initrd memory: 28K
+workingset: timestamp_bits=30 max_order=15 bucket_order=0
+clk: Disabling unused clocks
+Freeing unused kernel image (initmem) memory: 132K
+Kernel memory protection not selected by kernel config.
+Run /init as init process
+VZLAB LINUX USER pid1 musl UIO
+VZLAB LINUX IRQ {"event":1,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":2,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":3,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":4,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":5,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":6,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":7,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":8,"pending":0,"rearmed":1}
+VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+VZLAB LINUX INPUT {"inputs":858,"gpio":89}
+VZLAB LINUX INPUT {"inputs":8191,"gpio":224}
+VZLAB LINUX INPUT {"inputs":0,"gpio":0}
