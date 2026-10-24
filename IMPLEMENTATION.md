@@ -122,3 +122,14 @@ Independent focused review and author full execution remain separate; no tests
 were rerun merely to merge. Phase3B proceeds on `feat/spi-device-plugin`. The local trusted
 single-client/raw/lossy-mirror limits are explicit; no terminal GUI or later
 milestone was added. Earlier reports retain their historical attribution.
+
+
+[Phase3B](docs/PHASE3B.md) adds optional `VZLAB_SPI=ON` / `--spi`: real guest
+MMIO to a compiled VHDL mode0 SPI master, centrally resolved pins and a public
+C11 project EEPROM. The guest verifies full256-byte contents and bounded framed
+writes. Cold memory/reset/cancellation outcomes and active X/Z handling are
+explicit. Source checkpoint735bff58 binds243 inputs; fresh author full suites
+pass233/233 each and PL-only97/97, with live active-SPI and existing SMP/UART/DMA
+GDB/display checks. [Results](docs/PHASE3B_RESULTS.md) preserve commands, source/
+artifact identities, failed attempts and limits. PR10 stays unmerged for review;
+no subsequent milestone has started.

@@ -1,0 +1,106 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl --socket /tmp/vzlinux-rd736uzj/control resume
+generation=7465619239403655925 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=2 time_ps=13001 pid=256377 mode=2 cpus=1 qemu_pid=256371 telemetry=0 dropped=1
+uart availability=1 epoch=7465619239403655925 endpoint=/tmp/vzarm-lgAN5m/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl --socket /tmp/vzlinux-rd736uzj/control status
+generation=7465619239403655925 request=1 command=2 status=0 time_ps=27977580000 boundary=87922 extra=0
+snapshot state=2 time_ps=27977580000 pid=256377 mode=2 cpus=1 qemu_pid=256371 telemetry=0 dropped=1
+uart availability=1 epoch=7465619239403655925 endpoint=/tmp/vzarm-lgAN5m/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=5266 output_forwarded=5266 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2797711 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl --socket /tmp/vzlinux-rd736uzj/control pause
+generation=7465619239403655925 request=1 command=3 status=0 time_ps=27978970000 boundary=87930 extra=0
+snapshot state=1 time_ps=27978970000 pid=256377 mode=2 cpus=1 qemu_pid=256371 telemetry=0 dropped=0
+uart availability=1 epoch=7465619239403655925 endpoint=/tmp/vzarm-lgAN5m/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=5266 output_forwarded=5266 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2797850 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl --socket /tmp/vzlinux-rd736uzj/control shutdown
+generation=7465619239403655925 request=1 command=4 status=0 time_ps=27978970000 boundary=87931 extra=0
+snapshot state=1 time_ps=27978970000 pid=256377 mode=2 cpus=1 qemu_pid=256371 telemetry=0 dropped=1
+uart availability=1 epoch=7465619239403655925 endpoint=/tmp/vzarm-lgAN5m/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=5266 output_forwarded=5266 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2797850 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=800 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl --socket /tmp/vzlinux-rd736uzj/control stop
+generation=7465619239403655925 request=1 command=0 status=0 time_ps=27978970000 boundary=87931 extra=7465619239403655925

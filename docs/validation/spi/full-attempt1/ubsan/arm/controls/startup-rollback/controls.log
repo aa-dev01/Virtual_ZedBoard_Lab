@@ -1,0 +1,1728 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=2331944744589052927 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=275857 mode=1 cpus=1 qemu_pid=275850 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=10536820503873889366 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control failed-state
+PASS listener usable; failed generation=10536820503873889366 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control restart
+generation=10536820503873889366 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=17637779802774822738
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control resume
+generation=17637779802774822738 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=3 status=0 time_ps=450000 boundary=8 extra=0
+snapshot state=2 time_ps=450000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=8 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=4 status=0 time_ps=7320000 boundary=54 extra=0
+snapshot state=2 time_ps=7320000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=695 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=565 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=5 status=0 time_ps=8540000 boundary=114 extra=0
+snapshot state=2 time_ps=8540000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=4
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=817 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=111 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=6 status=0 time_ps=9620000 boundary=169 extra=0
+snapshot state=2 time_ps=9620000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=925 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=219 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=7 status=0 time_ps=10740000 boundary=226 extra=0
+snapshot state=2 time_ps=10740000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1037 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=331 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=8 status=0 time_ps=14254000 boundary=283 extra=0
+snapshot state=2 time_ps=14254000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1388 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=249 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=9 status=0 time_ps=32500000 boundary=345 extra=0
+snapshot state=2 time_ps=32500000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=3213 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control pause
+generation=17637779802774822738 request=1 command=10 status=0 time_ps=37063000 boundary=361 extra=0
+snapshot state=1 time_ps=37063000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=3669 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=17637779802774822738 request=1 command=11 status=0 time_ps=37063000 boundary=362 extra=0
+snapshot state=1 time_ps=37063000 pid=275886 mode=1 cpus=1 qemu_pid=275875 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=3669 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=16951354793824605239 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control failed-state
+PASS listener usable; failed generation=16951354793824605239 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control restart
+generation=16951354793824605239 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=6382660319482520078
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6382660319482520078 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control resume
+generation=6382660319482520078 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6382660319482520078 request=1 command=3 status=0 time_ps=450000 boundary=8 extra=0
+snapshot state=2 time_ps=450000 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=8 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6382660319482520078 request=1 command=4 status=0 time_ps=7460000 boundary=59 extra=0
+snapshot state=2 time_ps=7460000 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=709 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=3 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6382660319482520078 request=1 command=5 status=0 time_ps=8800000 boundary=127 extra=0
+snapshot state=2 time_ps=8800000 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=843 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=137 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6382660319482520078 request=1 command=6 status=0 time_ps=9920000 boundary=184 extra=0
+snapshot state=2 time_ps=9920000 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=955 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=249 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6382660319482520078 request=1 command=7 status=0 time_ps=11140000 boundary=246 extra=0
+snapshot state=2 time_ps=11140000 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1077 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=371 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6382660319482520078 request=1 command=8 status=0 time_ps=17120000 boundary=296 extra=0
+snapshot state=2 time_ps=17120000 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1675 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COU
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control pause
+generation=6382660319482520078 request=1 command=9 status=0 time_ps=21051000 boundary=310 extra=0
+snapshot state=1 time_ps=21051000 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2068 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6382660319482520078 request=1 command=10 status=0 time_ps=21051000 boundary=311 extra=0
+snapshot state=1 time_ps=21051000 pid=275944 mode=1 cpus=1 qemu_pid=275934 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2068 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=13865027293187368404 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control failed-state
+PASS listener usable; failed generation=13865027293187368404 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control restart
+generation=13865027293187368404 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=15185039129663885026
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control resume
+generation=15185039129663885026 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=3 status=0 time_ps=430000 boundary=7 extra=0
+snapshot state=2 time_ps=430000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=6 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=4 status=0 time_ps=6600000 boundary=49 extra=0
+snapshot state=2 time_ps=6600000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=623 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=565 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=5 status=0 time_ps=8220000 boundary=98 extra=0
+snapshot state=2 time_ps=8220000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=785 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=79 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=6 status=0 time_ps=9340000 boundary=155 extra=0
+snapshot state=2 time_ps=9340000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=897 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=191 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=7 status=0 time_ps=10360000 boundary=207 extra=0
+snapshot state=2 time_ps=10360000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=999 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=293 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=8 status=0 time_ps=11420000 boundary=261 extra=0
+snapshot state=2 time_ps=11420000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1105 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=399 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=9 status=0 time_ps=20980000 boundary=309 extra=0
+snapshot state=2 time_ps=20980000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2061 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control pause
+generation=15185039129663885026 request=1 command=10 status=0 time_ps=25063000 boundary=323 extra=0
+snapshot state=1 time_ps=25063000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=0
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=15185039129663885026 request=1 command=11 status=0 time_ps=25063000 boundary=324 extra=0
+snapshot state=1 time_ps=25063000 pid=275994 mode=1 cpus=1 qemu_pid=275984 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=2299149640735435927 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-jwcRLn/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control failed-state
+PASS listener usable; failed generation=2299149640735435927 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control restart
+generation=2299149640735435927 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=14156383457082182308
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control resume
+generation=14156383457082182308 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=3 status=0 time_ps=450000 boundary=8 extra=0
+snapshot state=2 time_ps=450000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=8 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=4 status=0 time_ps=6570000 boundary=48 extra=0
+snapshot state=2 time_ps=6570000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=620 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=563 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=5 status=0 time_ps=8240000 boundary=99 extra=0
+snapshot state=2 time_ps=8240000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=787 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=81 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=6 status=0 time_ps=9320000 boundary=154 extra=0
+snapshot state=2 time_ps=9320000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=895 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=189 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=7 status=0 time_ps=10420000 boundary=210 extra=0
+snapshot state=2 time_ps=10420000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1005 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=299 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=8 status=0 time_ps=11420000 boundary=261 extra=0
+snapshot state=2 time_ps=11420000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1105 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=399 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=9 status=0 time_ps=24160000 boundary=319 extra=0
+snapshot state=2 time_ps=24160000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2379 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control pause
+generation=14156383457082182308 request=1 command=10 status=0 time_ps=29051000 boundary=336 extra=0
+snapshot state=1 time_ps=29051000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2868 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=14156383457082182308 request=1 command=11 status=0 time_ps=29051000 boundary=337 extra=0
+snapshot state=1 time_ps=29051000 pid=276426 mode=1 cpus=1 qemu_pid=276422 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2868 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=14003349667662747522 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-JT9kIc/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control failed-state
+PASS listener usable; failed generation=14003349667662747522 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control restart
+generation=14003349667662747522 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=6079313906539135426
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control resume
+generation=6079313906539135426 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=3 status=0 time_ps=490000 boundary=10 extra=0
+snapshot state=2 time_ps=490000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=12 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=4 status=0 time_ps=7410000 boundary=57 extra=0
+snapshot state=2 time_ps=7410000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=704 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=5 status=0 time_ps=8420000 boundary=108 extra=0
+snapshot state=2 time_ps=8440000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=807 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=101 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=6 status=0 time_ps=9460000 boundary=161 extra=0
+snapshot state=2 time_ps=9460000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=909 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=203 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=7 status=0 time_ps=10500000 boundary=214 extra=0
+snapshot state=2 time_ps=10500000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1013 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=307 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=8 status=0 time_ps=11590000 boundary=268 extra=0
+snapshot state=2 time_ps=11590000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1122 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=410 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=9 status=0 time_ps=26080000 boundary=325 extra=0
+snapshot state=2 time_ps=26080000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2571 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control pause
+generation=6079313906539135426 request=1 command=10 status=0 time_ps=30051000 boundary=339 extra=0
+snapshot state=1 time_ps=30051000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2968 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=6079313906539135426 request=1 command=11 status=0 time_ps=30051000 boundary=340 extra=0
+snapshot state=1 time_ps=30051000 pid=276449 mode=1 cpus=1 qemu_pid=276445 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2968 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=1048505767760886005 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-OtsHD8/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-arm-controls /tmp/vzco-g7x5i1la/control failed-state
+PASS listener usable; failed generation=1048505767760886005 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control restart
+generation=1048505767760886005 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=11706730625006540552
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=11706730625006540552 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control resume
+generation=11706730625006540552 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=11706730625006540552 request=1 command=3 status=0 time_ps=470000 boundary=9 extra=0
+snapshot state=2 time_ps=470000 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=10 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=11706730625006540552 request=1 command=4 status=0 time_ps=7410000 boundary=57 extra=0
+snapshot state=2 time_ps=7410000 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=704 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=11706730625006540552 request=1 command=5 status=0 time_ps=8440000 boundary=109 extra=0
+snapshot state=2 time_ps=8440000 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=807 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=101 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=11706730625006540552 request=1 command=6 status=0 time_ps=9440000 boundary=160 extra=0
+snapshot state=2 time_ps=9440000 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=907 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=201 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=11706730625006540552 request=1 command=7 status=0 time_ps=10600000 boundary=219 extra=0
+snapshot state=2 time_ps=10600000 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1023 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=317 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=11706730625006540552 request=1 command=8 status=0 time_ps=11770000 boundary=274 extra=0
+snapshot state=2 time_ps=11770000 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1140 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control status
+generation=11706730625006540552 request=1 command=9 status=0 time_ps=28960000 boundary=334 extra=0
+snapshot state=2 time_ps=28960000 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2859 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control pause
+generation=11706730625006540552 request=1 command=10 status=0 time_ps=34051000 boundary=351 extra=0
+snapshot state=1 time_ps=34051000 pid=276472 mode=1 cpus=1 qemu_pid=276468 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=3368 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzco-g7x5i1la/control stop
+generation=11706730625006540552 request=1 command=0 status=0 time_ps=34051000 boundary=351 extra=11706730625006540552

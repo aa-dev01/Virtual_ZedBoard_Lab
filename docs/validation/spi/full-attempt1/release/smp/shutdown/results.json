@@ -1,0 +1,133 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "case": "shutdown",
+  "pending_states": [
+    {
+      "meta": {
+        "generation": 3080185998955163120,
+        "time_ps": 22934740000,
+        "state": 2,
+        "pid": 268617,
+        "mode": 3,
+        "cpus": 2,
+        "qemu_pid": 268613
+      },
+      "values": {
+        "0": 1,
+        "1": 1,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 2293427,
+        "8": 0,
+        "9": 0,
+        "10": 0,
+        "11": 0,
+        "12": 0,
+        "13": 1099,
+        "14": 0,
+        "15": 0,
+        "16": 0,
+        "17": 0,
+        "18": 165,
+        "19": 17,
+        "20": 0
+      },
+      "stopped_target": {
+        "nonce": "52d3bce128df48bca7055d2b8928d7c7",
+        "stopped": true,
+        "connection": "remote",
+        "pc": 3222554044,
+        "cpsr": 1610612755,
+        "instruction": {
+          "addr": 3222554044,
+          "asm": "nop\t{0}",
+          "length": 4
+        },
+        "thread": 1,
+        "cpu_count": 2,
+        "contexts": [
+          {
+            "thread": 1,
+            "ptid": [
+              1,
+              1,
+              0
+            ],
+            "name": null,
+            "pc": 3222554044,
+            "cpsr": 1610612755,
+            "instruction": {
+              "addr": 3222554044,
+              "asm": "nop\t{0}",
+              "length": 4
+            },
+            "stopped": true
+          },
+          {
+            "thread": 2,
+            "ptid": [
+              1,
+              2,
+              0
+            ],
+            "name": null,
+            "pc": 68640,
+            "cpsr": 2147483664,
+            "instruction": {
+              "addr": 68640,
+              "asm": "add\tr12, r3, r2, lsr #3",
+              "length": 4
+            },
+            "stopped": true
+          }
+        ]
+      }
+    }
+  ],
+  "boot_seconds": [],
+  "observed_pids": [
+    268613,
+    268617
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.305149995663669
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.543391994549893
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.9631029974552803
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9905779990949668
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.8340229944442399
+    }
+  ]
+}

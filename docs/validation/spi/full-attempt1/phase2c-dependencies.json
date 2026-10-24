@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "source_sha256": {
+    "linux-dependencies.lock.json": "51604965c52bb9b8bc83239c4b0fb4171075432221be57fa96e3e16f2583b723",
+    "guest/linux/kernel.config": "2ae60e921505a200e6f97f6cad868bf92a280d7216daccc4620fbf01b94ae153",
+    "scripts/bootstrap_dma.py": "3d8b0b96ca4bb981b8c273168beaaa7eade40eb9c603bafb0e709f8840805f9b",
+    "designs/dma/registers.json": "db83b6916b4781e20d2d76c8f28df9b2492beeb58bde3b423de0ca603568b0a8",
+    "tools/dma_registers.py": "c5b434f6215254e478515fb124ba80da22a27a72e606d18f74d28b9c411e139a",
+    "guest/dma/driver.c": "ed6a0b2dca747c7819ae330e0b6fce82413141ec87a9ead68ce4cbcd5efc3f8a",
+    "guest/dma/uapi.h": "c37f976cb543a877f23b843ae803a44b0c5ae939f3df1bc6b92b43c5c4f2fe44"
+  },
+  "linux_receipt_sha256": "fd200dde8b83936e5324da2ceb30dd6ce9306212d1c936270a0a12129a65b9f0",
+  "kernel_archive_sha256": "7a8589912bd7a8adb07fed074283652cf482a35facef8954554654f0154b4af3",
+  "overlay_sha256": {
+    "driver.c": "ed6a0b2dca747c7819ae330e0b6fce82413141ec87a9ead68ce4cbcd5efc3f8a",
+    "uapi.h": "c37f976cb543a877f23b843ae803a44b0c5ae939f3df1bc6b92b43c5c4f2fe44",
+    "dma_registers.h": "a676a9417a75bb040977edca12b171ecf06f877e50cd7e549f523d3698dc6fb9",
+    "Makefile": "a88f590c0a22e33f5d3c6435da039ca6df50f164a8a86658e56f3f04f827e3b6",
+    "dma_registers.vhd": "9098ead956971097e1e6340e43797e6343a37b37887fcf5d37bf9c5f628ed916"
+  },
+  "kernel_source": {
+    "files": 86703,
+    "sha256": "2c988ea6ee9c7cae54bec1911434d59e364fb83277553bd056eb0c24812d5373"
+  },
+  "commands": [
+    [
+      "make",
+      "-C",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51/kernel",
+      "O=/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51/build",
+      "allnoconfig"
+    ],
+    [
+      "make",
+      "-C",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51/kernel",
+      "O=/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51/build",
+      "-j8",
+      "Image"
+    ]
+  ],
+  "environment": {
+    "ARCH": "arm",
+    "CROSS_COMPILE": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-",
+    "KCONFIG_ALLCONFIG": "/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/linux/kernel.config",
+    "KBUILD_BUILD_TIMESTAMP": "2024-11-18 00:00:00 +0000",
+    "KBUILD_BUILD_USER": "vzlab",
+    "KBUILD_BUILD_HOST": "reproducible",
+    "KBUILD_BUILD_VERSION": "1",
+    "SOURCE_DATE_EPOCH": "1731888000"
+  },
+  "compiler": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-gcc",
+  "artifact_sha256": {
+    "c997911f39c37d51/install/kernel.config": "d9a776f659f0d179b7823fddd32b9c58e1a61f4830a3817eff3376cfdef3513e",
+    "c997911f39c37d51/install/vmlinux": "b00d4bf765e20ab32298e6cd94c5212a2e7d45ebcf9443fb11520863ff27b99f",
+    "c997911f39c37d51/install/Image": "9a5ec4e05646252bec5101546d6f5647b701f63aae54d8c3a7c0e091edff8b53"
+  },
+  "image": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51/install/Image",
+  "vmlinux": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51/install/vmlinux",
+  "attempt": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51"
+}

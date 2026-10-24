@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzco-b_x1m07j/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-b_x1m07j/worker",
+      "--qemu",
+      "/tmp/vzco-b_x1m07j/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlab-arm-controls",
+      "/tmp/vzco-b_x1m07j/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzco-b_x1m07j/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}

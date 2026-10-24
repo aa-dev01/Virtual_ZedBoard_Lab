@@ -1,0 +1,63 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-coegvdbi/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/full-attempt1/ubsan/gui-spi/sessions",
+      "--uart-pty",
+      "--spi",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-bench",
+      "--socket",
+      "/tmp/vzlinux-coegvdbi/control",
+      "--linux-smoke",
+      "/tmp/vzlinux-coegvdbi/images"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/full-attempt1/ubsan/gui-spi/debugger/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/spi_generated/linux/init"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-coegvdbi/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-coegvdbi/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.6878610005951487
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.0031009989907034
+    }
+  ],
+  "success": true
+}

@@ -142,3 +142,17 @@ UIO mapping, current session generation and UART first-failure before retrying.
 ACK clears an idle terminal; START clears byte-terminal/error while selected.
 No simulated EEPROM program delay, write-enable latch, wear, physical clock/baud,
 cache, analog setup/hold or hardware throughput fidelity is claimed.
+
+Bus/pin evidence is opt-in via `--arm-evidence`. It uses the existing1MiB
+per-generation quota and explicit truncation marker. SPI rows record physical ps,
+CS/SCLK/MOSI, resolved MISO, status and completed count; their legacy `rx` label
+projects current AXI RDATA (which may be another register), not a separate shift
+register trace. Use BUS reads at RX offset0x0c to identify actual received bytes.
+Independent native/compiled pin assertions and full guest comparisons establish
+data correctness without relying on that diagnostic label or on capture retention.
+
+Implementation and required author gates completed:233/233 per full profile,
+97/97 PL-only and actual SPI/SMP/UART/DMA/direct-GDB display qualification.
+[Results](PHASE3B_RESULTS.md) record243 bound inputs, exact commands/artifacts,
+retained attempts and sanitizer limits. PR10 is ready and stays unmerged for
+independent review. No new independent validation is claimed.

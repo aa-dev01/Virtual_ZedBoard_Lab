@@ -1,0 +1,856 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control resume
+generation=8264367745394919079 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=2 time_ps=13001 pid=279858 mode=2 cpus=1 qemu_pid=279854 telemetry=0 dropped=1
+uart availability=1 epoch=8264367745394919079 endpoint=/tmp/vzarm-3PURSK/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=8264367745394919079 request=1 command=2 status=0 time_ps=24703720000 boundary=77364 extra=0
+snapshot state=2 time_ps=24703720000 pid=279858 mode=2 cpus=1 qemu_pid=279854 telemetry=0 dropped=1
+uart availability=1 epoch=8264367745394919079 endpoint=/tmp/vzarm-3PURSK/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4235 output_forwarded=4235 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470325 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":130570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control pause
+generation=8264367745394919079 request=1 command=3 status=0 time_ps=24703720000 boundary=77365 extra=0
+snapshot state=1 time_ps=24703720000 pid=279858 mode=2 cpus=1 qemu_pid=279854 telemetry=0 dropped=1
+uart availability=1 epoch=8264367745394919079 endpoint=/tmp/vzarm-3PURSK/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4235 output_forwarded=4235 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470325 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":130570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=8264367745394919079 request=1 command=4 status=0 time_ps=24703720000 boundary=77366 extra=0
+snapshot state=1 time_ps=24703720000 pid=279858 mode=2 cpus=1 qemu_pid=279854 telemetry=0 dropped=0
+uart availability=1 epoch=8264367745394919079 endpoint=/tmp/vzarm-3PURSK/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4235 output_forwarded=4235 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470325 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":130570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=8264367745394919079 request=1 command=5 status=0 time_ps=24703720000 boundary=77367 extra=0
+snapshot state=1 time_ps=24703720000 pid=279858 mode=2 cpus=1 qemu_pid=279854 telemetry=0 dropped=1
+uart availability=1 epoch=8264367745394919079 endpoint=/tmp/vzarm-3PURSK/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4235 output_forwarded=4235 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470325 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":130570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control resume
+generation=8264367745394919079 request=1 command=6 status=0 time_ps=24703720000 boundary=77368 extra=0
+snapshot state=2 time_ps=24703720000 pid=279858 mode=2 cpus=1 qemu_pid=279854 telemetry=0 dropped=1
+uart availability=1 epoch=8264367745394919079 endpoint=/tmp/vzarm-3PURSK/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4235 output_forwarded=4235 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470325 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":130570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=8264367745394919079 request=1 command=7 status=0 time_ps=24727400000 boundary=77443 extra=0
+snapshot state=2 time_ps=24727400000 pid=279858 mode=2 cpus=1 qemu_pid=279854 telemetry=0 dropped=1
+uart availability=1 epoch=8264367745394919079 endpoint=/tmp/vzarm-3PURSK/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4235 output_forwarded=4235 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2472693 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=44 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":130570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control resume
+generation=8264367745394919079 request=1 command=8 status=0 time_ps=24729000000 boundary=77449 extra=0
+snapshot state=2 time_ps=24729000000 pid=279858 mode=2 cpus=1 qemu_pid=279854 telemetry=0 dropped=1
+uart availability=1 epoch=8264367745394919079 endpoint=/tmp/vzarm-3PURSK/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4235 output_forwarded=4235 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2472853 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=48 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":130570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control restart
+generation=8264367745394919079 request=1 command=0 status=0 time_ps=28039610000 boundary=87946 new_generation=10222091391529024767
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=10222091391529024767 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=280160 mode=2 cpus=1 qemu_pid=280155 telemetry=0 dropped=1
+uart availability=1 epoch=10222091391529024767 endpoint=/tmp/vzarm-6NsHmH/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control resume
+generation=10222091391529024767 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=280160 mode=2 cpus=1 qemu_pid=280155 telemetry=0 dropped=1
+uart availability=1 epoch=10222091391529024767 endpoint=/tmp/vzarm-6NsHmH/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=10222091391529024767 request=1 command=3 status=0 time_ps=24704070000 boundary=77359 extra=0
+snapshot state=2 time_ps=24704070000 pid=280160 mode=2 cpus=1 qemu_pid=280155 telemetry=0 dropped=1
+uart availability=1 epoch=10222091391529024767 endpoint=/tmp/vzarm-6NsHmH/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4234 output_forwarded=4234 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470360 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":132570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control pause
+generation=10222091391529024767 request=1 command=4 status=0 time_ps=24704070000 boundary=77360 extra=0
+snapshot state=1 time_ps=24704070000 pid=280160 mode=2 cpus=1 qemu_pid=280155 telemetry=0 dropped=0
+uart availability=1 epoch=10222091391529024767 endpoint=/tmp/vzarm-6NsHmH/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4234 output_forwarded=4234 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470360 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":132570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=10222091391529024767 request=1 command=5 status=0 time_ps=24704070000 boundary=77361 extra=0
+snapshot state=1 time_ps=24704070000 pid=280160 mode=2 cpus=1 qemu_pid=280155 telemetry=0 dropped=1
+uart availability=1 epoch=10222091391529024767 endpoint=/tmp/vzarm-6NsHmH/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4234 output_forwarded=4234 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470360 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":132570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=10222091391529024767 request=1 command=0 status=-32 time_ps=24704070000 boundary=77362 extra=0
+snapshot state=4 time_ps=24704070000 pid=280160 mode=2 cpus=1 qemu_pid=280155 telemetry=0 dropped=0
+uart availability=2 epoch=10222091391529024767 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4234 output_forwarded=4234 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470360 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: QEMU peer exited; whole platform lost; IRQ_RECEIPT qemu_ns=23921430 raw_qemu_ns=23921430 pl_ns=23920350 dev=9 line=0 level=1
+VZLAB_IRQ_ENTRY qemu_ns=23921432 cpu=0 interrupted_pc=c0140c3c
+VZL
+QEMU peer exited; whole platform lost; IRQ_RECEIPT qemu_ns=23921430 raw_qemu_ns=23921430 pl_ns=23920350 dev=9 line=0 level=1
+VZLAB_IRQ_ENTRY qemu_ns=23921432 cpu=0 interrupted_pc=c0140c3c
+VZL
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control restart
+generation=10222091391529024767 request=1 command=0 status=0 time_ps=24704070000 boundary=77362 new_generation=6104303122356159231
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=6104303122356159231 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=281518 mode=2 cpus=1 qemu_pid=281514 telemetry=0 dropped=1
+uart availability=1 epoch=6104303122356159231 endpoint=/tmp/vzarm-kqMo70/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control resume
+generation=6104303122356159231 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=281518 mode=2 cpus=1 qemu_pid=281514 telemetry=0 dropped=1
+uart availability=1 epoch=6104303122356159231 endpoint=/tmp/vzarm-kqMo70/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=6104303122356159231 request=1 command=3 status=0 time_ps=24706620000 boundary=77367 extra=0
+snapshot state=2 time_ps=24706620000 pid=281518 mode=2 cpus=1 qemu_pid=281514 telemetry=0 dropped=0
+uart availability=1 epoch=6104303122356159231 endpoint=/tmp/vzarm-kqMo70/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4234 output_forwarded=4234 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470615 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":134570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control pause
+generation=6104303122356159231 request=1 command=4 status=0 time_ps=24706620000 boundary=77368 extra=0
+snapshot state=1 time_ps=24706620000 pid=281518 mode=2 cpus=1 qemu_pid=281514 telemetry=0 dropped=1
+uart availability=1 epoch=6104303122356159231 endpoint=/tmp/vzarm-kqMo70/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4234 output_forwarded=4234 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470615 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":134570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=6104303122356159231 request=1 command=5 status=0 time_ps=24706620000 boundary=77369 extra=0
+snapshot state=1 time_ps=24706620000 pid=281518 mode=2 cpus=1 qemu_pid=281514 telemetry=0 dropped=0
+uart availability=1 epoch=6104303122356159231 endpoint=/tmp/vzarm-kqMo70/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4234 output_forwarded=4234 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470615 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 3254779907,"irqs":4,"guest_ns":134570}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=6104303122356159231 request=1 command=0 status=-32 time_ps=24706620000 boundary=77370 extra=0
+snapshot state=4 time_ps=24706620000 pid=281518 mode=2 cpus=1 qemu_pid=281514 telemetry=0 dropped=0
+uart availability=2 epoch=6104303122356159231 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4234 output_forwarded=4234 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2470615 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: worker exited, wait status 9; 0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+
+worker exited, wait status 9; 0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control restart
+generation=6104303122356159231 request=1 command=0 status=0 time_ps=24706620000 boundary=77370 new_generation=17813591465004840682
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=17813591465004840682 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=281994 mode=2 cpus=1 qemu_pid=281990 telemetry=0 dropped=1
+uart availability=1 epoch=17813591465004840682 endpoint=/tmp/vzarm-Fi1lb6/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=17813591465004840682 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=281994 mode=2 cpus=1 qemu_pid=281990 telemetry=0 dropped=1
+uart availability=1 epoch=17813591465004840682 endpoint=/tmp/vzarm-Fi1lb6/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control resume
+generation=17813591465004840682 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=281994 mode=2 cpus=1 qemu_pid=281990 telemetry=0 dropped=1
+uart availability=1 epoch=17813591465004840682 endpoint=/tmp/vzarm-Fi1lb6/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control pause
+generation=17813591465004840682 request=1 command=4 status=0 time_ps=28033600000 boundary=87917 extra=0
+snapshot state=1 time_ps=28033600000 pid=281994 mode=2 cpus=1 qemu_pid=281990 telemetry=0 dropped=1
+uart availability=1 epoch=17813591465004840682 endpoint=/tmp/vzarm-Fi1lb6/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=5267 output_forwarded=5267 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2803313 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control restart
+generation=17813591465004840682 request=1 command=0 status=0 time_ps=28033600000 boundary=87917 new_generation=15689112959858494751
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=15689112959858494751 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=282165 mode=2 cpus=1 qemu_pid=282161 telemetry=0 dropped=1
+uart availability=1 epoch=15689112959858494751 endpoint=/tmp/vzarm-kL7fbp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=15689112959858494751 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=282165 mode=2 cpus=1 qemu_pid=282161 telemetry=0 dropped=1
+uart availability=1 epoch=15689112959858494751 endpoint=/tmp/vzarm-kL7fbp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control resume
+generation=15689112959858494751 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=282165 mode=2 cpus=1 qemu_pid=282161 telemetry=0 dropped=1
+uart availability=1 epoch=15689112959858494751 endpoint=/tmp/vzarm-kL7fbp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control pause
+generation=15689112959858494751 request=1 command=4 status=0 time_ps=28051390000 boundary=88000 extra=0
+snapshot state=1 time_ps=28051390000 pid=282165 mode=2 cpus=1 qemu_pid=282161 telemetry=0 dropped=1
+uart availability=1 epoch=15689112959858494751 endpoint=/tmp/vzarm-kL7fbp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=5266 output_forwarded=5266 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2805092 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control restart
+generation=15689112959858494751 request=1 command=0 status=0 time_ps=28051390000 boundary=88000 new_generation=3136894279524784094
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=3136894279524784094 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=283854 mode=2 cpus=1 qemu_pid=283850 telemetry=0 dropped=1
+uart availability=1 epoch=3136894279524784094 endpoint=/tmp/vzarm-Zu4iEp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control status
+generation=3136894279524784094 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=283854 mode=2 cpus=1 qemu_pid=283850 telemetry=0 dropped=1
+uart availability=1 epoch=3136894279524784094 endpoint=/tmp/vzarm-Zu4iEp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control resume
+generation=3136894279524784094 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=283854 mode=2 cpus=1 qemu_pid=283850 telemetry=0 dropped=1
+uart availability=1 epoch=3136894279524784094 endpoint=/tmp/vzarm-Zu4iEp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control shutdown
+generation=3136894279524784094 request=1 command=4 status=0 time_ps=28035520000 boundary=87926 extra=0
+snapshot state=1 time_ps=28035520000 pid=283854 mode=2 cpus=1 qemu_pid=283850 telemetry=0 dropped=1
+uart availability=1 epoch=3136894279524784094 endpoint=/tmp/vzarm-Zu4iEp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=5268 output_forwarded=5268 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2803505 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl --socket /tmp/vzlinux-qlufv4o5/control stop
+generation=3136894279524784094 request=1 command=0 status=0 time_ps=28035520000 boundary=87926 extra=3136894279524784094

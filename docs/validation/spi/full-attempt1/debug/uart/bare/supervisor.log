@@ -1,0 +1,14 @@
+qemu_started pid=258161 generation=15073504601024664127 gdb="/tmp/vzarm-jaebmw/gdb"
+worker_spawned pid=258165 generation=15073504601024664127
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=258165 generation=15073504601024664127
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792869518, "microseconds": 344200}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+worker_exit pid=258165 wait_status=0
+qemu_reaped pid=258161 wait_status=0

@@ -1,10 +1,21 @@
 # Project progress — 24 October 2026
 
-**Current:** Phase3B is in progress on `feat/spi-device-plugin`, [PR10](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/10) draft.
-PR9 merged exact approved a941cdd as `2e961a81c1eb71ec639942a3117850ddf17bb417`;
-identical tree/all221 hashes, unchanged baseline tag. Independent focused review
-and retained author suites remain separately attributed; no merge-time rerun.
-See [the SPI contract](PHASE3B.md).
+**Current:** Phase3B is implemented on `feat/spi-device-plugin` in
+[PR10](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/10), ready and unmerged
+for independent review. Source checkpoint `735bff58e14a8062780441e4f18fabe3f823eab6`
+is bound by all243 implementation hashes. Fresh author Debug/Release/UBSan pass
+**233/233** each, preserving all209 prior names; separate PL-only passes97/97.
+Actual SPI active-transfer GDB/WSLg and the existing UART/SMP/DMA/two-context-GDB
+workflows pass in all profiles. Specific native/compiled/adapter defects fail
+named assertions, with zero/one and16 random seeds. See [contract](PHASE3B.md),
+[author results](PHASE3B_RESULTS.md) and [evidence](validation/spi/README.md).
+No new independent review is claimed; the new PR remains unmerged.
+
+PR9 merged exact approved `a941cdd18e04df905fc90b40cdbe00500b89eb4b` as
+`2e961a81c1eb71ec639942a3117850ddf17bb417`, identical tree/all221 hashes and
+unchanged baseline tag/history/evidence. Independent source/selected-evidence/
+focused-host review stays separate from retained and new author full execution.
+No tests were rerun merely to merge. No subsequent milestone has started.
 
 **Previous Phase3A handoff:** Phase 3A is implemented on `feat/host-uart-pty` in
 [PR #9](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/9), unmerged for
