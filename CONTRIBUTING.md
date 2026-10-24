@@ -134,6 +134,9 @@ python3 scripts/validate_dma.py --output build/new-dma-evidence
 When reusing a DMA cache for an older profile, explicitly disable `VZLAB_DMA`
 before disabling Linux/ARM. Fresh PL-only caches need none of these dependencies.
 PR #7 remains the Phase 2C review boundary; it must not be merged by its author.
+Its independent R1 cancellation finding supersedes the older169-test coverage
+claim for response-coincident CANCEL; see [the correction](docs/PHASE2C_R1.md)
+for fresh evidence and requalification status.
 
 To capture new evidence:
 

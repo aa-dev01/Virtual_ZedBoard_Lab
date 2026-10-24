@@ -28,7 +28,9 @@ begin
   awready<=not have_a and not bv; wready<=not have_w and not bv;
   arready<=not rv; bvalid<=bv; rvalid<=rv;
   desc_src<=src; desc_dst<=dst; desc_length<=len; desc_offset<=progress; desc_tag<=tag;
-  req_valid<='1' when state=read_request or state=write_request else '0';
+  -- A private request may be withdrawn before its VALID/READY acceptance.
+  -- A beat accepted on the CANCEL edge is already issued and must drain.
+  req_valid<='1' when (state=read_request or state=write_request) and cancel_pending='0' else '0';
   req_write<='1' when state=write_request else '0';
   req_address<=std_logic_vector(unsigned(dst)+unsigned(progress)) when state=write_request else std_logic_vector(unsigned(src)+unsigned(progress));
   req_data<=not word_latch when DEFECT=2 else word_latch;
@@ -38,6 +40,7 @@ begin
   irq<=enabled when terminal/=x"00000000" else '0';
   process(clk,reset_n)
     variable offset: natural;
+    variable cancel_now, cancelling: boolean;
   begin
     if reset_n='0' then
       src<=(others=>'0');dst<=(others=>'0');len<=(others=>'0');tag<=(others=>'0');progress<=(others=>'0');
@@ -45,27 +48,36 @@ begin
       enabled<='0';cancel_pending<='0';have_a<='0';have_w<='0';bv<='0';rv<='0';
       address<=(others=>'0');data<=(others=>'0');strobes<=(others=>'0');bresp<="00";rresp<="00";rdata<=(others=>'0');
     elsif rising_edge(clk) then
+      -- Decode the command being committed on THIS edge. Signal assignment
+      -- order cannot make a new cancel_pending value visible in this process.
+      cancel_now := have_a='1' and have_w='1' and bv='0' and
+        address(11 downto 0)=std_logic_vector(to_unsigned(DMA_COMMAND,12)) and
+        strobes="1111" and data=x"00000002" and state/=idle;
+      cancelling := cancel_pending='1' or cancel_now;
       case state is
         when idle => null;
         when read_request =>
-          if req_ready='1' then state<=read_response; end if;
+          if cancel_pending='1' then terminal<=x"00000008";state<=idle;
+          elsif req_ready='1' then state<=read_response;
+          elsif cancel_now then terminal<=x"00000008";state<=idle;end if;
         when read_response =>
           if rsp_valid='1' then
             if rsp_error/=x"00000000" then err<=rsp_error;terminal<=x"00000004";state<=idle;
-            elsif cancel_pending='1' then terminal<=x"00000008";state<=idle;
+            elsif cancelling then terminal<=x"00000008";state<=idle;
             else word_latch<=rsp_data;state<=write_request;end if;
           end if;
         when write_request =>
-          if req_ready='1' then
+          if cancel_pending='1' then terminal<=x"00000008";state<=idle;
+          elsif req_ready='1' then
             state<=write_response;
             if DEFECT=1 then terminal<=x"00000002";end if;
-          end if;
+          elsif cancel_now then terminal<=x"00000008";state<=idle;end if;
         when write_response =>
           if rsp_valid='1' then
             if rsp_error/=x"00000000" then err<=rsp_error;terminal<=x"00000004";state<=idle;
             else
               progress<=std_logic_vector(unsigned(progress)+4);
-              if cancel_pending='1' then terminal<=x"00000008";state<=idle;
+              if cancelling then terminal<=x"00000008";state<=idle;
               elsif unsigned(progress)+4=unsigned(len) then terminal<=x"00000002";state<=idle;
               else state<=read_request;end if;
             end if;

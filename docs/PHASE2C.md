@@ -58,6 +58,31 @@ The adapter reports reset cancellation after the old operation is quiescent.
 Peer loss terminates the whole generation as session loss. Replacement reaps
 both peers, creates fresh RAM/socket/mappings/generation and never replays work.
 
+### Cancellation edge (R1 correction)
+
+CANCEL is accepted when a valid full-word COMMAND write commits and produces
+its successful B response, not when an address or data channel merely arrives.
+Request acceptance is the private VALID/READY handshake on a rising FCLK0 edge.
+A beat handshaking on the CANCEL edge is already issued: it drains exactly once;
+a successful write contributes four completed bytes even if cancellation wins.
+No new read or write may handshake on any later edge until a fresh START.
+An unaccepted private request under backpressure may be withdrawn on cancellation;
+this cancellable private request interface is not a full AXI channel.
+
+The current edge's decoded CANCEL participates directly in response decisions.
+A successful read response coincident with cancellation cannot create a new write;
+a successful nonfinal write response cannot create a new read. Successful writes
+already issued are retained and counted. Cancellation before or coincident with
+the final successful write response produces CANCELLED, possibly with BYTES equal
+to LENGTH. Cancellation after DONE is a no-op and cannot reclassify that terminal
+outcome. A transport error response has priority over cancellation and produces
+ERROR. Each admitted job still has one terminal outcome and one enabled level IRQ,
+held until acknowledgement. ACK and a new START rearm without a reset.
+
+The independent R1 review of `329da610` found later-edge issue despite the older
+author gates. Those results remain historical; see [PHASE2C_R1.md](PHASE2C_R1.md)
+for fresh reproduction, exact failing-before/passing-after assertions and reruns.
+
 The Linux built-in platform/misc driver uses dma_set_mask_and_coherent and
 retained dma_alloc_coherent buffers, DMA barriers and normal readl/writel. A
 narrow synchronous ioctl only submits offsets/length and supplied buffer contents;
@@ -76,7 +101,7 @@ Native GHDL vs compiled RTL uses expected-known settled observation windows,
 zero/one and 16 recorded random initialization seeds. Bad early IRQ/data/range
 controls must fail specific assertions; timeouts only contain hangs.
 
-Preserve all 144 existing names; new Debug/Release/UBSan, PL-only and actual
+Preserve all 169 reviewed existing names (including the earlier 144); new Debug/Release/UBSan, PL-only and actual
 WSLg/direct-GDB runs have fresh evidence bound to source/build/ELF/DTB/netlists/
 dependencies. Capture remains bounded/opt-in. Throughput is end-to-end observed
 simulation throughput, not hardware bandwidth. No new SMP, networking, vendor
@@ -154,7 +179,7 @@ python3 scripts/validate_dma.py --output docs/validation/dma/NEW-ATTEMPT
 ```
 
 The validation entry point refuses an existing output directory; full execution
-builds Debug, Release and UBSan, checks preservation of all 144 previous names,
+builds Debug, Release and UBSan, checks preservation of all 169 reviewed names,
 then runs the separate dependency-limited PL-only build. It exercises the DMA
 GUI/GDB flow in each profile and Linux/UIO plus PL-only display in Release.
 `--focused` is a development subset; `--skip-gui` never records milestone success.

@@ -1,6 +1,14 @@
 # Project progress — 24 October 2026
 
-**Current:** Phase 2C managed DDR DMA is implemented on `feat/managed-pl-dma`,
+**Current correction:** independent R1 review of PR #7 head `329da610` found
+that a response coincident with CANCEL could admit a later transaction. PR #7
+is draft and unmerged. The unchanged production adapter reproduced CANCEL at
+210ns followed by a forbidden write at220ns; native/compiled regressions also
+detect it. Same-edge cancellation and subsequent request admission are corrected;
+full requalification follows focused11/11. See [PHASE2C_R1.md](PHASE2C_R1.md).
+The previous author qualification below is historical and did not cover R1.
+
+**Previous Phase 2C author handoff:** Phase 2C managed DDR DMA is implemented on `feat/managed-pl-dma`,
 from merge `3b2b8d3859e44fc624728bae76fb0f28e7ac995d`, in
 [PR #7](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/7), unmerged for
 independent review. Fresh final author Debug, Release and UBSan pass **169/169**

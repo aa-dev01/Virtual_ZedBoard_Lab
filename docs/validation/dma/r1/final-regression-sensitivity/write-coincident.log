@@ -1,0 +1,13 @@
+TRANSACTION ps=190000 op=R
+RESPONSE ps=220000 op=R
+TRANSACTION ps=230000 op=W
+RESPONSE ps=245000 op=W
+CANCEL ps=250000
+TRANSACTION ps=260000 op=R
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT CANCEL no later-edge transaction: cancel_ps=250000 accepted_ps=260000
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.dma.transport @ 260 ns

@@ -33,7 +33,11 @@ def main():
   for phase,script in [('phase2a','bootstrap_arm.py'),('phase2b','bootstrap_linux.py'),('phase2c','bootstrap_dma.py')]:
    run(['python3','scripts/'+script,'--verify-only'],phase+'-verify.log');shutil.copyfile(ROOT/'.deps'/phase/'receipt.json',out/(phase+'-dependencies.json'))
   run(['uname','-a'],'platform.log');run(['gdb','--version'],'gdb-version.log')
-  old=ET.parse(ROOT/'docs/validation/linux/audit-hardening/final/full/vhdl-debug/tests.xml').getroot();required={t.get('name')for t in old.findall('testcase')};assert len(required)==144
+  previous='docs/validation/dma/full-attempt4/debug/tests.xml'
+  reviewed='329da610c6d8d763f72fae97bd0fc6dd4f942c39'
+  assert (ROOT/previous).read_bytes()==subprocess.check_output(['git','show',reviewed+':'+previous],cwd=ROOT),'reviewed test-name inventory changed'
+  old=ET.parse(ROOT/previous).getroot();required={t.get('name')for t in old.findall('testcase')};assert len(required)==169
+  r['required_previous_tests']=dict(commit=reviewed,path=previous,sha256=sha(ROOT/previous),names=sorted(required));save()
   guest_ids=[]
   for profile in a.profiles:
    dest=out/profile;dest.mkdir();b=ROOT/'build'/('dma-'+profile)
@@ -45,7 +49,7 @@ def main():
    run(cmd,Path(profile)/'tests.log',env=env,timeout=1800)
    suite=ET.parse(dest/'tests.xml').getroot();names={t.get('name')for t in suite.findall('testcase')};assert int(suite.get('failures'))==0
    if not a.focused:assert required<=names,('previous tests removed',sorted(required-names))
-   r['profiles'][profile]=dict(tests=int(suite.get('tests')),failures=0,preserved_previous_tests=0 if a.focused else 144);save()
+   r['profiles'][profile]=dict(tests=int(suite.get('tests')),failures=0,preserved_previous_tests=0 if a.focused else 169);save()
    copy_inputs(b,dest);guest_ids.append(json.loads((b/'dma_generated/linux/receipt.json').read_text())['artifacts_sha256'])
    if not a.skip_gui:
     run(['python3','scripts/validate_dma_gui.py','--build',b,'--output',dest/'gui-dma'],Path(profile)/'gui-dma.log',timeout=660)

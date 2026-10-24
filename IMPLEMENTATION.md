@@ -72,3 +72,9 @@ each profile. [Phase 2C author results](docs/PHASE2C_RESULTS.md) bind 188
 implementation hashes, artifacts, measured rates and retained attempts. These
 results do not add HP/AXI/cache or ARM timing fidelity claims. The new PR stays
 unmerged for independent review.
+
+Independent PR #7 R1 review found a cancellation race at response boundaries.
+[PHASE2C_R1.md](docs/PHASE2C_R1.md) records the unchanged production reproduction,
+same-edge RTL correction, request withdrawal and new boundary tests. The previous
+169-test author result does not qualify this previously untested cancellation
+case. The PR is draft pending full new validation and remains unmerged.
