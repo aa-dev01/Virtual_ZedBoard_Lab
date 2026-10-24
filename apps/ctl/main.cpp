@@ -23,6 +23,7 @@ int main(int argc,char** argv) {
         for(int n=1;n<argc;++n) {
             std::string arg=argv[n];
             if(arg=="--arm") {arm.enabled=true;continue;}
+            if(arg=="--smp") {arm.enabled=true;arm.linux_profile=true;arm.dma_profile=true;arm.smp_profile=true;continue;}
             if(arg=="--dma") {arm.enabled=true;arm.linux_profile=true;arm.dma_profile=true;continue;}
             if(arg=="--dma-model") {if(++n==argc)throw vzlab::ipc::Error("missing DMA model");arm.dma_model=argv[n];continue;}
             if(arg=="--linux") {arm.enabled=true;arm.linux_profile=true;continue;}
@@ -45,7 +46,7 @@ int main(int argc,char** argv) {
         if(arguments.empty() || arguments[0]=="--help") {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
                 "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve\n"
-                "vzlabctl [--socket PATH] --linux|--dma [--arm-evidence DIR] serve\n"
+                "vzlabctl [--socket PATH] --linux|--dma|--smp [--arm-evidence DIR] serve\n"
                 "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
         }
         if(!arm.dma_model.empty() && !arm.dma_profile)throw vzlab::ipc::Error("--dma-model requires --dma");
@@ -79,6 +80,17 @@ int main(int argc,char** argv) {
                 throw vzlab::ipc::Error("DMA is optional; explicitly bootstrap and enable VZLAB_DMA");
 #endif
             }
+            if(arm.smp_profile){
+#ifdef VZLAB_SMP_ENABLED
+                if(!hardware_given)arm.hardware=VZLAB_SMP_HARDWARE;
+                if(!firmware_given)arm.firmware=VZLAB_SMP_BOOT;
+                if(arm.kernel==VZLAB_DMA_IMAGE)arm.kernel=VZLAB_SMP_IMAGE;
+                if(arm.guest_dtb==VZLAB_DMA_GUEST_DTB)arm.guest_dtb=VZLAB_SMP_GUEST_DTB;
+                if(arm.initramfs==VZLAB_DMA_INITRAMFS)arm.initramfs=VZLAB_SMP_INITRAMFS;
+#else
+                throw vzlab::ipc::Error("SMP is optional; explicitly bootstrap and enable VZLAB_SMP");
+#endif
+            }
             return vzlab::control::supervise(socket,worker,model,arm);
         }
         const std::map<std::string,vzlab::ipc::Op> operations{{"status",vzlab::ipc::Op::status},{"inputs",vzlab::ipc::Op::inputs},
@@ -100,7 +112,7 @@ int main(int argc,char** argv) {
             }
         }
         if(snapshot_ready) {
-            std::cout<<"snapshot state="<<snapshot.state<<" time_ps="<<snapshot.time_ps<<" pid="<<snapshot.worker_pid<<" mode="<<snapshot.mode<<" qemu_pid="<<snapshot.qemu_pid<<" telemetry="<<snapshot.telemetry<<" dropped="<<snapshot.dropped<<'\n';
+            std::cout<<"snapshot state="<<snapshot.state<<" time_ps="<<snapshot.time_ps<<" pid="<<snapshot.worker_pid<<" mode="<<snapshot.mode<<" cpus="<<vzlab::ipc::configured_cpus(snapshot)<<" qemu_pid="<<snapshot.qemu_pid<<" telemetry="<<snapshot.telemetry<<" dropped="<<snapshot.dropped<<'\n';
             for(size_t n=0;n<snapshot.signals.size();++n) std::cout<<"signal="<<n<<" bits="<<snapshot.signals[n].bits<<" x="<<snapshot.signals[n].x<<" z="<<snapshot.signals[n].z<<'\n';
             if(*snapshot.diagnostic)std::cout<<"diagnostic: "<<snapshot.diagnostic<<'\n';
         }

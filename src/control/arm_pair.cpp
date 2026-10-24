@@ -43,12 +43,13 @@ Fd ArmPair::start(uint64_t generation){
     Fd ur(up[0]),uw(up[1]);
     if(pipe2(ep,O_CLOEXEC|O_NONBLOCK))throw Error("ARM diagnostic pipe failed");
     Fd er(ep[0]),ew(ep[1]);
-    std::vector<std::string> args{config_.qemu.string(),"-M","arm-generic-fdt,linux=off,ignore-mem-tx-failures=off","-smp","1","-m","128M",
+    std::vector<std::string> args{config_.qemu.string(),"-M","arm-generic-fdt,linux=off,ignore-mem-tx-failures=off","-smp",std::to_string(cpus()),"-m","128M",
         "-hw-dtb",config_.hardware.string(),"-kernel",config_.firmware.string(),"-display","none","-serial","stdio","-monitor","none","-nic","none",
         "-machine-path",runtime_.string(),"-sync-quantum","1000","-icount","shift=0,align=off,sleep=off","-S",
         "-qmp","unix:"+(runtime_/"qmp").string()+",server=on,wait=off",
         "-gdb","unix:"+(runtime_/"gdb").string()+",server=on,wait=off",
         "-global","xilinx-zynq_slcr.vzlab-fixed-fclk=on"};
+    if(config_.smp_profile)args.insert(args.end(),{"-accel","tcg,thread=single"});
     if(config_.linux_profile) {
         // Actual QEMU generic loaders populate non-overlapping guest RAM;
         // the directly entered ELF shim establishes the ARM Linux protocol.
@@ -103,7 +104,9 @@ std::string ArmPair::command(const char* operation){
         if(response.find("\"return\"")!=std::string::npos)return response;}while(monotonic_ns()<end);
     throw Error("QMP completion deadline");
 }
-void ArmPair::ready(){qmp_=connect_stream(runtime_/"qmp",3000,pid_);if(line(3000).find("\"QMP\"")==std::string::npos)throw Error("bad QMP greeting");command("qmp_capabilities");pause();}
+void ArmPair::ready(){qmp_=connect_stream(runtime_/"qmp",3000,pid_);if(line(3000).find("\"QMP\"")==std::string::npos)throw Error("bad QMP greeting");command("qmp_capabilities");
+    if(config_.smp_profile){const auto cpus=command("query-cpus-fast");size_t count=0,pos=0;while((pos=cpus.find("\"cpu-index\"",pos))!=std::string::npos){++count;pos+=11;}if(count!=2)throw Error("SMP QEMU CPU count mismatch: expected 2");}
+    pause();}
 void ArmPair::pause(){
     // QMP stop can wait behind a synchronous Remote-Port vCPU operation. A
     // confirmed process stop is independent of that operation and GDB runstate.

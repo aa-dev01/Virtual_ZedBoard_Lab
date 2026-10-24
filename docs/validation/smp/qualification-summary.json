@@ -1,0 +1,80 @@
+{
+  "author_execution": true,
+  "source_commit": "143d22ebe23002c792e4ee82efb54b52d1f2bfb1",
+  "source_hashes_matched": 209,
+  "source_git_blobs_matched": 209,
+  "baseline": "1d8cd735fdda483c45a85aeb1bcc7777ae853471",
+  "profiles": {
+    "debug": {
+      "summary": {
+        "online": 2,
+        "progress0": 32,
+        "progress1": 32,
+        "dma_jobs": 20,
+        "max_active": 1,
+        "contentions": 5,
+        "dma_irq0": 18,
+        "dma_irq1": 2,
+        "uio_affinity_jobs": 4
+      },
+      "payload_bytes": 4880,
+      "managed_beats": 2440,
+      "lifecycle_observed_reaped_pids": 12,
+      "lifecycle_max_control_wall_ms": 44.124002000899054,
+      "gui_pause_ns": 32439158,
+      "gui_max_gap_ns": 41640757
+    },
+    "release": {
+      "summary": {
+        "online": 2,
+        "progress0": 32,
+        "progress1": 32,
+        "dma_jobs": 20,
+        "max_active": 1,
+        "contentions": 5,
+        "dma_irq0": 18,
+        "dma_irq1": 2,
+        "uio_affinity_jobs": 4
+      },
+      "payload_bytes": 4880,
+      "managed_beats": 2440,
+      "lifecycle_observed_reaped_pids": 12,
+      "lifecycle_max_control_wall_ms": 39.20235300029162,
+      "gui_pause_ns": 32123439,
+      "gui_max_gap_ns": 44997975
+    },
+    "ubsan": {
+      "summary": {
+        "online": 2,
+        "progress0": 32,
+        "progress1": 32,
+        "dma_jobs": 20,
+        "max_active": 1,
+        "contentions": 5,
+        "dma_irq0": 18,
+        "dma_irq1": 2,
+        "uio_affinity_jobs": 4
+      },
+      "payload_bytes": 4880,
+      "managed_beats": 2440,
+      "lifecycle_observed_reaped_pids": 12,
+      "lifecycle_max_control_wall_ms": 39.384316998621216,
+      "gui_pause_ns": 32427084,
+      "gui_max_gap_ns": 61629042
+    }
+  },
+  "artifact_sha256": {
+    "hardware.dtb": "25b0dfc4c8cb69617d7f7df12705f9ea07d0c2ae582b49cea0c2c893d648283c",
+    "guest.dtb": "2289b8328014427630f740e2f9246b638ac2d3a97987ab5454bc5b0fac69582f",
+    "boot.elf": "5d27696ddc0a7b9a571f8339dcc9b6c774ee0c960d3993a87b81763654045024",
+    "init": "1bae230be52bfe9e60b247a0a049850c89ecfc3218ba157eaa38eab1accd4f7f",
+    "initramfs.cpio.gz": "9cc9c7e3f16fd264f8aa3ba9a445aad23f6a5bad3dc09be08f68f2117b096198",
+    "Image": "5f4daa1a1a1177bb7cbda09db2a4e57054823617a82700e98e343d5d181a4e2e"
+  },
+  "pl_only": {
+    "tests": 91,
+    "failures": 0,
+    "dependencies": "SystemC/Verilator prefix only; DMA/ARM/Linux/VHDL/desktop OFF"
+  },
+  "scope": "Project C/C++, generated Verilator models and locally compiled RP/ImGui sources instrumented by UBSan profile. Pinned installed SystemC/QEMU/SDL3, graphics driver, kernel, guest code and toolchain are ordinary builds. Separate retained focused control fixtures use ASan."
+}

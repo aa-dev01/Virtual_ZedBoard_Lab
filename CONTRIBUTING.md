@@ -133,11 +133,31 @@ python3 scripts/validate_dma.py --output build/new-dma-evidence
 
 When reusing a DMA cache for an older profile, explicitly disable `VZLAB_DMA`
 before disabling Linux/ARM. Fresh PL-only caches need none of these dependencies.
-PR #7 remains the Phase 2C review boundary; it must not be merged by its author.
+PR #7 merged approved `523c9bdcb93cf1ef42b73245604f98cb33d7b68e` as
+`1d8cd735fdda483c45a85aeb1bcc7777ae853471` with an exact head guard and identical
+190-hash tree. Independent focused re-review and author full 180-test/display
+evidence remain separate; no tests were rerun merely for merge. Phase 2D proceeds
+separately on `feat/dual-core-bringup`; see [PHASE2D.md](docs/PHASE2D.md).
 Its independent R1 cancellation finding supersedes the older169-test coverage
 claim for response-coincident CANCEL; see [the correction](docs/PHASE2C_R1.md)
 for fresh 180/180 per full profile, 91/91 PL-only, genuine-GDB/display evidence
 and requalification limits.
+
+Phase 2D adds optional `VZLAB_SMP=ON` after
+`python3 scripts/bootstrap_smp.py --jobs 8`, retaining every earlier profile and
+all dependency pins. It requires ARM/Linux/DMA. The two-core contract and exact
+startup/GDB/memory limits are in [PHASE2D.md](docs/PHASE2D.md);
+[author results](docs/PHASE2D_RESULTS.md) record 191/191 per full profile,
+91/91 PL-only and actual two-core/direct-GDB display checks. Use a fresh output:
+
+```bash
+python3 scripts/validate_smp.py --output build/new-smp-evidence
+```
+
+Disable `VZLAB_SMP` before disabling DMA/Linux/ARM when reusing such a cache.
+`--smp` selects the two-core production supervisor profile; status identifies
+configured CPUs separately from the guest participation evidence. PR #8 remains
+unmerged for independent review. Historical Phase 2C evidence is unchanged.
 
 To capture new evidence:
 

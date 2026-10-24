@@ -1,0 +1,57 @@
+{
+  "author_execution": true,
+  "passed": true,
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64",
+      "-M",
+      "arm-generic-fdt,linux=off,ignore-mem-tx-failures=off",
+      "-smp",
+      "2",
+      "-accel",
+      "tcg,thread=single",
+      "-m",
+      "128M",
+      "-hw-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/hardware.dtb",
+      "-kernel",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/boot.elf",
+      "-display",
+      "none",
+      "-serial",
+      "file:/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/smp/concurrent-attempt2/linux/uart.log",
+      "-monitor",
+      "none",
+      "-nic",
+      "none",
+      "-machine-path",
+      "/tmp/vzsl-3kdq7n7e",
+      "-sync-quantum",
+      "1000",
+      "-icount",
+      "shift=0,align=off,sleep=off",
+      "-global",
+      "xilinx-zynq_slcr.vzlab-fixed-fclk=on",
+      "-device",
+      "loader,file=/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/Image,addr=0x8000,force-raw=on",
+      "-device",
+      "loader,file=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/initramfs.cpio.gz,addr=0x4000000,force-raw=on",
+      "-device",
+      "loader,file=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/guest.dtb,addr=0x6000000,force-raw=on"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlab-arm-entry",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlab_arm_native.so",
+      "/tmp/vzsl-3kdq7n7e/qemu-rport-_amba_cosim@0",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/smp/concurrent-attempt2/linux/bus.log"
+    ]
+  ],
+  "uart": "VZLAB LINUX BOOT zedboard-linux-uio-v1\nVZLAB LINUX BOOT entry=00008000 dtb=06000000 reset_id=PASS\nBooting Linux on physical CPU 0x0\nLinux version 6.12.114-vzlab2d (vzlab@reproducible) (arm-buildroot-linux-musleabihf-gcc.br_real (Buildroot 2021.11-18033-g83947c7bb6) 14.3.0, GNU ld (GNU Binutils) 2.43.1) #1 SMP 2024-11-18 00:00:00 +0000\nCPU: ARMv7 Processor [413fc090] revision 0 (ARMv7), cr=10c5387d\nCPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache\nOF: fdt: Machine model: Virtual ZedBoard dual Cortex-A9 DMA fixture\nearlycon: cdns0 at MMIO 0xe0000000 (options '')\nprintk: legacy bootconsole [cdns0] enabled\nMemory policy: Data cache writealloc\nIgnoring RAM at 0x07e00000-0x08000000\nConsider using a HIGHMEM enabled kernel.\nZone ranges:\n  Normal   [mem 0x0000000000000000-0x0000000007efffff]\nMovable zone start for each node\nEarly memory node ranges\n  node   0: [mem 0x0000000000000000-0x0000000007dfffff]\nInitmem setup node 0 [mem 0x0000000000000000-0x0000000007dfffff]\nOF: reserved mem: 0x07f00000..0x07ffffff (1024 KiB) nomap non-reusable bootshim@7f00000\npsci: probing for conduit method from DT.\npsci: PSCIv1.1 detected in firmware.\npsci: Using standard PSCI v0.2 function IDs\npsci: Trusted OS migration not required\npsci: SMC Calling Convention v1.0\npercpu: Embedded 8 pages/cpu s11472 r0 d21296 u32768\nKernel command line: console=ttyPS0,115200 earlycon=cdns,mmio,0xe0000000 rdinit=/init uio_pdrv_genirq.of_id=vzlab,lab-axil panic=0\nDentry cache hash table entries: 16384 (order: 4, 65536 bytes, linear)\nInode-cache hash table entries: 8192 (order: 3, 32768 bytes, linear)\nBuilt 1 zonelists, mobility grouping on.  Total pages: 32256\nmem auto-init: stack:all(pattern), heap alloc:off, heap free:off\nSLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1\nrcu: Hierarchical RCU implementation.\nrcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.\nNR_IRQS: 16, nr_irqs: 16, preallocated irqs: 16\nrcu: srcu_init: Setting srcu_struct sizes based on contention.\nclocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns\nsched_clock: 64 bits at 100MHz, resolution 10ns, wraps every 4398046511100ns\nclocksource: arm_global_timer: mask: 0xffffffffffffffff max_cycles: 0x171024e7e0, max_idle_ns: 440795205315 ns\nSwitching to timer-based delay loop, resolution 10ns\nCalibrating delay loop (skipped), value calculated using timer frequency.. 200.00 BogoMIPS (lpj=1000000)\nCPU: Testing write buffer coherency: ok\nSpectre V2: workarounds disabled by configuration\npid_max: default: 32768 minimum: 301\nMount-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)\nMountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)\nSetting up static identity map for 0x81a0 - 0x8200\nrcu: Hierarchical SRCU implementation.\nrcu: \tMax phase no-delay instances is 1000.\nsmp: Bringing up secondary CPUs ...\nsmp: Brought up 1 node, 2 CPUs\nSMP: Total of 2 processors activated (400.00 BogoMIPS).\nCPU: All CPU(s) started in SVC mode.\nMemory: 124632K/129024K available (1451K kernel code, 448K rwdata, 164K rodata, 156K init, 168K bss, 3768K reserved, 0K cma-reserved)\ndevtmpfs: initialized\nVFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0\nfutex hash table entries: 512 (order: 3, 32768 bytes, linear)\nDMA: preallocated 256 KiB pool for atomic coherent allocations\ne0000000.uart: ttyPS0 at MMIO 0xe0000000 (irq = 25, base_baud = 3125000) is a xuartps\nprintk: legacy console [ttyPS0] enabled\nprintk: legacy console [ttyPS0] enabled\nprintk: legacy bootconsole [cdns0] disabled\nprintk: legacy bootconsole [cdns0] disabled\nclocksource: Switched to clocksource arm_global_timer\nworkingset: timestamp_bits=30 max_order=15 bucket_order=0\nUnpacking initramfs...\nFreeing initrd memory: 64K\nvzlab-dma 43c10000.dma: managed DMA coherent buffers allocated, GIC IRQ 26, fixed lifetime\nRegistering SWP/SWPB emulation handler\nclk: Disabling unused clocks\nFreeing unused kernel image (initmem) memory: 156K\nKernel memory protection not selected by kernel config.\nRun /init as init process\nVZLAB LINUX USER pid1 musl UIO\nVZLAB LINUX IRQ {\"event\":1,\"pending\":0,\"rearmed\":1}\nVZLAB LINUX IRQ {\"event\":2,\"pending\":0,\"rearmed\":1}\nVZLAB LINUX IRQ {\"event\":3,\"pending\":0,\"rearmed\":1}\nVZLAB LINUX IRQ {\"event\":4,\"pending\":0,\"rearmed\":1}\nVZLAB LINUX IRQ {\"event\":5,\"pending\":0,\"rearmed\":1}\nVZLAB LINUX IRQ {\"event\":6,\"pending\":0,\"rearmed\":1}\nVZLAB LINUX IRQ {\"event\":7,\"pending\":0,\"rearmed\":1}\nVZLAB LINUX IRQ {\"event\":8,\"pending\":0,\"rearmed\":1}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974720,\"bytes\":1024,\"irq\":1,\"guest_ns\":530610}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040256,\"bytes\":1024,\"irq\":2,\"guest_ns\":559320}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974721,\"bytes\":4,\"irq\":3,\"guest_ns\":10840}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974722,\"bytes\":16,\"irq\":4,\"guest_ns\":19840}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040257,\"bytes\":4,\"irq\":5,\"guest_ns\":11840}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974723,\"bytes\":64,\"irq\":6,\"guest_ns\":46650}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040258,\"bytes\":16,\"irq\":7,\"guest_ns\":17430}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974724,\"bytes\":256,\"irq\":8,\"guest_ns\":153630}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040259,\"bytes\":64,\"irq\":9,\"guest_ns\":66350}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974725,\"bytes\":4,\"irq\":10,\"guest_ns\":11440}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040260,\"bytes\":256,\"irq\":11,\"guest_ns\":131530}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974726,\"bytes\":16,\"irq\":12,\"guest_ns\":19840}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974727,\"bytes\":1024,\"irq\":13,\"guest_ns\":524600}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040261,\"bytes\":4,\"irq\":14,\"guest_ns\":11820}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040262,\"bytes\":16,\"irq\":15,\"guest_ns\":11350}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040263,\"bytes\":1024,\"irq\":16,\"guest_ns\":515910}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974752,\"bytes\":16,\"irq\":17,\"guest_ns\":10610}\nVZLAB SMP DMA {\"cpu\":0,\"tag\":754974753,\"bytes\":16,\"irq\":18,\"guest_ns\":10610}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040288,\"bytes\":16,\"irq\":19,\"guest_ns\":10610}\nVZLAB SMP DMA {\"cpu\":1,\"tag\":755040289,\"bytes\":16,\"irq\":20,\"guest_ns\":10600}\nVZLAB SMP PASS {\"online\":2,\"progress0\":32,\"progress1\":32,\"dma_jobs\":20,\"max_active\":1,\"contentions\":5,\"dma_irq0\":18,\"dma_irq1\":2,\"uio_affinity_jobs\":4}\n",
+  "artifacts_sha256": {
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/Image": "5f4daa1a1a1177bb7cbda09db2a4e57054823617a82700e98e343d5d181a4e2e",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/hardware.dtb": "25b0dfc4c8cb69617d7f7df12705f9ea07d0c2ae582b49cea0c2c893d648283c",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/guest.dtb": "87455b56f33692ca294c2aa831aff8d7d964b9d28cc1d8b0d2c5197aa4f32ddc",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/boot.elf": "5d27696ddc0a7b9a571f8339dcc9b6c774ee0c960d3993a87b81763654045024",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/initramfs.cpio.gz": "974d1219fa129d79c82fe76ae27a465ec0778fde89828f868a431b09cac99259"
+  }
+}

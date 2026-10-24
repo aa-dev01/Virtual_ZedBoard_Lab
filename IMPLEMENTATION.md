@@ -70,8 +70,7 @@ GDB and cold restart, plus exact build/control commands. Fresh full
 Debug/Release/UBSan pass **169/169** each, preserving all 144 previous names; separate PL-only passes 91/91. Actual DMA display/direct-GDB passes in
 each profile. [Phase 2C author results](docs/PHASE2C_RESULTS.md) bind 188
 implementation hashes, artifacts, measured rates and retained attempts. These
-results do not add HP/AXI/cache or ARM timing fidelity claims. The new PR stays
-unmerged for independent review.
+results do not add HP/AXI/cache or ARM timing fidelity claims. At that original handoff PR #7 remained unmerged; its later merge is recorded below.
 
 Independent PR #7 R1 review found a cancellation race at response boundaries.
 [PHASE2C_R1.md](docs/PHASE2C_R1.md) records the unchanged production reproduction,
@@ -80,5 +79,24 @@ same-edge RTL correction, request withdrawal and new boundary tests. The previou
 case. Fresh correction suites pass **180/180** in Debug/Release/UBSan, retaining
 all 169 reviewed names; PL-only passes 91/91, and genuine-GDB/actual-display
 workflows pass in all three DMA profiles. The 190 implementation hashes and
-artifact identities are in the R1 report. The PR remains unmerged for
-independent re-review.
+artifact identities are in the R1 report. At that correction handoff the PR remained unmerged for independent re-review;
+the later approved merge is recorded below.
+
+PR #7 merged approved `523c9bdcb93cf1ef42b73245604f98cb33d7b68e` as
+`1d8cd735fdda483c45a85aeb1bcc7777ae853471`, identical tree, all 190 reviewed hashes
+and preserved tag. No tests were rerun merely for merge. Independent focused
+approval remains separate from author full suites and display execution.
+
+[Phase 2D](docs/PHASE2D.md) adds optional `--smp` / `VZLAB_SMP=ON`: two active
+Cortex-A9s in one pinned QEMU, explicit PSCI secondary boot and one SystemC worker.
+Real pinned Linux workers verify shared data/progress, concurrent RTL MMIO,
+serialized DMA buffers/jobs and IRQ affinity on each CPU. Strict direct GDB
+inspects both stopped contexts; pending-DMA pause/shutdown, both peer losses and
+paired cold restarts preserve existing generation/reaping/terminal contracts.
+Fresh author Debug/Release/UBSan pass **191/191** each (all 180 prior names),
+PL-only **91/91**, and actual two-core WSLg/GDB in all profiles. Release also
+reruns original single-core and PL display workflows. [Results](docs/PHASE2D_RESULTS.md)
+bind 209 implementation inputs, unchanged integration pins, the separate SMP
+kernel/overlay and actual artifacts/commands. PR #8 stays unmerged for independent
+review. Functional STTCG/icount/shared-memory results do not establish physical
+cache/ACP fidelity or deterministic ARM timing. Historical evidence is unchanged.

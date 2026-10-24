@@ -1,0 +1,41 @@
+{
+  "ghdl": {
+    "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+    "sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55",
+    "version": "GHDL 6.0.0 (6.0.0.r0.ge589c698c) [Dunoon edition]\n Compiled with GNAT Version: 13.3.0\n static elaboration, mcode JIT code generator\nWritten by Tristan Gingold.\n\nCopyright (C) 2003 - 2026 Tristan Gingold.\nGHDL is free software, covered by the GNU General Public License.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+    "lock": {
+      "version": "6.0.0",
+      "repository": "ghdl/ghdl",
+      "commit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+      "kind": "prebuilt-linux-x86_64-mcode",
+      "url": "https://github.com/ghdl/ghdl/releases/download/v6.0.0/ghdl-mcode-6.0.0-ubuntu24.04-x86_64.tar.gz",
+      "sha256": "30d6a977b8456d140bbafecbbe64b1947a3d92eeae8f5e6d9f528a174f9566e7",
+      "executable_sha256": "c7d63e138a5f2edb40c50f523465462d0bd707a8e2ff43c76a72ae5d393eab55"
+    }
+  },
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-a",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/dma_generated/corrupt/work",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/dma_generated/corrupt/dma_registers.vhd",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/dma/lab_dma.vhd"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "--synth",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/dma_generated/corrupt/work",
+      "--out=verilog",
+      "-gDEFECT=2",
+      "lab_dma"
+    ]
+  ],
+  "defect": 2,
+  "source_sha256": {
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/dma_generated/corrupt/dma_registers.vhd": "9098ead956971097e1e6340e43797e6343a37b37887fcf5d37bf9c5f628ed916",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/dma/lab_dma.vhd": "677aa039a481f7114f60837a796b02982cf7ee39cf777a7f09cc17e83b2ed0b9"
+  },
+  "netlist_sha256": "01cd25bdadc27d3b6f9fbbc7ec281d9245f41072d253fd86df48b6d39b37aa1f"
+}

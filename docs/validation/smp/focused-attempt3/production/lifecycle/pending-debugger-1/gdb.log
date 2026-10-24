@@ -1,0 +1,8 @@
+0xc01c7d54 in __reserved_mem_check_root ()
+
+Thread 1 hit Breakpoint -1, 0xc01445bc in lab_dma_started ()
+pc             0xc01445bc          0xc01445bc <lab_dma_started>
+cpsr           0x60000013          1610612755
+=> 0xc01445bc <lab_dma_started>:	nop	{0}
+VZLAB_LINUX_GDB_HALTED {"nonce": "d4ffb697199a4935ad26b6ad531cb31b", "stopped": true, "connection": "remote", "pc": 3222554044, "cpsr": 1610612755, "instruction": {"addr": 3222554044, "asm": "nop\t{0}", "length": 4}, "thread": 1, "cpu_count": 2, "contexts": [{"thread": 1, "ptid": [1, 1, 0], "name": null, "pc": 3222554044, "cpsr": 1610612755, "instruction": {"addr": 3222554044, "asm": "nop\t{0}", "length": 4}, "stopped": true}, {"thread": 2, "ptid": [1, 2, 0], "name": null, "pc": 68664, "cpsr": 2147483664, "instruction": {"addr": 68664, "asm": "add\tr1, r1, #37\t@ 0x25", "length": 4}, "stopped": true}]}
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

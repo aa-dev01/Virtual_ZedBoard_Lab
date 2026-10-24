@@ -1,0 +1,16 @@
+{
+  "command": [
+    "/usr/libexec/gdb",
+    "-q",
+    "--nx",
+    "--batch",
+    "-iex",
+    "set debuginfod enabled off",
+    "-x",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/smp/full-attempt1/release/gui-smp/debugger/probe.gdb",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/vmlinux"
+  ],
+  "gdb_sha256": "f65a5802ae79706b3eeff45aaefb53581ccfa0b30d06530ee3831dba235f27a8",
+  "gdb_version": "GNU gdb (Fedora Linux) 17.2-2.fc44",
+  "nonce": "e447b3fca2ef4383a1a00e7b337dbcbe"
+}

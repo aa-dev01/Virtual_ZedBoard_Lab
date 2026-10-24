@@ -1,0 +1,10 @@
+{
+  "author_execution": true,
+  "status": "failed CPU1 IRQ",
+  "actual_executed_artifacts_sha256": {
+    "probe.elf": "06cfa3f44a19f0537b9a9a9cf6a7126151dfcc50eedc9090ae097950578c3627",
+    "hardware.dtb": "7d28b69b88f83d5760bb27f285bbb14cc6423615c89ccfe925ab350929709a48"
+  },
+  "hardware_source": "executed-hardware.dts decompiled from actual failed DTB",
+  "reason": "Inherited HWDtb GIC security defaults leave PSCI nonsecure secondary priority mask0"
+}

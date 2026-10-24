@@ -1,0 +1,35 @@
+AArch32 mode switch from svc to irq PC 0x10005c
+AArch32 mode switch from irq to svc PC 0x100068
+gic_dist_write dist write at 0x00000000 size 4: 0x00000000
+gic_dist_write dist write at 0x00000184 size 4: 0x20000000
+gic_dist_write dist write at 0x0000083c size 4: 0x01010101
+gic_dist_write dist write at 0x0000043c size 4: 0x80808080
+gic_dist_write dist write at 0x00000104 size 4: 0x20000000
+gic_enable_irq irq 61 enabled
+gic_cpu_write cpu 0 iface write at 0x00000004 0x000000ff
+gic_cpu_write cpu 0 iface write at 0x00000000 0x00000001
+gic_dist_write dist write at 0x00000000 size 4: 0x00000001
+Taking exception 13 [Secure Monitor Call] on CPU 0
+...from EL3 to EL3
+...with ESR 0x13/0x4e000000
+arm_psci_call PSCI Call x0=0x0000000084000003 x1=0x0000000000000001 x2=0x000000000010004c x3=0x000000000000002d cpuid=0x0
+...handled as PSCI call
+AArch32 mode switch from svc to irq PC 0x10005c
+AArch32 mode switch from irq to svc PC 0x100068
+gic_cpu_write cpu 1 iface write at 0x00000004 0x000000ff
+gic_cpu_write cpu 1 iface write at 0x00000000 0x00000001
+gic_dist_write dist write at 0x0000083c size 4: 0x01010101
+gic_set_irq irq 61 level 1 cpumask 0xff target 0x1
+gic_update_bestirq cpu 0 irq 61 priority 128 cpu priority mask 255 cpu running priority 256
+gic_update_set_irq cpu[0]: irq = 1
+Taking exception 5 [IRQ] on CPU 0
+...from EL3 to EL3
+...with ESR 0x0/0x3820000
+gic_acknowledge_irq cpu 0 acknowledged irq 61
+gic_cpu_read cpu 0 iface read at 0x0000000c: 0x0000003d
+gic_set_irq irq 61 level 0 cpumask 0xff target 0x1
+gic_cpu_write cpu 0 iface write at 0x00000010 0x0000003d
+Exception return from AArch32 irq to svc PC 0x100468
+gic_dist_write dist write at 0x0000083c size 4: 0x02020202
+gic_set_irq irq 61 level 1 cpumask 0xff target 0x2
+gic_update_bestirq cpu 1 irq 61 priority 128 cpu priority mask 0 cpu running priority 256

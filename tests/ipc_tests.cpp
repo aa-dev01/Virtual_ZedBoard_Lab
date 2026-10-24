@@ -88,7 +88,7 @@ void malformed() {
     rejects([&]{latest(r,original.generation,snapshot);},"malformed snapshot width rejected");
     snapshot={}; snapshot.generation=original.generation; snapshot.signals[0]={1,1,0,1,0}; publish(r,snapshot);
     rejects([&]{latest(r,original.generation,snapshot);},"overlapping snapshot masks rejected");
-    snapshot={};snapshot.generation=original.generation;snapshot.mode=3;publish(r,snapshot);
+    snapshot={};snapshot.generation=original.generation;snapshot.mode=4;publish(r,snapshot);
     rejects([&]{latest(r,original.generation,snapshot);},"unknown platform mode rejected");
     snapshot={};snapshot.generation=original.generation;snapshot.qemu_pid=123;publish(r,snapshot);
     rejects([&]{latest(r,original.generation,snapshot);},"QEMU identity in PL-only mode rejected");

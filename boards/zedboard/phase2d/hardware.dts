@@ -1,0 +1,56 @@
+/dts-v1/;
+// Emulator hardware description for -hw-dtb, NOT a Linux guest DT.
+// Project-owned Linux bootshim fixture. RP channel/wire identities follow
+// pinned qemu-devicetrees/zynq-pl-remoteport.dtsi; unused PS devices are absent.
+/ {
+    compatible = "vzlab,zedboard-dual-a9-v1", "xlnx,zynq-7000";
+    #address-cells = <1>; #size-cells = <1>;
+    memory@0 { device_type = "memory"; compatible = "qemu:memory-region";
+        qemu,ram = <1>; reg = <0 0x08000000>;
+        reg-extended = <&system_memory 0 0x08000000>; };
+    system_memory: amba {
+    compatible = "qemu:system-memory"; #address-cells = <1>; #size-cells = <1>;
+    cpus { #address-cells = <1>; #size-cells = <0>;
+        cpu0: cpu@0 { device_type = "cpu"; compatible = "arm,cortex-a9";
+            reg = <0>; psci-conduit = <1>; has_el3 = <0>; reset-cbar = <0xf8f00000>; midr = <0x413fc090>; #interrupt-cells = <1>; interrupt-controller; };
+        cpu1: cpu@1 { device_type = "cpu"; compatible = "arm,cortex-a9";
+            reg = <1>; midr = <0x413fc090>; psci-conduit = <1>; has_el3 = <0>;
+            start-powered-off = <1>; reset-cbar = <0xf8f00000>;
+            #interrupt-cells = <1>; interrupt-controller; };
+    };
+    scu@f8f00000 { compatible = "a9-scu"; reg = <0xf8f00000 0x100>; num-cpu = <2>; };
+    intc: interrupt-controller@f8f01000 {
+        compatible = "arm,cortex-a9-gic";
+        #interrupt-cells = <3>; interrupt-controller;
+        reg = <0xf8f01000 0x1000>, <0xf8f00100 0x100>;
+        interrupts-extended = <&cpu0 0>, <&cpu1 0>;
+        num-cpu = <2>; num-irq = <96>;
+        has-security-extensions = <0>; has-virtualization-extensions = <0>;
+    };
+    timer@f8f00200 { compatible = "arm.cortex-a9-global-timer";
+        reg = <0xf8f00200 0x20>; num-cpu = <2>; clock-frequency = <100000000>;
+        interrupt-parent = <&intc>; interrupts = <1 11 0x104>, <1 11 0x204>; };
+    slcr: slcr@f8000000 { compatible = "xlnx,zynq-slcr";
+        reg = <0xf8000000 0x1000>; #gpio-cells = <1>; gpio-controller;
+        vzlab-fixed-fclk = <1>; };
+    uart0: uart@e0000000 { compatible = "xlnx,xuartps";
+        reg = <0xe0000000 0x1000>; clock-frequency = <50000000>;
+        interrupt-parent = <&intc>; interrupts = <0 27 4>; };
+    cosim: cosim@0 { compatible = "remote-port";
+        sync = <1>; sync-quantum = <1000>;
+    };
+    gp0@40000000 { compatible = "remote-port-memory-master";
+        remote-ports = <&cosim 7>; reg = <0x40000000 0x40000000>; };
+    irqf2p { compatible = "remote-port-gpio";
+        remote-ports = <&cosim 9>; num-gpios = <2>;
+        interrupt-parent = <&intc>; interrupts = <0 29 4>, <0 30 4>; };
+    managed-ddr { compatible = "remote-port-memory-slave";
+        remote-ports = <&cosim 11>; };
+    fabric-resets { compatible = "remote-port-gpio";
+        remote-ports = <&cosim 10>; num-gpios = <17>;
+        gpios = <&slcr 2 &slcr 3 &slcr 4 &slcr 5 &slcr 6 &slcr 7
+                 &slcr 8 &slcr 9 &slcr 10 &slcr 11 &slcr 12 &slcr 13
+                 &slcr 14 &slcr 15 &slcr 16 &slcr 17 &slcr 18>;
+    };
+    };
+};
