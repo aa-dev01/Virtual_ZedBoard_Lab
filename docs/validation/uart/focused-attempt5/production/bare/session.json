@@ -1,0 +1,97 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-09qsghy7/control",
+      "--arm",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/uart/focused-attempt5/production/bare/sessions",
+      "--uart-pty",
+      "--firmware",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/uart_generated/firmware.elf",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-09qsghy7/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-09qsghy7/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-09qsghy7/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-09qsghy7/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-09qsghy7/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-09qsghy7/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.265737999754492
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.007908999279607
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.230448994145263
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.039713003090583
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.2776599982753396
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0153609986882657
+    }
+  ],
+  "success": true
+}

@@ -11,7 +11,7 @@ def main():
     if not(os.getenv('DISPLAY')or os.getenv('WAYLAND_DISPLAY')):raise SystemExit('Blocked: no actual display; ARM GUI not qualified')
     with tempfile.TemporaryDirectory(prefix='vzag-')as d:
         sock=d+'/control';images=Path(d)/'images';images.mkdir();children=[];gdb=None
-        launch=[str(b/'vzlabctl'),'--socket',sock,'--arm','serve'];gui=[str(b/'vzlab-bench'),'--socket',sock,'--arm-smoke',str(images)];commands=[launch,gui]
+        launch=[str(b/'vzlabctl'),'--socket',sock,'--arm',*(['--uart-pty']if os.getenv('VZLAB_TEST_UART_PTY')=='1'else[]),'serve'];gui=[str(b/'vzlab-bench'),'--socket',sock,'--arm-smoke',str(images)];commands=[launch,gui]
         with(out/'supervisor.log').open('w')as log,(out/'gui.log').open('w')as glog,(out/'gdb.log').open('w')as dbg:
             try:
                 supervisor=subprocess.Popen(launch,stdout=log,stderr=log);children.append(supervisor)

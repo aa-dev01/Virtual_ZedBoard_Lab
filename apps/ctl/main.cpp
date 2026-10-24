@@ -22,6 +22,7 @@ int main(int argc,char** argv) {
         std::vector<std::string> arguments;
         for(int n=1;n<argc;++n) {
             std::string arg=argv[n];
+            if(arg=="--uart-pty"){arm.uart_pty=true;continue;}
             if(arg=="--arm") {arm.enabled=true;continue;}
             if(arg=="--smp") {arm.enabled=true;arm.linux_profile=true;arm.dma_profile=true;arm.smp_profile=true;continue;}
             if(arg=="--dma") {arm.enabled=true;arm.linux_profile=true;arm.dma_profile=true;continue;}
@@ -45,11 +46,12 @@ int main(int argc,char** argv) {
         }
         if(arguments.empty() || arguments[0]=="--help") {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
-                "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve\n"
+                "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve [--uart-pty]\n"
                 "vzlabctl [--socket PATH] --linux|--dma|--smp [--arm-evidence DIR] serve\n"
                 "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
         }
         if(!arm.dma_model.empty() && !arm.dma_profile)throw vzlab::ipc::Error("--dma-model requires --dma");
+        if(arm.uart_pty && !arm.enabled)throw vzlab::ipc::Error("--uart-pty requires an ARM-family session");
         if(arguments[0]=="serve") {
             if(arm.enabled) {
 #ifdef VZLAB_ARM_ENABLED
@@ -113,6 +115,10 @@ int main(int argc,char** argv) {
         }
         if(snapshot_ready) {
             std::cout<<"snapshot state="<<snapshot.state<<" time_ps="<<snapshot.time_ps<<" pid="<<snapshot.worker_pid<<" mode="<<snapshot.mode<<" cpus="<<vzlab::ipc::configured_cpus(snapshot)<<" qemu_pid="<<snapshot.qemu_pid<<" telemetry="<<snapshot.telemetry<<" dropped="<<snapshot.dropped<<'\n';
+            const auto& u=snapshot.uart;
+            std::cout<<"uart availability="<<u.state<<" epoch="<<u.generation<<" endpoint="<<u.endpoint
+                <<" input_accepted="<<u.input_accepted<<" input_forwarded="<<u.input_forwarded<<" input_pending="<<u.input_pending<<" input_discarded="<<u.input_discarded
+                <<" output_observed="<<u.output_observed<<" output_forwarded="<<u.output_forwarded<<" output_pending="<<u.output_pending<<" output_dropped="<<u.output_dropped<<'\n';
             for(size_t n=0;n<snapshot.signals.size();++n) std::cout<<"signal="<<n<<" bits="<<snapshot.signals[n].bits<<" x="<<snapshot.signals[n].x<<" z="<<snapshot.signals[n].z<<'\n';
             if(*snapshot.diagnostic)std::cout<<"diagnostic: "<<snapshot.diagnostic<<'\n';
         }

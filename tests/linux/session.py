@@ -8,7 +8,7 @@ def complete_console(text):
     return text[:end+1] if end>=0 else ''
 
 class Session:
-    def __init__(self,build,out,extra=()):
+    def __init__(self,build,out,extra=(),launch_mode="--linux"):
         self.build=Path(build).resolve();self.out=Path(out).resolve()
         # QEMU logs append within a generation. A repeated local invocation must
         # never mistake an earlier run's PASS or IRQ events for current evidence.
@@ -16,9 +16,11 @@ class Session:
         if self.out.exists() and any(self.out.iterdir()):
             self.out.rename(self.out.with_name(self.out.name+'.previous-'+str(time.time_ns())))
         self.out.mkdir(parents=True,exist_ok=True)
-        self.temp=tempfile.TemporaryDirectory(prefix='vzlinux-');self.socket=str(Path(self.temp.name)/'control');self.base=[str(self.build/'vzlabctl'),'--socket',self.socket];self.extra=list(map(str,extra));self.commands=[];self.measurements=[]
+        self.temp=tempfile.TemporaryDirectory(prefix='vzlinux-');self.socket=str(Path(self.temp.name)/'control');self.base=[str(self.build/'vzlabctl'),'--socket',self.socket];self.extra=list(map(str,extra));self.launch_mode=launch_mode;
+        if os.getenv("VZLAB_TEST_UART_PTY")=="1" and "--uart-pty"not in self.extra:self.extra.append("--uart-pty")
+        self.commands=[];self.measurements=[]
     def __enter__(self):
-        self.log=(self.out/'supervisor.log').open('w');cmd=self.base+['--linux','--arm-evidence',str(self.out/'sessions'),*self.extra,'serve'];self.commands.append(cmd)
+        self.log=(self.out/'supervisor.log').open('w');cmd=self.base+[self.launch_mode,'--arm-evidence',str(self.out/'sessions'),*self.extra,'serve'];self.commands.append(cmd)
         self.process=subprocess.Popen(cmd,stdout=self.log,stderr=self.log);end=time.monotonic()+8
         try:
             while 'worker_started'not in(self.out/'supervisor.log').read_text():

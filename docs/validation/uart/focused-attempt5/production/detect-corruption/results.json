@@ -1,0 +1,58 @@
+{
+  "author_execution": true,
+  "case": "detect-corruption",
+  "binary_cases": 5,
+  "detected_corruption": true,
+  "host_bytes": 777,
+  "final_status": {
+    "input_accepted": 266,
+    "input_forwarded": 266,
+    "input_pending": 0,
+    "input_discarded": 0,
+    "output_observed": 3654,
+    "output_forwarded": 3654,
+    "output_pending": 0,
+    "output_dropped": 0,
+    "state": 1,
+    "generation": 16484351939349398959,
+    "endpoint": "/tmp/vzarm-GqPKeQ/uart"
+  },
+  "passed": true,
+  "observed_reaped_pids": [
+    188832,
+    188836
+  ],
+  "endpoints": [
+    "/tmp/vzarm-GqPKeQ/uart"
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.9078000006848015
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.577239993319381
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.4351169961155392
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0023490035091527
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug
+      Start 111: uart.transport-capacity
+      Start 198: uart.single
+      Start 200: uart.observer
+ 1/17 Test #111: uart.transport-capacity ..........   Passed    0.00 sec
+      Start 201: uart.lifecycle
+ 2/17 Test #198: uart.single ......................   Passed    8.68 sec
+      Start 202: uart.gdb
+ 3/17 Test #202: uart.gdb .........................   Passed    8.26 sec
+      Start 205: uart.smp
+ 4/17 Test #205: uart.smp .........................   Passed   12.50 sec
+      Start 206: uart.smp-gdb
+ 5/17 Test #201: uart.lifecycle ...................   Passed   30.60 sec
+      Start 207: uart.detect-corruption
+ 6/17 Test #207: uart.detect-corruption ...........   Passed    8.14 sec
+      Start 199: uart.bare
+ 7/17 Test #199: uart.bare ........................   Passed    0.14 sec
+      Start 203: uart.disabled
+ 8/17 Test #203: uart.disabled ....................   Passed    0.07 sec
+      Start 204: uart.startup
+ 9/17 Test #204: uart.startup .....................   Passed    0.08 sec
+      Start 114: uart.detect-host-corrupt
+10/17 Test #114: uart.detect-host-corrupt .........   Passed    0.04 sec
+      Start 115: uart.detect-stale-control
+11/17 Test #115: uart.detect-stale-control ........   Passed    0.03 sec
+      Start 110: uart.transport-binary
+12/17 Test #110: uart.transport-binary ............   Passed    0.02 sec
+      Start 112: uart.transport-lifecycle
+13/17 Test #112: uart.transport-lifecycle .........   Passed    0.00 sec
+      Start 113: uart.transport-display
+14/17 Test #113: uart.transport-display ...........   Passed    0.00 sec
+      Start 208: uart.build-provenance
+15/17 Test #208: uart.build-provenance ............   Passed    0.05 sec
+16/17 Test #206: uart.smp-gdb .....................   Passed   11.58 sec
+17/17 Test #200: uart.observer ....................***Failed  187.72 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/uart/integration.py", line 119, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/uart/integration.py", line 78, in main
+    assert b'VZLAB UART BURST DONE\n'in raw,'actual guest output burst completed'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: actual guest output burst completed
+
+
+94% tests passed, 1 tests failed out of 17
+
+Total Test time (real) = 187.73 sec
+
+The following tests FAILED:
+	200 - uart.observer (Failed)
+Errors while running CTest

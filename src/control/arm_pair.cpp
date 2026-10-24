@@ -39,6 +39,14 @@ Fd ArmPair::start(uint64_t generation){
     try {
     char name[]="/tmp/vzarm-XXXXXX";char* dir=mkdtemp(name);if(!dir)throw Error("ARM runtime directory creation failed");runtime_=dir;
     if(!config_.evidence.empty()){evidence_=config_.evidence/std::to_string(generation);std::filesystem::create_directories(evidence_);}
+    if(config_.uart_pty)terminal_.start(runtime_,generation);
+    int ip[2];ipc::Fd input_read;
+    if(config_.uart_pty){
+        if(socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0,ip))throw Error("UART input socketpair failed");
+        input_=Fd(ip[0]);input_read=Fd(ip[1]);int size=8192;
+        if(setsockopt(input_.value,SOL_SOCKET,SO_SNDBUF,&size,sizeof(size)))throw Error("UART input capacity setup failed");
+    }
+    input_running_=false;loss_reported_=false;
     int up[2],ep[2];if(pipe2(up,O_CLOEXEC|O_NONBLOCK))throw Error("ARM UART pipe failed");
     Fd ur(up[0]),uw(up[1]);
     if(pipe2(ep,O_CLOEXEC|O_NONBLOCK))throw Error("ARM diagnostic pipe failed");
@@ -62,7 +70,8 @@ Fd ArmPair::start(uint64_t generation){
     std::vector<char*> raw;for(auto& a:args)raw.push_back(a.data());raw.push_back(nullptr);
     posix_spawn_file_actions_t actions;posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_adddup2(&actions,uw.value,STDOUT_FILENO);posix_spawn_file_actions_adddup2(&actions,ew.value,STDERR_FILENO);
-    posix_spawn_file_actions_addopen(&actions,STDIN_FILENO,"/dev/null",O_RDONLY,0);
+    if(input_read)posix_spawn_file_actions_adddup2(&actions,input_read.value,STDIN_FILENO);
+    else posix_spawn_file_actions_addopen(&actions,STDIN_FILENO,"/dev/null",O_RDONLY,0);
     posix_spawnattr_t attr;posix_spawnattr_init(&attr);sigset_t empty;sigemptyset(&empty);posix_spawnattr_setsigmask(&attr,&empty);posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETSIGMASK);
     std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_IRQ_TRACE="))env_storage.emplace_back(*e);
     if(!evidence_.empty())env_storage.emplace_back("VZLAB_IRQ_TRACE=1");
@@ -70,7 +79,7 @@ Fd ArmPair::start(uint64_t generation){
     const int rc=posix_spawn(&pid_,config_.qemu.c_str(),&actions,&attr,raw.data(),env.data());
     posix_spawnattr_destroy(&attr);posix_spawn_file_actions_destroy(&actions);
     if(rc){pid_=-1;throw Error("QEMU spawn failed: "+std::to_string(rc));}
-    uart_=std::move(ur);error_=std::move(er);pending_.clear();captured_=0;boot_started_=false;
+    uart_=std::move(ur);error_=std::move(er);pending_.clear();captured_=captured_uart_=0;boot_started_=false;
     pidfd_=Fd(static_cast<int>(syscall(SYS_pidfd_open,pid_,0)));if(!pidfd_)throw Error("QEMU pidfd unavailable");
     std::cout<<"qemu_started pid="<<pid_<<" generation="<<generation<<" gdb="<<(runtime_/"gdb")<<std::endl;
     if(!evidence_.empty()){std::ofstream f(evidence_/"qemu-command.txt");for(const auto& a:args)f<<a<<'\n';}
@@ -108,6 +117,7 @@ void ArmPair::ready(){qmp_=connect_stream(runtime_/"qmp",3000,pid_);if(line(3000
     if(config_.smp_profile){const auto cpus=command("query-cpus-fast");size_t count=0,pos=0;while((pos=cpus.find("\"cpu-index\"",pos))!=std::string::npos){++count;pos+=11;}if(count!=2)throw Error("SMP QEMU CPU count mismatch: expected 2");}
     pause();}
 void ArmPair::pause(){
+    input_running_=false;
     // QMP stop can wait behind a synchronous Remote-Port vCPU operation. A
     // confirmed process stop is independent of that operation and GDB runstate.
     if(pid_<=0 || kill(pid_,SIGSTOP))throw Error("QEMU process-stop request failed");
@@ -132,6 +142,7 @@ void ArmPair::resume(){
     // internal runstate; issuing QMP here can wait on its suspended RP exchange.
     // A debugger halt remains a debugger halt until GDB explicitly continues.
     if(!boot_started_){command("cont");boot_started_=true;}
+    input_running_=true;
 }
 void ArmPair::reset_console(){
     uart_tail_.clear();error_tail_.clear();verdict_.clear();console_scan_.clear();
@@ -162,12 +173,17 @@ void ArmPair::console_bytes(const char* bytes,size_t count){
     }
 }
 void ArmPair::collect(){
-    auto drain=[&](Fd& fd,std::string& tail,const char* name,bool console){if(!fd)return;char buf[512];for(unsigned batch=0;batch<4;++batch){const auto n=read(fd.value,buf,sizeof(buf));if(n<=0){if(!n)fd=Fd{};break;}if(console)console_bytes(buf,size_t(n));tail.append(buf,size_t(n));if(tail.size()>2048)tail.erase(0,tail.size()-2048);
-        if(!evidence_.empty() && captured_<1048576){std::ofstream f(evidence_/name,std::ios::app);const auto len=std::min(size_t(n),1048576-captured_);f.write(buf,ssize_t(len));captured_+=len;}}};
+    auto drain=[&](Fd& fd,std::string& tail,const char* name,bool console){if(!fd)return;char buf[512];for(unsigned batch=0;batch<4;++batch){const auto n=read(fd.value,buf,sizeof(buf));if(n<=0){if(!n)fd=Fd{};break;}if(console){console_bytes(buf,size_t(n));terminal_.observe(buf,size_t(n));}tail.append(buf,size_t(n));if(tail.size()>2048)tail.erase(0,tail.size()-2048);
+        auto& captured=console?captured_uart_:captured_;
+        if(!evidence_.empty() && captured<1048576){std::ofstream f(evidence_/name,std::ios::app);const auto len=std::min(size_t(n),1048576-captured);f.write(buf,ssize_t(len));captured+=len;
+            if(captured==1048576)std::cout<<"UART evidence quota reached for "<<name<<"; stream observation continues independently"<<std::endl;}}};
     drain(uart_,uart_tail_,"uart.log",true);drain(error_,error_tail_,"qemu.log",false);
+    terminal_.service(input_.value,input_running_);
+    if(terminal_.status().output_dropped && !loss_reported_){std::cout<<"uart_mirror_overflow: output dropped; inspect UART counters"<<std::endl;loss_reported_=true;}
 }
 void ArmPair::stop() noexcept{
     if(pid_>0){kill(pid_,SIGTERM);kill(pid_,SIGCONT);if(!pidfd_ || !ipc::wait(pidfd_.value,200))kill(pid_,SIGKILL);int status{};while(waitpid(pid_,&status,0)<0 && errno==EINTR){};collect();std::cout<<"qemu_reaped pid="<<pid_<<" wait_status="<<status<<std::endl;}
+    terminal_.stop();input_=Fd{};input_running_=false;
     pid_=-1;pidfd_=Fd{};qmp_=Fd{};uart_=Fd{};error_=Fd{};
     if(!runtime_.empty()){std::error_code ec;std::filesystem::remove_all(runtime_,ec);runtime_.clear();}
 }

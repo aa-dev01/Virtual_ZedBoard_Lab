@@ -12,6 +12,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(VZLAB_UBSAN "Instrument project code and generated model with UBSan" OFF)
 option(VZLAB_VHDL "Build the pinned GHDL fixture ingestion/qualification slice" OFF)
 option(VZLAB_ARM "Build optional pinned Phase 2A ARM/Remote-Port integration" OFF)
+option(VZLAB_UART "Build optional Phase3A real UART qualification fixtures" OFF)
 option(VZLAB_SMP "Build optional qualified Phase2D dual-A9 Linux" OFF)
 option(VZLAB_DMA "Build optional Phase 2C managed DDR DMA" OFF)
 option(VZLAB_LINUX "Build optional pinned Phase 2B Linux guest" OFF)
@@ -131,4 +132,8 @@ file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/build-provenance.txt" CONTENT
 
 if(VZLAB_SMP)
   include(cmake/Smp.cmake)
+endif()
+
+if(VZLAB_UART)
+  include(cmake/Uart.cmake)
 endif()

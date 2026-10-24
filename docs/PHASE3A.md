@@ -85,3 +85,110 @@ live integration. Record exact sources/artifacts/commands, failures and coverage
 
 Implementation and qualification remain in progress; the new PR stays draft
 until required gates pass and remains unmerged for independent review.
+
+## Setup and practical use
+
+No new dependency or QEMU/Remote-Port patch is needed. The host implementation
+uses Linux libc PTY/termios/socket primitives. Existing lockfiles, SDKs, SystemC
+3.0.2, Verilator5.052, GHDL6.0.0 and optional desktop/integration pins remain.
+`VZLAB_UART=ON` builds the optional qualification guests; it requires ARM/Linux.
+The runtime `--uart-pty` option works with existing ARM-family modes regardless
+of whether those additional fixtures are built. PL-only needs no QEMU/ARM SDK.
+
+```bash
+# After the existing pinned core, desktop and phase2a/b/c/d bootstrap commands:
+cmake -S . -B build/uart-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DVZLAB_VHDL=ON -DVZLAB_BENCH=ON -DVZLAB_ARM=ON -DVZLAB_LINUX=ON \
+  -DVZLAB_DMA=ON -DVZLAB_SMP=ON -DVZLAB_UART=ON
+cmake --build build/uart-debug -j8
+build/uart-debug/vzlabctl --linux --uart-pty serve
+build/uart-debug/vzlabctl status
+build/uart-debug/vzlabctl resume
+# In another terminal, copy the current `endpoint=` from status:
+socat STDIO,raw,echo=0 FILE:/tmp/vzarm-XXXXXX/uart,raw,echo=0
+# Exit socat by closing its terminal, then restore local terminal if necessary:
+stty sane
+```
+
+`picocom --flow n --baud 115200 <endpoint>` is another conventional client;
+its local escape keys are handled by picocom, not UART data. These command
+examples are practical usage guidance; qualification uses the committed Python
+client and real PTYs, without requiring either optional terminal utility.
+Host PTY baud settings do not impose emulated UART timing. Client raw mode with
+TCSANOW avoids flushing pending mirror output on reopen. Existing minimal guests
+produce boot/qualification console output; they are not a login shell and do not
+start a getty. To exchange challenge packets with the supplied real UART fixture:
+
+```bash
+build/uart-debug/vzlabctl --linux --uart-pty \
+  --initramfs build/uart-debug/uart_generated/initramfs.cpio.gz \
+  --guest-dtb build/uart-debug/uart_generated/single.dtb serve
+build/uart-debug/vzlabctl resume
+python3 tools/uart_client.py /tmp/vzarm-XXXXXX/uart --hex 00010a0d0311137f80ff
+# For --smp use the matching uart_generated/smp.dtb, with the SMP kernel.
+# For bare metal:
+build/uart-debug/vzlabctl --arm --uart-pty \
+  --firmware build/uart-debug/uart_generated/firmware.elf serve
+```
+
+Stop an existing supervisor before launching a different one on the same socket,
+or give each session its own `--socket`. The client example expects the fixture's
+next sequence to be1; reconnecting clients must continue its sequence or perform
+a whole-platform cold restart explicitly. The Python `Client` class demonstrates
+partial nonblocking writes, bounded waits, binary input/output and checked guest
+response framing. It verifies the entire transformed response/checksum. Bad guest
+responses are not repaired by the host.
+
+Fixture request: A6/opcode/u16LE length/u16LE sequence/payload/u32LE FNV-1a.
+Maximum payload256, initial sequence1. Opcode1 returns B7/op/length/sequence with
+payload byte `input[i] XOR ((0x5a+sequence+i)&255)` and its checksum. Opcode2 emits
+PASS, split failure,32768 padding bytes, a second failure, panic, later PASS and
+an end marker. The first failure must remain sticky through eviction/overflow.
+The Linux test guest requests4Mbit/s via the real driver to contain stress-test
+execution time; it is not a timing-accuracy or measured-baud qualification.
+The bare-metal fixture polls real UART FIFO registers, not host register shadowing.
+The Linux binary fixture sets console loglevel4 after startup: late informational
+printk notices cannot interleave payloads; kernel errors and panics remain visible
+and would fail the protocol comparison. Ordinary UIO/DMA/SMP guests are unchanged.
+
+IPC layout version6 carries fixed-width UART counters/state/epoch and a bounded
+96-byte alias. No pointer or function table crosses IPC. CLI uses `availability`
+and `epoch` labels to distinguish UART metadata from existing snapshot state and
+generation. Text status escapes binary/control bytes as hex; PTY and `uart.log`
+retain original bytes. UART and QEMU diagnostic evidence have **independent1MiB
+per-generation quotas**, with an explicit quota warning; parsing continues after
+capture fills. This prevents IRQ tracing from exhausting the UART log budget.
+
+`availability=0`: disabled;1: live endpoint;2: closed. Counters describe bytes
+accepted from the PTY master, forwarded into QEMU's socket, pending in application
+queues or discarded on close; mirror counters describe observed, forwarded,
+pending and dropped-new output. They do not count unread kernel-buffered bytes as
+client/guest consumption. Closed/session-loss invalidates all remaining raw
+stream data, including kernel-buffered bytes; there is no replay or byte-delivery
+acknowledgement across generations. IO errors close the endpoint, report errno
+and preserve UART observation; status shows the closed endpoint. Same-epoch
+admitted input survives ordinary detach/reopen. Do not use two readers at once.
+
+If no output appears, check current epoch/availability, process pause/GDB state,
+guest program behavior and raw/flow settings. If `output_dropped` is nonzero the
+terminal mirror is incomplete; consult independent bounded UART evidence and
+sticky verdict. A host write success means kernel acceptance, not guest receipt.
+Use the guest protocol for end-to-end confirmation. Only normal supervised
+lifecycle can unlink aliases; after uncatchable supervisor SIGKILL, manually
+remove its stale runtime directory and verify a live CLI epoch before attaching.
+A saved /dev/pts number or stale alias is never a valid reconnect identity.
+
+## Qualification entry
+
+```bash
+ctest --test-dir build/uart-debug -R '^uart\.' -j3 --output-on-failure
+python3 scripts/validate_uart_gui.py --build build/uart-debug \
+  --output docs/validation/uart/new-gui-attempt
+python3 scripts/validate_uart.py --output docs/validation/uart/new-full-attempt
+```
+
+Use fresh directories. The full entry preserves every191 prior test name,
+rebuilds Debug/Release/UBSan with optional fixtures, enables PTYs for the existing
+Linux/DMA/SMP sessions, reruns actual display/two-context GDB/DMA, and builds a
+separate PL-only configuration. Project instrumentation does not cover ordinary
+QEMU, installed SystemC/SDL/graphics, guest kernel/firmware or toolchain builds.
