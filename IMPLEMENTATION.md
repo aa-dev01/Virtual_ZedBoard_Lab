@@ -77,4 +77,8 @@ Independent PR #7 R1 review found a cancellation race at response boundaries.
 [PHASE2C_R1.md](docs/PHASE2C_R1.md) records the unchanged production reproduction,
 same-edge RTL correction, request withdrawal and new boundary tests. The previous
 169-test author result does not qualify this previously untested cancellation
-case. The PR is draft pending full new validation and remains unmerged.
+case. Fresh correction suites pass **180/180** in Debug/Release/UBSan, retaining
+all 169 reviewed names; PL-only passes 91/91, and genuine-GDB/actual-display
+workflows pass in all three DMA profiles. The 190 implementation hashes and
+artifact identities are in the R1 report. The PR remains unmerged for
+independent re-review.

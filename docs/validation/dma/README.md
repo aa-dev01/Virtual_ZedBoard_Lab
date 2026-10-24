@@ -1,6 +1,12 @@
 # Phase 2C evidence — author execution
 
-The final gate is [full-attempt4/results.json](full-attempt4/results.json).
+The current R1 correction gate is [r1/full-attempt1/results.json](r1/full-attempt1/results.json):
+180/180 per full profile, all 169 reviewed names, 91/91 PL-only and actual
+GDB/display. See [the R1 index](r1/README.md) and
+[correction report](../../PHASE2C_R1.md). Its 190 implementation hashes supersede
+the pre-R1 cancellation coverage claim; historical evidence below is preserved.
+
+The historical pre-R1 author gate is [full-attempt4/results.json](full-attempt4/results.json).
 [PHASE2C_RESULTS.md](../../PHASE2C_RESULTS.md) explains results, commands,
 artifact identities, sanitizer coverage and finite qualification limits.
 These are author observations, not independent review approval.

@@ -136,7 +136,8 @@ before disabling Linux/ARM. Fresh PL-only caches need none of these dependencies
 PR #7 remains the Phase 2C review boundary; it must not be merged by its author.
 Its independent R1 cancellation finding supersedes the older169-test coverage
 claim for response-coincident CANCEL; see [the correction](docs/PHASE2C_R1.md)
-for fresh evidence and requalification status.
+for fresh 180/180 per full profile, 91/91 PL-only, genuine-GDB/display evidence
+and requalification limits.
 
 To capture new evidence:
 

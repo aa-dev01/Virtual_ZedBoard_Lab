@@ -1,12 +1,20 @@
 # Project progress — 24 October 2026
 
-**Current correction:** independent R1 review of PR #7 head `329da610` found
-that a response coincident with CANCEL could admit a later transaction. PR #7
-is draft and unmerged. The unchanged production adapter reproduced CANCEL at
-210ns followed by a forbidden write at220ns; native/compiled regressions also
-detect it. Same-edge cancellation and subsequent request admission are corrected;
-full requalification follows focused11/11. See [PHASE2C_R1.md](PHASE2C_R1.md).
-The previous author qualification below is historical and did not cover R1.
+**Current:** PR #7 R1 cancellation is corrected and requalified on
+`feat/managed-pl-dma`, with additive commits after reviewed `329da610` and
+unchanged base `3b2b8d3`. The unchanged production adapter reproduced CANCEL
+at 210ns and a forbidden write at 220ns before production edits. Fresh full
+Debug/Release/UBSan pass **180/180** each, preserving all 169 reviewed names;
+separate PL-only passes **91/91**. Genuine pending-DMA GDB and actual WSLg DMA
+workflows pass in all three profiles; Release also passes original Linux/UIO
+and PL display. All 190 implementation hashes bind qualification source
+`7081d82c8a686d02f691bc760d2055aea2646466`. Native/compiled and actual-adapter
+regressions specifically fail against the frozen reviewed design and pass after
+correction. The current contract classifies a cancellation-edge handshake as
+already issued, with no later-edge admission. See [PHASE2C_R1.md](PHASE2C_R1.md)
+and [fresh evidence](validation/dma/r1/README.md). PR #7 remains unmerged for
+independent re-review. Earlier author results and the independent R1 finding
+retain distinct attribution; no subsequent milestone is started.
 
 **Previous Phase 2C author handoff:** Phase 2C managed DDR DMA is implemented on `feat/managed-pl-dma`,
 from merge `3b2b8d3859e44fc624728bae76fb0f28e7ac995d`, in
