@@ -1,0 +1,38 @@
+{
+  "author_source_inspection": true,
+  "qemu_commit": "488775712d92e26f0bae2af8993a2f073371004b",
+  "libsystemctlm_commit": "788e8b24b5d658780a55e97511082b1540fe92ab",
+  "devicetrees_commit": "f5fc4213431edb730a8b808119c693f34d863822",
+  "sha256": {
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/accel/tcg/tcg-all.c": "350011ad9826fca8bcf63d452d1a7871d047a0798c58e3540b5b32d9a291c967",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/accel/tcg/tcg-accel-ops-rr.c": "fe94c401c523788d8a7a3266c7b6bdd05baf0c07e69fca49ee8be461b141913d",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/hw/core/remote-port.c": "e40852d88af39e610466343c841220d08ca9f5903ccdbc901045e8682f300925",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/hw/core/remote-port-memory-slave.c": "06149dd258a794138c35b4cb93ee89c0618b8291e723e14f225f62f11edd60be",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/include/system/dma.h": "2db6d779c612d501acb6a8299fe56a3ca9dffd440b563ea303ad8aa9634c93be",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/system/physmem.c": "8e290e0c5098bc7d23e62afd046187fc8f52959cfaf3dbb4257a8c5c26b3ab20",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/target/arm/tcg/psci.c": "a975c875030a41b8840295cf2031da97b135269a44cc0ce0f1d5a683809393d0",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/target/arm/arm-powerctl.c": "f61d12a42781d11d95df0632b2997ba3a50bd5ce5d5936f2244d04c30601ae21",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/hw/arm/boot.c": "dbcc31b29ce492e0c0301131df757dca6816dbfae8f9d646553702e03b08ec96",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/hw/intc/arm_gic.c": "abbf2db4bee29d57f006d439cfb9efe8bd094093157599593c270b1f7eef0486",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/hw/intc/arm_gic_common.c": "ef8288f2504131d0611d04f1c5ac48077c6cbcf30e2bdd90dd9d70ea96139eb9",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/gdbstub/system.c": "49abb1e2f236a9fac2e49f17ece55d55535887748459e43e44c33b8fa2f6c901",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/gdbstub/gdbstub.c": "2128cf402bee287be7bd931585923674844d23c89d9417d8ec3e691225bb58bb",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/qemu/hwdtb/legacy-helpers.c": "68c28664110b267f0822c2faacef4e77d34aafefec710c8b5517f105dcb500f9",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/kernel/arch/arm/kernel/psci_smp.c": "ab5de93b84e3113ea1a72167581688432014b7fd353365e31a5236c9880f8989",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/kernel/arch/arm/kernel/smp.c": "5b4c2d5b1f674c07f2a6c4e6250951ff566e9d49cf908d70f53b76e6381cc6f8",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/kernel/arch/arm/kernel/setup.c": "2879851259812c496521c63a40862636c0ab5c5ded4cae5bb0549a883b85c0d2",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/kernel/arch/arm/kernel/head.S": "9ed44dcfaacfa52916c8dd420eb4e8b8a3033c92154c1c43917b308d0510d6c9",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/kernel/drivers/clocksource/arm_global_timer.c": "882f3a123cced32b9f170ec65fccc1d98a7e57537342350831d1b0bf4cbcccdb",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/kernel/drivers/irqchip/irq-gic.c": "04274a3e65d8f623f3667d39522408745322c089ae342d06db3f610ee2167378",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/kernel/drivers/misc/vzlab/driver.c": "f011cde7a1ee6e97c7147c491337104ea96dce9834e47d80db697df180f796c4",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/kernel/drivers/misc/vzlab/dma_stats.h": "3dc0e5c037f558f48ba019cca60c04d17b8b0c3e5438e24ee198d64560a2aec2"
+  },
+  "conclusions": [
+    "MTTCG with icount rejected; selected RR single host vCPU thread",
+    "RP dispatch asserts BQL; memory slave uses managed dma_memory_rw_attr",
+    "RR TCG releases BQL during translated execution; not a guest RAM global lock",
+    "PSCI CPU_ON nonsecure EL1 secondary requires explicit nonsecure GIC profile",
+    "QEMU GDB CPUindex+1 identifies distinct contexts; inspect all stopped contexts",
+    "Linux PSCI secondary_startup and per-CPU global timer/GIC banks qualified together"
+  ]
+}

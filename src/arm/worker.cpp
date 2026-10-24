@@ -33,6 +33,9 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
     platform.endpoint_reset=true;sc_start(1,SC_PS);platform.endpoint_reset=false;sc_start(320,SC_NS);settle();
     bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=dma_model && *dma_model?2:1;
+    const char* cpus=std::getenv("VZLAB_ARM_CPUS");
+    if(cpus && std::string(cpus)!="1" && std::string(cpus)!="2")throw ipc::Error("invalid configured ARM CPU count");
+    if(cpus && std::string(cpus)=="2"){if(snapshot.mode!=2)throw ipc::Error("SMP requires managed DMA profile");snapshot.mode=3;}
     uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
     auto publish=[&]{
         guard.check_owner();settle();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();

@@ -1,0 +1,73 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-nhxmik6q/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/smp/focused-attempt2/production/corrupt-handoff/sessions",
+      "--smp",
+      "--guest-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/smp_generated/guest-corrupt.dtb",
+      "--initramfs",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/smp_generated/initramfs-corrupt.cpio.gz",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-nhxmik6q/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-nhxmik6q/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-nhxmik6q/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-nhxmik6q/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1544679984799586
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.603163000458153
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2543029990629293
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 7.040420998237096
+    }
+  ],
+  "success": true
+}

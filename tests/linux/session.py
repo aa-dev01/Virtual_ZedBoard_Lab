@@ -35,7 +35,7 @@ class Session:
         if ok and r.returncode:raise RuntimeError(r.stdout+r.stderr)
         return r.stdout+r.stderr
     def status(self):
-        text=self.control('status');meta={k:int(v)for k,v in re.findall(r'(generation|pid|qemu_pid|time_ps|state|mode)=(\d+)',text)}
+        text=self.control('status');meta={k:int(v)for k,v in re.findall(r'(generation|pid|qemu_pid|time_ps|state|mode|cpus)=(\d+)',text)}
         signals={int(n):int(v)for n,v in re.findall(r'signal=(\d+) bits=(\d+)',text)}
         return meta,signals,text
     def uart(self):return '\n'.join(p.read_text()for p in sorted((self.out/'sessions').glob('*/uart.log')))

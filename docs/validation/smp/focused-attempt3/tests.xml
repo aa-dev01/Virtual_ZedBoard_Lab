@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="11"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="80"
+	timestamp="2026-10-24T15:43:38"
+	>
+	<testcase name="smp.linux" classname="smp.linux" time="16.6097" status="run">
+		<properties/>
+		<system-out>PASS two CPU participation/shared data/20 serialized DMA jobs/2440 exact beats/affinity both CPUs
+</system-out>
+	</testcase>
+	<testcase name="smp.missing-secondary" classname="smp.missing-secondary" time="10.5466" status="run">
+		<properties/>
+		<system-out>PASS specific defect detected SMP_two_cpu_participation
+</system-out>
+	</testcase>
+	<testcase name="smp.corrupt-handoff" classname="smp.corrupt-handoff" time="12.3607" status="run">
+		<properties/>
+		<system-out>PASS specific defect detected SMP_shared_forward_data
+</system-out>
+	</testcase>
+	<testcase name="smp.gdb" classname="smp.gdb" time="28.8071" status="run">
+		<properties/>
+		<system-out>PASS real pending DMA gdb boots 1
+</system-out>
+	</testcase>
+	<testcase name="smp.lifecycle" classname="smp.lifecycle" time="80.1274" status="run">
+		<properties/>
+		<system-out>PASS real pending DMA lifecycle boots 4
+</system-out>
+	</testcase>
+	<testcase name="smp.shutdown" classname="smp.shutdown" time="11.59" status="run">
+		<properties/>
+		<system-out>PASS real pending DMA shutdown boots 0
+</system-out>
+	</testcase>
+	<testcase name="smp.gdb-count" classname="smp.gdb-count" time="0.251325" status="run">
+		<properties/>
+		<system-out>PASS gdb-count
+</system-out>
+	</testcase>
+	<testcase name="smp.startup-count" classname="smp.startup-count" time="0.078012" status="run">
+		<properties/>
+		<system-out>PASS startup-count
+</system-out>
+	</testcase>
+	<testcase name="smp.build-provenance" classname="smp.build-provenance" time="0.57303" status="run">
+		<properties/>
+		<system-out>PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned optional SMP kernel/driver
+PASS SMP source/dependency/kernel/guest/netlist/host provenance
+</system-out>
+	</testcase>
+	<testcase name="smp.psci-probe" classname="smp.psci-probe" time="0.311091" status="run">
+		<properties/>
+		<system-out>/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:39.20-41.7: Warning (unit_address_vs_reg): /amba/cosim@0: node has a unit name, but no reg or ranges property
+/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:45.36-52: Warning (gpios_property): /amba/irqf2p:num-gpios: cell 0 is not a phandle reference
+/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:44.12-46.72: Warning (gpios_property): /amba/irqf2p: Missing property '#gpio-cells' in node /amba/cpus/cpu@0 or bad phandle (referred from num-gpios[0])
+/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:50.37-54: Warning (gpios_property): /amba/fabric-resets:num-gpios: cell 0 is not a phandle reference
+/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:50.37-54: Warning (gpios_property): /amba/fabric-resets:num-gpios: Could not get phandle node for (cell 0)
+/usr/lib/gcc/arm-none-eabi/15.2.0/../../../../arm...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="smp.detect-no-release" classname="smp.detect-no-release" time="3.11503" status="run">
+		<properties/>
+		<system-out>/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:39.20-41.7: Warning (unit_address_vs_reg): /amba/cosim@0: node has a unit name, but no reg or ranges property
+/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:45.36-52: Warning (gpios_property): /amba/irqf2p:num-gpios: cell 0 is not a phandle reference
+/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:44.12-46.72: Warning (gpios_property): /amba/irqf2p: Missing property '#gpio-cells' in node /amba/cpus/cpu@0 or bad phandle (referred from num-gpios[0])
+/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:50.37-54: Warning (gpios_property): /amba/fabric-resets:num-gpios: cell 0 is not a phandle reference
+/home/abdullah/projects/Virtual_ZedBoard_Lab/boards/zedboard/phase2d/hardware.dts:50.37-54: Warning (gpios_property): /amba/fabric-resets:num-gpios: Could not get phandle node for (cell 0)
+/usr/lib/gcc/arm-none-eabi/15.2.0/../../../../arm...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+</testsuite>

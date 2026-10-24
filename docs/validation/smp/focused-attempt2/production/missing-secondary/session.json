@@ -1,0 +1,71 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rlhq_41/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/smp/focused-attempt2/production/missing-secondary/sessions",
+      "--smp",
+      "--guest-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/smp_generated/guest-no-secondary.dtb",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rlhq_41/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rlhq_41/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rlhq_41/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rlhq_41/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9361809972906485
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9990040018456057
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3022700006549712
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 5.634555000142427
+    }
+  ],
+  "success": true
+}

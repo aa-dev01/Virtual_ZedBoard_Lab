@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/lifecycle.py", line 73, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/lifecycle.py", line 38, in main
+    receipt=gdb.wait(timeout=180);m,v,_=current();assert m['cpus']==2 and v[19]&1 and v[20]<1024,('GDB did not hold an actually pending DMA',v)
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/debugger.py", line 99, in wait
+    data=self.ready(timeout=timeout)
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/debugger.py", line 88, in ready
+    raise DebuggerFailure(f'debugger exited before release (status {self.process.returncode}): '+self.log.read_text()[-3000:])
+debugger.DebuggerFailure: debugger exited before release (status 1): 0xc0151898 in fdt_next_tag ()
+
+Thread 1 hit Breakpoint -1, 0xc01445bc in lab_dma_started ()
+VZLAB_GDB_ERROR {"stage": "CPU contexts", "error": "CPU register/PC inspection failed (2, None, 68640, -2147483632, [{'addr': 68640, 'asm': 'add\\tr12, r3, r2, lsr #3', 'length': 4}])"}
+[Inferior 1 (process 1) detached]
+

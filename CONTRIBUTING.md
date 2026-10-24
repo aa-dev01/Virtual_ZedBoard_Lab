@@ -143,6 +143,20 @@ claim for response-coincident CANCEL; see [the correction](docs/PHASE2C_R1.md)
 for fresh 180/180 per full profile, 91/91 PL-only, genuine-GDB/display evidence
 and requalification limits.
 
+Phase 2D adds optional `VZLAB_SMP=ON` after
+`python3 scripts/bootstrap_smp.py --jobs 8`, retaining every earlier profile and
+all dependency pins. It requires ARM/Linux/DMA. The two-core contract and exact
+startup/GDB/memory limits are in [PHASE2D.md](docs/PHASE2D.md). Use a fresh output:
+
+```bash
+python3 scripts/validate_smp.py --output build/new-smp-evidence
+```
+
+Disable `VZLAB_SMP` before disabling DMA/Linux/ARM when reusing such a cache.
+`--smp` selects the two-core production supervisor profile; status identifies
+configured CPUs separately from the guest participation evidence. PR #8 remains
+unmerged for independent review. Historical Phase 2C evidence is unchanged.
+
 To capture new evidence:
 
 ```bash

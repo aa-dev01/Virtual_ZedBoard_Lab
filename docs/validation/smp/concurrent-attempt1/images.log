@@ -1,0 +1,23 @@
+/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/smp/test.c: In function ‘worker’:
+/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/smp/test.c:54:13: error: this ‘for’ clause does not guard... [-Werror=misleading-indentation]
+   54 |             for(unsigned i=0;i<64;++i)check(s->payload[i]==((round*0x10001u+i*71)^0x5a5a5a5a),"shared_return_data");atomic_store_explicit(&s->turn,0,memory_order_release);
+      |             ^~~
+In file included from /home/abdullah/projects/Virtual_ZedBoard_Lab/guest/smp/test.c:7:
+/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/smp/test.c:54:117: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+   54 |             for(unsigned i=0;i<64;++i)check(s->payload[i]==((round*0x10001u+i*71)^0x5a5a5a5a),"shared_return_data");atomic_store_explicit(&s->turn,0,memory_order_release);
+      |                                                                                                                     ^~~~~~~~~~~~~~~~~~~~~
+cc1: all warnings being treated as errors
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/smp_image.py", line 36, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/smp_image.py", line 22, in main
+    run([cc,'-static','-Os','-g','-std=c11','-Wall','-Wextra','-Werror','-mcpu=cortex-a9','-mfpu=neon','-ffile-prefix-map='+str(ROOT)+'=/vzlab-source','-Wl,--build-id=none','-DVZLAB_DMA=1','-I',out,'-I',ROOT/'guest/dma',ROOT/'guest/smp/init.c',ROOT/'guest/smp/test.c','-o',out/'init'])
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/smp_image.py", line 21, in run
+    cmd=list(map(str,cmd));commands.append(cmd);subprocess.run(cmd,cwd=ROOT,check=True)
+                                                ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-gcc', '-static', '-Os', '-g', '-std=c11', '-Wall', '-Wextra', '-Werror', '-mcpu=cortex-a9', '-mfpu=neon', '-ffile-prefix-map=/home/abdullah/projects/Virtual_ZedBoard_Lab=/vzlab-source', '-Wl,--build-id=none', '-DVZLAB_DMA=1', '-I', '/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility', '-I', '/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/dma', '/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/smp/init.c', '/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/smp/test.c', '-o', '/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-feasibility/init']' returned non-zero exit status 1.

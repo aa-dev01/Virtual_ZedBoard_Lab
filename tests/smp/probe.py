@@ -4,7 +4,7 @@ import argparse,hashlib,json,os,subprocess,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 def main():
- p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--missing-secondary',action='store_true');p.add_argument('--trace',action='store_true');a=p.parse_args();b=a.build.resolve();out=a.output.resolve();out.mkdir(parents=True,exist_ok=False);commands=[];children=[]
+ p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--output',type=Path);p.add_argument('--missing-secondary',action='store_true');p.add_argument('--trace',action='store_true');a=p.parse_args();b=a.build.resolve();out=(a.output if a.output else (Path(os.environ['VZLAB_SMP_TEST_OUTPUT'])if os.getenv('VZLAB_SMP_TEST_OUTPUT')else b/'smp-production')/('probe-missing'if a.missing_secondary else'probe')).resolve();out.mkdir(parents=True,exist_ok=False);commands=[];children=[]
  def run(cmd):commands.append(list(map(str,cmd)));subprocess.run(cmd,check=True,cwd=ROOT,timeout=30)
  run(['dtc','-I','dts','-O','dtb','-o',out/'hardware.dtb',ROOT/'boards/zedboard/phase2d/hardware.dts'])
  cmd=['arm-none-eabi-gcc','-mcpu=cortex-a9','-marm','-mfloat-abi=soft','-Os','-g','-ffreestanding','-fno-builtin','-nostdlib','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-I',b/'arm_generated/native',ROOT/'firmware/phase2d/probe.S',ROOT/'firmware/phase2d/probe.c','-T',ROOT/'firmware/phase2a/link.ld','-Wl,--build-id=none','-o',out/'probe.elf']

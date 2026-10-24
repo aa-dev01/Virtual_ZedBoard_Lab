@@ -84,6 +84,7 @@ public:
         if(client_ && key==SDLK_F9) controls_.command(Op::restart);
         if(client_ && key==SDLK_F10) controls_.command(Op::shutdown);
     }
+    unsigned expected_dma_mode=2;
     void draw() {
         const bool arm=snapshot_.mode!=0;
         const std::string diagnostic=snapshot_.diagnostic;
@@ -91,7 +92,7 @@ public:
         auto& io=ImGui::GetIO(); ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(io.DisplaySize);
         ImGui::Begin("Engineering bench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
         ImGui::TextUnformatted("VIRTUAL ZEDBOARD LAB"); ImGui::SameLine();
-        ImGui::TextDisabled("%s",snapshot_.mode==2?"  /  ARM + PL  /  single-core Linux DMA":linux_guest?"  /  ARM + PL  /  single-core Linux UIO":arm?"  /  ARM + PL":"  /  Native engineering bench  /  PL-only");
+        ImGui::TextDisabled("%s",snapshot_.mode==3?"  /  ARM + PL  /  dual-core Linux DMA":snapshot_.mode==2?"  /  ARM + PL  /  single-core Linux DMA":linux_guest?"  /  ARM + PL  /  single-core Linux UIO":arm?"  /  ARM + PL":"  /  Native engineering bench  /  PL-only");
         ImGui::Separator();
         const char* state=!client_?"DISCONNECTED":!has_snapshot_?"CONNECTING":snapshot_.state==State::faulted?"FAULTED":snapshot_.state==State::exited?"WORKER EXITED":!snapshot_.boundary?"CONNECTING":snapshot_.state==State::running?"RUNNING":"PAUSED";
         ImGui::TextColored(live()?ImVec4(.3f,.85f,.65f,1):ImVec4(1,.65f,.3f,1),"%s",state);
@@ -116,7 +117,7 @@ public:
             draw->AddCircle({pos.x+28,pos.y+20},15,IM_COL32(110,130,140,255),32,1);
             draw->AddText({pos.x+12,pos.y+43},IM_COL32(190,205,210,255),("LD"+std::to_string(n)).c_str());
         }
-        ImGui::TextDisabled("%s",snapshot_.mode==2?"  /  ARM + PL  /  single-core Linux DMA":linux_guest?"LEDs = GPIO written by Linux PID1 through UIO and the real RTL.":arm?"LEDs = real AXI peripheral GPIO[7:0], written by ARM firmware.":"LEDs = switches XOR debounced count; BTN1 selects the free counter.");
+        ImGui::TextDisabled("%s",snapshot_.mode==3?"  /  ARM + PL  /  dual-core Linux DMA":snapshot_.mode==2?"  /  ARM + PL  /  single-core Linux DMA":linux_guest?"LEDs = GPIO written by Linux PID1 through UIO and the real RTL.":arm?"LEDs = real AXI peripheral GPIO[7:0], written by ARM firmware.":"LEDs = switches XOR debounced count; BTN1 selects the free counter.");
         ImGui::Spacing(); ImGui::SeparatorText("Eight slide switches  /  keys 1-8");
         ImGui::BeginDisabled(!live());
         for(int n=7;n>=0;--n) {
@@ -158,13 +159,14 @@ public:
         ImGui::TextDisabled("BTN2 displays switches; BTN4 blanks."); ImGui::EndGroup();
         ImGui::TextDisabled("This panel is an external virtual device, not an onboard ZedBoard display.");
         } else {
-            ImGui::SeparatorText("Single Cortex-A9 / project AXI4-Lite peripheral");
+            ImGui::SeparatorText(snapshot_.mode==3?"Two Cortex-A9 cores / project AXI4-Lite peripheral":"Single Cortex-A9 / project AXI4-Lite peripheral");
+            ImGui::Text("Configured active CPUs: %u",configured_cpus(snapshot_));
             ImGui::Text("GPIO base: 0x43c00000    Counter: %llu    IRQF2P0: %llu",
                 static_cast<unsigned long long>(snapshot_.signals[13].bits),static_cast<unsigned long long>(snapshot_.signals[12].bits));
             ImGui::Text("FCLK0 ticks: %llu    QEMU PID: %llu    Worker PID: %llu",
                 static_cast<unsigned long long>(snapshot_.signals[7].bits),static_cast<unsigned long long>(snapshot_.qemu_pid),static_cast<unsigned long long>(snapshot_.worker_pid));
             ImGui::TextWrapped("%s",snapshot_.diagnostic);
-            if(snapshot_.mode==2){
+            if(snapshot_.mode>=2){
                 const auto status=snapshot_.signals[19].bits;
                 ImGui::Text("Managed DDR DMA 0x43c10000: %s / completed bytes %llu / IRQ %llu",
                     status&1?"BUSY":status&4?"ERROR":status&2?"DONE":status&8?"CANCELLED":"IDLE",
@@ -265,11 +267,11 @@ private:
         const bool ready=has_snapshot_ && controls_.queue.empty();
         const bool pass=std::string(snapshot_.diagnostic).find("VZLAB PASS LINUX-UIO")!=std::string::npos;
         switch(stage_){
-            case 0:if(ready&&live()&&snapshot_.mode==2){log("DMA cold paired session");screenshot_="dma-cold";std::ofstream(smoke_/"gdb-request").put('1');key(window,SDLK_F5);++stage_;}break;
+            case 0:if(ready&&live()&&snapshot_.mode==expected_dma_mode){log("DMA cold paired session");screenshot_="dma-cold";std::ofstream(smoke_/"gdb-request").put('1');key(window,SDLK_F5);++stage_;}break;
             case 1:if(std::filesystem::exists(smoke_/"gdb-halted") && (snapshot_.signals[19].bits&1)){log("external strict GDB confirms pending DMA breakpoint");pause_start_=monotonic_ns();key(window,SDLK_F8);++stage_;}break;
             case 2:if(ready&&snapshot_.state==State::paused){require(snapshot_.signals[19].bits&1,"DMA pending at confirmed pause");log("DMA GDB pause confirmation_ns="+std::to_string(monotonic_ns()-pause_start_));screenshot_="dma-gdb-paused";old_generation_=snapshot_.generation;key(window,SDLK_F9);++stage_;}break;
             case 3:if(ready&&live()&&snapshot_.generation!=old_generation_){require(!snapshot_.signals[19].bits&&!snapshot_.signals[20].bits,"DMA new generation quiescent");log("pending DMA cancelled by whole-platform cold restart");screenshot_="dma-restarted";key(window,SDLK_F5);++stage_;}break;
-            case 4:if(ready&&pass){require(!snapshot_.signals[19].bits&&snapshot_.signals[20].bits==1024,"DMA terminal acknowledged and full length");log("real Linux DMA PASS, full buffers and repeated IRQs");screenshot_="dma-pass";mouse(window,"SW0",true);++stage_;frame_wait_=2;}break;
+            case 4:if(ready&&pass){require(!snapshot_.signals[19].bits&&snapshot_.signals[20].bits==(expected_dma_mode==3?16:1024),"DMA terminal acknowledged and full length");log("real Linux DMA PASS, full buffers and repeated IRQs");screenshot_="dma-pass";mouse(window,"SW0",true);++stage_;frame_wait_=2;}break;
             case 5:if(frame_wait_==0){mouse(window,"SW0",false);++stage_;}break;
             case 6:if(ready&&snapshot_.signals[16].bits==1&&snapshot_.signals[18].bits==1){log("real Linux control-to-HDL-to-GPIO remains functional");old_generation_=snapshot_.generation;kill(snapshot_.qemu_pid,SIGKILL);++stage_;}break;
             case 7:if(ready&&snapshot_.state==State::exited){log("DMA QEMU peer loss visible");screenshot_="dma-peer-lost";key(window,SDLK_F9);++stage_;}break;
@@ -338,9 +340,9 @@ private:
 }
 int main(int argc,char** argv) {
     try {
-        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke; bool arm_smoke=false,linux_smoke=false,dma_smoke=false;
+        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke; bool arm_smoke=false,linux_smoke=false,dma_smoke=false,smp_smoke=false;
         for(int n=1;n<argc;++n) {
-            const std::string arg=argv[n]; if((arg=="--socket" || arg=="--smoke" || arg=="--arm-smoke" || arg=="--linux-smoke" || arg=="--dma-smoke") && n+1<argc) { (arg=="--socket"?socket:smoke)=argv[++n]; if(arg=="--arm-smoke")arm_smoke=true;if(arg=="--linux-smoke")linux_smoke=true;if(arg=="--dma-smoke")dma_smoke=true; }
+            const std::string arg=argv[n]; if((arg=="--socket" || arg=="--smoke" || arg=="--arm-smoke" || arg=="--linux-smoke" || arg=="--dma-smoke" || arg=="--smp-smoke") && n+1<argc) { (arg=="--socket"?socket:smoke)=argv[++n]; if(arg=="--arm-smoke")arm_smoke=true;if(arg=="--linux-smoke")linux_smoke=true;if(arg=="--dma-smoke" || arg=="--smp-smoke")dma_smoke=true;if(arg=="--smp-smoke")smp_smoke=true; }
             else throw Error("usage: vzlab-bench [--socket PATH] [--smoke OUTPUT]");
         }
         if(!SDL_Init(SDL_INIT_VIDEO)) throw Error(SDL_GetError());
@@ -356,7 +358,7 @@ int main(int argc,char** argv) {
         ImGui::StyleColorsDark(); auto& style=ImGui::GetStyle(); style.WindowPadding={18,14}; style.ItemSpacing={10,12}; style.FrameRounding=4;
         style.Colors[ImGuiCol_WindowBg]={.055f,.08f,.10f,1}; style.Colors[ImGuiCol_ChildBg]={.075f,.11f,.13f,1};
         ImGui_ImplSDL3_InitForOpenGL(window,context); ImGui_ImplOpenGL3_Init("#version 330 core");
-        Bench bench(socket,smoke,arm_smoke,linux_smoke,dma_smoke); bench.log(std::string("SDL driver=")+SDL_GetCurrentVideoDriver());
+        Bench bench(socket,smoke,arm_smoke,linux_smoke,dma_smoke); bench.expected_dma_mode=smp_smoke?3:2; bench.log(std::string("SDL driver=")+SDL_GetCurrentVideoDriver());
         bench.log(std::string("OpenGL renderer=")+reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
         bench.log(std::string("OpenGL version=")+reinterpret_cast<const char*>(glGetString(GL_VERSION)));
         bool done=false;

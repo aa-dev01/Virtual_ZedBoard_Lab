@@ -2,6 +2,9 @@
 """Actual-display ARM/PL GUI, real QEMU loss and direct GDB halt."""
 import argparse,hashlib,json,os,re,subprocess,tempfile,time
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tests/linux"))
+from debugger import GdbHalt
 def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
     b=a.build.resolve();out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
@@ -17,10 +20,8 @@ def main():
                 while time.monotonic()<end and bench.poll()is None:
                     if(images/'gdb-request').exists()and gdb is None:
                         paths=re.findall(r'gdb="([^"]+)"',(out/'supervisor.log').read_text());assert paths
-                        cmd=['gdb','-q','--nx',str(b/'arm_generated/firmware.elf')];commands.append(cmd)
-                        gdb=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=dbg,stderr=dbg,text=True);children.append(gdb)
-                        gdb.stdin.write(f'set pagination off\nset confirm off\ntarget remote {paths[-1]}\ninfo registers pc cpsr\nprintf "VZLAB_GDB_HALTED\\n"\n');gdb.stdin.flush()
-                    if gdb and 'VZLAB_GDB_HALTED'in(out/'gdb.log').read_text():(images/'gdb-halted').touch()
+                        gdb=GdbHalt(b/'arm_generated/firmware.elf',paths[-1],out/'debugger');commands.append(gdb.command)
+                    if gdb:gdb.publish(images/'gdb-halted')
                     time.sleep(.01)
                 assert bench.poll()==0,(out/'gui.log').read_text()
                 text=(out/'gui.log').read_text();assert 'ARM GUI PASS'in text
@@ -28,8 +29,7 @@ def main():
                 r=subprocess.run([str(b/'vzlabctl'),'--socket',sock,'stop'],capture_output=True,text=True,timeout=3);assert r.returncode==0,r.stdout+r.stderr
                 assert supervisor.wait(timeout=3)==0
             finally:
-                if gdb and gdb.poll()is None:
-                    gdb.stdin.write('quit\n');gdb.stdin.flush()
+                if gdb:gdb.close(checked=False)
                 for child in reversed(children):
                     if child.poll()is None:child.terminate()
                 for child in reversed(children):

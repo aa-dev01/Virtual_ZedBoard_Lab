@@ -9,6 +9,7 @@ struct ArmConfig {
     std::filesystem::path qemu,firmware,hardware,evidence;
     bool linux_profile{};
     bool dma_profile{};
+    bool smp_profile{};
     std::filesystem::path dma_model;
     std::filesystem::path kernel,guest_dtb,initramfs;
 };
@@ -29,6 +30,8 @@ public:
     pid_t pid()const{return pid_;}
     const std::filesystem::path& dma_model()const{return config_.dma_model;}
     bool dma_profile()const{return config_.dma_profile;}
+    unsigned cpus()const{return config_.smp_profile?2:1;}
+    unsigned mode()const{return config_.smp_profile?3:config_.dma_profile?2:1;}
     bool linux_profile()const{return config_.linux_profile;}
     const std::string& uart()const{return uart_tail_;}
     const std::string& diagnostic()const{return error_tail_;}

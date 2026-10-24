@@ -1,0 +1,98 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-debug
+    Start 181: smp.linux
+    Start 182: smp.missing-secondary
+    Start 183: smp.corrupt-handoff
+1/8 Test #182: smp.missing-secondary ............   Passed   10.84 sec
+    Start 184: smp.gdb
+2/8 Test #183: smp.corrupt-handoff ..............   Passed   12.32 sec
+    Start 185: smp.lifecycle
+3/8 Test #181: smp.linux ........................   Passed   16.45 sec
+    Start 186: smp.gdb-count
+4/8 Test #184: smp.gdb ..........................***Failed   11.94 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/lifecycle.py", line 73, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/lifecycle.py", line 38, in main
+    receipt=gdb.wait(timeout=180);m,v,_=current();assert m['cpus']==2 and v[19]&1 and v[20]<1024,('GDB did not hold an actually pending DMA',v)
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/debugger.py", line 99, in wait
+    data=self.ready(timeout=timeout)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/debugger.py", line 88, in ready
+    raise DebuggerFailure(f'debugger exited before release (status {self.process.returncode}): '+self.log.read_text()[-3000:])
+debugger.DebuggerFailure: debugger exited before release (status 1): 0xc01baa50 in __init_single_page ()
+
+Thread 1 hit Breakpoint -1, 0xc01445bc in lab_dma_started ()
+VZLAB_GDB_ERROR {"stage": "CPU contexts", "error": "CPU register/PC inspection failed"}
+[Inferior 1 (process 1) detached]
+
+
+    Start 187: smp.startup-count
+5/8 Test #187: smp.startup-count ................   Passed    0.07 sec
+    Start 188: smp.build-provenance
+6/8 Test #188: smp.build-provenance .............***Failed    0.03 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/smp_provenance.py", line 33, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tools/smp_provenance.py", line 15, in main
+    d=json.loads((out/'inputs.json').read_text());assert d==inputs(d['settings']),'SMP implementation/dependencies changed; reconfigure/rebuild'
+                                                         ^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SMP implementation/dependencies changed; reconfigure/rebuild
+
+7/8 Test #185: smp.lifecycle ....................***Failed   11.43 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/lifecycle.py", line 73, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/lifecycle.py", line 46, in main
+    m,v=pending();os.kill(m['qemu_pid'],signal.SIGSTOP);s.control('pause');held,values,_=current();assert values[19]&1,'DMA did not remain pending when transport stopped'
+        ^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/lifecycle.py", line 29, in pending
+    receipt=gdb.wait(timeout=180);m,v,_=current()
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/debugger.py", line 99, in wait
+    data=self.ready(timeout=timeout)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/debugger.py", line 88, in ready
+    raise DebuggerFailure(f'debugger exited before release (status {self.process.returncode}): '+self.log.read_text()[-3000:])
+debugger.DebuggerFailure: debugger exited before release (status 1): 0xc01c847c in fdt_scan_reserved_mem ()
+
+Thread 1 hit Breakpoint -1, 0xc01445bc in lab_dma_started ()
+VZLAB_GDB_ERROR {"stage": "CPU contexts", "error": "CPU register/PC inspection failed"}
+[Inferior 1 (process 1) detached]
+
+
+8/8 Test #186: smp.gdb-count ....................***Failed    9.11 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/reject.py", line 15, in <module>
+    try:g.publish(s.out/'gdb-halted');g.wait();raise AssertionError('single CPU incorrectly passed two-CPU debugging gate')
+                                      ^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/debugger.py", line 99, in wait
+    data=self.ready(timeout=timeout)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/debugger.py", line 95, in ready
+    if time.monotonic()-self.started>timeout:raise DebuggerFailure('debugger attach/inspection deadline: '+self.log.read_text()[-3000:])
+                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+debugger.DebuggerFailure: debugger attach/inspection deadline: 
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/smp/reject.py", line 17, in <module>
+    log=g.log.read_text();assert 'expected 2 CPU contexts, got 1'in log and '"stage": "CPU contexts"'in log,log
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+
+
+50% tests passed, 4 tests failed out of 8
+
+Total Test time (real) =  25.57 sec
+
+The following tests FAILED:
+	184 - smp.gdb (Failed)
+	185 - smp.lifecycle (Failed)
+	186 - smp.gdb-count (Failed)
+	188 - smp.build-provenance (Failed)
+Errors while running CTest
