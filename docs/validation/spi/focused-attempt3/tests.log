@@ -1,0 +1,80 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug
+      Start 224: spi.single
+      Start 225: spi.gdb
+      Start 226: spi.lifecycle
+ 1/20 Test #224: spi.single .......................   Passed  127.67 sec
+      Start 227: spi.startup
+ 2/20 Test #227: spi.startup ......................   Passed    0.07 sec
+      Start 228: spi.production-corrupt
+ 3/20 Test #228: spi.production-corrupt ...........   Passed   13.22 sec
+      Start 229: spi.smp
+ 4/20 Test #225: spi.gdb ..........................   Passed  154.86 sec
+      Start 210: spi.adapter-data
+ 5/20 Test #210: spi.adapter-data .................   Passed    0.52 sec
+      Start 221: spi.vhdl-edge
+ 6/20 Test #221: spi.vhdl-edge ....................   Passed    0.41 sec
+      Start 222: spi.vhdl-corrupt
+ 7/20 Test #222: spi.vhdl-corrupt .................   Passed    0.45 sec
+      Start 223: spi.vhdl-premature
+ 8/20 Test #223: spi.vhdl-premature ...............   Passed    0.44 sec
+      Start 220: spi.vhdl-native
+ 9/20 Test #220: spi.vhdl-native ..................   Passed    0.32 sec
+      Start 212: spi.adapter-reset
+10/20 Test #212: spi.adapter-reset ................   Passed    0.06 sec
+      Start 211: spi.adapter-cancel
+11/20 Test #211: spi.adapter-cancel ...............   Passed    0.06 sec
+      Start 215: spi.adapter-access
+12/20 Test #215: spi.adapter-access ...............   Passed    0.06 sec
+      Start 213: spi.adapter-contention
+13/20 Test #213: spi.adapter-contention ...........   Passed    0.06 sec
+      Start 214: spi.adapter-unknown
+14/20 Test #214: spi.adapter-unknown ..............   Passed    0.06 sec
+      Start 217: spi.detect-corrupt
+15/20 Test #217: spi.detect-corrupt ...............   Passed    0.02 sec
+      Start 216: spi.detect-edge
+16/20 Test #216: spi.detect-edge ..................   Passed    0.02 sec
+      Start 219: spi.detect-device
+17/20 Test #219: spi.detect-device ................   Passed    0.02 sec
+      Start 218: spi.detect-premature
+18/20 Test #218: spi.detect-premature .............   Passed    0.03 sec
+19/20 Test #229: spi.smp ..........................***Exception: Interrupt 44.93 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 78, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 44, in main
+    base=quiescent_fds(s.process.pid,s.socket);elapsed=boot();m,v,_=current()
+                                                       ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 31, in boot
+    elapsed=s.boot(expect='spi_complete_data_and_guards'if case=='production-corrupt'else None,timeout=240)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 54, in boot
+    assert self.process.poll()is None,'Linux supervisor exited during boot';time.sleep(.05)
+                                                                            ^^^^^^^^^^^^^^^
+KeyboardInterrupt
+
+20/20 Test #226: spi.lifecycle ....................***Exception: Interrupt185.90 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 78, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 66, in main
+    restart(m);no_fd_growth(s.process.pid,s.socket,base);boot()
+                                                         ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 31, in boot
+    elapsed=s.boot(expect='spi_complete_data_and_guards'if case=='production-corrupt'else None,timeout=240)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 54, in boot
+    assert self.process.poll()is None,'Linux supervisor exited during boot';time.sleep(.05)
+                                                                            ^^^^^^^^^^^^^^^
+KeyboardInterrupt
+
+
+90% tests passed, 2 tests failed out of 20
+
+Total Test time (real) = 185.90 sec
+
+The following tests FAILED:
+	226 - spi.lifecycle (INTERRUPT)
+	229 - spi.smp (INTERRUPT)
+Errors while running CTest

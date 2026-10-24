@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="18"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="1"
+	timestamp="2026-10-24T21:13:50"
+	>
+	<testcase name="spi.adapter-data" classname="spi.adapter-data" time="0.613271" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI data bytes=4100
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-framing" classname="spi.adapter-framing" time="0.334324" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI framing bytes=1842
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-cancel" classname="spi.adapter-cancel" time="0.048275" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI cancel bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-reset" classname="spi.adapter-reset" time="0.0519981" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI reset bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-contention" classname="spi.adapter-contention" time="0.0470062" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+SPI binary sample received X at 220000 ps; error2
+PASS SPI contention bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-unknown" classname="spi.adapter-unknown" time="0.0480591" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+SPI binary sample received X at 220000 ps; error2
+PASS SPI unknown bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-release" classname="spi.adapter-release" time="0.00298772" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+SPI binary sample received Z at 220000 ps; error2
+PASS SPI release bytes=0
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-access" classname="spi.adapter-access" time="0.0521835" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI access bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-edge" classname="spi.detect-edge" time="0.0205945" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI samples only on rising SCLK
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.spi.evaluate @ 220 ns
+PASS expected rejection: ASSERT SPI samples only on rising SCLK
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-corrupt" classname="spi.detect-corrupt" time="0.0232728" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI complete EEPROM data and guards
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 1890 ns
+PASS expected rejection: ASSERT SPI complete EEPROM data and guards
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-premature" classname="spi.detect-premature" time="0.0220886" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI completion after eighth falling edge
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.spi.evaluate @ 480 ns
+PASS expected rejection: ASSERT SPI completion after eighth falling edge
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-device" classname="spi.detect-device" time="0.0217569" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI complete EEPROM data and guards
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 1890 ns
+PASS expected rejection: ASSERT SPI complete EEPROM data and guards
+</system-out>
+	</testcase>
+	<testcase name="spi.vhdl-native" classname="spi.vhdl-native" time="0.34504" status="run">
+		<properties/>
+		<system-out>PASS SPI native/compiled native 18 runs 733320 comparisons
+</system-out>
+	</testcase>
+	<testcase name="spi.vhdl-edge" classname="spi.vhdl-edge" time="0.46182" status="run">
+		<properties/>
+		<system-out>PASS SPI native/compiled edge 18 runs 733320 comparisons
+</system-out>
+	</testcase>
+	<testcase name="spi.vhdl-corrupt" classname="spi.vhdl-corrupt" time="0.440285" status="run">
+		<properties/>
+		<system-out>PASS SPI native/compiled corrupt 18 runs 733320 comparisons
+</system-out>
+	</testcase>
+	<testcase name="spi.vhdl-premature" classname="spi.vhdl-premature" time="0.477413" status="run">
+		<properties/>
+		<system-out>PASS SPI native/compiled premature 18 runs 733320 comparisons
+</system-out>
+	</testcase>
+	<testcase name="spi.build-provenance" classname="spi.build-provenance" time="0.0584947" status="run">
+		<properties/>
+		<system-out>PASS SPI source/host/guest/toolchain/ELF/DT provenance
+</system-out>
+	</testcase>
+	<testcase name="spi.public-boundary" classname="spi.public-boundary" time="0.858413" status="run">
+		<properties/>
+		<system-out>PASS independent strict C11 SPI plugin, sole exports and resolved feedback
+</system-out>
+	</testcase>
+</testsuite>

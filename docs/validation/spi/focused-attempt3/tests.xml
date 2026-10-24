@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="20"
+	failures="2"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="185"
+	timestamp="2026-10-24T21:01:59"
+	>
+	<testcase name="spi.adapter-data" classname="spi.adapter-data" time="0.521849" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI data bytes=2840
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-cancel" classname="spi.adapter-cancel" time="0.0562855" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI cancel bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-reset" classname="spi.adapter-reset" time="0.0586282" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI reset bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-contention" classname="spi.adapter-contention" time="0.0567205" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI contention bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-unknown" classname="spi.adapter-unknown" time="0.0607663" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI unknown bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-access" classname="spi.adapter-access" time="0.0568347" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI access bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-edge" classname="spi.detect-edge" time="0.0227526" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI samples only on rising SCLK
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.spi.evaluate @ 220 ns
+PASS expected rejection: ASSERT SPI samples only on rising SCLK
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-corrupt" classname="spi.detect-corrupt" time="0.0246379" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI complete EEPROM data and guards
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 1890 ns
+PASS expected rejection: ASSERT SPI complete EEPROM data and guards
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-premature" classname="spi.detect-premature" time="0.0274871" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI completion after eighth falling edge
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.spi.evaluate @ 480 ns
+PASS expected rejection: ASSERT SPI completion after eighth falling edge
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-device" classname="spi.detect-device" time="0.0243801" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI complete EEPROM data and guards
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 1890 ns
+PASS expected rejection: ASSERT SPI complete EEPROM data and guards
+</system-out>
+	</testcase>
+	<testcase name="spi.vhdl-native" classname="spi.vhdl-native" time="0.316326" status="run">
+		<properties/>
+		<system-out>PASS SPI native/compiled native 18 runs 584280 comparisons
+</system-out>
+	</testcase>
+	<testcase name="spi.vhdl-edge" classname="spi.vhdl-edge" time="0.40599" status="run">
+		<properties/>
+		<system-out>PASS SPI native/compiled edge 18 runs 584280 comparisons
+</system-out>
+	</testcase>
+	<testcase name="spi.vhdl-corrupt" classname="spi.vhdl-corrupt" time="0.445235" status="run">
+		<properties/>
+		<system-out>PASS SPI native/compiled corrupt 18 runs 584280 comparisons
+</system-out>
+	</testcase>
+	<testcase name="spi.vhdl-premature" classname="spi.vhdl-premature" time="0.437901" status="run">
+		<properties/>
+		<system-out>PASS SPI native/compiled premature 18 runs 584280 comparisons
+</system-out>
+	</testcase>
+	<testcase name="spi.single" classname="spi.single" time="127.671" status="run">
+		<properties/>
+		<system-out>PASS real SPI single
+</system-out>
+	</testcase>
+	<testcase name="spi.gdb" classname="spi.gdb" time="154.859" status="run">
+		<properties/>
+		<system-out>PASS real SPI gdb
+</system-out>
+	</testcase>
+	<testcase name="spi.lifecycle" classname="spi.lifecycle" time="185.897" status="fail">
+		<failure message="INTERRUPT"/>
+		<properties/>
+		<system-out>Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 78, in &lt;module&gt;
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 66, in main
+    restart(m);no_fd_growth(s.process.pid,s.socket,base);boot()
+                                                         ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 31, in boot
+    elapsed=s.boot(expect='spi_complete_data_and_guards'if case=='production-corrupt'else None,timeout=240)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 54, in boot
+    assert self.process.poll()is None,'Linux supervisor exited during boot';time.sleep(.05)
+                                                                            ^^^^^^^^^^^^^^^
+KeyboardInterrupt
+</system-out>
+	</testcase>
+	<testcase name="spi.startup" classname="spi.startup" time="0.0708077" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="spi.production-corrupt" classname="spi.production-corrupt" time="13.2219" status="run">
+		<properties/>
+		<system-out>PASS real SPI production-corrupt
+</system-out>
+	</testcase>
+	<testcase name="spi.smp" classname="spi.smp" time="44.9326" status="fail">
+		<failure message="INTERRUPT"/>
+		<properties/>
+		<system-out>Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 78, in &lt;module&gt;
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 44, in main
+    base=quiescent_fds(s.process.pid,s.socket);elapsed=boot();m,v,_=current()
+                                                       ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 31, in boot
+    elapsed=s.boot(expect='spi_complete_data_and_guards'if case=='production-corrupt'else None,timeout=240)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 54, in boot
+    assert self.process.poll()is None,'Linux supervisor exited during boot';time.sleep(.05)
+                                                                            ^^^^^^^^^^^^^^^
+KeyboardInterrupt
+</system-out>
+	</testcase>
+</testsuite>

@@ -1,0 +1,10 @@
+rd (r=r@entry=16) at /vzlab-source/guest/spi/init.c:18
+warning: 18	/vzlab-source/guest/spi/init.c: No such file or directory
+
+Breakpoint -1, vzlab_spi_active () at /vzlab-source/guest/spi/init.c:25
+25	in /vzlab-source/guest/spi/init.c
+pc             0x10878             0x10878 <vzlab_spi_active>
+cpsr           0x60000010          1610612752
+=> 0x10878 <vzlab_spi_active>:	nop	{0}
+VZLAB_LINUX_GDB_HALTED {"nonce": "c6e25e60109440f89fba7353adc00a60", "stopped": true, "connection": "remote", "pc": 67704, "cpsr": 1610612752, "instruction": {"addr": 67704, "asm": "nop\t{0}", "length": 4}, "thread": 1, "cpu_count": 1, "contexts": [{"thread": 1, "ptid": [1, 1, 0], "name": null, "pc": 67704, "cpsr": 1610612752, "instruction": {"addr": 67704, "asm": "nop\t{0}", "length": 4}, "stopped": true}]}
+[Inferior 1 (process 1) detached]

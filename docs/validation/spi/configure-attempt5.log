@@ -1,0 +1,14 @@
+Pinned patched ARM dependencies and compiler verified
+PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned optional DMA kernel/driver
+PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned optional SMP kernel/driver
+CMake Error at cmake/Spi.cmake:87 (add_test):
+  add_test given test NAME "spi.detect-device" which already exists in this
+  directory.
+Call Stack (most recent call first):
+  CMakeLists.txt:143 (include)
+
+
+-- Configuring incomplete, errors occurred!
