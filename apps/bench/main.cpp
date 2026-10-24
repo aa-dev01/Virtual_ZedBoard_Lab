@@ -166,6 +166,13 @@ public:
             ImGui::Text("FCLK0 ticks: %llu    QEMU PID: %llu    Worker PID: %llu",
                 static_cast<unsigned long long>(snapshot_.signals[7].bits),static_cast<unsigned long long>(snapshot_.qemu_pid),static_cast<unsigned long long>(snapshot_.worker_pid));
             ImGui::TextWrapped("%s",snapshot_.diagnostic);
+            if(snapshot_.signals[14].width==32){
+                const auto spi=snapshot_.signals[14].bits;
+                ImGui::Text("SPI EEPROM 0x43c20000: %s / CS %s / completed bytes %llu",
+                    spi&1?"BUSY":spi&4?"ERROR":spi&8?"CANCELLED":spi&2?"DONE":"IDLE",
+                    spi&16?"selected":"released",static_cast<unsigned long long>(snapshot_.signals[15].bits));
+                ImGui::TextWrapped("Project-defined external C11 EEPROM. Cold restart initializes all256 bytes and discards any incomplete frame.");
+            }
             if(snapshot_.mode>=2){
                 const auto status=snapshot_.signals[19].bits;
                 ImGui::Text("Managed DDR DMA 0x43c10000: %s / completed bytes %llu / IRQ %llu",
@@ -244,7 +251,7 @@ private:
         const bool pass=std::string(snapshot_.diagnostic).find("VZLAB PASS LINUX-UIO")!=std::string::npos;
         switch(stage_) {
             case 0:if(ready&&live()&&snapshot_.mode>=1){log("Linux cold paired session");screenshot_="linux-cold";key(window,SDLK_F5);++stage_;}break;
-            case 1:if(ready&&pass){require(snapshot_.signals[18].bits==0xa5,"Linux UIO GPIO LEDs");log("real Linux PID1 UIO PASS, eight interrupts and GPIO A5");screenshot_="linux-pass";mouse(window,"SW0",true);++stage_;frame_wait_=2;}break;
+            case 1:if(ready&&pass){require(snapshot_.signals[18].bits==0xa5,"Linux UIO GPIO LEDs");log("real Linux PID1 UIO PASS, guest qualification and GPIO A5");screenshot_="linux-pass";mouse(window,"SW0",true);++stage_;frame_wait_=2;}break;
             case 2:mouse(window,"SW0",false);++stage_;break;
             case 3:if(ready&&snapshot_.signals[16].bits==1&&snapshot_.signals[18].bits==1){log("switch sampled by Linux through RTL, guest GPIO response confirmed");screenshot_="linux-input";mouse(window,"BTN0",true);++stage_;}break;
             case 4:if(ready&&snapshot_.signals[17].bits==1&&snapshot_.signals[18].bits==0){log("PL button sampled by Linux and XOR GPIO confirmed");mouse(window,"BTN0",false);++stage_;}break;

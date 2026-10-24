@@ -21,7 +21,11 @@ START requires selected/idle and clears previous byte terminal/error. ACK clears
 idle terminal/error. SELECT/DESELECT require idle. CANCEL while busy terminates
 once, drops CS, sets CANCELLED, never completes that byte. RESET aborts, drops CS,
 returns reset register values. Fabric reset does the same asynchronously. A
-cancellation accepted on the final falling edge wins over completion. Completed
+cancellation accepted on the final falling edge wins over controller completion.
+If all eight rising samples of the final payload byte already occurred, CS
+release can commit a complete EEPROM write even when the controller reports
+CANCELLED; those wire effects are not rolled back. Before that eighth sample,
+the incomplete frame is discarded. Completed
 prior bytes are retained in COUNT; reset clears it. Subsequent transactions work.
 
 Mode0, MSB first, eight rising sample edges and eight falling drive edges per
@@ -47,7 +51,9 @@ No wrap: address+length<=256. READ returns bytes during dummy clocks; WRITE
 returns0. Write payload is staged privately and committed only on CS rising
 with an exact complete valid frame. Extra bytes, short/partial frames, unsupported
 command/range discard the complete staged write. Device memory survives
-controller/fabric reset; reset discards pending frame and releases MISO. Cold
+controller/fabric reset. Fabric reset discards the pending frame without commit
+and releases MISO. Controller RESET and CANCEL end CS framing: a physically
+complete valid write may commit; an incomplete one is discarded. Cold
 paired restart creates a new plugin/process and deterministic memory, no disk
 persistence. Invalid protocol returns0; controller cannot certify device framing.
 Guest verifies complete results and unchanged surrounding bytes.
@@ -79,3 +85,60 @@ assertions. Real Linux UIO guest checks the production MMIO/pins/public plugin
 path; live pause/GDB, peer-loss/restart, display, UART/DMA/two-CPU gates remain
 required. No mocks or previous receipts count as fresh execution. Results and
 sanitizer boundaries will be recorded separately before marking the PR ready.
+
+IPC version7 preserves native record sizes; optional ARM signal14/15 are paired
+32-bit SPI STATUS/COUNT roles. Both must be absent or present; PL-only role
+widths remain unchanged. Old version6 peers are rejected during handshake.
+
+## Reproduce and operate
+
+No dependency pin, installation or upstream patch changes. Existing core,
+ARM/Linux, DMA/SMP and optional desktop bootstrap steps apply. Configure never
+fetches dependencies; SPI requires ARM/Linux and the existing GHDL pipeline.
+
+```bash
+cmake -S . -B build/spi-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DVZLAB_VHDL=ON -DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_DMA=ON \
+  -DVZLAB_SMP=ON -DVZLAB_UART=ON -DVZLAB_SPI=ON -DVZLAB_BENCH=ON
+cmake --build build/spi-debug -j8
+ctest --test-dir build/spi-debug -R '^spi\.' -j3 --output-on-failure
+build/spi-debug/vzlabctl --spi --uart-pty --arm-evidence build/new-spi-session serve
+build/spi-debug/vzlab-bench
+build/spi-debug/vzlabctl resume
+# --spi --smp selects two active CPUs with the same SPI guest/real DMA hardware.
+build/spi-debug/vzlabctl status
+build/spi-debug/vzlabctl pause
+build/spi-debug/vzlabctl restart
+build/spi-debug/vzlabctl shutdown
+build/spi-debug/vzlabctl stop
+python3 scripts/validate_spi.py --output docs/validation/spi/new-full-attempt
+```
+
+Use a fresh evidence destination. `--spi-model` and `--spi-device` are explicit
+trusted qualification overrides for the fixed graph, not a discovery/configuration
+framework. They require --spi. Disable VZLAB_SPI before Linux/ARM in reused
+caches. PL-only builds require neither these integration SDKs nor desktop deps.
+The bench displays controller status/count and identifies the external project
+EEPROM; there is no SPI editor, waveform viewer or terminal panel. Status signal14
+is SPI STATUS and15 COUNT when their paired width is32. Main GPIO/IRQ and DMA
+roles remain intact. UART PTY usage/overflow rules are unchanged from Phase3A.
+
+The ordinary guest maps the named UIO device, verifies all256 cold bytes, writes
+four bounded frames including address240/last byte255, compares the complete
+memory after each, and verifies unchanged memory after incomplete/crossing frames.
+It then reports `VZLAB PASS LINUX-UIO` and repeatedly starts slow bytes while
+monitoring real GPIO inputs. `vzlab_spi_active` is a real guest symbol immediately
+after its START MMIO barrier. Direct GDB uses `spi_generated/linux/init` symbols
+and the supervisor's current `gdb=` UNIX socket; a conditional stopped-target
+receipt plus SPI BUSY observation proves the active-transfer gate. With --smp,
+use the existing two-context GDB qualification for both CPUs. No custom RSP proxy.
+
+A valid firmware frame must send opcode/address/length before payload/dummy data.
+Header reads return0; invalid device framing has no independent error wire and
+returns0, so applications must verify their readback. Illegal controller writes
+return AXI errors and ERROR1; active MISO X/Z returns FAILED/ERROR2, releases CS
+and emits a timestamped diagnostic. Check CS framing, byte order, divider, named
+UIO mapping, current session generation and UART first-failure before retrying.
+ACK clears an idle terminal; START clears byte-terminal/error while selected.
+No simulated EEPROM program delay, write-enable latch, wear, physical clock/baud,
+cache, analog setup/hold or hardware throughput fidelity is claimed.

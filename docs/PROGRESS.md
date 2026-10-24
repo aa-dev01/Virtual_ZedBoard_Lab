@@ -1,6 +1,12 @@
 # Project progress — 24 October 2026
 
-**Current:** Phase 3A is implemented on `feat/host-uart-pty` in
+**Current:** Phase3B is in progress on `feat/spi-device-plugin`, [PR10](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/10) draft.
+PR9 merged exact approved a941cdd as `2e961a81c1eb71ec639942a3117850ddf17bb417`;
+identical tree/all221 hashes, unchanged baseline tag. Independent focused review
+and retained author suites remain separately attributed; no merge-time rerun.
+See [the SPI contract](PHASE3B.md).
+
+**Previous Phase3A handoff:** Phase 3A is implemented on `feat/host-uart-pty` in
 [PR #9](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/9), unmerged for
 independent review. Fresh author Debug/Release/UBSan pass **209/209** each,
 preserving all 191 prior names; separate PL-only passes **97/97** (all 91 previous

@@ -17,7 +17,16 @@ struct Inputs:sc_module {
     }
     void update(){platform.switches=sw.binary();platform.buttons=buttons.binary();}
 };
-void settle(){while(sc_pending_activity_at_current_time())sc_start(SC_ZERO_TIME);}
+void settle(Platform* platform=nullptr){
+    for(;;){while(sc_pending_activity_at_current_time())sc_start(SC_ZERO_TIME);
+#ifdef VZLAB_SPI_ENABLED
+        if(platform && platform->spi && platform->spi->devices.drain_due())continue;
+#else
+        (void)platform;
+#endif
+        break;
+    }
+}
 }
 int worker_main(int control,int remote,const std::filesystem::path& model){
     ipc::Fd parent(control),rp_socket(remote);ipc::Message hello;auto shared=ipc::receive_shared(control,1,hello);auto& region=shared.region();
@@ -26,19 +35,24 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     // production bench keeps it off; UART retention belongs to its supervisor.
     const char* evidence=std::getenv("VZLAB_ARM_BUS_LOG");
     const char* dma_model=std::getenv("VZLAB_DMA_MODEL");
-    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"");
+    const char* spi_model=std::getenv("VZLAB_SPI_MODEL");const char* spi_device=std::getenv("VZLAB_SPI_DEVICE");
+    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"",spi_model?spi_model:"",spi_device?spi_device:"");
     Capture capture(false);ActivityGuard guard(4096);
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
     const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
-    platform.endpoint_reset=true;sc_start(1,SC_PS);platform.endpoint_reset=false;sc_start(320,SC_NS);settle();
+    platform.endpoint_reset=true;sc_start(1,SC_PS);
+#ifdef VZLAB_SPI_ENABLED
+    if(platform.spi){settle(&platform);platform.spi->cold_start();settle(&platform);}
+#endif
+    platform.endpoint_reset=false;sc_start(320,SC_NS);settle(&platform);
     bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=dma_model && *dma_model?2:1;
     const char* cpus=std::getenv("VZLAB_ARM_CPUS");
     if(cpus && std::string(cpus)!="1" && std::string(cpus)!="2")throw ipc::Error("invalid configured ARM CPU count");
     if(cpus && std::string(cpus)=="2"){if(snapshot.mode!=2)throw ipc::Error("SMP requires managed DMA profile");snapshot.mode=3;}
     uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
     auto publish=[&]{
-        guard.check_owner();settle();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
+        guard.check_owner();settle(&platform);snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
         snapshot.delta=sc_delta_count_at_current_time();snapshot.state=running?ipc::running:ipc::paused;
         snapshot.cycles=snapshot.time_ps/10000;snapshot.wall_ns=ipc::monotonic_ns()-start;
         auto signal=[&](unsigned n,uint64_t value,unsigned width){snapshot.signals[n]={value,0,0,width,0};};
@@ -48,6 +62,9 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
         #ifdef VZLAB_DMA_ENABLED
         if(platform.dma){signal(19,platform.dma->values.status|(platform.dma->active()?16:0)|(platform.dma->irq.read()?32:0),32);
             signal(20,platform.dma->values.bytes,32);}
+#endif
+#ifdef VZLAB_SPI_ENABLED
+        if(platform.spi){signal(14,platform.spi->values.status,32);signal(15,platform.spi->values.count,32);}
 #endif
         // Unconnected PL-only signals retain width=0: not fabricated zeros.
         std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"ARM/PL: fixed FCLK0 100 MHz; reset_seen=%d release_seen=%d; cold restart loses firmware/RAM",platform.reset_observed,platform.release_observed);
@@ -69,8 +86,8 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
                     // Settle already scheduled clock activity at the assigned
                     // future time BEFORE admitting this external input batch.
                     {const auto target=sc_time_stamp()+sc_time(1,SC_PS);
-                    do{sc_start(target-sc_time_stamp());settle();}while(sc_time_stamp()<target);
-                    switches.drive(sw,1,Logic::known(command.value,8));buttons.drive(btn,1,Logic::known(command.extra,5));settle();}
+                    do{sc_start(target-sc_time_stamp());settle(&platform);}while(sc_time_stamp()<target);
+                    switches.drive(sw,1,Logic::known(command.value,8));buttons.drive(btn,1,Logic::known(command.extra,5));settle(&platform);}
                     break;
                 default:ack.status=ipc::invalid;std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"ARM/PL supports pause/resume and cold restart; PL-only step/advance/SDA controls are unavailable");break;
             }

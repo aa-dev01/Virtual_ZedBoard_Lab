@@ -62,9 +62,13 @@ private:
         posix_spawnattr_setsigmask(&attr,&empty); posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETSIGMASK);
         std::vector<char*> args{const_cast<char*>(worker_.c_str()),const_cast<char*>(arm_?"--arm-worker-fd":"--worker-fd"),const_cast<char*>("198"),const_cast<char*>("--model"),const_cast<char*>(model_.c_str())};
         if(arm_) {args.push_back(const_cast<char*>("--remote-fd"));args.push_back(const_cast<char*>("199"));} args.push_back(nullptr);
-        std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_ARM_BUS_LOG=") && !std::string(*e).starts_with("VZLAB_DMA_MODEL=") && !std::string(*e).starts_with("VZLAB_ARM_CPUS="))env_storage.emplace_back(*e);
+        std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_ARM_BUS_LOG=") && !std::string(*e).starts_with("VZLAB_DMA_MODEL=") && !std::string(*e).starts_with("VZLAB_ARM_CPUS=") && !std::string(*e).starts_with("VZLAB_SPI_MODEL=") && !std::string(*e).starts_with("VZLAB_SPI_DEVICE="))env_storage.emplace_back(*e);
         if(arm_ && !arm_->bus_log().empty())env_storage.emplace_back("VZLAB_ARM_BUS_LOG="+arm_->bus_log().string());
         if(arm_)env_storage.emplace_back("VZLAB_ARM_CPUS="+std::to_string(arm_->cpus()));
+        if(arm_ && !arm_->spi_model().empty()){
+            env_storage.emplace_back("VZLAB_SPI_MODEL="+arm_->spi_model().string());
+            env_storage.emplace_back("VZLAB_SPI_DEVICE="+arm_->spi_device().string());
+        }
         if(arm_ && !arm_->dma_model().empty())env_storage.emplace_back("VZLAB_DMA_MODEL="+arm_->dma_model().string());
         std::vector<char*> env;for(auto& e:env_storage)env.push_back(e.data());env.push_back(nullptr);
         const int result=posix_spawn(&pid_,worker_.c_str(),&actions,&attr,args.data(),env.data());

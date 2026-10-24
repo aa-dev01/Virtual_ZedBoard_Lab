@@ -247,3 +247,12 @@ Current explicit user instructions and the **v2.1 amendment** in
 in `Master_Architecture_v2.md`, `Architecture_Audit.md` and the original README.
 External reviews apply to their named SHA; their suggested next steps do not
 automatically authorize a new milestone.
+
+Phase3B adds optional `VZLAB_SPI=ON` (requires ARM/Linux) and runtime `--spi`.
+It uses the same pinned GHDL/Verilator, resolver, public C11 host and paired
+supervision; no new dependency bootstrap or patch. See [PHASE3B.md](docs/PHASE3B.md)
+for the project EEPROM protocol, register map, reset/cancellation framing and
+launch/troubleshooting. `scripts/validate_spi.py --output <fresh-directory>` runs
+the complete profiles, all209 prior names, separate97-name PL-only baseline,
+SPI actual-display/direct-GDB and existing UART/SMP/DMA/display qualification.
+Phase3B stays in PR10, unmerged for independent review; incomplete gates keep it draft.
