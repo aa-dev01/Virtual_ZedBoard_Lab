@@ -1,0 +1,128 @@
+/dts-v1/;
+
+/ {
+	compatible = "vzlab,zedboard-dual-a9-v1", "xlnx,zynq-7000";
+	#address-cells = <0x01>;
+	#size-cells = <0x01>;
+
+	memory@0 {
+		device_type = "memory";
+		compatible = "qemu:memory-region";
+		qemu,ram = <0x01>;
+		reg = <0x00 0x8000000>;
+		reg-extended = <0x01 0x00 0x8000000>;
+	};
+
+	amba {
+		compatible = "qemu:system-memory";
+		#address-cells = <0x01>;
+		#size-cells = <0x01>;
+		phandle = <0x01>;
+
+		cpus {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+
+			cpu@0 {
+				device_type = "cpu";
+				compatible = "arm,cortex-a9";
+				reg = <0x00>;
+				psci-conduit = <0x01>;
+				reset-cbar = <0xf8f00000>;
+				midr = <0x413fc090>;
+				#interrupt-cells = <0x01>;
+				interrupt-controller;
+				phandle = <0x02>;
+			};
+
+			cpu@1 {
+				device_type = "cpu";
+				compatible = "arm,cortex-a9";
+				reg = <0x01>;
+				midr = <0x413fc090>;
+				psci-conduit = <0x01>;
+				start-powered-off = <0x01>;
+				reset-cbar = <0xf8f00000>;
+				#interrupt-cells = <0x01>;
+				interrupt-controller;
+				phandle = <0x03>;
+			};
+		};
+
+		scu@f8f00000 {
+			compatible = "a9-scu";
+			reg = <0xf8f00000 0x100>;
+			num-cpu = <0x02>;
+		};
+
+		interrupt-controller@f8f01000 {
+			compatible = "arm,cortex-a9-gic";
+			#interrupt-cells = <0x03>;
+			interrupt-controller;
+			reg = <0xf8f01000 0x1000 0xf8f00100 0x100>;
+			interrupts-extended = <0x02 0x00 0x03 0x00>;
+			num-cpu = <0x02>;
+			num-irq = <0x60>;
+			phandle = <0x04>;
+		};
+
+		timer@f8f00200 {
+			compatible = "arm.cortex-a9-global-timer";
+			reg = <0xf8f00200 0x20>;
+			num-cpu = <0x02>;
+			clock-frequency = <0x5f5e100>;
+			interrupt-parent = <0x04>;
+			interrupts = <0x01 0x0b 0x104 0x01 0x0b 0x204>;
+		};
+
+		slcr@f8000000 {
+			compatible = "xlnx,zynq-slcr";
+			reg = <0xf8000000 0x1000>;
+			#gpio-cells = <0x01>;
+			gpio-controller;
+			vzlab-fixed-fclk = <0x01>;
+			phandle = <0x06>;
+		};
+
+		uart@e0000000 {
+			compatible = "xlnx,xuartps";
+			reg = <0xe0000000 0x1000>;
+			clock-frequency = <0x2faf080>;
+			interrupt-parent = <0x04>;
+			interrupts = <0x00 0x1b 0x04>;
+		};
+
+		cosim@0 {
+			compatible = "remote-port";
+			sync = <0x01>;
+			sync-quantum = <0x3e8>;
+			phandle = <0x05>;
+		};
+
+		gp0@40000000 {
+			compatible = "remote-port-memory-master";
+			remote-ports = <0x05 0x07>;
+			reg = <0x40000000 0x40000000>;
+		};
+
+		irqf2p {
+			compatible = "remote-port-gpio";
+			remote-ports = <0x05 0x09>;
+			num-gpios = <0x02>;
+			interrupt-parent = <0x04>;
+			interrupts = <0x00 0x1d 0x04 0x00 0x1e 0x04>;
+		};
+
+		managed-ddr {
+			compatible = "remote-port-memory-slave";
+			remote-ports = <0x05 0x0b>;
+		};
+
+		fabric-resets {
+			compatible = "remote-port-gpio";
+			remote-ports = <0x05 0x0a>;
+			num-gpios = <0x11>;
+			gpios = <0x06 0x02 0x06 0x03 0x06 0x04 0x06 0x05 0x06 0x06 0x06 0x07 0x06 0x08 0x06 0x09 0x06 0x0a 0x06 0x0b 0x06 0x0c 0x06 0x0d 0x06 0x0e 0x06 0x0f 0x06 0x10 0x06 0x11 0x06 0x12>;
+		};
+	};
+};

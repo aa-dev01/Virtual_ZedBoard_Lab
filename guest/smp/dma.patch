@@ -1,0 +1,63 @@
+--- a/driver.c
++++ b/driver.c
+@@ -16,10 +16,12 @@
+ #include <linux/ktime.h>
+ #include "dma_registers.h"
+ #include "uapi.h"
++#include "dma_stats.h"
+ struct lab_dma {
+     struct device *dev;void __iomem *regs;
+     void *source,*destination;dma_addr_t source_dma,destination_dma;
+     struct miscdevice misc;struct mutex lock;struct completion completion;
++    atomic_t queued,admitted,retired,active,max_active,contentions,irq_cpu[2],admitted_cpu[2];
+     atomic_t opened;u32 interrupts;bool quarantined;
+ };
+ static irqreturn_t lab_irq(int irq,void *arg)
+@@ -27,6 +29,7 @@
+     struct lab_dma *d=arg;u32 s=readl(d->regs+DMA_STATUS);(void)irq;
+     if(!(s&(DMA_DONE|DMA_FAILED|DMA_CANCELLED)))return IRQ_NONE;
+     writel(0,d->regs+DMA_IRQ_ENABLE);readl(d->regs+DMA_IRQ_ENABLE);
++    atomic_inc(&d->irq_cpu[raw_smp_processor_id()]);
+     d->interrupts++;complete(&d->completion);return IRQ_HANDLED;
+ }
+ static int lab_open(struct inode *inode,struct file *file)
+@@ -43,15 +46,27 @@
+ static noinline void lab_dma_started(void){asm volatile("nop":::"memory");}
+ static long lab_ioctl(struct file *file,unsigned int cmd,unsigned long arg)
+ {
+-    struct lab_dma *d=file->private_data;struct vzlab_dma_job *j;u32 s;int rc=0;u64 start;
++    struct lab_dma *d=file->private_data;struct vzlab_dma_job *j;u32 s;int rc=0;u64 start;bool owned=false;
++    if(cmd==VZLAB_DMA_STATS){
++        struct vzlab_dma_stats s={.admitted=atomic_read(&d->admitted),.retired=atomic_read(&d->retired),
++            .active=atomic_read(&d->active),.max_active=atomic_read(&d->max_active),.contentions=atomic_read(&d->contentions),
++            .irq_cpu={atomic_read(&d->irq_cpu[0]),atomic_read(&d->irq_cpu[1])},
++            .admitted_cpu={atomic_read(&d->admitted_cpu[0]),atomic_read(&d->admitted_cpu[1])}};
++        return copy_to_user((void __user*)arg,&s,sizeof(s))?-EFAULT:0;
++    }
+     if(cmd!=VZLAB_DMA_RUN)return -ENOTTY;
+     j=memdup_user((void __user *)arg,sizeof(*j));if(IS_ERR(j))return PTR_ERR(j);
+     // Check before ownership/admission: invalid input cannot change buffers/RTL.
+     if(j->length<4 || j->length>DMA_MAX_LENGTH || j->length%4 || j->source_offset%4 || j->destination_offset%4 ||
+        (u64)j->source_offset+j->length>VZLAB_DMA_BUFFER || (u64)j->destination_offset+j->length>VZLAB_DMA_BUFFER){rc=-EINVAL;goto free;}
+-    if(mutex_lock_interruptible(&d->lock)){rc=-ERESTARTSYS;goto free;}
++    if(atomic_inc_return(&d->queued)>1)atomic_inc(&d->contentions);
++    if(mutex_lock_interruptible(&d->lock)){atomic_dec(&d->queued);rc=-ERESTARTSYS;goto free;}
+     if(d->quarantined){rc=-EIO;goto unlock;}
+     s=readl(d->regs+DMA_STATUS);if(s){rc=-EBUSY;goto unlock;}
++    atomic_inc(&d->admitted);atomic_inc(&d->admitted_cpu[raw_smp_processor_id()]);
++    {int active=atomic_inc_return(&d->active),oldmax;owned=true;
++     do{oldmax=atomic_read(&d->max_active);if(oldmax>=active)break;}while(atomic_cmpxchg(&d->max_active,oldmax,active)!=oldmax);
++     if(active!=1){d->quarantined=true;rc=-EIO;goto unlock;}}
+     memcpy(d->source,j->source,VZLAB_DMA_BUFFER);memcpy(d->destination,j->destination,VZLAB_DMA_BUFFER);
+     dma_wmb();reinit_completion(&d->completion);
+     writel(lower_32_bits(d->source_dma)+j->source_offset,d->regs+DMA_SRC);
+@@ -75,7 +90,8 @@
+     writel(0,d->regs+DMA_IRQ_ENABLE);writel(1,d->regs+DMA_IRQ_ACK);
+     if(readl(d->regs+DMA_STATUS)){d->quarantined=true;rc=-EIO;}
+     if(copy_to_user((void __user *)arg,j,sizeof(*j)))rc=-EFAULT;
+-unlock:mutex_unlock(&d->lock);
++unlock:if(owned){atomic_dec(&d->active);atomic_inc(&d->retired);}
++    atomic_dec(&d->queued);mutex_unlock(&d->lock);
+ free:kfree(j);return rc;
+ }
+ static const struct file_operations lab_ops={.owner=THIS_MODULE,.open=lab_open,.release=lab_release,.unlocked_ioctl=lab_ioctl,.llseek=NULL};

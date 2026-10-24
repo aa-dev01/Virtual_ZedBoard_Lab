@@ -1,6 +1,18 @@
 # Project progress — 24 October 2026
 
-**Current:** PR #7 R1 cancellation is corrected and requalified on
+**Current:** Phase 2D dual-A9 bringup on `feat/dual-core-bringup` starts from
+PR #7 merge `1d8cd735fdda483c45a85aeb1bcc7777ae853471`, preserving approved
+`523c9bd` and an identical 190-hash implementation tree. Focused independent
+re-review approved that head; full 180-test/profile and GUI results remain author
+execution. No tests were rerun merely for the merge. The baseline tag is unchanged.
+Pinned-stack feasibility passed explicit PSCI secondary release, shared handoff,
+real RTL/GIC on both CPUs, then real Linux two-online/affinity/timer checks.
+The supported candidate uses single-thread TCG/icount and explicitly nonsecure
+CPUs/GIC. [PHASE2D.md](PHASE2D.md) records decisions and retained failed attempts.
+Production integration and full qualification remain in progress; the new PR
+stays draft/unmerged. Historical records below retain their original attribution.
+
+**Previous Phase 2C correction:** PR #7 R1 cancellation is corrected and requalified on
 `feat/managed-pl-dma`, with additive commits after reviewed `329da610` and
 unchanged base `3b2b8d3`. The unchanged production adapter reproduced CANCEL
 at 210ns and a forbidden write at 220ns before production edits. Fresh full

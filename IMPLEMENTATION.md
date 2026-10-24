@@ -82,3 +82,9 @@ all 169 reviewed names; PL-only passes 91/91, and genuine-GDB/actual-display
 workflows pass in all three DMA profiles. The 190 implementation hashes and
 artifact identities are in the R1 report. The PR remains unmerged for
 independent re-review.
+
+PR #7 has now merged approved523c9bd as1d8cd735fdda483c45a85aeb1bcc7777ae853471
+with identical tree,190 hashes and preserved tag. No tests were rerun for merge.
+[Phase2D](docs/PHASE2D.md) is a separate authorized dual-A9 branch; its pinned
+PSCI/TCG/GIC/Linux feasibility is observed author evidence, with production and
+full qualification pending. Historical Phase2C reports remain unchanged.
