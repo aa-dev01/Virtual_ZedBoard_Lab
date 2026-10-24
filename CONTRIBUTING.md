@@ -156,8 +156,12 @@ python3 scripts/validate_smp.py --output build/new-smp-evidence
 
 Disable `VZLAB_SMP` before disabling DMA/Linux/ARM when reusing such a cache.
 `--smp` selects the two-core production supervisor profile; status identifies
-configured CPUs separately from the guest participation evidence. PR #8 remains
-unmerged for independent review. Historical Phase 2C evidence is unchanged.
+configured CPUs separately from the guest participation evidence. PR #8 merged
+exact approved `25022a233ec5e40d3fe33a33e3051f0cef27c2a6` as
+`7e12833242e72d33d0a18d5548c751e5e9c89db3`, identical tree/all209 hashes.
+Independent source/evidence/focused host-script review remains separate from
+author full suites/live SMP/GDB/GUI. No tests were rerun merely to merge.
+Phase 3A proceeds on `feat/host-uart-pty`; see [PHASE3A.md](docs/PHASE3A.md).
 
 To capture new evidence:
 

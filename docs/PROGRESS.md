@@ -1,6 +1,13 @@
 # Project progress — 24 October 2026
 
-**Current:** Phase 2D is implemented on `feat/dual-core-bringup` in
+**Current:** Phase 3A host UART PTY work is authorized on `feat/host-uart-pty`
+from PR #8 merge `7e12833242e72d33d0a18d5548c751e5e9c89db3`. Exact approved
+head/tree and all209 hashes match; tag/history/evidence preserved. Independent
+source/selected-evidence/focused host-script review and author full/live execution
+remain distinct. No merge-time simulation rerun. [PHASE3A.md](PHASE3A.md) defines
+bounded transport/lifecycle before implementation; validation is pending.
+
+**Previous Phase 2D handoff:** Phase 2D is implemented on `feat/dual-core-bringup` in
 [PR #8](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/8), left unmerged
 for independent review. Fresh author Debug/Release/UBSan pass **191/191** each,
 preserving all 180 prior names, with **91/91** separate PL-only. Actual two-core
