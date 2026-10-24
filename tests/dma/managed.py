@@ -21,7 +21,7 @@ def main():
    w=subprocess.Popen(cmd,env=env,stdout=wlog,stderr=wlog);children.append(w);end=time.monotonic()+40;uart=''
    while time.monotonic()<end and q.poll()is None and w.poll()is None:
     uart=(out/'uart.log').read_text()if(out/'uart.log').exists()else''
-    if 'VZLAB PASS'in uart or 'VZLAB FAIL'in uart:break
+    if 'VZLAB PASS DMA MANAGED ERROR RESET RECOVERY\n'in uart or ('VZLAB FAIL'in uart and uart.endswith('\n')):break
     time.sleep(.01)
    assert 'VZLAB PASS DMA MANAGED ERROR RESET RECOVERY'in uart and 'VZLAB FAIL'not in uart,uart+'\n'+(out/'worker.log').read_text()[-1500:]
    bus=(out/'bus.log').read_text();assert 'addr=7000000 data=0 error=2'in bus,'actual managed decode failure not observed'

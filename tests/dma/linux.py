@@ -3,7 +3,7 @@
 import argparse,json,os,re,sys,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'tests/linux'))
-from session import Session
+from session import Session,complete_console
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);a=p.parse_args();b=a.build.resolve()
@@ -11,7 +11,7 @@ def main():
  with Session(b,out,['--dma'])as s:
   s.control('resume');start=time.monotonic();previous=start;begin=None;done=None
   while time.monotonic()-start<180:
-   now=time.monotonic();uart=s.uart()
+   now=time.monotonic();uart=complete_console(s.uart())
    assert 'VZLAB FAIL'not in uart and 'Kernel panic'not in uart,uart[-2000:]
    if begin is None and 'VZLAB DMA BEGIN'in uart:begin=(previous,now)
    if 'VZLAB DMA PASS'in uart and done is None:done=(previous,now)

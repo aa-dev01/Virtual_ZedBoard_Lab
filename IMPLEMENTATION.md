@@ -59,3 +59,13 @@ The independent review of `79ee547` requested three control fixes; their
 follow-up, 130-test suites, focused ASan and paired/GUI revalidation are recorded
 in [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md). Review the new PR head;
 the original source review does not approve later commits.
+
+Phase 2C is the optional managed-DDR DMA slice on `feat/managed-pl-dma`, from
+`3b2b8d3859e44fc624728bae76fb0f28e7ac995d`, in PR #7. Compiled project VHDL
+owns each read/data-latch/write sequence; the trusted adapter bounds complete
+DDR ranges and uses the pinned non-posted Remote-Port memory service. A built-in
+Linux DMA-API driver owns coherent buffers through completion and readback.
+[PHASE2C.md](docs/PHASE2C.md) defines reset, ordering, pause, peer loss, direct
+GDB and cold restart, plus exact build/control commands. Full qualification is
+being retained under `docs/validation/dma/`; this does not add HP/AXI/cache or
+ARM timing fidelity claims. The new PR stays unmerged for independent review.

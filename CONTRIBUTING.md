@@ -119,6 +119,20 @@ The existing full commands above use the current cache settings. Explicitly set
 `-DVZLAB_LINUX=OFF` when reusing a Linux-enabled cache for an ARM-only build.
 Fresh PL-only/headless caches have all integration/desktop options disabled.
 
+Phase 2C adds optional `VZLAB_DMA=ON` after the explicit
+`python3 scripts/bootstrap_dma.py --jobs 8` overlay/kernel build. It requires
+ARM and Linux; installed core and integration pins stay unchanged. The real
+coherent-buffer/VHDL/managed-DDR path and its narrow contract are documented in
+[PHASE2C.md](docs/PHASE2C.md). Use a fresh output for the complete gates:
+
+```bash
+python3 scripts/validate_dma.py --output build/new-dma-evidence
+```
+
+When reusing a DMA cache for an older profile, explicitly disable `VZLAB_DMA`
+before disabling Linux/ARM. Fresh PL-only caches need none of these dependencies.
+PR #7 remains the Phase 2C review boundary; it must not be merged by its author.
+
 To capture new evidence:
 
 ```bash

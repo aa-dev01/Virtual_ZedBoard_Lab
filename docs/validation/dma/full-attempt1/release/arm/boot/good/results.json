@@ -1,0 +1,41 @@
+{
+  "pass_result": true,
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64",
+      "-M",
+      "arm-generic-fdt,linux=off,ignore-mem-tx-failures=off",
+      "-smp",
+      "1",
+      "-m",
+      "128M",
+      "-hw-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/arm_generated/hardware.dtb",
+      "-kernel",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/arm_generated/firmware.elf",
+      "-display",
+      "none",
+      "-serial",
+      "file:/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/full-attempt1/release/arm/boot/good/uart.log",
+      "-monitor",
+      "none",
+      "-nic",
+      "none",
+      "-machine-path",
+      "/tmp/vza-1kyuufgk",
+      "-sync-quantum",
+      "1000",
+      "-icount",
+      "shift=0,align=off,sleep=off",
+      "-global",
+      "xilinx-zynq_slcr.vzlab-fixed-fclk=on"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlab-arm-entry",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlab_arm_native.so",
+      "/tmp/vza-1kyuufgk/qemu-rport-_amba_cosim@0",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/full-attempt1/release/arm/boot/good/bus.log"
+    ]
+  ],
+  "uart": "VZLAB BOOT zedboard-direct-elf-v1\nIRQ mode=00000000 isr_observed_tick=00000265 gic_id=0000003d\nIRQ mode=00000001 isr_observed_tick=00000453 gic_id=0000003d\nIRQ mode=00000002 isr_observed_tick=0000061b gic_id=0000003d\nVZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\n"
+}

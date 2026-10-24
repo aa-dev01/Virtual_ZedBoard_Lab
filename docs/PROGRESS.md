@@ -246,3 +246,14 @@ X11 DMA workflow passed (`gui-development-attempt3`), retaining seven screenshot
 and a 32.158 ms displayed pause confirmation. The cross-process simultaneous
 read/write socket-backpressure check also passed. Final full-profile qualification
 and the production defect controls are next; PR #7 remains draft.
+
+Full Phase 2C attempt1 (24 October, author): Debug **167/167** and DMA display
+passed; Release **165/167**. Both Release failures were qualification harness
+races on incomplete UART records (a truncated PASS in the managed probe and a
+partial expected corruption FAIL). The complete attempt is preserved under
+`docs/validation/dma/full-attempt1/`; UBSan was not reached in that attempt.
+The harnesses now wait for newline-terminated records. A fresh regression using
+the actual `Session.boot` implementation covers partial PASS, split FAIL and a
+delayed newline, and specifically detects the pre-fix source. These results are
+in `docs/validation/dma/uart-record-hardening/`. Full revalidation follows in a
+new directory; no RTL, DMA adapter, driver or dependency bytes changed for this fix.
