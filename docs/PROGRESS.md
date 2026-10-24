@@ -257,3 +257,17 @@ the actual `Session.boot` implementation covers partial PASS, split FAIL and a
 delayed newline, and specifically detects the pre-fix source. These results are
 in `docs/validation/dma/uart-record-hardening/`. Full revalidation follows in a
 new directory; no RTL, DMA adapter, driver or dependency bytes changed for this fix.
+
+Full Phase 2C attempt2: Debug and Release **168/168** plus their required display
+runs passed. UBSan **167/168** passed; the older `arm.paired-lifecycle` observer
+sampled 19 FDs versus baseline15 immediately after a CLI exited. A standalone
+unchanged rerun passed. The four additional resources match one transient Peer
+(socket plus Shared); C++ destroys Shared before closing that accepted socket.
+The observer now waits for actual accepted-controller socket closure and stable
+`/proc` observations, then checks persistent FD counts with **no +2 allowance**.
+A real process/socket regression rejects a held controller, waits for a delayed
+close and detects a deliberately leaked persistent descriptor. The fixed actual
+UBSan paired lifecycle rerun passed 134 commands. Evidence and original failure
+are preserved in `full-attempt2/` and `fd-observation-hardening/`. Only test
+observation changed; production DMA/worker/supervisor/kernel bytes are unchanged.
+Full validation restarts in a fresh directory with the stronger observer.

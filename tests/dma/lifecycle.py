@@ -5,6 +5,8 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'tests/linux'))
 from session import Session
 from debugger import GdbHalt
+sys.path.insert(0,str(ROOT/'tests/control'))
+from resources import quiescent_fds,no_fd_growth
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--case',choices=['gdb','lifecycle'],required=True);a=p.parse_args();b=a.build.resolve()
@@ -28,7 +30,7 @@ def main():
    assert v[19]&1 and v[20]<1024,('target was not held during a pending RTL DMA',v)
    pending_states.append(dict(meta=m,values=v,stopped_target=receipt));return m,v
   try:
-   fd_base=len(list(Path(f'/proc/{s.process.pid}/fd').iterdir()))
+   fd_base=quiescent_fds(s.process.pid,s.socket)
    if a.case=='gdb':
     s.control('resume');path=re.findall(r'gdb="([^"]+)"',(s.out/'supervisor.log').read_text())[-1]
     kernel=Path(json.loads((ROOT/'.deps/phase2c/receipt.json').read_text())['vmlinux'])
@@ -58,7 +60,7 @@ def main():
      gdb.close();gdb=None
     m=restart(m);boots.append(s.boot())
     for _ in range(2):
-     s.control('pause');m=restart(m);assert len(list(Path(f'/proc/{s.process.pid}/fd').iterdir()))<=fd_base+2,'paired descriptor leak';boots.append(s.boot())
+     s.control('pause');m=restart(m);no_fd_growth(s.process.pid,s.socket,fd_base);boots.append(s.boot())
     s.control('shutdown')
    end=time.monotonic()+4
    while any(Path(f'/proc/{p}').exists()for p in observed)and time.monotonic()<end:time.sleep(.01)

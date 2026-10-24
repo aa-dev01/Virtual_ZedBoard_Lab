@@ -1,0 +1,42 @@
+qemu_started pid=27520 generation=10377531283136731683 gdb="/tmp/vzarm-stHuog/gdb"
+worker_spawned pid=27524 generation=10377531283136731683
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=27524 generation=10377531283136731683
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792833441, "microseconds": 636916}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+worker_reaped pid=27524 wait_status=0 graceful=1
+qemu_reaped pid=27520 wait_status=0
+qemu_started pid=27555 generation=5319703053126557549 gdb="/tmp/vzarm-LtaSwl/gdb"
+worker_spawned pid=27559 generation=5319703053126557549
+qmp_request qmp_capabilities id=3
+qmp_response {"return": {}, "id": 3}
+worker_started pid=27559 generation=5319703053126557549
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=4
+qmp_response {"timestamp": {"seconds": 1792833453, "microseconds": 900076}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 4}
+worker_reaped pid=27559 wait_status=256 graceful=1
+qemu_reaped pid=27555 wait_status=9
+qemu_started pid=27562 generation=7981090371933374710 gdb="/tmp/vzarm-YIwxgh/gdb"
+worker_spawned pid=27566 generation=7981090371933374710
+qmp_request qmp_capabilities id=5
+qmp_response {"return": {}, "id": 5}
+worker_started pid=27566 generation=7981090371933374710
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=6
+qmp_response {"timestamp": {"seconds": 1792833467, "microseconds": 651924}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 6}
+worker_exit pid=27566 wait_status=0
+qemu_reaped pid=27562 wait_status=0
