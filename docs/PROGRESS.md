@@ -1,6 +1,41 @@
-# Project progress — 23 October 2026
+# Project progress — 24 October 2026
 
-**Current:** PR #5's Phase 2B audit corrections are complete on the existing
+**Current:** PR #7 R1 cancellation is corrected and requalified on
+`feat/managed-pl-dma`, with additive commits after reviewed `329da610` and
+unchanged base `3b2b8d3`. The unchanged production adapter reproduced CANCEL
+at 210ns and a forbidden write at 220ns before production edits. Fresh full
+Debug/Release/UBSan pass **180/180** each, preserving all 169 reviewed names;
+separate PL-only passes **91/91**. Genuine pending-DMA GDB and actual WSLg DMA
+workflows pass in all three profiles; Release also passes original Linux/UIO
+and PL display. All 190 implementation hashes bind qualification source
+`7081d82c8a686d02f691bc760d2055aea2646466`. Native/compiled and actual-adapter
+regressions specifically fail against the frozen reviewed design and pass after
+correction. The current contract classifies a cancellation-edge handshake as
+already issued, with no later-edge admission. See [PHASE2C_R1.md](PHASE2C_R1.md)
+and [fresh evidence](validation/dma/r1/README.md). PR #7 remains unmerged for
+independent re-review. Earlier author results and the independent R1 finding
+retain distinct attribution; no subsequent milestone is started.
+
+**Previous Phase 2C author handoff:** Phase 2C managed DDR DMA is implemented on `feat/managed-pl-dma`,
+from merge `3b2b8d3859e44fc624728bae76fb0f28e7ac995d`, in
+[PR #7](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/7), unmerged for
+independent review. Fresh final author Debug, Release and UBSan pass **169/169**
+each, retaining all 144 previous names; the separate PL-only build passes
+**91/91**. Actual WSLg DMA/direct-GDB workflows pass in all three profiles;
+Release also passes original Linux/UIO and PL-only display. All 188 implementation
+hashes bind the final qualification source; all failed attempts remain preserved.
+See [PHASE2C.md](PHASE2C.md), [author results](PHASE2C_RESULTS.md) and
+[final evidence](validation/dma/full-attempt4/results.json). No independent
+Phase 2C approval is claimed.
+
+PR #5 merged approved `212b6d9` as the baseline above; independent re-review
+closed F1/F2 without new blocking findings. Its baseline 152 source hashes were
+checked before editing. Historical author full suites/Linux/display and independent
+focused checks retain their original attribution. No tests were rerun merely
+for that merge. The following records describe their named historical attempts;
+the current status above supersedes their earlier draft/unmerged descriptions.
+
+**Historical Phase 2B correction run:** PR #5's audit corrections are complete on the existing
 `feat/linux-pl-bringup` branch, with additive commits and PR unmerged for re-review.
 Both P2 findings reproduce at reviewed `5dd65a7`: eviction of a split FAIL behind
 PASS, and failed GDB attachment falsely confirmed by an unconditional marker.
@@ -217,3 +252,70 @@ comparison and recorded seed sweeps, public C plugin loading, and failure-safe
 plugin lifecycle staging. **Phase 1C retains the native bench and shared-memory
 IPC exit requirement.** ARM/QEMU integration remains Phase 2. No unresolved blocker
 prevents continuing from the completed Phase 1A core.
+
+Phase 2C implementation checkpoint (author execution, 23 October 2026): real
+Linux coherent-buffer -> compiled VHDL -> RP channel11 -> QEMU-managed DDR passed
+15 jobs / 2,046 data beats, whole buffers/guards and IRQ rearming. The 13 initial
+RTL/adapter/native-reference checks passed, including three specific defective
+controls and 18 initialization runs. A later 19-check focused attempt passed
+18; its lifecycle stimulus raced a short transfer and is being replaced with a
+verified real-GDB post-START breakpoint. Direct pending-DMA GDB/pause/cold-restart
+passed separately. Full profiles, refreshed lifecycle and display gates remain
+pending; PR #7 stays draft. Development failures and first results are retained
+under `docs/validation/dma/development/`. This is author execution; no independent
+Phase 2C review has taken place.
+
+Phase 2C qualification update (author execution, 24 October 2026): the fresh
+focused attempt5 passed all 20 headless checks, including real pending DMA across
+pause/resume, both peer losses, repeated restart and strict direct GDB. Its GUI
+attempt exited early because the new smoke helper used the wrong completion
+return convention; the failure is retained. After correction, the actual WSLg
+X11 DMA workflow passed (`gui-development-attempt3`), retaining seven screenshots
+and a 32.158 ms displayed pause confirmation. The cross-process simultaneous
+read/write socket-backpressure check also passed. Final full-profile qualification
+and the production defect controls are next; PR #7 remains draft.
+
+Full Phase 2C attempt1 (24 October, author): Debug **167/167** and DMA display
+passed; Release **165/167**. Both Release failures were qualification harness
+races on incomplete UART records (a truncated PASS in the managed probe and a
+partial expected corruption FAIL). The complete attempt is preserved under
+`docs/validation/dma/full-attempt1/`; UBSan was not reached in that attempt.
+The harnesses now wait for newline-terminated records. A fresh regression using
+the actual `Session.boot` implementation covers partial PASS, split FAIL and a
+delayed newline, and specifically detects the pre-fix source. These results are
+in `docs/validation/dma/uart-record-hardening/`. Full revalidation follows in a
+new directory; no RTL, DMA adapter, driver or dependency bytes changed for this fix.
+
+Full Phase 2C attempt2: Debug and Release **168/168** plus their required display
+runs passed. UBSan **167/168** passed; the older `arm.paired-lifecycle` observer
+sampled 19 FDs versus baseline15 immediately after a CLI exited. A standalone
+unchanged rerun passed. The four additional resources match one transient Peer
+(socket plus Shared); C++ destroys Shared before closing that accepted socket.
+The observer now waits for actual accepted-controller socket closure and stable
+`/proc` observations, then checks persistent FD counts with **no +2 allowance**.
+A real process/socket regression rejects a held controller, waits for a delayed
+close and detects a deliberately leaked persistent descriptor. The fixed actual
+UBSan paired lifecycle rerun passed 134 commands. Evidence and original failure
+are preserved in `full-attempt2/` and `fd-observation-hardening/`. Only test
+observation changed; production DMA/worker/supervisor/kernel bytes are unchanged.
+Full validation restarts in a fresh directory with the stronger observer.
+
+Full Phase 2C attempt3: **169/169** in Debug, Release and UBSan, with all 144
+prior names preserved. Debug/Release display passed. The extra UBSan DMA GUI
+run reached its 210-second smoke deadline during the second of three cold boots;
+the retained UART shows forward boot progress, and actual pending-DMA GDB pause
+had already confirmed in 32.722 ms. The DMA smoke containment budget is now540s,
+parent runner600s and outer process660s to accommodate three instrumented boots.
+This changes only test-mode deadlines, never simulation time, startup sequencing,
+normal command deadlines or success assertions. The incomplete attempt remains
+preserved; a new source-bound full run follows before review readiness.
+
+Final Phase 2C attempt4 (24 October, author): Debug/Release/UBSan **169/169**
+each, all 144 prior names, native GHDL 18 initialization runs / 621,720 signal
+comparisons per profile, real managed DDR/Linux/IRQ/lifecycle/GDB and actual
+WSLg display all pass. Release original Linux/UIO and PL display pass; separate
+PL-only **91/91** requires no integration or desktop dependencies. Final source,
+artifact, dependency-tree and archive identities are sealed in fresh evidence;
+[PHASE2C_RESULTS.md](PHASE2C_RESULTS.md) records measured rates/responsiveness
+and exact limits. PR #7 remains unmerged for independent review; no later
+milestone starts under this authorization.

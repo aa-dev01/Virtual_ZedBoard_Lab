@@ -4,6 +4,7 @@
 #include <poll.h>
 #include <unistd.h>
 #include <iostream>
+#include <cstdlib>
 int sc_main(int argc,char** argv) {
     try {
         if(argc!=4) throw std::runtime_error("entry MODEL SOCKET LOG");
@@ -13,11 +14,12 @@ int sc_main(int argc,char** argv) {
         if(std::strlen(argv[2])>=sizeof(addr.sun_path))throw std::runtime_error("socket path too long");
         std::strcpy(addr.sun_path,argv[2]);
         if(connect(fd,reinterpret_cast<sockaddr*>(&addr),sizeof(addr)))throw std::runtime_error("RP connect failed");
-        vzlab::arm::Platform platform("platform",fd,argv[1],argv[3]);
+        const char* dma=std::getenv("VZLAB_DMA_MODEL");
+        vzlab::arm::Platform platform("platform",fd,argv[1],argv[3],1,1,dma?dma:"");
         platform.endpoint_reset=true;sc_start(1,SC_PS);platform.endpoint_reset=false;
         for(;;){
             if(platform.rp.waiting){
-                pollfd p{fd,static_cast<short>(platform.rp.writing?POLLOUT:POLLIN),0};
+                pollfd p{fd,platform.rp.poll_events(),0};
                 if(poll(&p,1,1000)<=0)continue;
                 platform.rp.ready.notify(SC_ZERO_TIME);
             }

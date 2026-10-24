@@ -1,0 +1,23 @@
+RESET ps=0 reset_n=0 source=QEMU_SLCR_wire0
+IRQ ps=0 level=0 rtl_ticks=0
+RESET ps=379001 reset_n=1 source=QEMU_SLCR_wire0
+BUS ps=410000 n=1 op=R addr=43c00000 data=565a4c32 size=4 status=1
+BUS ps=430000 n=2 op=R addr=43c00004 data=20001 size=4 status=1
+BUS ps=450000 n=3 op=R addr=43c00008 data=0 size=4 status=1
+BUS ps=470000 n=4 op=R addr=43c0000c data=0 size=4 status=1
+BUS ps=490000 n=5 op=R addr=43c00010 data=0 size=4 status=1
+BUS ps=510000 n=6 op=R addr=43c00018 data=0 size=4 status=1
+BUS ps=530000 n=7 op=R addr=43c0001c data=0 size=4 status=1
+BUS ps=560000 n=8 op=W addr=43c00008 data=a55a00a5 size=4 status=1
+BUS ps=580000 n=9 op=R addr=43c00008 data=a55a00a5 size=4 status=1
+BUS ps=610000 n=10 op=W addr=43c00009 data=3c size=1 status=1
+BUS ps=630000 n=11 op=R addr=43c00008 data=a55a3ca5 size=4 status=1
+BUS ps=660000 n=12 op=W addr=43c0000c data=a size=4 status=1
+BUS ps=690000 n=13 op=W addr=43c00010 data=1 size=4 status=1
+BUS ps=710000 n=14 op=R addr=43c0000c data=b size=4 status=1
+BUS ps=740000 n=15 op=W addr=43c00010 data=0 size=4 status=1
+BUS ps=770000 n=16 op=W addr=43c00010 data=0 size=4 status=1
+BUS ps=800000 n=17 op=W addr=43c0001c data=0 size=4 status=1
+BUS ps=830000 n=18 op=W addr=43c00020 data=1 size=4 status=1
+BUS ps=860000 n=19 op=W addr=43c0000c data=0 size=4 status=1
+BUS ps=890000 n=20 op=W addr=43c00014 data=190 size=4 status=1

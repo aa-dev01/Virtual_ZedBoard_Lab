@@ -42,7 +42,7 @@ public:
             if(shared_.memory) store(shared_.region().alive,0);
             shared_=Shared{};
             snapshot_={}; snapshot_.generation=generation_;
-            snapshot_.state=State::exited; snapshot_.mode=arm_?1:0;
+            snapshot_.state=State::exited; snapshot_.mode=arm_?(arm_->dma_profile()?2:1):0;
             throw; // retain the original setup diagnostic
         }
     }
@@ -62,8 +62,9 @@ private:
         posix_spawnattr_setsigmask(&attr,&empty); posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETSIGMASK);
         std::vector<char*> args{const_cast<char*>(worker_.c_str()),const_cast<char*>(arm_?"--arm-worker-fd":"--worker-fd"),const_cast<char*>("198"),const_cast<char*>("--model"),const_cast<char*>(model_.c_str())};
         if(arm_) {args.push_back(const_cast<char*>("--remote-fd"));args.push_back(const_cast<char*>("199"));} args.push_back(nullptr);
-        std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_ARM_BUS_LOG="))env_storage.emplace_back(*e);
+        std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_ARM_BUS_LOG=") && !std::string(*e).starts_with("VZLAB_DMA_MODEL="))env_storage.emplace_back(*e);
         if(arm_ && !arm_->bus_log().empty())env_storage.emplace_back("VZLAB_ARM_BUS_LOG="+arm_->bus_log().string());
+        if(arm_ && !arm_->dma_model().empty())env_storage.emplace_back("VZLAB_DMA_MODEL="+arm_->dma_model().string());
         std::vector<char*> env;for(auto& e:env_storage)env.push_back(e.data());env.push_back(nullptr);
         const int result=posix_spawn(&pid_,worker_.c_str(),&actions,&attr,args.data(),env.data());
         posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attr);
@@ -75,7 +76,7 @@ private:
         Message hello; hello.kind=Kind::hello; hello.generation=generation_;
         if(!ipc::send(parent_.value,hello,{shared_.memory.value,shared_.notify.value,shared_.response.value})) throw Error("worker setup backpressure");
         snapshot_={}; snapshot_.generation=generation_; snapshot_.worker_pid=pid_; snapshot_.state=State::paused;
-        if(arm_) {arm_->ready();snapshot_.mode=1;snapshot_.qemu_pid=arm_->pid();
+        if(arm_) {arm_->ready();snapshot_.mode=arm_->dma_profile()?2:1;snapshot_.qemu_pid=arm_->pid();
             if(arm_->linux_profile())std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"Linux/PL: cold session; guest boot not started");}
         std::cout<<"worker_started pid="<<pid_<<" generation="<<generation_<<std::endl;
     }
@@ -218,7 +219,7 @@ private:
         notify(shared_.notify.value); // Also wakes a worker blocked on ack capacity.
         if(latest(shared_.region(),generation_,snapshot_)) {
             if(arm_) {
-                snapshot_.mode=1;snapshot_.qemu_pid=arm_->pid()>0?arm_->pid():0;
+                snapshot_.mode=arm_->dma_profile()?2:1;snapshot_.qemu_pid=arm_->pid()>0?arm_->pid():0;
                 const auto& uart=arm_->uart();const auto pos=uart.rfind("VZLAB PASS");const auto fail=uart.rfind("VZLAB FAIL");
                 if(arm_->linux_profile()) {
                     if(!arm_->guest_diagnostic().empty())std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",arm_->guest_diagnostic().c_str());

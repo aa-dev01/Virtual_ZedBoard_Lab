@@ -1,0 +1,850 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control resume
+generation=14331719022653240605 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=2 time_ps=13001 pid=198216 mode=2 qemu_pid=198204 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=14331719022653240605 request=1 command=2 status=0 time_ps=24698620000 boundary=77540 extra=0
+snapshot state=2 time_ps=24698620000 pid=198216 mode=2 qemu_pid=198204 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469815 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control pause
+generation=14331719022653240605 request=1 command=3 status=0 time_ps=24698620000 boundary=77541 extra=0
+snapshot state=1 time_ps=24698620000 pid=198216 mode=2 qemu_pid=198204 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469815 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=14331719022653240605 request=1 command=4 status=0 time_ps=24698620000 boundary=77542 extra=0
+snapshot state=1 time_ps=24698620000 pid=198216 mode=2 qemu_pid=198204 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469815 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=14331719022653240605 request=1 command=5 status=0 time_ps=24698620000 boundary=77543 extra=0
+snapshot state=1 time_ps=24698620000 pid=198216 mode=2 qemu_pid=198204 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469815 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control resume
+generation=14331719022653240605 request=1 command=6 status=0 time_ps=24698620000 boundary=77544 extra=0
+snapshot state=2 time_ps=24698620000 pid=198216 mode=2 qemu_pid=198204 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469815 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=14331719022653240605 request=1 command=7 status=0 time_ps=24760700000 boundary=77739 extra=0
+snapshot state=2 time_ps=24760700000 pid=198216 mode=2 qemu_pid=198204 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2476023 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=124 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control resume
+generation=14331719022653240605 request=1 command=8 status=0 time_ps=24765820000 boundary=77756 extra=0
+snapshot state=2 time_ps=24765820000 pid=198216 mode=2 qemu_pid=198204 telemetry=0 dropped=3
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2476535 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=136 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control restart
+generation=14331719022653240605 request=1 command=0 status=0 time_ps=27980830000 boundary=87985 new_generation=13734772775291480666
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=13734772775291480666 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=198329 mode=2 qemu_pid=198325 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control resume
+generation=13734772775291480666 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=198329 mode=2 qemu_pid=198325 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=13734772775291480666 request=1 command=3 status=0 time_ps=24697970000 boundary=77533 extra=0
+snapshot state=2 time_ps=24697970000 pid=198329 mode=2 qemu_pid=198325 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469750 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control pause
+generation=13734772775291480666 request=1 command=4 status=0 time_ps=24697970000 boundary=77534 extra=0
+snapshot state=1 time_ps=24697970000 pid=198329 mode=2 qemu_pid=198325 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469750 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=13734772775291480666 request=1 command=5 status=0 time_ps=24697970000 boundary=77535 extra=0
+snapshot state=1 time_ps=24697970000 pid=198329 mode=2 qemu_pid=198325 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469750 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=13734772775291480666 request=1 command=0 status=-32 time_ps=24697970000 boundary=77536 extra=0
+snapshot state=4 time_ps=24697970000 pid=198329 mode=2 qemu_pid=198325 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469750 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: QEMU peer exited; whole platform lost; IRQ_RECEIPT qemu_ns=23917878 raw_qemu_ns=23917878 pl_ns=23917240 dev=9 line=0 level=1
+VZLAB_IRQ_ENTRY qemu_ns=23918328 cpu=0 interrupted_pc=c0140c3c
+VZL
+QEMU peer exited; whole platform lost; IRQ_RECEIPT qemu_ns=23917878 raw_qemu_ns=23917878 pl_ns=23917240 dev=9 line=0 level=1
+VZLAB_IRQ_ENTRY qemu_ns=23918328 cpu=0 interrupted_pc=c0140c3c
+VZL
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control restart
+generation=13734772775291480666 request=1 command=0 status=0 time_ps=24697970000 boundary=77536 new_generation=9493713197108196491
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=9493713197108196491 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=198469 mode=2 qemu_pid=198465 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control resume
+generation=9493713197108196491 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=198469 mode=2 qemu_pid=198465 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=9493713197108196491 request=1 command=3 status=0 time_ps=24699650000 boundary=77593 extra=0
+snapshot state=2 time_ps=24699650000 pid=198469 mode=2 qemu_pid=198465 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469918 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control pause
+generation=9493713197108196491 request=1 command=4 status=0 time_ps=24699650000 boundary=77594 extra=0
+snapshot state=1 time_ps=24699650000 pid=198469 mode=2 qemu_pid=198465 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469918 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=9493713197108196491 request=1 command=5 status=0 time_ps=24699650000 boundary=77595 extra=0
+snapshot state=1 time_ps=24699650000 pid=198469 mode=2 qemu_pid=198465 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469918 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 906,"irqs":3,"guest_ns":33570}
+VZLAB DMA TRANSFER {"bytes":256,"tag":3254779907,"irqs":4,"guest_ns":129570}
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=9493713197108196491 request=1 command=0 status=-32 time_ps=24699650000 boundary=77596 extra=0
+snapshot state=4 time_ps=24699650000 pid=198469 mode=2 qemu_pid=198465 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2469918 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=756 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: worker exited, wait status 9; 0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+
+worker exited, wait status 9; 0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control restart
+generation=9493713197108196491 request=1 command=0 status=0 time_ps=24699650000 boundary=77596 new_generation=7379622287026607078
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=7379622287026607078 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=198526 mode=2 qemu_pid=198522 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=7379622287026607078 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=198526 mode=2 qemu_pid=198522 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control resume
+generation=7379622287026607078 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=198526 mode=2 qemu_pid=198522 telemetry=0 dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control pause
+generation=7379622287026607078 request=1 command=4 status=0 time_ps=28000460000 boundary=88112 extra=0
+snapshot state=1 time_ps=28000460000 pid=198526 mode=2 qemu_pid=198522 telemetry=0 dropped=2
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2799999 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control restart
+generation=7379622287026607078 request=1 command=0 status=0 time_ps=28000460000 boundary=88112 new_generation=834137330531815730
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=834137330531815730 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=198555 mode=2 qemu_pid=198551 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=834137330531815730 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=198555 mode=2 qemu_pid=198551 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control resume
+generation=834137330531815730 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=198555 mode=2 qemu_pid=198551 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control pause
+generation=834137330531815730 request=1 command=4 status=0 time_ps=27978320000 boundary=88019 extra=0
+snapshot state=1 time_ps=27978320000 pid=198555 mode=2 qemu_pid=198551 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2797785 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control restart
+generation=834137330531815730 request=1 command=0 status=0 time_ps=27978320000 boundary=88019 new_generation=13142509060398905891
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=13142509060398905891 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=198593 mode=2 qemu_pid=198589 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control status
+generation=13142509060398905891 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=198593 mode=2 qemu_pid=198589 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control resume
+generation=13142509060398905891 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=198593 mode=2 qemu_pid=198589 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control shutdown
+generation=13142509060398905891 request=1 command=4 status=0 time_ps=27982650000 boundary=87984 extra=0
+snapshot state=1 time_ps=27982650000 pid=198593 mode=2 qemu_pid=198589 telemetry=0 dropped=1
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2798218 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=801 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=1024 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl --socket /tmp/vzlinux-jziptvwt/control stop
+generation=13142509060398905891 request=1 command=0 status=0 time_ps=27982650000 boundary=87984 extra=13142509060398905891

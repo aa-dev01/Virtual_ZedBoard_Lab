@@ -1,0 +1,57 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rfk9fl1/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/full-attempt1/debug/linux/broken-mmio/sessions",
+      "--guest-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/linux_generated/guest-bad-mmio.dtb",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rfk9fl1/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rfk9fl1/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-6rfk9fl1/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 6.437155999947208
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.632734999996501
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 13.076757000021644
+    }
+  ],
+  "success": true
+}

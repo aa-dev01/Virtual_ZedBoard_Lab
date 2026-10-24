@@ -1,0 +1,15 @@
+{
+  "author_execution": true,
+  "original_failure": {
+    "profile": "ubsan",
+    "test": "arm.paired-lifecycle",
+    "baseline_fds": 15,
+    "sampled_fds": 19,
+    "evidence": "../full-attempt2/ubsan/tests.log"
+  },
+  "old_pair_sha256": "23d2d4df84d5bf3dbaebf0088f5f2a39aafb3e1990bfdc215d8ac582b1bb83cf",
+  "unchanged_rerun_passed": true,
+  "fixed_rerun_passed": true,
+  "observer_controls": "real child process: held controller rejected, actual delayed socket closure observed, deliberate persistent FD leak rejected",
+  "policy": "No descriptor allowance increase. Compare quiescent counts with no +2 allowance; retain actual peer/PID cleanup requirements."
+}

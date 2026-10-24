@@ -9,7 +9,7 @@
 namespace vzlab::ipc {
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
 constexpr uint64_t magic = 0x565a4c4142495043ULL;
-constexpr uint32_t version = 3;
+constexpr uint32_t version = 4;
 constexpr size_t queue_size = 32, signal_count = 21, snapshot_slots = 3;
 enum class Kind : uint32_t { hello=1, request, accepted, completed, session_lost };
 enum class Op : uint32_t { status, inputs, pause, resume, step, advance, shutdown, restart, server_stop, sda_drive };
@@ -32,7 +32,7 @@ struct Value { uint64_t bits{}, x{}, z{}; uint32_t width{}, reserved{}; };
 struct Snapshot {
     uint64_t generation{}, serial{}, time_ps{}, delta{}, boundary{}, worker_pid{};
     uint64_t dropped{}, cycles{}, wall_ns{}, telemetry{};
-    uint32_t state{State::paused}, sda_o{}, sda_oe{}, mode{}; // 0=PL-only, 1=ARM/PL
+    uint32_t state{State::paused}, sda_o{}, sda_oe{}, mode{}; // 0=PL-only, 1=ARM/PL, 2=ARM/PL managed DMA
     uint64_t qemu_pid{};
     std::array<Value, signal_count> signals{};
     char diagnostic[192]{};

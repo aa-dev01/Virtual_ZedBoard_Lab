@@ -1,0 +1,16 @@
+{
+  "command": [
+    "/usr/libexec/gdb",
+    "-q",
+    "--nx",
+    "--batch",
+    "-iex",
+    "set debuginfod enabled off",
+    "-x",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/full-attempt1/release/linux/gdb-premature-exit/debugger-zero-exit/probe.gdb",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux"
+  ],
+  "gdb_sha256": "f65a5802ae79706b3eeff45aaefb53581ccfa0b30d06530ee3831dba235f27a8",
+  "gdb_version": "GNU gdb (Fedora Linux) 17.2-2.fc44",
+  "nonce": "69454d7f1a09424b97176bc67f75d9b7"
+}

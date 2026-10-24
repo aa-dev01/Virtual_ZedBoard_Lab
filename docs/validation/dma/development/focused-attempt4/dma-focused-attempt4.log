@@ -1,0 +1,56 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug
+      Start 155: dma.vhdl-corrupt
+      Start 154: dma.vhdl-premature
+      Start 153: dma.vhdl-native
+ 1/19 Test #154: dma.vhdl-premature ...............   Passed    0.40 sec
+      Start 157: dma.detect-bypass
+ 2/19 Test #153: dma.vhdl-native ..................   Passed    0.40 sec
+      Start 152: dma.detect-corrupt
+ 3/19 Test #155: dma.vhdl-corrupt .................   Passed    0.41 sec
+      Start 151: dma.detect-premature
+ 4/19 Test #157: dma.detect-bypass ................   Passed    0.03 sec
+      Start 145: dma.adapter-copy
+ 5/19 Test #152: dma.detect-corrupt ...............   Passed    0.03 sec
+      Start 156: dma.adapter-forbidden
+ 6/19 Test #156: dma.adapter-forbidden ............   Passed    0.00 sec
+      Start 146: dma.adapter-range
+ 7/19 Test #151: dma.detect-premature .............   Passed    0.03 sec
+      Start 147: dma.adapter-error
+ 8/19 Test #146: dma.adapter-range ................   Passed    0.01 sec
+      Start 148: dma.adapter-cancel
+ 9/19 Test #147: dma.adapter-error ................   Passed    0.00 sec
+      Start 150: dma.adapter-reset-write
+10/19 Test #148: dma.adapter-cancel ...............   Passed    0.00 sec
+      Start 149: dma.adapter-reset-read
+11/19 Test #145: dma.adapter-copy .................   Passed    0.02 sec
+      Start 158: dma.linux
+12/19 Test #150: dma.adapter-reset-write ..........   Passed    0.00 sec
+      Start 159: dma.managed
+13/19 Test #149: dma.adapter-reset-read ...........   Passed    0.00 sec
+      Start 160: dma.lifecycle
+14/19 Test #159: dma.managed ......................   Passed    0.55 sec
+      Start 161: dma.gdb
+15/19 Test #160: dma.lifecycle ....................***Failed   18.03 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/lifecycle.py", line 68, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/lifecycle.py", line 42, in main
+    m,v=pending();os.kill(m['qemu_pid'],signal.SIGSTOP);s.control('pause');held,values,_=current();assert values[19]&1,'DMA did not remain pending when transport stopped'
+                                                                                                          ~~~~~~~~~~^~
+AssertionError: DMA did not remain pending when transport stopped
+
+      Start 162: dma.range-boundaries
+16/19 Test #162: dma.range-boundaries .............   Passed    0.00 sec
+      Start 163: dma.build-provenance
+17/19 Test #163: dma.build-provenance .............   Passed    1.03 sec
+18/19 Test #158: dma.linux ........................   Passed   20.61 sec
+19/19 Test #161: dma.gdb ..........................   Passed   34.08 sec
+
+95% tests passed, 1 tests failed out of 19
+
+Total Test time (real) =  35.08 sec
+
+The following tests FAILED:
+	160 - dma.lifecycle (Failed)
+Errors while running CTest

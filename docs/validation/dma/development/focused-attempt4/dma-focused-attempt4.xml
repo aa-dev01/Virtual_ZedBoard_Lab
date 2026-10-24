@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="19"
+	failures="1"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="35"
+	timestamp="2026-10-23T20:42:07"
+	>
+	<testcase name="dma.adapter-copy" classname="dma.adapter-copy" time="0.0183784" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA copy requests=682
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-range" classname="dma.adapter-range" time="0.00547483" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA range requests=2
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-error" classname="dma.adapter-error" time="0.00411555" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA error requests=12
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-cancel" classname="dma.adapter-cancel" time="0.00366433" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA cancel requests=9
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-reset-read" classname="dma.adapter-reset-read" time="0.0032888" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA reset-read requests=9
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-reset-write" classname="dma.adapter-reset-write" time="0.00299741" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA reset-write requests=10
+</system-out>
+	</testcase>
+	<testcase name="dma.detect-premature" classname="dma.detect-premature" time="0.028781" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT DMA premature completion: successful write responses do not cover length
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.dma.evaluate @ 360 ns
+PASS expected rejection: ASSERT DMA premature completion
+</system-out>
+	</testcase>
+	<testcase name="dma.detect-corrupt" classname="dma.detect-corrupt" time="0.0255284" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT complete copied data and surrounding sentinels
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 550 ns
+PASS expected rejection: ASSERT complete copied data and surrounding sentinels
+</system-out>
+	</testcase>
+	<testcase name="dma.vhdl-native" classname="dma.vhdl-native" time="0.404198" status="run">
+		<properties/>
+		<system-out>PASS DMA native/compiled native 18 initializations 621720 comparisons
+</system-out>
+	</testcase>
+	<testcase name="dma.vhdl-premature" classname="dma.vhdl-premature" time="0.398277" status="run">
+		<properties/>
+		<system-out>PASS DMA native/compiled premature 18 initializations 621720 comparisons
+</system-out>
+	</testcase>
+	<testcase name="dma.vhdl-corrupt" classname="dma.vhdl-corrupt" time="0.410413" status="run">
+		<properties/>
+		<system-out>PASS DMA native/compiled corrupt 18 initializations 621720 comparisons
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-forbidden" classname="dma.adapter-forbidden" time="0.00364098" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA forbidden requests=0
+</system-out>
+	</testcase>
+	<testcase name="dma.detect-bypass" classname="dma.detect-bypass" time="0.0278591" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT forbidden request reached backend
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.dma.transport @ 430 ns
+PASS expected rejection: ASSERT forbidden request reached backend
+</system-out>
+	</testcase>
+	<testcase name="dma.linux" classname="dma.linux" time="20.6103" status="run">
+		<properties/>
+		<system-out>PASS real managed DDR DMA 15 jobs 2046 bus beats
+</system-out>
+	</testcase>
+	<testcase name="dma.managed" classname="dma.managed" time="0.552662" status="run">
+		<properties/>
+		<system-out>PASS actual QEMU managed decode error, final DDR word, reset cancellation and recovery
+</system-out>
+	</testcase>
+	<testcase name="dma.lifecycle" classname="dma.lifecycle" time="18.0349" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/lifecycle.py", line 68, in &lt;module&gt;
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/lifecycle.py", line 42, in main
+    m,v=pending();os.kill(m['qemu_pid'],signal.SIGSTOP);s.control('pause');held,values,_=current();assert values[19]&amp;1,'DMA did not remain pending when transport stopped'
+                                                                                                          ~~~~~~~~~~^~
+AssertionError: DMA did not remain pending when transport stopped
+</system-out>
+	</testcase>
+	<testcase name="dma.gdb" classname="dma.gdb" time="34.0781" status="run">
+		<properties/>
+		<system-out>PASS real pending DMA gdb boots 1
+</system-out>
+	</testcase>
+	<testcase name="dma.range-boundaries" classname="dma.range-boundaries" time="0.00319724" status="run">
+		<properties/>
+		<system-out>PASS complete DDR ranges, end word and widened arithmetic
+</system-out>
+	</testcase>
+	<testcase name="dma.build-provenance" classname="dma.build-provenance" time="1.03146" status="run">
+		<properties/>
+		<system-out>PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned optional DMA kernel/driver
+PASS DMA source/dependency/kernel/guest/netlist/host provenance
+</system-out>
+	</testcase>
+</testsuite>

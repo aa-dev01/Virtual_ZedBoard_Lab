@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/linux.py", line 29, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/linux.py", line 12, in main
+    elapsed=s.boot(timeout=180);uart=s.uart();assert 'VZLAB DMA PASS'in uart,'missing real DMA guest acceptance'
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 38, in boot
+    generation=self.status()[0]['generation'];self.control('resume');start=time.monotonic();end=start+timeout
+               ~~~~~~~~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 33, in status
+    text=self.control('status');meta={k:int(v)for k,v in re.findall(r'(generation|pid|qemu_pid|time_ps|state|mode)=(\d+)',text)}
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 30, in control
+    if ok and r.returncode:raise RuntimeError(r.stdout+r.stderr)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: vzlabctl: connect supervisor: No such file or directory
+

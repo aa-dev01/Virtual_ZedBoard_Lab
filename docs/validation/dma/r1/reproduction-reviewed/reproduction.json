@@ -1,0 +1,51 @@
+{
+  "author_execution": true,
+  "production_rtl_unmodified": true,
+  "reviewed_head": "329da610c6d8d763f72fae97bd0fc6dd4f942c39",
+  "adapter": {
+    "command": [
+      "timeout",
+      "10s",
+      "build/dma-r1-reviewed/cancel-adapter",
+      "build/dma-r1-reviewed/vzlab_dma_native.so"
+    ],
+    "returncode": 1,
+    "cancel_ps": 210000,
+    "forbidden_write_ps": 220000
+  },
+  "sha256": {
+    "designs/dma/lab_dma.vhd": "dccfd229eab356026c90397e96170e2ad49fce3f5435875f2a1450e350026578",
+    "tests/dma/cancel.py": "43a0e422f4f890094274126398246c4ca6446a925cabff976299a794e4a14823",
+    "tests/dma/cancel_adapter.cpp": "32afdb664a1e7a656f74db82160da1c2aa2a630f0554e1394f852b2cc4ed8ffa",
+    "build/dma-r1-reviewed/vzlab_dma_native.so": "98e02f5e9cf26efebf6315e9a46ee71a42380cba454722d3e3866258081a2a21",
+    "build/dma-r1-reviewed/libvzlab_arm_platform.a": "d7d64e135c052f491181abf049ec3a826b1105388ad58f271c8beaf0c8ae0057",
+    "build/dma-r1-reviewed/libvzlab_remote_port.a": "6819720a89ffe48df86cd2f8c5e490a32ce138459cdca39932a2f177c5cafa9b",
+    "build/dma-r1-reviewed/cancel-adapter": "30a8614c7179a69e84ac98df43fca93e5ee35dc8fb0f7d11043ac061a1fa3568",
+    "build/dma-r1-reviewed/vzlab-dma-model-probe": "94c7022a7c36084086af02a67fccf6f71c853f1c3172dc87b2368f7dac796bfd"
+  },
+  "native_failures": [
+    "ASSERT CANCEL no later-edge transaction",
+    "ASSERT accepted MMIO success",
+    "ASSERT cancellation IRQ held until acknowledgement",
+    "ASSERT cancellation acknowledgement",
+    "ASSERT exact cancellation outcome",
+    "ASSERT exactly one terminal outcome and IRQ per job",
+    "ASSERT independent source read data",
+    "ASSERT subsequent transfer completed bytes",
+    "ASSERT subsequent transfer success",
+    "ASSERT successful subsequent data and sentinels"
+  ],
+  "compiled_failures": [
+    "ASSERT CANCEL no later-edge transaction",
+    "ASSERT accepted MMIO success",
+    "ASSERT cancellation IRQ held until acknowledgement",
+    "ASSERT cancellation acknowledgement",
+    "ASSERT exact cancellation outcome",
+    "ASSERT exactly one terminal outcome and IRQ per job",
+    "ASSERT independent source read data",
+    "ASSERT subsequent transfer completed bytes",
+    "ASSERT subsequent transfer success",
+    "ASSERT successful subsequent data and sentinels"
+  ],
+  "fixture_attempt1": "Initial native/compiled artifacts retained. Corrected second-read fixture word from0x10204141 to0x10207444 before production edits; R1 assertion remains independently failing."
+}

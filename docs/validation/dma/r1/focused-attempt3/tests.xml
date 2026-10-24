@@ -1,0 +1,417 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="11"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="1"
+	timestamp="2026-10-24T13:27:04"
+	>
+	<testcase name="dma.cancel-native" classname="dma.cancel-native" time="0.635367" status="run">
+		<properties/>
+		<system-out>PASS CANCEL native 15 cases/initializations 66616 observations
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-compiled" classname="dma.cancel-compiled" time="1.21479" status="run">
+		<properties/>
+		<system-out>PASS CANCEL compiled 270 cases/initializations 1199088 observations
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-read-before" classname="dma.cancel-adapter-read-before" time="0.00362328" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+CANCEL ps=210000
+RESPONSE ps=215000 op=R
+TRANSACTION ps=620000 op=R
+RESPONSE ps=650000 op=R
+TRANSACTION ps=660000 op=W
+RESPONSE ps=690000 op=W
+TRANSACTION ps=700000 op=R
+RESPONSE ps=730000 op=R
+TRANSACTION ps=740000 op=W
+RESPONSE ps=770000 op=W
+TRANSACTION ps=780000 op=R
+RESPONSE ps=810000 op=R
+TRANSACTION ps=820000 op=W
+RESPONSE ps=850000 op=W
+TRANSACTION ps=860000 op=R
+RESPONSE ps=890000 op=R
+TRANSACTION ps=900000 op=W
+RESPONSE ps=930000 op=W
+TRANSACTION ps=1140000 op=R
+RESPONSE ps=1170000 op=R
+TRANSACTION ps=1180000 op=W
+RESPONSE ps=1210000 op=W
+TRANSACTION ps=1220000 op=R
+RESPONSE ps=1250000 op=R
+TRANSACTION ps=1260000 op=W
+RESPONSE ps=1290000 op=W
+TRANSACTION ps=1300000 op=R
+RESPONSE ps=1330000 op=R
+TRANSACTION ps=1340000 op=W
+RESPONSE ps=1370000 op=W
+TRANSACTION ps=1380000 op=R
+RESPONSE ps=1410000 op=R
+TRANSACTION ps=1420000 op=W
+RESPONSE p...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-read-coincident" classname="dma.cancel-adapter-read-coincident" time="0.00250652" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+RESPONSE ps=205000 op=R
+CANCEL ps=210000
+TRANSACTION ps=620000 op=R
+RESPONSE ps=650000 op=R
+TRANSACTION ps=660000 op=W
+RESPONSE ps=690000 op=W
+TRANSACTION ps=700000 op=R
+RESPONSE ps=730000 op=R
+TRANSACTION ps=740000 op=W
+RESPONSE ps=770000 op=W
+TRANSACTION ps=780000 op=R
+RESPONSE ps=810000 op=R
+TRANSACTION ps=820000 op=W
+RESPONSE ps=850000 op=W
+TRANSACTION ps=860000 op=R
+RESPONSE ps=890000 op=R
+TRANSACTION ps=900000 op=W
+RESPONSE ps=930000 op=W
+TRANSACTION ps=1140000 op=R
+RESPONSE ps=1170000 op=R
+TRANSACTION ps=1180000 op=W
+RESPONSE ps=1210000 op=W
+TRANSACTION ps=1220000 op=R
+RESPONSE ps=1250000 op=R
+TRANSACTION ps=1260000 op=W
+RESPONSE ps=1290000 op=W
+TRANSACTION ps=1300000 op=R
+RESPONSE ps=1330000 op=R
+TRANSACTION ps=1340000 op=W
+RESPONSE ps=1370000 op=W
+TRANSACTION ps=1380000 op=R
+RESPONSE ps=1410000 op=R
+TRANSACTION ps=1420000 op=W
+RESPONSE p...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-read-after" classname="dma.cancel-adapter-read-after" time="0.0031888" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+RESPONSE ps=190000 op=R
+TRANSACTION ps=210000 op=W
+CANCEL ps=210000
+RESPONSE ps=240000 op=W
+TRANSACTION ps=620000 op=R
+RESPONSE ps=650000 op=R
+TRANSACTION ps=660000 op=W
+RESPONSE ps=690000 op=W
+TRANSACTION ps=700000 op=R
+RESPONSE ps=730000 op=R
+TRANSACTION ps=740000 op=W
+RESPONSE ps=770000 op=W
+TRANSACTION ps=780000 op=R
+RESPONSE ps=810000 op=R
+TRANSACTION ps=820000 op=W
+RESPONSE ps=850000 op=W
+TRANSACTION ps=860000 op=R
+RESPONSE ps=890000 op=R
+TRANSACTION ps=900000 op=W
+RESPONSE ps=930000 op=W
+TRANSACTION ps=1140000 op=R
+RESPONSE ps=1170000 op=R
+TRANSACTION ps=1180000 op=W
+RESPONSE ps=1210000 op=W
+TRANSACTION ps=1220000 op=R
+RESPONSE ps=1250000 op=R
+TRANSACTION ps=1260000 op=W
+RESPONSE ps=1290000 op=W
+TRANSACTION ps=1300000 op=R
+RESPONSE ps=1330000 op=R
+TRANSACTION ps=1340000 op=W
+RESPONSE ps=1370000 op=W
+TRANSACTION ps=1380000 op=R
+RESPONSE ps=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-write-before" classname="dma.cancel-adapter-write-before" time="0.00245903" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+RESPONSE ps=220000 op=R
+TRANSACTION ps=230000 op=W
+CANCEL ps=250000
+RESPONSE ps=255000 op=W
+TRANSACTION ps=660000 op=R
+RESPONSE ps=690000 op=R
+TRANSACTION ps=700000 op=W
+RESPONSE ps=730000 op=W
+TRANSACTION ps=740000 op=R
+RESPONSE ps=770000 op=R
+TRANSACTION ps=780000 op=W
+RESPONSE ps=810000 op=W
+TRANSACTION ps=820000 op=R
+RESPONSE ps=850000 op=R
+TRANSACTION ps=860000 op=W
+RESPONSE ps=890000 op=W
+TRANSACTION ps=900000 op=R
+RESPONSE ps=930000 op=R
+TRANSACTION ps=940000 op=W
+RESPONSE ps=970000 op=W
+TRANSACTION ps=1180000 op=R
+RESPONSE ps=1210000 op=R
+TRANSACTION ps=1220000 op=W
+RESPONSE ps=1250000 op=W
+TRANSACTION ps=1260000 op=R
+RESPONSE ps=1290000 op=R
+TRANSACTION ps=1300000 op=W
+RESPONSE ps=1330000 op=W
+TRANSACTION ps=1340000 op=R
+RESPONSE ps=1370000 op=R
+TRANSACTION ps=1380000 op=W
+RESPONSE ps=1410000 op=W
+TRANSACTION ps=1420000 op=R
+RESPONSE ps=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-write-coincident" classname="dma.cancel-adapter-write-coincident" time="0.0024074" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+RESPONSE ps=220000 op=R
+TRANSACTION ps=230000 op=W
+RESPONSE ps=245000 op=W
+CANCEL ps=250000
+TRANSACTION ps=660000 op=R
+RESPONSE ps=690000 op=R
+TRANSACTION ps=700000 op=W
+RESPONSE ps=730000 op=W
+TRANSACTION ps=740000 op=R
+RESPONSE ps=770000 op=R
+TRANSACTION ps=780000 op=W
+RESPONSE ps=810000 op=W
+TRANSACTION ps=820000 op=R
+RESPONSE ps=850000 op=R
+TRANSACTION ps=860000 op=W
+RESPONSE ps=890000 op=W
+TRANSACTION ps=900000 op=R
+RESPONSE ps=930000 op=R
+TRANSACTION ps=940000 op=W
+RESPONSE ps=970000 op=W
+TRANSACTION ps=1180000 op=R
+RESPONSE ps=1210000 op=R
+TRANSACTION ps=1220000 op=W
+RESPONSE ps=1250000 op=W
+TRANSACTION ps=1260000 op=R
+RESPONSE ps=1290000 op=R
+TRANSACTION ps=1300000 op=W
+RESPONSE ps=1330000 op=W
+TRANSACTION ps=1340000 op=R
+RESPONSE ps=1370000 op=R
+TRANSACTION ps=1380000 op=W
+RESPONSE ps=1410000 op=W
+TRANSACTION ps=1420000 op=R
+RESPONSE ps=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-write-after" classname="dma.cancel-adapter-write-after" time="0.00242368" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+RESPONSE ps=220000 op=R
+TRANSACTION ps=230000 op=W
+RESPONSE ps=230000 op=W
+TRANSACTION ps=250000 op=R
+CANCEL ps=250000
+RESPONSE ps=280000 op=R
+TRANSACTION ps=660000 op=R
+RESPONSE ps=690000 op=R
+TRANSACTION ps=700000 op=W
+RESPONSE ps=730000 op=W
+TRANSACTION ps=740000 op=R
+RESPONSE ps=770000 op=R
+TRANSACTION ps=780000 op=W
+RESPONSE ps=810000 op=W
+TRANSACTION ps=820000 op=R
+RESPONSE ps=850000 op=R
+TRANSACTION ps=860000 op=W
+RESPONSE ps=890000 op=W
+TRANSACTION ps=900000 op=R
+RESPONSE ps=930000 op=R
+TRANSACTION ps=940000 op=W
+RESPONSE ps=970000 op=W
+TRANSACTION ps=1180000 op=R
+RESPONSE ps=1210000 op=R
+TRANSACTION ps=1220000 op=W
+RESPONSE ps=1250000 op=W
+TRANSACTION ps=1260000 op=R
+RESPONSE ps=1290000 op=R
+TRANSACTION ps=1300000 op=W
+RESPONSE ps=1330000 op=W
+TRANSACTION ps=1340000 op=R
+RESPONSE ps=1370000 op=R
+TRANSACTION ps=1380000 op=W
+RESPONSE ps=14...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-final-before" classname="dma.cancel-adapter-final-before" time="0.00235703" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+RESPONSE ps=220000 op=R
+TRANSACTION ps=230000 op=W
+CANCEL ps=250000
+RESPONSE ps=255000 op=W
+TRANSACTION ps=660000 op=R
+RESPONSE ps=690000 op=R
+TRANSACTION ps=700000 op=W
+RESPONSE ps=730000 op=W
+TRANSACTION ps=740000 op=R
+RESPONSE ps=770000 op=R
+TRANSACTION ps=780000 op=W
+RESPONSE ps=810000 op=W
+TRANSACTION ps=820000 op=R
+RESPONSE ps=850000 op=R
+TRANSACTION ps=860000 op=W
+RESPONSE ps=890000 op=W
+TRANSACTION ps=900000 op=R
+RESPONSE ps=930000 op=R
+TRANSACTION ps=940000 op=W
+RESPONSE ps=970000 op=W
+TRANSACTION ps=1180000 op=R
+RESPONSE ps=1210000 op=R
+TRANSACTION ps=1220000 op=W
+RESPONSE ps=1250000 op=W
+TRANSACTION ps=1260000 op=R
+RESPONSE ps=1290000 op=R
+TRANSACTION ps=1300000 op=W
+RESPONSE ps=1330000 op=W
+TRANSACTION ps=1340000 op=R
+RESPONSE ps=1370000 op=R
+TRANSACTION ps=1380000 op=W
+RESPONSE ps=1410000 op=W
+TRANSACTION ps=1420000 op=R
+RESPONSE ps=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-final-coincident" classname="dma.cancel-adapter-final-coincident" time="0.00229645" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+RESPONSE ps=220000 op=R
+TRANSACTION ps=230000 op=W
+RESPONSE ps=245000 op=W
+CANCEL ps=250000
+TRANSACTION ps=660000 op=R
+RESPONSE ps=690000 op=R
+TRANSACTION ps=700000 op=W
+RESPONSE ps=730000 op=W
+TRANSACTION ps=740000 op=R
+RESPONSE ps=770000 op=R
+TRANSACTION ps=780000 op=W
+RESPONSE ps=810000 op=W
+TRANSACTION ps=820000 op=R
+RESPONSE ps=850000 op=R
+TRANSACTION ps=860000 op=W
+RESPONSE ps=890000 op=W
+TRANSACTION ps=900000 op=R
+RESPONSE ps=930000 op=R
+TRANSACTION ps=940000 op=W
+RESPONSE ps=970000 op=W
+TRANSACTION ps=1180000 op=R
+RESPONSE ps=1210000 op=R
+TRANSACTION ps=1220000 op=W
+RESPONSE ps=1250000 op=W
+TRANSACTION ps=1260000 op=R
+RESPONSE ps=1290000 op=R
+TRANSACTION ps=1300000 op=W
+RESPONSE ps=1330000 op=W
+TRANSACTION ps=1340000 op=R
+RESPONSE ps=1370000 op=R
+TRANSACTION ps=1380000 op=W
+RESPONSE ps=1410000 op=W
+TRANSACTION ps=1420000 op=R
+RESPONSE ps=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="dma.cancel-adapter-final-after" classname="dma.cancel-adapter-final-after" time="0.00239153" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+TRANSACTION ps=190000 op=R
+RESPONSE ps=220000 op=R
+TRANSACTION ps=230000 op=W
+RESPONSE ps=230000 op=W
+CANCEL ps=250000
+TRANSACTION ps=660000 op=R
+RESPONSE ps=690000 op=R
+TRANSACTION ps=700000 op=W
+RESPONSE ps=730000 op=W
+TRANSACTION ps=740000 op=R
+RESPONSE ps=770000 op=R
+TRANSACTION ps=780000 op=W
+RESPONSE ps=810000 op=W
+TRANSACTION ps=820000 op=R
+RESPONSE ps=850000 op=R
+TRANSACTION ps=860000 op=W
+RESPONSE ps=890000 op=W
+TRANSACTION ps=900000 op=R
+RESPONSE ps=930000 op=R
+TRANSACTION ps=940000 op=W
+RESPONSE ps=970000 op=W
+TRANSACTION ps=1180000 op=R
+RESPONSE ps=1210000 op=R
+TRANSACTION ps=1220000 op=W
+RESPONSE ps=1250000 op=W
+TRANSACTION ps=1260000 op=R
+RESPONSE ps=1290000 op=R
+TRANSACTION ps=1300000 op=W
+RESPONSE ps=1330000 op=W
+TRANSACTION ps=1340000 op=R
+RESPONSE ps=1370000 op=R
+TRANSACTION ps=1380000 op=W
+RESPONSE ps=1410000 op=W
+TRANSACTION ps=1420000 op=R
+RESPONSE ps=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+</testsuite>

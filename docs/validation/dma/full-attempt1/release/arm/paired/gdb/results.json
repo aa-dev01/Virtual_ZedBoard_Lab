@@ -1,0 +1,260 @@
+{
+  "case": "gdb",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "--arm",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/full-attempt1/release/arm/paired/gdb/sessions",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "resume"
+    ],
+    [
+      "gdb",
+      "-q",
+      "--nx",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/arm_generated/firmware.elf"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-release/vzlabctl",
+      "--socket",
+      "/tmp/vzac-37r2e7td/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": "status",
+      "wall_ms": 3.388392,
+      "returncode": 0
+    },
+    {
+      "command": "resume",
+      "wall_ms": 3.224489,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 4.864639,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.291056,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.609189,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 2.212511,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.014076,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.840831,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 2.957651,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.277821,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.156719,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 2.097206,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.839351,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.228948,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 2.732958,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.217847,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.109607,
+      "returncode": 0
+    },
+    {
+      "command": "restart",
+      "wall_ms": 53.921596,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.145154,
+      "returncode": 0
+    },
+    {
+      "command": "shutdown",
+      "wall_ms": 4.051513,
+      "returncode": 0
+    },
+    {
+      "command": "stop",
+      "wall_ms": 2.567924,
+      "returncode": 0
+    }
+  ],
+  "observed_pids": [
+    12485,
+    12493,
+    12522,
+    12526
+  ],
+  "passed": true
+}

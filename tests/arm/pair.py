@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Production supervisor/worker/QEMU lifecycle and direct GDB halt checks."""
-import argparse,json,os,re,signal,subprocess,tempfile,time
+import argparse,json,os,re,signal,subprocess,tempfile,time,sys
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'tests/control'))
+from resources import quiescent_fds,no_fd_growth
 def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--case',choices=['firmware','lifecycle','gdb'],required=True);a=p.parse_args()
     b=a.build.resolve();out=(Path(os.environ['VZLAB_ARM_TEST_OUTPUT'])/'paired'/a.case if os.getenv('VZLAB_ARM_TEST_OUTPUT') else b/'arm-pair-tests'/a.case);out.mkdir(parents=True,exist_ok=True);commands=[];measurements=[]
@@ -35,7 +36,7 @@ def main():
             return meta
         try:
             wait_ready();meta,text=status();assert meta['mode']==1 and meta['state']==1
-            baseline_fds=len(list(Path(f'/proc/{supervisor.pid}/fd').iterdir()))
+            baseline_fds=quiescent_fds(supervisor.pid,sock)
             if a.case=='firmware':
                 results=[]
                 for run in range(3):
@@ -56,7 +57,7 @@ def main():
                     paused,text=status();time.sleep(.005);later,_=status();assert paused['time_ps']==later['time_ps']
                     _,rc=control('step',ok=False);assert rc==1,'ARM step must explicitly reject'
                     meta=restart(paused)
-                    fds=len(list(Path(f'/proc/{supervisor.pid}/fd').iterdir()));assert fds<=baseline_fds+2,(baseline_fds,fds)
+                    fds=no_fd_growth(supervisor.pid,sock,baseline_fds)
                     children=Path(f'/proc/{supervisor.pid}/task/{supervisor.pid}/children').read_text().split();assert len(children)==2,children
                 # Confirm control service while the real transport peer is stopped,
                 # including owner-side pause and a subsequent whole restart.

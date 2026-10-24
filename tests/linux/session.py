@@ -2,6 +2,11 @@
 import hashlib,json,os,re,subprocess,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
+def complete_console(text):
+    """A UART read/file append can end at any byte, including inside a verdict."""
+    end=text.rfind('\n')
+    return text[:end+1] if end>=0 else ''
+
 class Session:
     def __init__(self,build,out,extra=()):
         self.build=Path(build).resolve();self.out=Path(out).resolve()
@@ -38,7 +43,7 @@ class Session:
         generation=self.status()[0]['generation'];self.control('resume');start=time.monotonic();end=start+timeout
         while time.monotonic()<end:
             # Latest boot must be checked alone after a cold restart.
-            path=self.out/'sessions'/str(generation)/'uart.log';text=path.read_text()if path.exists()else''
+            path=self.out/'sessions'/str(generation)/'uart.log';text=complete_console(path.read_text())if path.exists()else''
             if expect and 'VZLAB FAIL LINUX-UIO'in text:
                 assert '"assertion":"'+expect+'"'in text,text[-2000:];return time.monotonic()-start
             if 'VZLAB PASS LINUX-UIO'in text:

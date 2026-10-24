@@ -1,0 +1,14 @@
+qemu_started pid=78114 generation=3346888962451074210 gdb="/tmp/vzarm-XOUy4r/gdb"
+worker_spawned pid=78118 generation=3346888962451074210
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=78118 generation=3346888962451074210
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792836878, "microseconds": 180915}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+worker_exit pid=78118 wait_status=0
+qemu_reaped pid=78114 wait_status=0

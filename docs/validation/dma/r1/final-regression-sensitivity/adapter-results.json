@@ -1,0 +1,124 @@
+{
+  "author_execution": true,
+  "model": "reviewed native DSO",
+  "sha256": "98e02f5e9cf26efebf6315e9a46ee71a42380cba454722d3e3866258081a2a21",
+  "runs": [
+    {
+      "case": "read-before",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "read-before"
+      ],
+      "returncode": 0,
+      "specific_later_admission_detected": false,
+      "final_outcome_detected": false
+    },
+    {
+      "case": "read-coincident",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "read-coincident"
+      ],
+      "returncode": 1,
+      "specific_later_admission_detected": true,
+      "final_outcome_detected": false
+    },
+    {
+      "case": "read-after",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "read-after"
+      ],
+      "returncode": 0,
+      "specific_later_admission_detected": false,
+      "final_outcome_detected": false
+    },
+    {
+      "case": "write-before",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "write-before"
+      ],
+      "returncode": 0,
+      "specific_later_admission_detected": false,
+      "final_outcome_detected": false
+    },
+    {
+      "case": "write-coincident",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "write-coincident"
+      ],
+      "returncode": 1,
+      "specific_later_admission_detected": true,
+      "final_outcome_detected": false
+    },
+    {
+      "case": "write-after",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "write-after"
+      ],
+      "returncode": 0,
+      "specific_later_admission_detected": false,
+      "final_outcome_detected": false
+    },
+    {
+      "case": "final-before",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "final-before"
+      ],
+      "returncode": 0,
+      "specific_later_admission_detected": false,
+      "final_outcome_detected": false
+    },
+    {
+      "case": "final-coincident",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "final-coincident"
+      ],
+      "returncode": 1,
+      "specific_later_admission_detected": false,
+      "final_outcome_detected": true
+    },
+    {
+      "case": "final-after",
+      "command": [
+        "timeout",
+        "10s",
+        "build/dma-r1-reviewed/cancel-adapter-final-oracle",
+        "build/dma-r1-reviewed/vzlab_dma_native.so",
+        "final-after"
+      ],
+      "returncode": 0,
+      "specific_later_admission_detected": false,
+      "final_outcome_detected": false
+    }
+  ]
+}

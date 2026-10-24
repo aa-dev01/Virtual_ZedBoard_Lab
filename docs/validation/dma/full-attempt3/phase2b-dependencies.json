@@ -1,0 +1,65 @@
+{
+  "lock_sha256": "51604965c52bb9b8bc83239c4b0fb4171075432221be57fa96e3e16f2583b723",
+  "configuration_sha256": "2ae60e921505a200e6f97f6cad868bf92a280d7216daccc4620fbf01b94ae153",
+  "kernel_source": {
+    "files": 86698,
+    "sha256": "b8f242c93a1be99b548aa64c514e23ff19ff89907896779ae1c03ee5f4090029"
+  },
+  "toolchain_source": {
+    "files": 3538,
+    "sha256": "d3faf77f4a091a0a8c9fce003e3430c0702f6e9c30dd4dc33f18d4383c48039e"
+  },
+  "toolchain_build_inputs": {
+    "files": 2097,
+    "sha256": "2555ffa88f57506bb20d71b05d086e3fe6bd314c47eda36885b8ff06fb940af5"
+  },
+  "compiler": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-gcc",
+  "compiler_sha256": {
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-gcc": "39f32eef2b7bae292f0421a23979efb70cba60a1bb97804c0307c442f2d82d08",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/../libexec/gcc/arm-buildroot-linux-musleabihf/14.3.0/cc1": "c26f81be0f7eae41cc7e0da69eb448f1c4a833eb0b3cccdc5a60c2e14c17f306",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-as": "eaa59947a76d153581d0b6d6e21da6364cc4bd72fb3e3e85051d2be3ff35403e",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-ld": "eb6bed2b612076a73e9358bfeea31f2ae00462d881ade581419d29e8fba4e2e9"
+  },
+  "compiler_version": "arm-buildroot-linux-musleabihf-gcc.br_real (Buildroot 2021.11-18033-g83947c7bb6) 14.3.0",
+  "commands": [
+    [
+      "make",
+      "-C",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/kernel",
+      "O=/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/build-kernel",
+      "allnoconfig"
+    ],
+    [
+      "make",
+      "-C",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/kernel",
+      "O=/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/build-kernel",
+      "clean"
+    ],
+    [
+      "make",
+      "-C",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/kernel",
+      "O=/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/build-kernel",
+      "-j6",
+      "Image"
+    ]
+  ],
+  "environment": {
+    "ARCH": "arm",
+    "CROSS_COMPILE": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-",
+    "KCONFIG_ALLCONFIG": "/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/linux/kernel.config",
+    "KBUILD_BUILD_TIMESTAMP": "2024-11-18 00:00:00 +0000",
+    "KBUILD_BUILD_USER": "vzlab",
+    "KBUILD_BUILD_HOST": "reproducible",
+    "KBUILD_BUILD_VERSION": "1",
+    "SOURCE_DATE_EPOCH": "1731888000"
+  },
+  "toolchain_readme": "armv7-eabihf--musl--stable-2025.08-1\n\nThis is a toolchain provided by the https://toolchains.bootlin.com/\nservice. This toolchain was built using Buildroot.\n\nThe complete source code for all components of the toolchain can be\nfound at http://toolchains.bootlin.com/downloads/releases/sources/.\n\nThe complete license text of all components of the toolchain can be\nfound at http://toolchains.bootlin.com/downloads/releases/licenses/.\n\nThis toolchain is based on:\n\n    gcc                  version     14.3.0\n    binutils             version     2.43.1\n    gdb                  version       15.2\n    musl                 version      1.2.5\n\nFor those who would like to reproduce the toolchain, you can just\nfollow these steps:\n\n    git clone https://github.com/bootlin/buildroot-toolchains.git buildroot\n    cd buildroot\n    git checkout toolchains.bootlin.com-2025.08.1\n\n    curl http://toolchains.bootlin.com/downloads/releases/toolchains/armv7-eabihf/build_fragments/armv7-eabihf--musl--stable-2025.08-1.defconfig > .config\n    make olddefconfig\n    make\n    make sdk\n",
+  "toolchain_buildroot_config": "BR2_arm=y\nBR2_cortex_a9=y\nBR2_ARM_CPU_ARMV7A=y\nBR2_ARM_ENABLE_VFP=y\nBR2_ARM_EABIHF=y\nBR2_TOOLCHAIN_BUILDROOT_MUSL=y\nBR2_KERNEL_HEADERS_5_4=y\nBR2_TOOLCHAIN_BUILDROOT_CXX=y\nBR2_INIT_NONE=y\nBR2_SYSTEM_BIN_SH_NONE=y\n# BR2_PACKAGE_BUSYBOX is not set\n# BR2_TARGET_ROOTFS_TAR is not set\nBR2_PACKAGE_HOST_GDB=y\nBR2_PACKAGE_HOST_GDB_TUI=y\nBR2_PACKAGE_HOST_GDB_PYTHON3=y\nBR2_PACKAGE_GDB=y\nBR2_GCC_ENABLE_OPENMP=y\n",
+  "artifact_sha256": {
+    "install/kernel.config": "d9a776f659f0d179b7823fddd32b9c58e1a61f4830a3817eff3376cfdef3513e",
+    "install/vmlinux": "2a300b6d72988c4853b05bb02629738ed4b8af8f796c29c8e62d058f5f0f1513",
+    "install/Image": "fe4c787416bab2abb6da7a7b7489764688b054317bc972f73ecd62795f909e17"
+  }
+}

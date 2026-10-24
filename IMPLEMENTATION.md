@@ -45,8 +45,10 @@ slice follows [PHASE2B.md](docs/PHASE2B.md) on its own feature branch.
 It now boots a pinned UP Linux kernel/initramfs and static musl PID1 through the
 real UIO/Remote-Port/VHDL path. [Phase 2B author results](docs/PHASE2B_RESULTS.md)
 record 138/138 per full profile, separate PL-only 91/91, real Linux bench/GDB/
-lifecycle checks and artifact provenance. PR #5 remains unmerged for independent
-review; the Phase 2B results do not expand the finite board/HDL or timing claims.
+lifecycle checks and artifact provenance. PR #5 merged approved `212b6d9` as
+`3b2b8d3859e44fc624728bae76fb0f28e7ac995d`; independent re-review closed F1/F2.
+No tests were rerun merely to merge; suites/display remain author evidence.
+The Phase 2B results do not expand the finite board/HDL or timing claims.
 The `5dd65a7` independent audit found two P2 console/debugger qualification
 defects beyond its 148 matching hashes and 95 passing selected regressions.
 [Phase 2B hardening](docs/PHASE2B_HARDENING.md) supersedes the original Linux
@@ -57,3 +59,26 @@ The independent review of `79ee547` requested three control fixes; their
 follow-up, 130-test suites, focused ASan and paired/GUI revalidation are recorded
 in [PHASE2A_HARDENING.md](docs/PHASE2A_HARDENING.md). Review the new PR head;
 the original source review does not approve later commits.
+
+Phase 2C is the optional managed-DDR DMA slice on `feat/managed-pl-dma`, from
+`3b2b8d3859e44fc624728bae76fb0f28e7ac995d`, in PR #7. Compiled project VHDL
+owns each read/data-latch/write sequence; the trusted adapter bounds complete
+DDR ranges and uses the pinned non-posted Remote-Port memory service. A built-in
+Linux DMA-API driver owns coherent buffers through completion and readback.
+[PHASE2C.md](docs/PHASE2C.md) defines reset, ordering, pause, peer loss, direct
+GDB and cold restart, plus exact build/control commands. Fresh full
+Debug/Release/UBSan pass **169/169** each, preserving all 144 previous names; separate PL-only passes 91/91. Actual DMA display/direct-GDB passes in
+each profile. [Phase 2C author results](docs/PHASE2C_RESULTS.md) bind 188
+implementation hashes, artifacts, measured rates and retained attempts. These
+results do not add HP/AXI/cache or ARM timing fidelity claims. The new PR stays
+unmerged for independent review.
+
+Independent PR #7 R1 review found a cancellation race at response boundaries.
+[PHASE2C_R1.md](docs/PHASE2C_R1.md) records the unchanged production reproduction,
+same-edge RTL correction, request withdrawal and new boundary tests. The previous
+169-test author result does not qualify this previously untested cancellation
+case. Fresh correction suites pass **180/180** in Debug/Release/UBSan, retaining
+all 169 reviewed names; PL-only passes 91/91, and genuine-GDB/actual-display
+workflows pass in all three DMA profiles. The 190 implementation hashes and
+artifact identities are in the R1 report. The PR remains unmerged for
+independent re-review.

@@ -1,0 +1,8 @@
+0xc0106fec in cdns_uart_console_putchar ()
+
+Breakpoint -1, 0xc0118ad0 in lab_dma_started ()
+pc             0xc0118ad0          0xc0118ad0 <lab_dma_started>
+cpsr           0x60000013          1610612755
+=> 0xc0118ad0 <lab_dma_started>:	nop	{0}
+VZLAB_LINUX_GDB_HALTED {"nonce": "61dd34548fc54176afa50bb72d65de65", "stopped": true, "connection": "remote", "pc": 3222375120, "cpsr": 1610612755, "instruction": {"addr": 3222375120, "asm": "nop\t{0}", "length": 4}, "thread": 1}
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

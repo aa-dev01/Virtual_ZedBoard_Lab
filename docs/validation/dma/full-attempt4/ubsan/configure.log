@@ -1,0 +1,8 @@
+$ cmake -S /home/abdullah/projects/Virtual_ZedBoard_Lab -B /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DVZLAB_VHDL=ON -DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_DMA=ON -DVZLAB_BENCH=ON -DVZLAB_UBSAN=ON
+Pinned patched ARM dependencies and compiler verified
+PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned optional DMA kernel/driver
+-- Configuring done (37.0s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan

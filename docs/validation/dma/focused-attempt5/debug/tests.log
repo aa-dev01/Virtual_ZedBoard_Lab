@@ -1,0 +1,46 @@
+$ ctest --test-dir /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug -j3 --output-on-failure --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/focused-attempt5/debug/tests.xml -R ^dma\.
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug
+      Start 161: dma.lifecycle
+      Start 162: dma.gdb
+      Start 159: dma.linux
+ 1/20 Test #159: dma.linux ........................   Passed   15.85 sec
+      Start 164: dma.build-provenance
+ 2/20 Test #164: dma.build-provenance .............   Passed    0.81 sec
+      Start 160: dma.managed
+ 3/20 Test #160: dma.managed ......................   Passed    0.53 sec
+      Start 156: dma.vhdl-corrupt
+ 4/20 Test #156: dma.vhdl-corrupt .................   Passed    0.44 sec
+      Start 155: dma.vhdl-premature
+ 5/20 Test #155: dma.vhdl-premature ...............   Passed    0.43 sec
+      Start 154: dma.vhdl-native
+ 6/20 Test #154: dma.vhdl-native ..................   Passed    0.45 sec
+      Start 158: dma.detect-bypass
+ 7/20 Test #158: dma.detect-bypass ................   Passed    0.03 sec
+      Start 152: dma.detect-premature
+ 8/20 Test #152: dma.detect-premature .............   Passed    0.03 sec
+      Start 153: dma.detect-corrupt
+ 9/20 Test #153: dma.detect-corrupt ...............   Passed    0.03 sec
+      Start 145: dma.adapter-copy
+10/20 Test #145: dma.adapter-copy .................   Passed    0.02 sec
+      Start 157: dma.adapter-forbidden
+11/20 Test #157: dma.adapter-forbidden ............   Passed    0.00 sec
+      Start 146: dma.adapter-range
+12/20 Test #146: dma.adapter-range ................   Passed    0.01 sec
+      Start 163: dma.range-boundaries
+13/20 Test #163: dma.range-boundaries .............   Passed    0.00 sec
+      Start 147: dma.adapter-error
+14/20 Test #147: dma.adapter-error ................   Passed    0.00 sec
+      Start 149: dma.adapter-cancel
+15/20 Test #149: dma.adapter-cancel ...............   Passed    0.00 sec
+      Start 150: dma.adapter-reset-read
+16/20 Test #150: dma.adapter-reset-read ...........   Passed    0.00 sec
+      Start 151: dma.adapter-reset-write
+17/20 Test #151: dma.adapter-reset-write ..........   Passed    0.00 sec
+      Start 148: dma.adapter-error-read
+18/20 Test #148: dma.adapter-error-read ...........   Passed    0.00 sec
+19/20 Test #162: dma.gdb ..........................   Passed   28.34 sec
+20/20 Test #161: dma.lifecycle ....................   Passed   75.42 sec
+
+100% tests passed, 0 tests failed out of 20
+
+Total Test time (real) =  75.42 sec

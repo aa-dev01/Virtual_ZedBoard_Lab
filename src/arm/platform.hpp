@@ -13,6 +13,12 @@ using namespace sc_dt;
 #include "arm/model_abi.h"
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <poll.h>
+#ifdef VZLAB_DMA_ENABLED
+#include "dma/engine.hpp"
+#include "remote-port-tlm-memory-slave.h"
+#endif
 
 namespace vzlab::arm {
 class Endpoint : public remoteport_tlm {
@@ -20,14 +26,22 @@ public:
     sc_event ready;
     bool waiting{},writing{};
     int socket;
+    short poll_events() const {return (reading_wait_?POLLIN:0)|(writing_wait_?POLLOUT:0);}
     Endpoint(sc_module_name name,int fd):remoteport_tlm(name,fd,nullptr),socket(fd){}
     ssize_t rp_read(void*,size_t) override;
     ssize_t rp_write(const void*,size_t) override;
+private:
+    bool reading_wait_{},writing_wait_{};
+    sc_mutex send_lock_;
+    void refresh(){waiting=reading_wait_||writing_wait_;writing=writing_wait_;}
 };
 struct Router : sc_module {
     tlm_utils::simple_target_socket<Router> target{"target"};
     tlm_utils::simple_initiator_socket<Router> initiator{"initiator"};
     std::ofstream* log{};
+    tlm_utils::simple_initiator_socket_optional<Router> dma_initiator{"dma_initiator"};
+    bool dma_enabled{};
+    uint64_t dma_base{},dma_span{};
     uint64_t transactions{};
     uint64_t trace_dropped{};
     explicit Router(sc_module_name name):sc_module(name){target.register_b_transport(this,&Router::transport);}
@@ -42,16 +56,20 @@ public:
     tlm2axilite_bridge<32,32> bridge{"gp0_axilite",false};
     Endpoint rp;
     remoteport_tlm_memory_master gp0{"gp0"};
-    remoteport_tlm_wires irq_wires{"irqf2p",1,0},reset_wires{"fabric_resets",0,17};
+    remoteport_tlm_wires irq_wires,reset_wires{"fabric_resets",0,17};
     Router router{"decode"};
     sc_signal<bool> irq{"rtl_irq"};
     sc_signal<sc_bv<8>> switches{"switches"};
     sc_signal<sc_bv<5>> buttons{"buttons"};
+    #ifdef VZLAB_DMA_ENABLED
+    std::unique_ptr<vzlab::dma::Engine> dma;
+    std::unique_ptr<remoteport_tlm_memory_slave> ddr;
+#endif
     vzlab_arm_values values{};
     bool reset_observed{},release_observed{};
     uint64_t evaluations{};
     SC_HAS_PROCESS(Platform);
-    Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1);
+    Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1,const std::filesystem::path& dma_model={});
     ~Platform();
 private:
     void evaluate();

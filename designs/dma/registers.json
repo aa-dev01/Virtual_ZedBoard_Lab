@@ -1,0 +1,31 @@
+{
+  "base": 1136721920,
+  "span": 4096,
+  "id": 1447316785,
+  "ddr_end": 134217728,
+  "max_length": 1024,
+  "registers": {
+    "ID": 0,
+    "SRC": 4,
+    "DST": 8,
+    "LENGTH": 12,
+    "COMMAND": 16,
+    "STATUS": 20,
+    "BYTES": 24,
+    "TAG": 28,
+    "IRQ_ENABLE": 32,
+    "IRQ_ACK": 36,
+    "ERROR": 40
+  },
+  "constants": {
+    "START": 1,
+    "CANCEL": 2,
+    "BUSY": 1,
+    "DONE": 2,
+    "FAILED": 4,
+    "CANCELLED": 8,
+    "ADAPTER_ACTIVE": 16,
+    "ERR_RANGE": 1,
+    "ERR_TRANSPORT": 2
+  }
+}

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Linux peer loss/restart and real direct GDB halt, without an RSP proxy."""
-import argparse,json,os,re,signal,subprocess,time
+import argparse,json,os,re,signal,subprocess,time,sys
 from pathlib import Path
 from session import Session,ROOT
 from debugger import GdbHalt
+sys.path.insert(0,str(ROOT/'tests/control'))
+from resources import quiescent_fds,no_fd_growth
 def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--case',choices=['lifecycle','gdb'],required=True);a=p.parse_args();b=a.build.resolve()
     out=(Path(os.environ['VZLAB_LINUX_TEST_OUTPUT'])/a.case if os.getenv('VZLAB_LINUX_TEST_OUTPUT')else b/'linux-tests'/a.case);boots=[];observed=set();gdb=None
@@ -16,11 +18,11 @@ def main():
             assert values[16]==values[17]==values[18]==0,'pending inputs replayed into cold guest'
             boots.append(s.boot());return current()[0]
         try:
-            boots.append(s.boot());meta,_=current();fd_baseline=len(list(Path(f'/proc/{s.process.pid}/fd').iterdir()))
+            boots.append(s.boot());meta,_=current();fd_baseline=quiescent_fds(s.process.pid,s.socket)
             if a.case=='lifecycle':
                 for n in range(2):
                     s.control('inputs',123,7);s.control('pause');paused,_=current();time.sleep(.02);assert current()[0]['time_ps']==paused['time_ps'];meta=restart(meta)
-                    assert len(list(Path(f'/proc/{s.process.pid}/fd').iterdir()))<=fd_baseline+2
+                    no_fd_growth(s.process.pid,s.socket,fd_baseline)
                 for peer in('qemu','worker'):
                     cmd=[str(b/'vzlab-arm-pending'),s.socket,peer];s.commands.append(cmd);r=subprocess.run(cmd,capture_output=True,text=True,timeout=8)
                     (s.out/('pending-'+peer+'.log')).write_text(r.stdout+r.stderr);assert r.returncode==0,r.stdout+r.stderr
