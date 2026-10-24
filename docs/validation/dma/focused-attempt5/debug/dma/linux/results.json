@@ -1,0 +1,111 @@
+{
+  "author_execution": true,
+  "transfers": [
+    {
+      "bytes": 4,
+      "tag": 3254779904,
+      "irqs": 1,
+      "guest_ns": 5100
+    },
+    {
+      "bytes": 16,
+      "tag": 3254779905,
+      "irqs": 2,
+      "guest_ns": 9570
+    },
+    {
+      "bytes": 64,
+      "tag": 3254779906,
+      "irqs": 3,
+      "guest_ns": 33570
+    },
+    {
+      "bytes": 256,
+      "tag": 3254779907,
+      "irqs": 4,
+      "guest_ns": 129570
+    },
+    {
+      "bytes": 1024,
+      "tag": 3254779908,
+      "irqs": 5,
+      "guest_ns": 513570
+    },
+    {
+      "bytes": 4,
+      "tag": 3254779909,
+      "irqs": 6,
+      "guest_ns": 3560
+    },
+    {
+      "bytes": 16,
+      "tag": 3254779910,
+      "irqs": 7,
+      "guest_ns": 9570
+    },
+    {
+      "bytes": 64,
+      "tag": 3254779911,
+      "irqs": 8,
+      "guest_ns": 33570
+    },
+    {
+      "bytes": 256,
+      "tag": 3254779912,
+      "irqs": 9,
+      "guest_ns": 129570
+    },
+    {
+      "bytes": 1024,
+      "tag": 3254779913,
+      "irqs": 10,
+      "guest_ns": 513600
+    },
+    {
+      "bytes": 4,
+      "tag": 3254779914,
+      "irqs": 11,
+      "guest_ns": 4570
+    },
+    {
+      "bytes": 16,
+      "tag": 3254779915,
+      "irqs": 12,
+      "guest_ns": 9570
+    },
+    {
+      "bytes": 64,
+      "tag": 3254779916,
+      "irqs": 13,
+      "guest_ns": 33570
+    },
+    {
+      "bytes": 256,
+      "tag": 3254779917,
+      "irqs": 14,
+      "guest_ns": 129570
+    },
+    {
+      "bytes": 1024,
+      "tag": 3254779918,
+      "irqs": 15,
+      "guest_ns": 513570
+    }
+  ],
+  "managed_beats": 2046,
+  "compared_destination_bytes": 61440,
+  "source_guard_bytes": 61440,
+  "payload_bytes": 4092,
+  "boot_and_test_wall_seconds": 15.745323620001727,
+  "boot_inclusive_bytes_per_wall_second": 259.8866875496809,
+  "dma_phase_wall_seconds_bounds": [
+    2.202625303005334,
+    2.2235522880000644
+  ],
+  "dma_phase_bytes_per_wall_second_bounds": [
+    1840.2985268587852,
+    1857.7830711454833
+  ],
+  "guest_transfer_ns": 2072100,
+  "timing_limits": "Boot-inclusive rate includes Linux/UIO; DMA-phase rate includes driver/ioctl/buffer setup and is bounded by 10ms console polling. Guest monotonic time is approximate co-simulation time. No hardware bandwidth claim."
+}

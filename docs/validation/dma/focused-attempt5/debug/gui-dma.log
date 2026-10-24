@@ -1,0 +1,9 @@
+$ python3 scripts/validate_dma_gui.py --build /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-debug --output /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/focused-attempt5/debug/gui-dma
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/validate_dma_gui.py", line 37, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/validate_dma_gui.py", line 27, in main
+    assert expected in text,(expected,text)
+           ^^^^^^^^^^^^^^^^
+AssertionError: ('DMA GUI PASS', 'Dropped Escape call with ulEscapeCode : 0x03007703\nSDL driver=x11\nOpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)\nOpenGL version=4.6 (Core Profile) Mesa 26.2.5\n')

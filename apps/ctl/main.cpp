@@ -48,6 +48,7 @@ int main(int argc,char** argv) {
                 "vzlabctl [--socket PATH] --linux|--dma [--arm-evidence DIR] serve\n"
                 "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
         }
+        if(!arm.dma_model.empty() && !arm.dma_profile)throw vzlab::ipc::Error("--dma-model requires --dma");
         if(arguments[0]=="serve") {
             if(arm.enabled) {
 #ifdef VZLAB_ARM_ENABLED

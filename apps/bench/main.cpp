@@ -91,7 +91,7 @@ public:
         auto& io=ImGui::GetIO(); ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(io.DisplaySize);
         ImGui::Begin("Engineering bench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
         ImGui::TextUnformatted("VIRTUAL ZEDBOARD LAB"); ImGui::SameLine();
-        ImGui::TextDisabled("%s",linux_guest?"  /  ARM + PL  /  single-core Linux UIO":arm?"  /  ARM + PL":"  /  Native engineering bench  /  PL-only");
+        ImGui::TextDisabled("%s",snapshot_.mode==2?"  /  ARM + PL  /  single-core Linux DMA":linux_guest?"  /  ARM + PL  /  single-core Linux UIO":arm?"  /  ARM + PL":"  /  Native engineering bench  /  PL-only");
         ImGui::Separator();
         const char* state=!client_?"DISCONNECTED":!has_snapshot_?"CONNECTING":snapshot_.state==State::faulted?"FAULTED":snapshot_.state==State::exited?"WORKER EXITED":!snapshot_.boundary?"CONNECTING":snapshot_.state==State::running?"RUNNING":"PAUSED";
         ImGui::TextColored(live()?ImVec4(.3f,.85f,.65f,1):ImVec4(1,.65f,.3f,1),"%s",state);
@@ -116,7 +116,7 @@ public:
             draw->AddCircle({pos.x+28,pos.y+20},15,IM_COL32(110,130,140,255),32,1);
             draw->AddText({pos.x+12,pos.y+43},IM_COL32(190,205,210,255),("LD"+std::to_string(n)).c_str());
         }
-        ImGui::TextDisabled("%s",linux_guest?"LEDs = GPIO written by Linux PID1 through UIO and the real RTL.":arm?"LEDs = real AXI peripheral GPIO[7:0], written by ARM firmware.":"LEDs = switches XOR debounced count; BTN1 selects the free counter.");
+        ImGui::TextDisabled("%s",snapshot_.mode==2?"  /  ARM + PL  /  single-core Linux DMA":linux_guest?"LEDs = GPIO written by Linux PID1 through UIO and the real RTL.":arm?"LEDs = real AXI peripheral GPIO[7:0], written by ARM firmware.":"LEDs = switches XOR debounced count; BTN1 selects the free counter.");
         ImGui::Spacing(); ImGui::SeparatorText("Eight slide switches  /  keys 1-8");
         ImGui::BeginDisabled(!live());
         for(int n=7;n>=0;--n) {
@@ -259,7 +259,8 @@ private:
         return false;
     }
     bool dma_smoke(SDL_Window* window) {
-        if(frame_wait_){--frame_wait_;return true;}
+        if(monotonic_ns()-smoke_start_>210000000000ULL)throw Error("DMA GUI smoke deadline stage="+std::to_string(stage_));
+        if(frame_wait_){--frame_wait_;return false;}
         const bool ready=has_snapshot_ && controls_.queue.empty();
         const bool pass=std::string(snapshot_.diagnostic).find("VZLAB PASS LINUX-UIO")!=std::string::npos;
         switch(stage_){
@@ -274,9 +275,9 @@ private:
             case 8:if(ready&&live()&&snapshot_.generation!=old_generation_){require(!snapshot_.signals[19].bits&&!snapshot_.signals[20].bits&&!snapshot_.signals[16].bits,"no DMA/input replay into replacement");key(window,SDLK_F5);++stage_;}break;
             case 9:if(ready&&pass){log("fresh DMA generation PASS after peer loss");screenshot_="dma-reboot-pass";key(window,SDLK_F10);++stage_;}break;
             case 10:if(ready&&snapshot_.state==State::exited){log("DMA GUI PASS frames="+std::to_string(frames_)+" max_frame_gap_ns="+std::to_string(max_gap_));screenshot_="dma-shutdown";++stage_;frame_wait_=2;}break;
-            case 11:if(!frame_wait_)return false;break;
+            case 11:if(!frame_wait_)return true;break;
         }
-        return true;
+        return false;
     }
     bool arm_smoke(SDL_Window* window) {
         if(monotonic_ns()-smoke_start_>45000000000ULL)throw Error("ARM GUI smoke timeout stage="+std::to_string(stage_));

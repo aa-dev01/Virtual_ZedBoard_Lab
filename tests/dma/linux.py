@@ -32,7 +32,15 @@ def main():
   for r,w in zip(beats[::2],beats[1::2]):
    assert r[2]=='R' and w[2]=='W' and r[:2]==w[:2] and r[4]==w[4] and not r[5] and not w[5],'real read/write data correlation'
    assert r[3]+4<=0x08000000 and w[3]+4<=0x08000000 and r[3]!=w[3],'managed DDR addresses'
-  result=dict(author_execution=True,transfers=transfers,managed_beats=len(beats),compared_destination_bytes=15*4096,source_guard_bytes=15*4096,
+  qemu='\n'.join(f.read_text()for f in(s.out/'sessions').glob('*/qemu.log'))
+  receipts=[(int(q),int(pl),int(level))for q,pl,level in re.findall(r'VZLAB_IRQ_RECEIPT qemu_ns=(\d+) raw_qemu_ns=\d+ pl_ns=(\d+) dev=9 line=1 level=([01])',qemu)]
+  assert len(receipts)==30 and [x[2]for x in receipts]==[1,0]*15,'actual DMA GIC input assertion/deassertion and rearm'
+  terminals=[tuple(map(int,x))for x in re.findall(r'DMA_TERMINAL ps=(\d+) tag=(\d+) outcome=2 bytes=(\d+)',bus)]
+  final_writes={int(tag):int(ps)for ps,tag in re.findall(r'DMA ps=(\d+) tag=(\d+) offset=\d+ op=W[^\n]*error=0',bus)}
+  assert len(terminals)==15
+  for (ps,tag,n),(_,irq_pl,_)in zip(terminals,receipts[::2]):
+   assert final_writes[tag]<=ps<=irq_pl*1000,'success/IRQ preceded required successful final write response'
+  result=dict(author_execution=True,irq_receipts_qemu_ns_pl_ns_level=receipts,rtl_terminal_ps_tag_bytes=terminals,transfers=transfers,managed_beats=len(beats),compared_destination_bytes=15*4096,source_guard_bytes=15*4096,
     payload_bytes=sum(x['bytes']for x in transfers),boot_and_test_wall_seconds=elapsed,boot_inclusive_bytes_per_wall_second=sum(x['bytes']for x in transfers)/elapsed,
     dma_phase_wall_seconds_bounds=[phase_low,phase_high],dma_phase_bytes_per_wall_second_bounds=[4092/phase_high,4092/phase_low if phase_low else None],guest_transfer_ns=sum(x['guest_ns']for x in transfers),timing_limits='Boot-inclusive rate includes Linux/UIO; DMA-phase rate includes driver/ioctl/buffer setup and is bounded by 10ms console polling. Guest monotonic time is approximate co-simulation time. No hardware bandwidth claim.')
  (s.out/'results.json').write_text(json.dumps(result,indent=2)+'\n');print('PASS real managed DDR DMA',len(transfers),'jobs',len(beats),'bus beats')

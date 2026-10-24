@@ -105,3 +105,86 @@ The negative managed-transport hardware DT deliberately leaves DDR
 0x07000000..0x07001000 unmapped; separate bare-metal test firmware checks the
 actual QEMU decode error, recovery, last allowed word and fabric reset while
 DMA is pending. It is a qualification fixture, not the Linux hardware DT.
+
+## Exact path and limits
+
+ID is `0x56444d31` (interface1). The new path is the pinned SystemC
+`remoteport_tlm_memory_slave` target socket and QEMU `remote-port-memory-slave`.
+It is not the GP0 TLM-to-AXI-Lite bridge. The adapter accepts only an aligned,
+non-posted, four-byte transaction with no byte enables, bursts, ATS or DMI.
+The selected QEMU handler runs under its asserted BQL context and finishes
+`dma_memory_rw_attr` before sending its response. Ordinary RAM success and an
+actual unmapped-memory decode error are exercised. Other QEMU memory targets,
+combined MemTxResult flags, OCM, IOMMUs and cache/ACP behavior are outside this
+finite profile; no general Remote-Port qualification is claimed. No new QEMU
+or libsystemctlm-soc patch is needed; the five pinned Phase 2A patches remain.
+The host decode and trusted range check use the generated register constants.
+
+A successful write response is counted independently before the RTL consumes it.
+A premature DONE (including DONE while BUSY), incomplete byte count or omitted
+successful responses faults the worker; the monitor does not repair bad RTL.
+The VHDL corrupt-data variant is additionally rejected by real Linux's whole
+buffer assertion. Aperture bypass exists only in a separate negative-control
+executable: its independent backend assertion catches a forbidden request.
+The production guard has no run-time bypass flag.
+
+Reset clears the RTL descriptor and IRQ. A host ledger records each accepted
+job's success/error/cancellation exactly once, including reset between beats.
+If an issued transport is still outstanding, reset cancellation waits for its
+response before the adapter can accept fresh work. Tests distinguish the exact
+adapter's delayed-response/reset cases from the actual QEMU DDR-hole/reset
+firmware run. Cold restart, peer loss and shutdown discard the whole guest
+platform; they do not promise rollback of completed writes or RAM preservation.
+No warm-reset button is added to the bench. Paused external inputs retain their
+existing explicit next-ps admission rule; pause otherwise preserves pending DMA.
+
+## Reproduction
+
+All commands below run from `/home/abdullah/projects/Virtual_ZedBoard_Lab`.
+Reuse the pinned core/desktop/ARM/Linux setup documented in CONTRIBUTING and
+Phase 2A/2B. The new explicit optional build is:
+
+```sh
+python3 scripts/bootstrap_dma.py --jobs 8
+cmake -S . -B build/dma-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DVZLAB_VHDL=ON -DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_DMA=ON -DVZLAB_BENCH=ON
+cmake --build build/dma-debug -j8
+ctest --test-dir build/dma-debug -R '^dma\.' --output-on-failure
+python3 scripts/validate_dma.py --output docs/validation/dma/NEW-ATTEMPT
+```
+
+The validation entry point refuses an existing output directory; full execution
+builds Debug, Release and UBSan, checks preservation of all 144 previous names,
+then runs the separate dependency-limited PL-only build. It exercises the DMA
+GUI/GDB flow in each profile and Linux/UIO plus PL-only display in Release.
+`--focused` is a development subset; `--skip-gui` never records milestone success.
+
+```sh
+build/dma-debug/vzlabctl --socket /tmp/vzlab-dma.sock --dma \
+  --arm-evidence build/dma-console serve
+build/dma-debug/vzlab-bench --socket /tmp/vzlab-dma.sock
+build/dma-debug/vzlabctl --socket /tmp/vzlab-dma.sock resume
+build/dma-debug/vzlabctl --socket /tmp/vzlab-dma.sock status
+build/dma-debug/vzlabctl --socket /tmp/vzlab-dma.sock pause
+build/dma-debug/vzlabctl --socket /tmp/vzlab-dma.sock restart
+build/dma-debug/vzlabctl --socket /tmp/vzlab-dma.sock shutdown
+build/dma-debug/vzlabctl --socket /tmp/vzlab-dma.sock stop
+python3 tests/dma/lifecycle.py --build build/dma-debug --case gdb
+python3 scripts/validate_dma_gui.py --build build/dma-debug \
+  --output docs/validation/dma/NEW-DISPLAY-ATTEMPT
+```
+
+`serve` stays in its own terminal. The supervisor prints the direct GDB socket;
+after resume, ordinary GDB can attach to it using the `vmlinux` path in
+`.deps/phase2c/receipt.json`, then `target remote PATH`, `info registers pc cpsr`
+and `x/i $pc`. The reproducible pending-DMA gate additionally breaks at
+`*lab_dma_started`, checks that exact PC, stopped thread, registers and decoded
+instruction, and keeps GDB alive while controlling the pair. An unconditional
+printf or exit code is never a halt receipt. Failed-attach and premature-exit
+regressions remain part of the full suite.
+
+Project code, generated Verilator models, locally compiled Remote-Port and
+ImGui sources receive UBSan in the UBSan profile. Installed SystemC, QEMU, SDL3,
+the graphics driver, kernel and guest are ordinary builds. Existing focused
+control fixtures retain their separate ASan checks. Evidence identifies these
+components separately; this is not sanitizer coverage of the complete platform.

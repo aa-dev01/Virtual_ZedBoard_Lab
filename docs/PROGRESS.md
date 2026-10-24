@@ -236,3 +236,13 @@ passed separately. Full profiles, refreshed lifecycle and display gates remain
 pending; PR #7 stays draft. Development failures and first results are retained
 under `docs/validation/dma/development/`. This is author execution; no independent
 Phase 2C review has taken place.
+
+Phase 2C qualification update (author execution, 24 October 2026): the fresh
+focused attempt5 passed all 20 headless checks, including real pending DMA across
+pause/resume, both peer losses, repeated restart and strict direct GDB. Its GUI
+attempt exited early because the new smoke helper used the wrong completion
+return convention; the failure is retained. After correction, the actual WSLg
+X11 DMA workflow passed (`gui-development-attempt3`), retaining seven screenshots
+and a 32.158 ms displayed pause confirmation. The cross-process simultaneous
+read/write socket-backpressure check also passed. Final full-profile qualification
+and the production defect controls are next; PR #7 remains draft.
