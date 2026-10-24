@@ -1,0 +1,154 @@
+$ cmake --build /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-pl-only -j8
+[0/4] Re-checking globbed directories...
+[2/4] Generating CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top.cpp, CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__0.cpp, CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__Slow.cpp, CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__0__Slow.cpp, CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top__Syms__Slow.cpp, CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top.cmake
+- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20261021
+- Verilator: Built from 0.038 MB sources in 2 modules, into 0.041 MB in 5 C++ files needing 0.000 MB
+- Verilator: Walltime 0.005 s (elab=0.000, cvt=0.002, bld=0.000); cpu 0.005 s on 1 threads; allocated 16.051 MB
+[3/4] Generating CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top_copy.cmake
+[1/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/common/logic.cpp for CXX dependencies
+[2/150] Generating CXX dyndep file CMakeFiles/vzlab_common.dir/CXX.dd
+[3/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/plugin/loader.cpp for CXX dependencies
+[4/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/model/loader.cpp for CXX dependencies
+[5/150] Generating CXX dyndep file CMakeFiles/vzlab_model_adapter.dir/CXX.dd
+[6/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/trace/capture.cpp for CXX dependencies
+[7/150] Generating CXX dyndep file CMakeFiles/vzlab_trace.dir/CXX.dd
+[8/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/model/fixture.cpp for CXX dependencies
+[9/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/sim/net.cpp for CXX dependencies
+[10/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/plugin/host.cpp for CXX dependencies
+[11/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/sim/session.cpp for CXX dependencies
+[12/150] Generating CXX dyndep file CMakeFiles/vzlab_plugin_host.dir/CXX.dd
+[13/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-pl-only/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top.cpp for CXX dependencies
+[14/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-pl-only/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__0.cpp for CXX dependencies
+[15/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-pl-only/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__Slow.cpp for CXX dependencies
+[16/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-pl-only/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__0__Slow.cpp for CXX dependencies
+[17/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-pl-only/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top__Syms__Slow.cpp for CXX dependencies
+[18/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/ipc/transport.cpp for CXX dependencies
+[19/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/verilated_threads.cpp for CXX dependencies
+[20/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/client.cpp for CXX dependencies
+[21/150] Generating CXX dyndep file CMakeFiles/vzlab_sim.dir/CXX.dd
+[22/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/verilator/share/verilator/include/verilated.cpp for CXX dependencies
+[23/150] Generating CXX dyndep file CMakeFiles/vzlab_semantic_model.dir/CXX.dd
+[24/150] Building CXX object CMakeFiles/vzlab_common.dir/src/common/logic.cpp.o
+[25/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-pl-only/phase1c_receipts/vzlab-plsim/identity.cpp for CXX dependencies
+[26/150] Generating CXX dyndep file CMakeFiles/vzlab_ipc.dir/CXX.dd
+[27/150] Linking CXX static library libvzlab_common.a
+[28/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/apps/ctl/main.cpp for CXX dependencies
+[29/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/supervisor.cpp for CXX dependencies
+[30/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/apps/plsim/main.cpp for CXX dependencies
+[31/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-pl-only/phase1c_receipts/vzlabctl/identity.cpp for CXX dependencies
+[32/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/worker/worker.cpp for CXX dependencies
+[33/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/arm_pair.cpp for CXX dependencies
+[34/150] Building CXX object CMakeFiles/vzlab_model_adapter.dir/src/model/loader.cpp.o
+[35/150] Building CXX object CMakeFiles/vzlab_plugin_host.dir/src/plugin/loader.cpp.o
+[36/150] Linking CXX static library libvzlab_model_adapter.a
+[37/150] Building CXX object CMakeFiles/vzlab_trace.dir/src/trace/capture.cpp.o
+[38/150] Linking CXX static library libvzlab_trace.a
+[39/150] Building CXX object CMakeFiles/vzlab_semantic_model.dir/src/model/fixture.cpp.o
+[40/150] Building CXX object CMakeFiles/vzlab_semantic_model.dir/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top.cpp.o
+[41/150] Building CXX object CMakeFiles/vzlab_semantic_model.dir/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__Slow.cpp.o
+[42/150] Building CXX object CMakeFiles/vzlab_semantic_model.dir/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__0.cpp.o
+[43/150] Generating CXX dyndep file CMakeFiles/vzlab-plsim.dir/CXX.dd
+[44/150] Building C object CMakeFiles/vzlab_device_rom.dir/plugins/rom/rom.c.o
+[45/150] Building C object CMakeFiles/vzlab_device_rom.dir/public_plugins/vzlab_device_rom/build-identity.c.o
+[46/150] Building C object CMakeFiles/vzlab_device_open_drain.dir/plugins/open_drain/open_drain.c.o
+[47/150] Building C object CMakeFiles/vzlab_device_open_drain.dir/public_plugins/vzlab_device_open_drain/build-identity.c.o
+[48/150] Building CXX object CMakeFiles/vzlab_semantic_model.dir/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top___024root__0__Slow.cpp.o
+[49/150] Building CXX object CMakeFiles/vzlab_plugin_host.dir/src/plugin/host.cpp.o
+[50/150] Building CXX object CMakeFiles/vzlab_sim.dir/src/sim/net.cpp.o
+[51/150] Linking CXX static library libvzlab_plugin_host.a
+[52/150] Generating CXX dyndep file CMakeFiles/vzlabctl.dir/CXX.dd
+[53/150] Building CXX object CMakeFiles/vzlab_sim.dir/src/sim/session.cpp.o
+[54/150] Linking CXX static library libvzlab_sim.a
+[55/150] Building CXX object CMakeFiles/vzlab-plsim.dir/phase1c_receipts/vzlab-plsim/identity.cpp.o
+[56/150] Building CXX object CMakeFiles/vzlab_semantic_model.dir/CMakeFiles/vzlab_semantic_model.dir/Vsemantic_top.dir/Vsemantic_top__Syms__Slow.cpp.o
+[57/150] Building CXX object CMakeFiles/vzlab_ipc.dir/src/control/client.cpp.o
+[58/150] Linking C shared module vzlab_device_rom.so
+[59/150] Linking C shared module vzlab_device_open_drain.so
+[60/150] Building CXX object CMakeFiles/vzlab_ipc.dir/src/ipc/transport.cpp.o
+[61/150] Linking CXX static library libvzlab_ipc.a
+[62/150] Building CXX object CMakeFiles/vzlabctl.dir/phase1c_receipts/vzlabctl/identity.cpp.o
+[63/150] Building CXX object CMakeFiles/vzlab_semantic_model.dir/.deps/install/verilator/share/verilator/include/verilated_threads.cpp.o
+[64/150] Building CXX object CMakeFiles/vzlabctl.dir/apps/ctl/main.cpp.o
+[65/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/semantic_tests.cpp for CXX dependencies
+[66/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugins/abi_cpp.cpp for CXX dependencies
+[67/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp for CXX dependencies
+[68/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/apps/plsim/plugin_demo.cpp for CXX dependencies
+[69/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/plugin_tests.cpp for CXX dependencies
+[70/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/arm_pair.cpp for CXX dependencies
+[71/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/arm_pair.cpp for CXX dependencies
+[72/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/supervisor_failure.cpp for CXX dependencies
+[73/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/control/client.cpp for CXX dependencies
+[74/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/bench_controls.cpp for CXX dependencies
+[75/150] Generating CXX dyndep file CMakeFiles/vzlab-semantic-tests.dir/CXX.dd
+[76/150] Generating CXX dyndep file CMakeFiles/vzlab-device-demo.dir/CXX.dd
+[77/150] Building C object CMakeFiles/vzlab_device_probe.dir/public_plugins/vzlab_device_probe/build-identity.c.o
+[78/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/src/ipc/transport.cpp for CXX dependencies
+[79/150] Building C object CMakeFiles/vzlab_device_timer_pool.dir/tests/plugins/timer_pool.c.o
+[80/150] Building C object CMakeFiles/vzlab_device_probe.dir/tests/plugins/probe.c.o
+[81/150] Building C object CMakeFiles/vzlab_device_timer_pool.dir/public_plugins/vzlab_device_timer_pool/build-identity.c.o
+[82/150] Generating CXX dyndep file CMakeFiles/vzlab-plugin-tests.dir/CXX.dd
+[83/150] Building CXX object CMakeFiles/vzlabctl.dir/src/control/arm_pair.cpp.o
+[84/150] Generating CXX dyndep file CMakeFiles/vzlab-abi-cpp.dir/CXX.dd
+[85/150] Generating CXX dyndep file CMakeFiles/vzlab-control-failure-tests.dir/CXX.dd
+[86/150] Generating CXX dyndep file CMakeFiles/vzlab-control-failure-asan.dir/CXX.dd
+[87/150] Generating CXX dyndep file CMakeFiles/vzlab-bench-controls.dir/CXX.dd
+[88/150] Building CXX object CMakeFiles/vzlabctl.dir/src/control/supervisor.cpp.o
+[89/150] Building C object CMakeFiles/vzlab_probe_prefix.dir/tests/plugins/probe.c.o
+[90/150] Building C object CMakeFiles/vzlab_probe_prefix.dir/public_plugins/vzlab_probe_prefix/build-identity.c.o
+[91/150] Building C object CMakeFiles/vzlab_device_bad_rom.dir/plugins/rom/rom.c.o
+[92/150] Building C object CMakeFiles/vzlab_device_bad_rom.dir/public_plugins/vzlab_device_bad_rom/build-identity.c.o
+[93/150] Building C object CMakeFiles/vzlab_device_bad_od.dir/plugins/open_drain/open_drain.c.o
+[94/150] Building C object CMakeFiles/vzlab_device_bad_od.dir/public_plugins/vzlab_device_bad_od/build-identity.c.o
+[95/150] Building CXX object CMakeFiles/vzlab-plsim.dir/src/worker/worker.cpp.o
+[96/150] Building C object CMakeFiles/vzlab_bad_abi_0.dir/public_plugins/vzlab_bad_abi_0/build-identity.c.o
+[97/150] Building C object CMakeFiles/vzlab_bad_abi_0.dir/tests/plugins/bad_abi.c.o
+[98/150] Linking C shared module vzlab_device_timer_pool.so
+[99/150] Building C object CMakeFiles/vzlab_bad_abi_1.dir/public_plugins/vzlab_bad_abi_1/build-identity.c.o
+[100/150] Linking C shared module vzlab_device_probe.so
+[101/150] Building C object CMakeFiles/vzlab_bad_abi_1.dir/tests/plugins/bad_abi.c.o
+[102/150] Building C object CMakeFiles/vzlab_bad_abi_2.dir/tests/plugins/bad_abi.c.o
+[103/150] Building C object CMakeFiles/vzlab_bad_abi_2.dir/public_plugins/vzlab_bad_abi_2/build-identity.c.o
+[104/150] Building C object CMakeFiles/vzlab_bad_abi_3.dir/tests/plugins/bad_abi.c.o
+[105/150] Building C object CMakeFiles/vzlab_bad_abi_3.dir/public_plugins/vzlab_bad_abi_3/build-identity.c.o
+[106/150] Building C object CMakeFiles/vzlab_bad_abi_4.dir/public_plugins/vzlab_bad_abi_4/build-identity.c.o
+[107/150] Building C object CMakeFiles/vzlab_bad_abi_5.dir/public_plugins/vzlab_bad_abi_5/build-identity.c.o
+[108/150] Building C object CMakeFiles/vzlab_bad_abi_4.dir/tests/plugins/bad_abi.c.o
+[109/150] Building C object CMakeFiles/vzlab_bad_abi_5.dir/tests/plugins/bad_abi.c.o
+[110/150] Building C object CMakeFiles/vzlab-abi-c.dir/tests/plugins/abi_c.c.o
+[111/150] Building CXX object CMakeFiles/vzlab-abi-cpp.dir/tests/plugins/abi_cpp.cpp.o
+[112/150] Building CXX object CMakeFiles/vzlab-plsim.dir/apps/plsim/main.cpp.o
+[113/150] Building CXX object CMakeFiles/vzlab-control-failure-tests.dir/src/control/arm_pair.cpp.o
+[114/150] Building CXX object CMakeFiles/vzlab-control-failure-tests.dir/tests/control/supervisor_failure.cpp.o
+[115/150] Building CXX object CMakeFiles/vzlab_semantic_model.dir/.deps/install/verilator/share/verilator/include/verilated.cpp.o
+[116/150] Building CXX object CMakeFiles/vzlab-control-failure-asan.dir/tests/control/supervisor_failure.cpp.o
+[117/150] Building CXX object CMakeFiles/vzlab-device-demo.dir/apps/plsim/plugin_demo.cpp.o
+[118/150] Linking CXX shared module vzlab_semantic_model.so
+[119/150] Linking C shared module vzlab_probe_prefix.so
+[120/150] Building CXX object CMakeFiles/vzlab-control-failure-asan.dir/src/control/client.cpp.o
+[121/150] Building CXX object CMakeFiles/vzlab-bench-controls.dir/tests/bench_controls.cpp.o
+[122/150] Building CXX object CMakeFiles/vzlab-control-failure-asan.dir/src/control/arm_pair.cpp.o
+[123/150] Linking CXX executable vzlab-plsim
+[124/150] Linking CXX executable vzlab-device-demo
+[125/150] Linking CXX executable vzlabctl
+[126/150] Linking C shared module vzlab_device_bad_rom.so
+[127/150] Scanning /home/abdullah/projects/Virtual_ZedBoard_Lab/tests/ipc_tests.cpp for CXX dependencies
+[128/150] Generating CXX dyndep file CMakeFiles/vzlab-ipc-tests.dir/CXX.dd
+[129/150] Linking C shared module vzlab_device_bad_od.so
+[130/150] Linking C shared module vzlab_bad_abi_1.so
+[131/150] Linking C shared module vzlab_bad_abi_0.so
+[132/150] Linking C shared module vzlab_bad_abi_2.so
+[133/150] Linking C shared module vzlab_bad_abi_4.so
+[134/150] Linking C shared module vzlab_bad_abi_3.so
+[135/150] Linking C shared module vzlab_bad_abi_5.so
+[136/150] Building CXX object CMakeFiles/vzlab-plugin-tests.dir/tests/plugin_tests.cpp.o
+[137/150] Linking C executable vzlab-abi-c
+[138/150] Building CXX object CMakeFiles/vzlab-semantic-tests.dir/tests/semantic_tests.cpp.o
+[139/150] Linking CXX executable vzlab-abi-cpp
+[140/150] Building CXX object CMakeFiles/vzlab-control-failure-asan.dir/src/ipc/transport.cpp.o
+[141/150] Linking CXX executable vzlab-control-failure-tests
+[142/150] Linking CXX executable vzlab-bench-controls
+[143/150] Linking CXX executable vzlab-plugin-tests
+[144/150] Linking CXX executable vzlab-semantic-tests
+[145/150] Linking CXX executable vzlab-control-failure-asan
+[146/150] Building CXX object CMakeFiles/vzlab-ipc-tests.dir/tests/ipc_tests.cpp.o
+[147/150] Linking CXX executable vzlab-ipc-tests

@@ -123,7 +123,9 @@ Phase 2C adds optional `VZLAB_DMA=ON` after the explicit
 `python3 scripts/bootstrap_dma.py --jobs 8` overlay/kernel build. It requires
 ARM and Linux; installed core and integration pins stay unchanged. The real
 coherent-buffer/VHDL/managed-DDR path and its narrow contract are documented in
-[PHASE2C.md](docs/PHASE2C.md). Use a fresh output for the complete gates:
+[PHASE2C.md](docs/PHASE2C.md); [the author report](docs/PHASE2C_RESULTS.md)
+records 169/169 per full profile, 91/91 PL-only and actual-display/direct-GDB
+checks with precise sanitizer scope. Use a fresh output for the complete gates:
 
 ```bash
 python3 scripts/validate_dma.py --output build/new-dma-evidence

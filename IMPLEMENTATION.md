@@ -66,6 +66,9 @@ owns each read/data-latch/write sequence; the trusted adapter bounds complete
 DDR ranges and uses the pinned non-posted Remote-Port memory service. A built-in
 Linux DMA-API driver owns coherent buffers through completion and readback.
 [PHASE2C.md](docs/PHASE2C.md) defines reset, ordering, pause, peer loss, direct
-GDB and cold restart, plus exact build/control commands. Full qualification is
-being retained under `docs/validation/dma/`; this does not add HP/AXI/cache or
-ARM timing fidelity claims. The new PR stays unmerged for independent review.
+GDB and cold restart, plus exact build/control commands. Fresh full
+Debug/Release/UBSan pass **169/169** each, preserving all 144 previous names; separate PL-only passes 91/91. Actual DMA display/direct-GDB passes in
+each profile. [Phase 2C author results](docs/PHASE2C_RESULTS.md) bind 188
+implementation hashes, artifacts, measured rates and retained attempts. These
+results do not add HP/AXI/cache or ARM timing fidelity claims. The new PR stays
+unmerged for independent review.

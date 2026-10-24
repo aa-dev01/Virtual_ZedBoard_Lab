@@ -1,11 +1,23 @@
-# Project progress — 23 October 2026
+# Project progress — 24 October 2026
 
-**Current:** Phase 2C managed DDR DMA is authorized on `feat/managed-pl-dma`,
-from merge `3b2b8d3859e44fc624728bae76fb0f28e7ac995d`. PR #5 merged approved
-`212b6d9`; independent re-review closed F1/F2 without new blocking findings.
-The baseline's 152 source hashes match; author full suites/Linux/display and
-independent focused checks remain separate. No tests were rerun merely for the
-merge. See [PHASE2C.md](PHASE2C.md). Historical reports/evidence below are retained.
+**Current:** Phase 2C managed DDR DMA is implemented on `feat/managed-pl-dma`,
+from merge `3b2b8d3859e44fc624728bae76fb0f28e7ac995d`, in
+[PR #7](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/7), unmerged for
+independent review. Fresh final author Debug, Release and UBSan pass **169/169**
+each, retaining all 144 previous names; the separate PL-only build passes
+**91/91**. Actual WSLg DMA/direct-GDB workflows pass in all three profiles;
+Release also passes original Linux/UIO and PL-only display. All 188 implementation
+hashes bind the final qualification source; all failed attempts remain preserved.
+See [PHASE2C.md](PHASE2C.md), [author results](PHASE2C_RESULTS.md) and
+[final evidence](validation/dma/full-attempt4/results.json). No independent
+Phase 2C approval is claimed.
+
+PR #5 merged approved `212b6d9` as the baseline above; independent re-review
+closed F1/F2 without new blocking findings. Its baseline 152 source hashes were
+checked before editing. Historical author full suites/Linux/display and independent
+focused checks retain their original attribution. No tests were rerun merely
+for that merge. The following records describe their named historical attempts;
+the current status above supersedes their earlier draft/unmerged descriptions.
 
 **Historical Phase 2B correction run:** PR #5's audit corrections are complete on the existing
 `feat/linux-pl-bringup` branch, with additive commits and PR unmerged for re-review.
@@ -281,3 +293,13 @@ parent runner600s and outer process660s to accommodate three instrumented boots.
 This changes only test-mode deadlines, never simulation time, startup sequencing,
 normal command deadlines or success assertions. The incomplete attempt remains
 preserved; a new source-bound full run follows before review readiness.
+
+Final Phase 2C attempt4 (24 October, author): Debug/Release/UBSan **169/169**
+each, all 144 prior names, native GHDL 18 initialization runs / 621,720 signal
+comparisons per profile, real managed DDR/Linux/IRQ/lifecycle/GDB and actual
+WSLg display all pass. Release original Linux/UIO and PL display pass; separate
+PL-only **91/91** requires no integration or desktop dependencies. Final source,
+artifact, dependency-tree and archive identities are sealed in fresh evidence;
+[PHASE2C_RESULTS.md](PHASE2C_RESULTS.md) records measured rates/responsiveness
+and exact limits. PR #7 remains unmerged for independent review; no later
+milestone starts under this authorization.
