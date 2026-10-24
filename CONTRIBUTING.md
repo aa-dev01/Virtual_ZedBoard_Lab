@@ -175,7 +175,10 @@ Use a fresh destination, and disable VZLAB_UART before Linux/ARM in reused cache
 python3 scripts/validate_uart.py --output build/new-uart-evidence
 ```
 
-PR #9 remains unmerged for independent review. A PTY is a WSL/Linux endpoint,
+PR #9 merged exact approved `a941cdd18e04df905fc90b40cdbe00500b89eb4b` as
+`2e961a81c1eb71ec639942a3117850ddf17bb417` with an exact-head guard, identical tree and all221 hashes.
+Independent focused review and author full execution remain separate; no tests
+were rerun merely to merge. Phase3B proceeds on `feat/spi-device-plugin`. A PTY is a WSL/Linux endpoint,
 not a Windows COM relay; no GUI terminal panel is included.
 
 To capture new evidence:
