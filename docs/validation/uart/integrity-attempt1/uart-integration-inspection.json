@@ -1,0 +1,15 @@
+{
+  "qemu_commit": "488775712d92e26f0bae2af8993a2f073371004b",
+  "sha256": {
+    "chardev/char-fd.c": "026b271f7d0d898eccf32923b7f5e255d637770e421793d892df13baf6a78b7d",
+    "chardev/char-stdio.c": "f71db1454926bd3be2eb4155239c753888e3f164414f512c9b7793c64acfc933",
+    "hw/char/cadence_uart.c": "d2649f41a92705d9a52c02bb054e71ccfb8ea0d1b5d1db0142ddbff80a4b8f1b",
+    "hw/core/remote-port.c": "e40852d88af39e610466343c841220d08ca9f5903ccdbc901045e8682f300925"
+  },
+  "conclusions": [
+    "FD chardev makes output nonblocking, partial writes reported",
+    "Cadence UART retains TX remainder and writable watch; FIFO capacity controls RX callbacks",
+    "Supervisor stdio input socket is local, nonblocking and separate from terminal mirror",
+    "No new dependency patch or SystemC entry path"
+  ]
+}

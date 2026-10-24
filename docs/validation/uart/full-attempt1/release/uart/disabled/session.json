@@ -1,0 +1,42 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-euo4nge4/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/uart/full-attempt1/release/uart/disabled/sessions",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-euo4nge4/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-euo4nge4/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.745081998000387
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 8.787523001956288
+    }
+  ],
+  "success": true
+}

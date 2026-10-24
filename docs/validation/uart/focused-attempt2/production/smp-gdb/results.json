@@ -1,0 +1,167 @@
+{
+  "author_execution": true,
+  "case": "smp-gdb",
+  "stopped_contexts": {
+    "nonce": "edf91c9930bd493397f8c0433bd38e83",
+    "stopped": true,
+    "connection": "remote",
+    "pc": 3221310696,
+    "cpsr": 1610612883,
+    "instruction": {
+      "addr": 3221310696,
+      "asm": "bx\tlr",
+      "length": 4
+    },
+    "thread": 1,
+    "cpu_count": 2,
+    "contexts": [
+      {
+        "thread": 1,
+        "ptid": [
+          1,
+          1,
+          0
+        ],
+        "name": null,
+        "pc": 3221310696,
+        "cpsr": 1610612883,
+        "instruction": {
+          "addr": 3221310696,
+          "asm": "bx\tlr",
+          "length": 4
+        },
+        "stopped": true
+      },
+      {
+        "thread": 2,
+        "ptid": [
+          1,
+          2,
+          0
+        ],
+        "name": null,
+        "pc": 3221310696,
+        "cpsr": 1610612883,
+        "instruction": {
+          "addr": 3221310696,
+          "asm": "bx\tlr",
+          "length": 4
+        },
+        "stopped": true
+      }
+    ]
+  },
+  "queued_status": {
+    "input_accepted": 266,
+    "input_forwarded": 0,
+    "input_pending": 266,
+    "input_discarded": 0,
+    "output_observed": 4170,
+    "output_forwarded": 4170,
+    "output_pending": 0,
+    "output_dropped": 0,
+    "state": 1,
+    "generation": 14012340073973271791,
+    "endpoint": "/tmp/vzarm-Uw6Y2G/uart"
+  },
+  "final_status": {
+    "input_accepted": 285,
+    "input_forwarded": 285,
+    "input_pending": 0,
+    "input_discarded": 0,
+    "output_observed": 4455,
+    "output_forwarded": 4455,
+    "output_pending": 0,
+    "output_dropped": 0,
+    "state": 1,
+    "generation": 14012340073973271791,
+    "endpoint": "/tmp/vzarm-Uw6Y2G/uart"
+  },
+  "passed": true,
+  "observed_reaped_pids": [
+    181972,
+    181976
+  ],
+  "endpoints": [
+    "/tmp/vzarm-Uw6Y2G/uart"
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1432590001495555
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.349411999603035
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.229253998142667
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.0303250021243002
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1084320032969117
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.8353939994995017
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.728080002067145
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.9488219988706987
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.5324099986173678
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5487630009592976
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.7953970018425025
+    }
+  ]
+}

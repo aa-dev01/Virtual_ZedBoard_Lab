@@ -1,0 +1,57 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-debug
+      Start 202: uart.lifecycle
+      Start 200: uart.observer
+      Start 206: uart.smp
+ 1/18 Test #206: uart.smp .........................   Passed   14.63 sec
+      Start 207: uart.smp-gdb
+ 2/18 Test #207: uart.smp-gdb .....................   Passed   13.21 sec
+      Start 198: uart.single
+ 3/18 Test #200: uart.observer ....................   Passed   32.35 sec
+      Start 203: uart.gdb
+ 4/18 Test #202: uart.lifecycle ...................   Passed   35.41 sec
+      Start 208: uart.detect-corruption
+ 5/18 Test #198: uart.single ......................   Passed    9.79 sec
+      Start 199: uart.bare
+ 6/18 Test #199: uart.bare ........................   Passed    0.17 sec
+      Start 205: uart.startup
+ 7/18 Test #205: uart.startup .....................   Passed    0.09 sec
+      Start 204: uart.disabled
+ 8/18 Test #204: uart.disabled ....................   Passed    0.10 sec
+      Start 209: uart.build-provenance
+ 9/18 Test #209: uart.build-provenance ............   Passed    0.07 sec
+      Start 114: uart.detect-host-corrupt
+10/18 Test #114: uart.detect-host-corrupt .........   Passed    0.05 sec
+      Start 115: uart.detect-stale-control
+11/18 Test #115: uart.detect-stale-control ........   Passed    0.03 sec
+      Start 110: uart.transport-binary
+12/18 Test #110: uart.transport-binary ............   Passed    0.02 sec
+      Start 111: uart.transport-capacity
+13/18 Test #111: uart.transport-capacity ..........   Passed    0.01 sec
+      Start 112: uart.transport-lifecycle
+14/18 Test #112: uart.transport-lifecycle .........   Passed    0.00 sec
+      Start 113: uart.transport-display
+15/18 Test #113: uart.transport-display ...........   Passed    0.00 sec
+      Start 201: uart.pressure
+16/18 Test #203: uart.gdb .........................   Passed    9.79 sec
+17/18 Test #208: uart.detect-corruption ...........   Passed    9.60 sec
+18/18 Test #201: uart.pressure ....................***Failed   36.53 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/uart/integration.py", line 142, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/uart/integration.py", line 89, in main
+    for seq in range(1,129):expect_response(c,data,seq,timeout=40)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/uart/integration.py", line 21, in expect_response
+    assert raw[:6]==b'\xb7'+struct.pack('<BHH',1,len(data),seq)and raw[6:-4]==expected and struct.unpack('<I',raw[-4:])[0]==checksum(expected,seq),'UART pending request retained exactly once'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: UART pending request retained exactly once
+
+
+94% tests passed, 1 tests failed out of 18
+
+Total Test time (real) =  74.70 sec
+
+The following tests FAILED:
+	201 - uart.pressure (Failed)
+Errors while running CTest

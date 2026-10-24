@@ -77,7 +77,7 @@ private:
         Message hello; hello.kind=Kind::hello; hello.generation=generation_;
         if(!ipc::send(parent_.value,hello,{shared_.memory.value,shared_.notify.value,shared_.response.value})) throw Error("worker setup backpressure");
         snapshot_={}; snapshot_.generation=generation_; snapshot_.worker_pid=pid_; snapshot_.state=State::paused;
-        if(arm_) {arm_->ready();snapshot_.mode=arm_->mode();snapshot_.qemu_pid=arm_->pid();
+        if(arm_) {arm_->ready();snapshot_.uart=arm_->terminal_status();snapshot_.mode=arm_->mode();snapshot_.qemu_pid=arm_->pid();
             if(arm_->linux_profile())std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"Linux/PL: cold session; guest boot not started");}
         std::cout<<"worker_started pid="<<pid_<<" generation="<<generation_<<std::endl;
     }
@@ -87,7 +87,8 @@ public:
         while(!finish) {
             std::vector<pollfd> pollers{{listener_.value,POLLIN,0},{signals_.value,POLLIN,0},
                 {pidfd_.value,POLLIN,0},{shared_.response.value,POLLIN,0},{log_.value,POLLIN,0},
-                {arm_?arm_->event():-1,POLLIN,0},{arm_?arm_->uart_event():-1,POLLIN,0},{arm_?arm_->log_event():-1,POLLIN,0}};
+                {arm_?arm_->event():-1,POLLIN,0},{arm_?arm_->uart_event():-1,POLLIN,0},{arm_?arm_->log_event():-1,POLLIN,0},{arm_?arm_->terminal_event():-1,arm_?arm_->terminal_events():short(0),0},
+                {arm_?arm_->input_event():-1,POLLOUT,0}};
             for(auto& peer:peers_) pollers.push_back({peer?peer->socket.value:-1,static_cast<short>(peer?((peer->output.size()+2*peer->pending<62?POLLIN:0)|(!peer->output.empty()?POLLOUT:0)):0),0});
             int rc; do { rc=poll(pollers.data(),pollers.size(),-1); } while(rc<0 && errno==EINTR);
             if(rc<0) throw Error("supervisor poll failed");
@@ -104,7 +105,7 @@ public:
             if(pollers[0].revents) accept_peer();
             for(size_t i=0;i<peers_.size();++i) if(peers_[i]) {
                 try {
-                    const auto events=pollers[i+8].revents;
+                    const auto events=pollers[i+10].revents;
                     if(events&(POLLERR|POLLHUP)) { close_peer(i); continue; }
                     if(events&POLLOUT) flush(*peers_[i]);
                     if(events&POLLIN) {
@@ -220,12 +221,12 @@ private:
         notify(shared_.notify.value); // Also wakes a worker blocked on ack capacity.
         if(latest(shared_.region(),generation_,snapshot_)) {
             if(arm_) {
-                snapshot_.mode=arm_->mode();snapshot_.qemu_pid=arm_->pid()>0?arm_->pid():0;
+                snapshot_.uart=arm_->terminal_status();snapshot_.mode=arm_->mode();snapshot_.qemu_pid=arm_->pid()>0?arm_->pid():0;
                 const auto& uart=arm_->uart();const auto pos=uart.rfind("VZLAB PASS");const auto fail=uart.rfind("VZLAB FAIL");
                 if(arm_->linux_profile()) {
                     if(!arm_->guest_diagnostic().empty())std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",arm_->guest_diagnostic().c_str());
-                    else std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"Linux/PL: guest running; UART tail: %s",uart.substr(uart.size()>110?uart.size()-110:0).c_str());
-                } else if(pos!=std::string::npos || fail!=std::string::npos)std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",uart.substr(fail!=std::string::npos?fail:pos,170).c_str());
+                    else std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"Linux/PL: guest running; UART tail: %s",ArmPair::display_bytes(uart.substr(uart.size()>40?uart.size()-40:0)).c_str());
+                } else if(pos!=std::string::npos || fail!=std::string::npos)std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",ArmPair::display_bytes(uart.substr(fail!=std::string::npos?fail:pos,170)).c_str());
             }
             serial_=snapshot_.serial;
             for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
@@ -263,13 +264,13 @@ private:
         const auto tail=error!=std::string::npos?log_tail_.substr(error,140):log_tail_.substr(log_tail_.size()>120?log_tail_.size()-120:0);
         std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"worker exited, wait status %d; %s",status,tail.c_str());
         store(shared_.region().alive,0); pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
-        if(arm_) arm_->stop();
+        if(arm_) {arm_->stop();snapshot_.uart=arm_->terminal_status();}
         // The supervisor connection outlives its worker. In particular, a
         // queued local restart/stop request must survive a simultaneous exit.
         lose_clients(snapshot_.diagnostic,false);
     }
     void stop_child() noexcept {
-        if(pid_<=0) {if(arm_)arm_->stop();return;}
+        if(pid_<=0) {if(arm_){arm_->stop();snapshot_.uart=arm_->terminal_status();}return;}
         // Normal cold restart also deserves plugin stop/destroy callbacks.
         // Reserve one ack beyond existing external obligations; if the pools
         // are saturated or the worker is stuck, use bounded process termination.
@@ -293,7 +294,7 @@ private:
             store(shared_.region().alive,0); Message discarded; while(pop(shared_.region().acks,discarded)) {}
         }
         pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
-        if(arm_)arm_->stop();
+        if(arm_){arm_->stop();snapshot_.uart=arm_->terminal_status();}
     }
     void collect_log() {
         if(!log_) return;

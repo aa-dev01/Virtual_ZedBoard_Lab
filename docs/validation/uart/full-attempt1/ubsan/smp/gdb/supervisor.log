@@ -1,0 +1,32 @@
+qemu_started pid=213617 generation=10094112196938909347 gdb="/tmp/vzarm-C0pWSI/gdb"
+worker_spawned pid=213621 generation=10094112196938909347
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+qmp_request query-cpus-fast id=2
+qmp_response {"return": [{"thread-id": 213620, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}, {"thread-id": 213620, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[1]", "cpu-index": 1, "target": "aarch64"}], "id": 2}
+worker_started pid=213621 generation=10094112196938909347
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=3
+qmp_response {"timestamp": {"seconds": 1792865570, "microseconds": 720745}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 3}
+worker_reaped pid=213621 wait_status=0 graceful=1
+qemu_reaped pid=213617 wait_status=0
+qemu_started pid=213716 generation=12813639062070838967 gdb="/tmp/vzarm-G7qhOJ/gdb"
+worker_spawned pid=213720 generation=12813639062070838967
+qmp_request qmp_capabilities id=4
+qmp_response {"return": {}, "id": 4}
+qmp_request query-cpus-fast id=5
+qmp_response {"return": [{"thread-id": 213719, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}, {"thread-id": 213719, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[1]", "cpu-index": 1, "target": "aarch64"}], "id": 5}
+worker_started pid=213720 generation=12813639062070838967
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=6
+qmp_response {"timestamp": {"seconds": 1792865600, "microseconds": 165441}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 6}
+worker_exit pid=213720 wait_status=0
+qemu_reaped pid=213716 wait_status=0

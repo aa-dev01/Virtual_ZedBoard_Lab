@@ -1,0 +1,823 @@
+{
+  "author_execution": true,
+  "source_commit": "df20c0b0d92d778316f4edea5c6935aa1e1f3798",
+  "source_hashes_matched": 221,
+  "base": "7e12833242e72d33d0a18d5548c751e5e9c89db3",
+  "profiles": {
+    "debug": {
+      "pressure": {
+        "author_execution": true,
+        "case": "pressure",
+        "paused_capacity": {
+          "input_accepted": 4096,
+          "input_forwarded": 0,
+          "input_pending": 4096,
+          "input_discarded": 0,
+          "output_observed": 3388,
+          "output_forwarded": 3388,
+          "output_pending": 0,
+          "output_dropped": 0,
+          "state": 1,
+          "generation": 2341747811592933875,
+          "endpoint": "/tmp/vzarm-EUJpje/uart"
+        },
+        "ordered_packets": 128,
+        "queued_packet_bytes": 34048,
+        "final_status": {
+          "input_accepted": 34072,
+          "input_forwarded": 34072,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 37460,
+          "output_forwarded": 37460,
+          "output_pending": 0,
+          "output_dropped": 0,
+          "state": 1,
+          "generation": 2341747811592933875,
+          "endpoint": "/tmp/vzarm-EUJpje/uart"
+        },
+        "passed": true,
+        "observed_reaped_pids": [
+          190182,
+          190186
+        ],
+        "endpoints": [
+          "/tmp/vzarm-EUJpje/uart"
+        ],
+        "control_measurements": [
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.379225996264722
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.1614399995305575
+          },
+          {
+            "command": [
+              "pause"
+            ],
+            "returncode": 0,
+            "wall_ms": 4.1146609946736135
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.3624340028618462
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.402063000772614
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.834912003891077
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.0098319984972477
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.53399700159207
+          },
+          {
+            "command": [
+              "shutdown"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.438057003018912
+          }
+        ]
+      },
+      "observer": {
+        "author_execution": true,
+        "case": "observer",
+        "pause_during_burst": true,
+        "burst_bytes": 36373,
+        "status": {
+          "input_accepted": 10,
+          "input_forwarded": 10,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 36373,
+          "output_forwarded": 24003,
+          "output_pending": 4096,
+          "output_dropped": 8274,
+          "state": 1,
+          "generation": 10243346138766137270,
+          "endpoint": "/tmp/vzarm-u35vgx/uart"
+        },
+        "first_failure": "uart_first_failure",
+        "final_status": {
+          "input_accepted": 10,
+          "input_forwarded": 10,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 36373,
+          "output_forwarded": 24003,
+          "output_pending": 4096,
+          "output_dropped": 8274,
+          "state": 1,
+          "generation": 10243346138766137270,
+          "endpoint": "/tmp/vzarm-u35vgx/uart"
+        },
+        "passed": true,
+        "observed_reaped_pids": [
+          190194,
+          190202
+        ],
+        "endpoints": [
+          "/tmp/vzarm-u35vgx/uart"
+        ],
+        "control_measurements": [
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.2675290019833483
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.326264999283012
+          },
+          {
+            "command": [
+              "pause"
+            ],
+            "returncode": 0,
+            "wall_ms": 4.0458309958921745
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.5561089933034964
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.0257859980338253
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.1522780045634136
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.066051001951564
+          },
+          {
+            "command": [
+              "shutdown"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.346633998968173
+          }
+        ]
+      },
+      "lifecycle_reaped_pids": [
+        190193,
+        190201,
+        190219,
+        190223,
+        190232,
+        190236,
+        190281,
+        190285
+      ],
+      "gui": {
+        "passed": true,
+        "author_execution": true,
+        "pause_ns": 32090925,
+        "frames": 2827,
+        "max_frame_gap_ns": 74069834,
+        "screenshots_sha256": {
+          "dma-cold.png": "bc2d4d51c737b6d240e55d06c1642db4daeb90fa930c68620e23f575626904fd",
+          "dma-peer-lost.png": "14a531ce5cf9041508eecab0d41afb5cf3d839d66099d47bbe8b7adf6586457d",
+          "dma-reboot-pass.png": "6d3b16d229d959b080a9e7511a4ee5c72a4d6f051dec7c0a4f08bfb5df57b4e2",
+          "dma-restarted.png": "c996c11e5150216d25a3575a1ba25e6265c64041aae6f256fd18cf6a88c2be87",
+          "dma-pass.png": "ee60d0bb76eb0c5270908dd7047765ccf8d9b10f81c4739b75714220b7a8d763",
+          "dma-shutdown.png": "584a85ba1fec2b1582075cb1377cb6130e12136a84db8ec04189d34e1ca7751e",
+          "dma-gdb-paused.png": "cdafc7afe4e469a3824aebf8c84d02a787bc04762c13b9741032af825b458b9a"
+        },
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "scope": "Actual display/SDL input, two active CPUs, real Linux coherent DMA/RTL, strict GDB pending breakpoint and paired restart. No manual/Wayland/high-DPI qualification."
+      },
+      "pty": {
+        "author_execution": true,
+        "records": [
+          {
+            "epoch": 7658972956026441574,
+            "endpoint": "/tmp/vzarm-gvyIWD/uart",
+            "bytes": 4605,
+            "sha256": "27e344730429c55a72ea4dadf484bbb57b43250efcc502062be12ff86be76a6c",
+            "guest_pass": false,
+            "error": null
+          },
+          {
+            "epoch": 2732120047625937788,
+            "endpoint": "/tmp/vzarm-vHtA9h/uart",
+            "bytes": 6455,
+            "sha256": "afaad6dc0e3407e15791145e8e268bc5da7a8532a65d4bef5607b6dde583c95f",
+            "guest_pass": true,
+            "error": null
+          },
+          {
+            "epoch": 9052396080117203410,
+            "endpoint": "/tmp/vzarm-N57AwQ/uart",
+            "bytes": 6414,
+            "sha256": "70f5a7967e1cebfdf39e475b408fa4978b650ad82791ad5deba3b5ee17d3022c",
+            "guest_pass": true,
+            "error": null
+          }
+        ]
+      }
+    },
+    "release": {
+      "pressure": {
+        "author_execution": true,
+        "case": "pressure",
+        "paused_capacity": {
+          "input_accepted": 4096,
+          "input_forwarded": 0,
+          "input_pending": 4096,
+          "input_discarded": 0,
+          "output_observed": 3388,
+          "output_forwarded": 3388,
+          "output_pending": 0,
+          "output_dropped": 0,
+          "state": 1,
+          "generation": 7248174308052158717,
+          "endpoint": "/tmp/vzarm-WYIHDG/uart"
+        },
+        "ordered_packets": 128,
+        "queued_packet_bytes": 34048,
+        "final_status": {
+          "input_accepted": 34072,
+          "input_forwarded": 34072,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 37460,
+          "output_forwarded": 37460,
+          "output_pending": 0,
+          "output_dropped": 0,
+          "state": 1,
+          "generation": 7248174308052158717,
+          "endpoint": "/tmp/vzarm-WYIHDG/uart"
+        },
+        "passed": true,
+        "observed_reaped_pids": [
+          203558,
+          203562
+        ],
+        "endpoints": [
+          "/tmp/vzarm-WYIHDG/uart"
+        ],
+        "control_measurements": [
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.5205560014001094
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.0675830057589337
+          },
+          {
+            "command": [
+              "pause"
+            ],
+            "returncode": 0,
+            "wall_ms": 4.511971004831139
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.1524680016445927
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.5310039966134354
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.807872006087564
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.5924859946826473
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.7848130048369057
+          },
+          {
+            "command": [
+              "shutdown"
+            ],
+            "returncode": 0,
+            "wall_ms": 1.961195004696492
+          }
+        ]
+      },
+      "observer": {
+        "author_execution": true,
+        "case": "observer",
+        "pause_during_burst": true,
+        "burst_bytes": 36373,
+        "status": {
+          "input_accepted": 10,
+          "input_forwarded": 10,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 36373,
+          "output_forwarded": 24004,
+          "output_pending": 4096,
+          "output_dropped": 8273,
+          "state": 1,
+          "generation": 12923692101817934623,
+          "endpoint": "/tmp/vzarm-IV6Ws3/uart"
+        },
+        "first_failure": "uart_first_failure",
+        "final_status": {
+          "input_accepted": 10,
+          "input_forwarded": 10,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 36373,
+          "output_forwarded": 24004,
+          "output_pending": 4096,
+          "output_dropped": 8273,
+          "state": 1,
+          "generation": 12923692101817934623,
+          "endpoint": "/tmp/vzarm-IV6Ws3/uart"
+        },
+        "passed": true,
+        "observed_reaped_pids": [
+          203506,
+          203510
+        ],
+        "endpoints": [
+          "/tmp/vzarm-IV6Ws3/uart"
+        ],
+        "control_measurements": [
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.8059579999535345
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.216260993212927
+          },
+          {
+            "command": [
+              "pause"
+            ],
+            "returncode": 0,
+            "wall_ms": 4.4746729981852695
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.7158450029673986
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.4985070014954545
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.9564820035593584
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 3.1992369986255653
+          },
+          {
+            "command": [
+              "shutdown"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.6670869992813095
+          }
+        ]
+      },
+      "lifecycle_reaped_pids": [
+        203608,
+        203612,
+        203632,
+        203636,
+        203651,
+        203655,
+        203715,
+        203719
+      ],
+      "gui": {
+        "passed": true,
+        "author_execution": true,
+        "pause_ns": 32243090,
+        "frames": 1655,
+        "max_frame_gap_ns": 29190986,
+        "screenshots_sha256": {
+          "dma-cold.png": "536e942df370fc993bcb2a8dad4399bda440e6405f0e99814344c978a2a5ed66",
+          "dma-peer-lost.png": "648ca1011446fe80adde4ff827ceb2334353c724c6753d185b4b21ac56525584",
+          "dma-reboot-pass.png": "c13c178bfe4a7ee53e8d3994e9e270943feb8c6aa0c7fefd46fce2554bae06e9",
+          "dma-restarted.png": "3ac61fa8a315dabedc7a8929fa52bf14702ef1c323dcac0354b7c2a2e4907412",
+          "dma-pass.png": "d91fb04324ae120cded735639daa7e7b04149e201849921e2522d9398fef5fb9",
+          "dma-shutdown.png": "519aec669ce0bb6a4da8ecca6645a625f2d9397b705c0d6434c737234f9b3c98",
+          "dma-gdb-paused.png": "119a35667a4ebca7761d2ab203d9372abc32ccffa0e2b1a453f0c49416b4762e"
+        },
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "scope": "Actual display/SDL input, two active CPUs, real Linux coherent DMA/RTL, strict GDB pending breakpoint and paired restart. No manual/Wayland/high-DPI qualification."
+      },
+      "pty": {
+        "author_execution": true,
+        "records": [
+          {
+            "epoch": 17776051914833601303,
+            "endpoint": "/tmp/vzarm-WgvukV/uart",
+            "bytes": 4605,
+            "sha256": "27e344730429c55a72ea4dadf484bbb57b43250efcc502062be12ff86be76a6c",
+            "guest_pass": false,
+            "error": null
+          },
+          {
+            "epoch": 7920147096595735274,
+            "endpoint": "/tmp/vzarm-NQnM8V/uart",
+            "bytes": 6455,
+            "sha256": "a418183d65552cd30a444d390ca3c4074a926c7b215e40735eaae678743cd693",
+            "guest_pass": true,
+            "error": null
+          },
+          {
+            "epoch": 6120586712650236612,
+            "endpoint": "/tmp/vzarm-DQz2HG/uart",
+            "bytes": 6414,
+            "sha256": "f6b73f3d2075566981b3034f8e1836af1f9b77e2c99e5541250878a7d53103ab",
+            "guest_pass": true,
+            "error": null
+          }
+        ]
+      }
+    },
+    "ubsan": {
+      "pressure": {
+        "author_execution": true,
+        "case": "pressure",
+        "paused_capacity": {
+          "input_accepted": 4096,
+          "input_forwarded": 0,
+          "input_pending": 4096,
+          "input_discarded": 0,
+          "output_observed": 3388,
+          "output_forwarded": 3388,
+          "output_pending": 0,
+          "output_dropped": 0,
+          "state": 1,
+          "generation": 8918832898361714712,
+          "endpoint": "/tmp/vzarm-PqarXV/uart"
+        },
+        "ordered_packets": 128,
+        "queued_packet_bytes": 34048,
+        "final_status": {
+          "input_accepted": 34072,
+          "input_forwarded": 34072,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 37460,
+          "output_forwarded": 37460,
+          "output_pending": 0,
+          "output_dropped": 0,
+          "state": 1,
+          "generation": 8918832898361714712,
+          "endpoint": "/tmp/vzarm-PqarXV/uart"
+        },
+        "passed": true,
+        "observed_reaped_pids": [
+          213970,
+          213974
+        ],
+        "endpoints": [
+          "/tmp/vzarm-PqarXV/uart"
+        ],
+        "control_measurements": [
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.700722005101852
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.2267069944064133
+          },
+          {
+            "command": [
+              "pause"
+            ],
+            "returncode": 0,
+            "wall_ms": 4.053984004713129
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 1.964418996067252
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 1.8639619956957176
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.1342749969335273
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.9086419963277876
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.7392359988880344
+          },
+          {
+            "command": [
+              "shutdown"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.2336890033329837
+          }
+        ]
+      },
+      "observer": {
+        "author_execution": true,
+        "case": "observer",
+        "pause_during_burst": true,
+        "burst_bytes": 36373,
+        "status": {
+          "input_accepted": 10,
+          "input_forwarded": 10,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 36373,
+          "output_forwarded": 24003,
+          "output_pending": 4096,
+          "output_dropped": 8274,
+          "state": 1,
+          "generation": 9406376521214464921,
+          "endpoint": "/tmp/vzarm-tOB84W/uart"
+        },
+        "first_failure": "uart_first_failure",
+        "final_status": {
+          "input_accepted": 10,
+          "input_forwarded": 10,
+          "input_pending": 0,
+          "input_discarded": 0,
+          "output_observed": 36373,
+          "output_forwarded": 24003,
+          "output_pending": 4096,
+          "output_dropped": 8274,
+          "state": 1,
+          "generation": 9406376521214464921,
+          "endpoint": "/tmp/vzarm-tOB84W/uart"
+        },
+        "passed": true,
+        "observed_reaped_pids": [
+          213948,
+          213952
+        ],
+        "endpoints": [
+          "/tmp/vzarm-tOB84W/uart"
+        ],
+        "control_measurements": [
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.4424920047749765
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.8059289979864843
+          },
+          {
+            "command": [
+              "pause"
+            ],
+            "returncode": 0,
+            "wall_ms": 4.893009005172644
+          },
+          {
+            "command": [
+              "resume"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.1535249979933724
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.587309994851239
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.541510999435559
+          },
+          {
+            "command": [
+              "status"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.3840979993110523
+          },
+          {
+            "command": [
+              "shutdown"
+            ],
+            "returncode": 0,
+            "wall_ms": 2.159246003429871
+          }
+        ]
+      },
+      "lifecycle_reaped_pids": [
+        214057,
+        214061,
+        214087,
+        214091,
+        214098,
+        214102,
+        214142,
+        214146
+      ],
+      "gui": {
+        "passed": true,
+        "author_execution": true,
+        "pause_ns": 32485307,
+        "frames": 6185,
+        "max_frame_gap_ns": 90350864,
+        "screenshots_sha256": {
+          "dma-cold.png": "e29cd81e7f2f9eb194a09bc89028f0fd1e351c98d638ac3ba22ed98b38541a47",
+          "dma-peer-lost.png": "7ff9ea340fb5cf731c03510bb8a4eb720520c223d1700a5f2e7ad8b7c82f3710",
+          "dma-reboot-pass.png": "aa60dd87d898193d8d8a9635bc82c6c7edd512348ae217e1933f610abca34769",
+          "dma-restarted.png": "88694e379165924ac308d033cd5df6423f6efb4901ad2311eff741a3cbb3f7f5",
+          "dma-pass.png": "bcd14fb0dc02cc6ce2efe73a95361fffb59198c7dd665a0cb6a3547b88d2d5fd",
+          "dma-shutdown.png": "6beb218c9fd8faf4a86455c29817aac7c3b8f9137c5336d9bd3930a2ecb2e068",
+          "dma-gdb-paused.png": "0d6c30a2e91ae3557071ae123e9913c04593ab13f61fd9d4f96ed2a693fb5fe3"
+        },
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "scope": "Actual display/SDL input, two active CPUs, real Linux coherent DMA/RTL, strict GDB pending breakpoint and paired restart. No manual/Wayland/high-DPI qualification."
+      },
+      "pty": {
+        "author_execution": true,
+        "records": [
+          {
+            "epoch": 12519683575192473949,
+            "endpoint": "/tmp/vzarm-t9vmGc/uart",
+            "bytes": 4605,
+            "sha256": "27e344730429c55a72ea4dadf484bbb57b43250efcc502062be12ff86be76a6c",
+            "guest_pass": false,
+            "error": null
+          },
+          {
+            "epoch": 3435905217567637983,
+            "endpoint": "/tmp/vzarm-i6IVmh/uart",
+            "bytes": 6455,
+            "sha256": "6176560324dd54246452caf12896a0c732598207c773f33aa23875562de0e6c2",
+            "guest_pass": true,
+            "error": null
+          },
+          {
+            "epoch": 8041213334963451559,
+            "endpoint": "/tmp/vzarm-jpsg65/uart",
+            "bytes": 6414,
+            "sha256": "9fd9cc2cdfb4f47ba7ab1bef3159a6831cb021376c13283a7e76a9051891709f",
+            "guest_pass": true,
+            "error": null
+          }
+        ]
+      }
+    }
+  },
+  "pl_only": {
+    "tests": 97,
+    "failures": 0,
+    "dependencies": "SystemC/Verilator prefix only; DMA/ARM/Linux/VHDL/desktop OFF"
+  },
+  "artifact_sha256": {
+    "init": "4c748d91aac97cf75ebd9f11ebc83e2bf7b725cb34d363db7b1db25eb909da1b",
+    "init-corrupt": "25e6821fc669cb0b683eac2feefc051d0f581f09614c2f0d725e2d773a8d8e3b",
+    "initramfs.cpio.gz": "52347bf844d6fa205dd1ad113a6b5bf5135fa19f1340f7aa9867621c333ec728",
+    "initramfs-corrupt.cpio.gz": "b85a54a553be64ca1c0a50d47f8db4c91144bfa9a5a9197c5e38bc4d4dc5a425",
+    "single.dtb": "355eaeb7d758d5c36f45f63a1599044ac1ca80d0cfc7bc331c1c402d76c8baa2",
+    "smp.dtb": "213e6e411e9ea171279333e87630fe771bb9ee1f9a12027687cce28a54cb9d78",
+    "firmware.elf": "834d7b1fcb8a2b3eb7f35efbc733d16e4c512a5a2eb6f353869111b3cf78bd31"
+  }
+}

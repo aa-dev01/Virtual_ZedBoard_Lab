@@ -1,0 +1,99 @@
+{
+  "author_execution": true,
+  "case": "observer",
+  "pause_during_burst": true,
+  "burst_bytes": 36397,
+  "status": {
+    "input_accepted": 10,
+    "input_forwarded": 10,
+    "input_pending": 0,
+    "input_discarded": 0,
+    "output_observed": 36397,
+    "output_forwarded": 24003,
+    "output_pending": 4096,
+    "output_dropped": 8298,
+    "state": 1,
+    "generation": 7866272516847656203,
+    "endpoint": "/tmp/vzarm-pfNjHm/uart"
+  },
+  "first_failure": "uart_first_failure",
+  "final_status": {
+    "input_accepted": 10,
+    "input_forwarded": 10,
+    "input_pending": 0,
+    "input_discarded": 0,
+    "output_observed": 36397,
+    "output_forwarded": 24003,
+    "output_pending": 4096,
+    "output_dropped": 8298,
+    "state": 1,
+    "generation": 7866272516847656203,
+    "endpoint": "/tmp/vzarm-pfNjHm/uart"
+  },
+  "passed": true,
+  "observed_reaped_pids": [
+    187269,
+    187281
+  ],
+  "endpoints": [
+    "/tmp/vzarm-pfNjHm/uart"
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4677740002516657
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.275102997373324
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.8054830001783557
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.452173001074698
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.428758995141834
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.361824004969094
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5506079982733354
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.2017859994084574
+    }
+  ]
+}

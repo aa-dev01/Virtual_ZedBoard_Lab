@@ -1,0 +1,48 @@
+qemu_started pid=196300 generation=7658972956026441574 gdb="/tmp/vzarm-gvyIWD/gdb"
+worker_spawned pid=196304 generation=7658972956026441574
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+qmp_request query-cpus-fast id=2
+qmp_response {"return": [{"thread-id": 196303, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}, {"thread-id": 196303, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[1]", "cpu-index": 1, "target": "aarch64"}], "id": 2}
+worker_started pid=196304 generation=7658972956026441574
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=3
+qmp_response {"timestamp": {"seconds": 1792864853, "microseconds": 385950}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 3}
+worker_reaped pid=196304 wait_status=0 graceful=1
+qemu_reaped pid=196300 wait_status=0
+qemu_started pid=196346 generation=2732120047625937788 gdb="/tmp/vzarm-vHtA9h/gdb"
+worker_spawned pid=196350 generation=2732120047625937788
+qmp_request qmp_capabilities id=4
+qmp_response {"return": {}, "id": 4}
+qmp_request query-cpus-fast id=5
+qmp_response {"return": [{"thread-id": 196349, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}, {"thread-id": 196349, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[1]", "cpu-index": 1, "target": "aarch64"}], "id": 5}
+worker_started pid=196350 generation=2732120047625937788
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=6
+qmp_response {"timestamp": {"seconds": 1792864866, "microseconds": 341093}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 6}
+worker_reaped pid=196350 wait_status=256 graceful=1
+qemu_reaped pid=196346 wait_status=9
+qemu_started pid=196354 generation=9052396080117203410 gdb="/tmp/vzarm-N57AwQ/gdb"
+worker_spawned pid=196358 generation=9052396080117203410
+qmp_request qmp_capabilities id=7
+qmp_response {"return": {}, "id": 7}
+qmp_request query-cpus-fast id=8
+qmp_response {"return": [{"thread-id": 196357, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}, {"thread-id": 196357, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[1]", "cpu-index": 1, "target": "aarch64"}], "id": 8}
+worker_started pid=196358 generation=9052396080117203410
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=9
+qmp_response {"timestamp": {"seconds": 1792864882, "microseconds": 748883}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 9}
+worker_exit pid=196358 wait_status=0
+qemu_reaped pid=196354 wait_status=0

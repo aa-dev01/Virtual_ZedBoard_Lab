@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="17"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="42"
+	timestamp="2026-10-24T19:47:03"
+	>
+	<testcase name="uart.transport-binary" classname="uart.transport-binary" time="0.0211714" status="run">
+		<properties/>
+		<system-out>PASS production UART PTY binary
+</system-out>
+	</testcase>
+	<testcase name="uart.transport-capacity" classname="uart.transport-capacity" time="0.00667188" status="run">
+		<properties/>
+		<system-out>PASS production UART PTY capacity
+</system-out>
+	</testcase>
+	<testcase name="uart.transport-lifecycle" classname="uart.transport-lifecycle" time="0.00320958" status="run">
+		<properties/>
+		<system-out>PASS production UART PTY lifecycle
+</system-out>
+	</testcase>
+	<testcase name="uart.transport-display" classname="uart.transport-display" time="0.00229851" status="run">
+		<properties/>
+		<system-out>PASS production UART PTY display
+</system-out>
+	</testcase>
+	<testcase name="uart.detect-host-corrupt" classname="uart.detect-host-corrupt" time="0.0517887" status="run">
+		<properties/>
+		<system-out>ASSERT host-to-UART binary integrity
+PASS expected rejection: ASSERT host-to-UART binary integrity
+</system-out>
+	</testcase>
+	<testcase name="uart.detect-stale-control" classname="uart.detect-stale-control" time="0.0332382" status="run">
+		<properties/>
+		<system-out>ASSERT stale input not replayed
+PASS expected rejection: ASSERT stale input not replayed
+</system-out>
+	</testcase>
+	<testcase name="uart.single" classname="uart.single" time="9.8015" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY single
+</system-out>
+	</testcase>
+	<testcase name="uart.bare" classname="uart.bare" time="0.167879" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY bare
+</system-out>
+	</testcase>
+	<testcase name="uart.observer" classname="uart.observer" time="31.4336" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY observer
+</system-out>
+	</testcase>
+	<testcase name="uart.lifecycle" classname="uart.lifecycle" time="34.3364" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY lifecycle
+</system-out>
+	</testcase>
+	<testcase name="uart.gdb" classname="uart.gdb" time="8.82376" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY gdb
+</system-out>
+	</testcase>
+	<testcase name="uart.disabled" classname="uart.disabled" time="0.0997486" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY disabled
+</system-out>
+	</testcase>
+	<testcase name="uart.startup" classname="uart.startup" time="0.111193" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="uart.smp" classname="uart.smp" time="13.5922" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY smp
+</system-out>
+	</testcase>
+	<testcase name="uart.smp-gdb" classname="uart.smp-gdb" time="13.2667" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY smp-gdb
+</system-out>
+	</testcase>
+	<testcase name="uart.detect-corruption" classname="uart.detect-corruption" time="7.7848" status="run">
+		<properties/>
+		<system-out>PASS actual guest UART PTY detect-corruption
+</system-out>
+	</testcase>
+	<testcase name="uart.build-provenance" classname="uart.build-provenance" time="0.0768768" status="run">
+		<properties/>
+		<system-out>PASS UART source/host/guest/toolchain/ELF/DT provenance
+</system-out>
+	</testcase>
+</testsuite>

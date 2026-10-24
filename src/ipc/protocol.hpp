@@ -9,7 +9,7 @@
 namespace vzlab::ipc {
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
 constexpr uint64_t magic = 0x565a4c4142495043ULL;
-constexpr uint32_t version = 5;
+constexpr uint32_t version = 6;
 constexpr size_t queue_size = 32, signal_count = 21, snapshot_slots = 3;
 enum class Kind : uint32_t { hello=1, request, accepted, completed, session_lost };
 enum class Op : uint32_t { status, inputs, pause, resume, step, advance, shutdown, restart, server_stop, sda_drive };
@@ -29,6 +29,12 @@ struct Message {
     char diagnostic[192]{};
 };
 struct Value { uint64_t bits{}, x{}, z{}; uint32_t width{}, reserved{}; };
+struct UartStatus {
+    uint64_t generation{},input_accepted{},input_forwarded{},input_discarded{},input_pending{};
+    uint64_t output_observed{},output_forwarded{},output_dropped{},output_pending{};
+    uint32_t state{},reserved{}; // 0 disabled, 1 live, 2 closed; forwarded != consumed
+    char endpoint[96]{};
+};
 struct Snapshot {
     uint64_t generation{}, serial{}, time_ps{}, delta{}, boundary{}, worker_pid{};
     uint64_t dropped{}, cycles{}, wall_ns{}, telemetry{};
@@ -36,6 +42,7 @@ struct Snapshot {
     uint64_t qemu_pid{};
     std::array<Value, signal_count> signals{};
     char diagnostic[192]{};
+    UartStatus uart{};
 };
 inline unsigned configured_cpus(const Snapshot& s){return s.mode==3?2:s.mode?1:0;}
 // Qualified Linux x86-64 process-shared atomics, not C++ process-local locks.
@@ -84,7 +91,7 @@ static_assert(std::endian::native==std::endian::little);
 static_assert(__atomic_always_lock_free(8,nullptr));
 static_assert(sizeof(Atomic)==64 && alignof(Region)==64);
 static_assert(sizeof(Message)==272 && sizeof(Value)==32 && sizeof(Header)==72);
-static_assert(sizeof(Snapshot)==968 && offsetof(Snapshot,signals)==104);
+static_assert(sizeof(UartStatus)==176 && sizeof(Snapshot)==1144 && offsetof(Snapshot,signals)==104);
 static_assert(offsetof(Region,commands)%64==0 && offsetof(Region,slots)%64==0);
 static_assert(std::is_trivially_copyable_v<Region> && std::is_standard_layout_v<Region>);
 } // namespace vzlab::ipc

@@ -94,6 +94,10 @@ void malformed() {
     rejects([&]{latest(r,original.generation,snapshot);},"QEMU identity in PL-only mode rejected");
     snapshot={};snapshot.generation=original.generation;snapshot.mode=1;snapshot.qemu_pid=UINT64_MAX;publish(r,snapshot);
     rejects([&]{latest(r,original.generation,snapshot);},"invalid ARM peer identity rejected");
+    snapshot={};snapshot.generation=original.generation;snapshot.mode=1;snapshot.uart.state=1;snapshot.uart.generation=original.generation+1;std::copy_n("/tmp/stale",11,snapshot.uart.endpoint);publish(r,snapshot);
+    rejects([&]{latest(r,original.generation,snapshot);},"stale UART generation rejected");
+    snapshot.uart.generation=original.generation;snapshot.uart.input_pending=4097;publish(r,snapshot);
+    rejects([&]{latest(r,original.generation,snapshot);},"unbounded UART queue rejected");
     // Actual SCM_RIGHTS setup rejects an ordinary pipe used as an eventfd.
     int sockets[2],pipes[2]; check(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,sockets) && !pipe(pipes),"malformed descriptor fixture");
     Fd a(sockets[0]),b(sockets[1]),read_pipe(pipes[0]),write_pipe(pipes[1]);

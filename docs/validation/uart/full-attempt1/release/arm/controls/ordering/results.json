@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ns5vvtm8/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-ns5vvtm8/worker",
+      "--qemu",
+      "/tmp/vzco-ns5vvtm8/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/vzlab-arm-controls",
+      "/tmp/vzco-ns5vvtm8/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/uart-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-ns5vvtm8/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}

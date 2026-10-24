@@ -1,6 +1,26 @@
 # Project progress — 24 October 2026
 
-**Current:** Phase 2D is implemented on `feat/dual-core-bringup` in
+**Current:** Phase 3A is implemented on `feat/host-uart-pty` in
+[PR #9](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/9), unmerged for
+independent review. Fresh author Debug/Release/UBSan pass **209/209** each,
+preserving all 191 prior names; separate PL-only passes **97/97** (all 91 previous
+plus 6 host checks). Live Linux/single/SMP/bare UART packet clients, binary and
+fragmented data,128-packet paused capacity/resume, slow/absent readers, sticky
+failure, reconnect/old endpoints, queued input/GDB/peer loss/startup/shutdown and
+cleanup pass. Actual WSLg/SMP/DMA/two-context GDB with a concurrent PTY reader
+passes in all profiles; Release also passes original display workflows.
+[PHASE3A.md](PHASE3A.md), [author results](PHASE3A_RESULTS.md) and
+[fresh evidence](validation/uart/README.md) record 221 implementation inputs,
+commands/artifacts, failed attempts and explicit stream/timing/sanitizer limits.
+
+PR #8 merged exact approved `25022a233ec5e40d3fe33a33e3051f0cef27c2a6` as
+`7e12833242e72d33d0a18d5548c751e5e9c89db3`, identical tree/all 209 reviewed
+hashes and preserved tag/history/evidence. Independent source identities,
+selected retained evidence and focused host/script checks remain distinct from
+author full/live SMP/GDB/GUI. No tests were rerun merely to merge. Historical
+handoffs below retain their then-current status. No next milestone has started.
+
+**Previous Phase 2D handoff:** Phase 2D is implemented on `feat/dual-core-bringup` in
 [PR #8](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/8), left unmerged
 for independent review. Fresh author Debug/Release/UBSan pass **191/191** each,
 preserving all 180 prior names, with **91/91** separate PL-only. Actual two-core
