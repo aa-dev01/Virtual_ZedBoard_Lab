@@ -80,7 +80,7 @@ VZLAB_DMA_TEST_OUTPUT="$PWD/docs/validation/dma/r1/focused-attempt3" \
 python3 scripts/validate_dma.py --output docs/validation/dma/r1/full-attempt1
 ```
 
-The full entry records actual configure/build/CTest/display commands and durations, then the separate PL-only build. Each rerun needs a fresh output directory. [PHASE2C.md](PHASE2C.md) retains explicit bootstrap, standalone build, launch/control and genuine direct-GDB commands. Source, compiler, netlist, firmware ELF, kernel, hardware/guest DTB and initramfs identities are retained per profile in `dma_receipts/record.json` and generated receipts. The supplemental deep check verifies actual dependency trees/archives and ancestry/tag; evidence seals cover retained files. All 190 implementation hashes match committed Git blobs and the working tree; the full-attempt seal covers 2,511 files and the complete R1 seal covers 4,482. Historical evidence data is unchanged.
+The full entry records actual configure/build/CTest/display commands and durations, then the separate PL-only build. Each rerun needs a fresh output directory. [PHASE2C.md](PHASE2C.md) retains explicit bootstrap, standalone build, launch/control and genuine direct-GDB commands. Source, compiler, netlist, firmware ELF, kernel, hardware/guest DTB and initramfs identities are retained per profile in `dma_receipts/record.json` and generated receipts. The supplemental deep check verifies actual dependency trees/archives and ancestry/tag; evidence seals cover retained files. All 190 implementation hashes match committed Git blobs and the working tree; the full-attempt seal covers 2,512 files and the complete R1 seal covers 4,483. Historical evidence data is unchanged.
 
 | Input/artifact (Release unless noted) | SHA-256 |
 |---|---|
