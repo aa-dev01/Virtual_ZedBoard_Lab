@@ -1,0 +1,43 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pv39ydbi/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/smp/full-attempt1/release/smp/gdb-count/sessions",
+      "--dma",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pv39ydbi/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pv39ydbi/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0002999992575496
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 6.4431600003445055
+    }
+  ],
+  "success": true
+}

@@ -1,0 +1,82 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-b88gwy1q/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/smp/full-attempt1/release/dma/linux/sessions",
+      "--dma",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-b88gwy1q/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-b88gwy1q/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-b88gwy1q/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-b88gwy1q/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/smp-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-b88gwy1q/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3826329997973517
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.257130996847991
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.931312999862712
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.687010000954615
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.79498700183467
+    }
+  ],
+  "success": true
+}

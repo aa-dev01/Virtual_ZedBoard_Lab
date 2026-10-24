@@ -146,7 +146,9 @@ and requalification limits.
 Phase 2D adds optional `VZLAB_SMP=ON` after
 `python3 scripts/bootstrap_smp.py --jobs 8`, retaining every earlier profile and
 all dependency pins. It requires ARM/Linux/DMA. The two-core contract and exact
-startup/GDB/memory limits are in [PHASE2D.md](docs/PHASE2D.md). Use a fresh output:
+startup/GDB/memory limits are in [PHASE2D.md](docs/PHASE2D.md);
+[author results](docs/PHASE2D_RESULTS.md) record 191/191 per full profile,
+91/91 PL-only and actual two-core/direct-GDB display checks. Use a fresh output:
 
 ```bash
 python3 scripts/validate_smp.py --output build/new-smp-evidence

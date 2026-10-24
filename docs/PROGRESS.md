@@ -1,16 +1,25 @@
 # Project progress — 24 October 2026
 
-**Current:** Phase 2D dual-A9 bringup on `feat/dual-core-bringup` starts from
-PR #7 merge `1d8cd735fdda483c45a85aeb1bcc7777ae853471`, preserving approved
-`523c9bd` and an identical 190-hash implementation tree. Focused independent
-re-review approved that head; full 180-test/profile and GUI results remain author
-execution. No tests were rerun merely for the merge. The baseline tag is unchanged.
-Pinned-stack feasibility passed explicit PSCI secondary release, shared handoff,
-real RTL/GIC on both CPUs, then real Linux two-online/affinity/timer checks.
-The supported candidate uses single-thread TCG/icount and explicitly nonsecure
-CPUs/GIC. [PHASE2D.md](PHASE2D.md) records decisions and retained failed attempts.
-Production integration and full qualification remain in progress; the new PR
-stays draft/unmerged. Historical records below retain their original attribution.
+**Current:** Phase 2D is implemented on `feat/dual-core-bringup` in
+[PR #8](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/8), left unmerged
+for independent review. Fresh author Debug/Release/UBSan pass **191/191** each,
+preserving all 180 prior names, with **91/91** separate PL-only. Actual two-core
+WSLg/direct-GDB workflows pass in all three profiles; Release also reran original
+single-core DMA/UIO/bare-metal and PL display paths. The 209-input implementation
+at `143d22ebe23002c792e4ee82efb54b52d1f2bfb1` proves real PSCI secondary boot,
+both CPU-pinned shared work, 20 serialized RTL/managed-DDR DMA jobs, IRQ affinity
+on each CPU and joint pending-DMA pause/shutdown/peer-loss/restart. Specific
+missing-secondary, corrupt-handoff and wrong-context GDB controls are detected.
+[PHASE2D.md](PHASE2D.md), [author results](PHASE2D_RESULTS.md) and
+[fresh evidence](validation/smp/README.md) document exact pins, artifacts,
+commands, retained failed attempts and functional timing/cache limits.
+
+Baseline PR #7 merged exact approved `523c9bdcb93cf1ef42b73245604f98cb33d7b68e`
+as `1d8cd735fdda483c45a85aeb1bcc7777ae853471`, identical tree and all 190 reviewed
+hashes. Independent focused re-review and retained author 180-test/profile/display
+results remain separate. No tests were rerun merely for merge; the baseline tag
+is unchanged. Historical handoffs below retain their original attribution and
+then-current PR status. No subsequent milestone has started.
 
 **Previous Phase 2C correction:** PR #7 R1 cancellation is corrected and requalified on
 `feat/managed-pl-dma`, with additive commits after reviewed `329da610` and
