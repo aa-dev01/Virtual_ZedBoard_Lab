@@ -48,7 +48,7 @@ def main():
    r['profiles'][profile]=dict(tests=int(suite.get('tests')),failures=0,preserved_previous_tests=0 if a.focused else 144);save()
    copy_inputs(b,dest);guest_ids.append(json.loads((b/'dma_generated/linux/receipt.json').read_text())['artifacts_sha256'])
    if not a.skip_gui:
-    run(['python3','scripts/validate_dma_gui.py','--build',b,'--output',dest/'gui-dma'],Path(profile)/'gui-dma.log',timeout=300)
+    run(['python3','scripts/validate_dma_gui.py','--build',b,'--output',dest/'gui-dma'],Path(profile)/'gui-dma.log',timeout=660)
     r['profiles'][profile]['gui_dma']=json.loads((dest/'gui-dma/results.json').read_text());save()
     if profile=='release':
      for kind,script in [('linux','validate_linux_gui.py'),('pl','validate_gui.py')]:

@@ -259,7 +259,8 @@ private:
         return false;
     }
     bool dma_smoke(SDL_Window* window) {
-        if(monotonic_ns()-smoke_start_>210000000000ULL)throw Error("DMA GUI smoke deadline stage="+std::to_string(stage_));
+        // Three cold Linux boots under UBSan require a larger containment budget.
+        if(monotonic_ns()-smoke_start_>540000000000ULL)throw Error("DMA GUI smoke deadline stage="+std::to_string(stage_));
         if(frame_wait_){--frame_wait_;return false;}
         const bool ready=has_snapshot_ && controls_.queue.empty();
         const bool pass=std::string(snapshot_.diagnostic).find("VZLAB PASS LINUX-UIO")!=std::string::npos;

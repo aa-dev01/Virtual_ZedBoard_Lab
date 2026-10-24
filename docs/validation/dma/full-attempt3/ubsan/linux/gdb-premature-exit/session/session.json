@@ -1,0 +1,81 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5wnyzam8/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/full-attempt3/ubsan/linux/gdb-premature-exit/session/sessions",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5wnyzam8/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5wnyzam8/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5wnyzam8/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5wnyzam8/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5wnyzam8/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.714700000477023
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 6.710075000228244
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 6.725094999637804
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.929243999868049
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 13.184679999540094
+    }
+  ],
+  "success": true
+}

@@ -271,3 +271,13 @@ UBSan paired lifecycle rerun passed 134 commands. Evidence and original failure
 are preserved in `full-attempt2/` and `fd-observation-hardening/`. Only test
 observation changed; production DMA/worker/supervisor/kernel bytes are unchanged.
 Full validation restarts in a fresh directory with the stronger observer.
+
+Full Phase 2C attempt3: **169/169** in Debug, Release and UBSan, with all 144
+prior names preserved. Debug/Release display passed. The extra UBSan DMA GUI
+run reached its 210-second smoke deadline during the second of three cold boots;
+the retained UART shows forward boot progress, and actual pending-DMA GDB pause
+had already confirmed in 32.722 ms. The DMA smoke containment budget is now540s,
+parent runner600s and outer process660s to accommodate three instrumented boots.
+This changes only test-mode deadlines, never simulation time, startup sequencing,
+normal command deadlines or success assertions. The incomplete attempt remains
+preserved; a new source-bound full run follows before review readiness.

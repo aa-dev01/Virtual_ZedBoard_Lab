@@ -14,7 +14,7 @@ def main():
   images=Path(s.temp.name)/'images';images.mkdir()
   with(out/'gui.log').open('w')as glog:
    try:
-    cmd=[str(b/'vzlab-bench'),'--socket',s.socket,'--dma-smoke',str(images)];s.commands.append(cmd);bench=subprocess.Popen(cmd,stdout=glog,stderr=glog);end=time.monotonic()+240
+    cmd=[str(b/'vzlab-bench'),'--socket',s.socket,'--dma-smoke',str(images)];s.commands.append(cmd);bench=subprocess.Popen(cmd,stdout=glog,stderr=glog);end=time.monotonic()+600
     while bench.poll()is None and time.monotonic()<end:
      if(images/'gdb-request').exists()and gdb is None:
       paths=re.findall(r'gdb="([^"]+)"',(out/'supervisor.log').read_text());assert paths

@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzco-_vcqgkde/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-_vcqgkde/worker",
+      "--qemu",
+      "/tmp/vzco-_vcqgkde/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlab-arm-controls",
+      "/tmp/vzco-_vcqgkde/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzco-_vcqgkde/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}

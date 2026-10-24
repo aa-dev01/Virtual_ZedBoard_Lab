@@ -1,0 +1,18 @@
+$ python3 scripts/validate_dma_gui.py --build /home/abdullah/projects/Virtual_ZedBoard_Lab/build/dma-ubsan --output /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/dma/full-attempt3/ubsan/gui-dma
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/validate_dma_gui.py", line 37, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/validate_dma_gui.py", line 25, in main
+    text=(out/'gui.log').read_text();assert bench.poll()==0,text
+                                            ^^^^^^^^^^^^^^^
+AssertionError: Dropped Escape call with ulEscapeCode : 0x03007703
+SDL driver=x11
+OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)
+OpenGL version=4.6 (Core Profile) Mesa 26.2.5
+DMA cold paired session
+external strict GDB confirms pending DMA breakpoint
+DMA GDB pause confirmation_ns=32721732
+pending DMA cancelled by whole-platform cold restart
+vzlab-bench: DMA GUI smoke deadline stage=4
+
