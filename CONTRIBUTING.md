@@ -262,3 +262,9 @@ It preserves the reviewed233 full-suite and97 PL-only names. Use `--focused
 --skip-gui` for development checks only; the full entry includes the required
 live SPI/SMP/UART/DMA/GDB/display gates. See [PHASE3B_R1.md](docs/PHASE3B_R1.md)
 for reproduction, strict shared capture quota and attribution.
+
+PR10 merged approved48043e1061a80bf813c30f08d28f85ea64012462 as
+fca5cef9042fdb0af5b79a8970933a9d3717dd7d with an exact-head guard, identical
+tree/all250 hashes. Independent re-review closed R1; author full suites remain
+separately attributed. No tests rerun merely to merge. Phase3C proceeds separately
+on `feat/i2c-device-plugin`; see [PHASE3C.md](docs/PHASE3C.md).

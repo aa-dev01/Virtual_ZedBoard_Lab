@@ -1,0 +1,91 @@
+# Phase3C — resolved open-drain I2C
+
+Current instructions and the binding v2.1 amendment govern. Base is exact PR10
+merge fca5cef9042fdb0af5b79a8970933a9d3717dd7d, approved48043e1; identical tree
+and all250 implementation hashes. Independent source/focused-host/selected-evidence
+checks remain separate from author full emulator/guest/GDB/GUI runs. No tests
+were rerun merely to merge. Preserve historical evidence and Phase1A tag.
+
+## Controller contract (recorded before implementation)
+
+One master, seven-bit address, polling byte operations at GP0 0x43c30000/4096.
+`designs/i2c/registers.json` generates C/VHDL constants. Full aligned32-bit MMIO
+only. ID0=0x56493231; COMMAND4; TX8/RX12 low8; STATUS16; DIVIDER20; COUNT24;
+ERROR28; TIMEOUT32. Divider2..65535 FCLK0 cycles per low/high hold; default4.
+Fixed FCLK0=100MHz, distinct from external GCLK. TIMEOUT16..65535 (default4096)
+is a per-command total cycle budget, including stretching and stuck-bus waits.
+
+COMMAND: START1 (also repeated START), STOP2, WRITE3, READ_ACK4, READ_NACK5,
+CANCEL6, RESET7, ACK8. STATUS: BUSY1, DONE2, FAILED4, CANCELLED8, ACTIVE16.
+Each accepted command produces exactly one terminal state. START requires an
+idle or active bus, WRITE/READ/STOP require ACTIVE. Commands while BUSY are
+rejected except CANCEL/RESET. START/WRITE/READ/STOP clear prior terminal/error.
+ACK clears idle terminal/error. Failed command releases master SCL/SDA and clears
+ACTIVE, with ERROR: NACK1, unknown/contention2, timeout3, sequence4 for rejected
+MMIO. RX changes only on complete successful READ; COUNT counts successful byte
+reads/writes (modulo32bit), not START/STOP, reset0. NACKed WRITE is failed/not
+counted. READ_ACK pulls SDA low for clock9; READ_NACK releases it. CANCEL aborts
+current command, releases both contributions, returns CANCELLED and clears ACTIVE.
+RESET/fabric reset release both and restore register defaults; an in-flight
+operation is reset-cancelled and its prior partial RX is discarded. RESET is a
+separate explicit barrier, not a successful byte completion. Subsequent START
+requires resolved idle levels; timeout/retry never fabricates a clear bus.
+
+Both ports have explicit `*_i`, `*_o`, `*_oe`, and input-known flags. Output values
+are always0; oe1 pulls low, oe0 releases. Central pull-ups/Net resolution determine
+observed SCL/SDA. SDA changes only after observing SCL low during data phases.
+Releasing SCL is a request, NOT an observed high. High-hold timing and sampling
+start only after resolved SCL is known high. START is SDA falling while SCL high;
+repeated START releases SDA while SCL low, waits for resolved high, then asserts
+SDA. STOP first establishes SDA low with SCL low, releases SCL and waits for high,
+then releases SDA and checks resolved idle. Data is MSB-first,8 bits plus ACK.
+The whole-command timeout bounds all waits, including SCL held low and SDA stuck
+at START/STOP. Unknown active levels fail with ERROR2, without false data or ACK.
+No multi-master arbitration or automatic nine-clock bus clear; external faults
+must be removed, then RESET/START is the documented recovery path.
+
+## Project register peripheral
+
+Public unchanged provisional C ABIv1, named reset_n/SCL/SDA read/subscribe handles
+and two OPEN_DRAIN driver rights. Seven-bit address0x52. On a write address ACK,
+first byte selects register0..31. Registers0 ID=0xA7 and1 version=1 are read-only;
+2..15 read deterministic `(index*17+3)&255`;16..31 are writable, cold0. Reads
+increment a bounded pointer; writing data increments it. Out-of-range pointer,
+read-only data write, unknown address and bytes beyond the bank NACK. Reads
+beyond31 return0xFF (no address wrap); guest must bound accesses. At most16 data
+bytes per addressed segment; extras NACK/return0xFF. A repeated START resets
+address/segment decoding and retains the pointer. Master ACK continues a read;
+master NACK ends device transmission until START/STOP. Each complete acknowledged
+data byte commits immediately; completed writes are not rolled back by abort.
+Incomplete bytes are discarded. Fabric reset clears decoder/pointer and releases
+drives while preserving committed register bank; cold worker restart initializes
+all state freshly. Controller RESET/CANCEL do not assert device reset: the next
+START/STOP re-synchronizes its decoder, and already sampled complete bytes persist.
+
+The normal device stretches each address/data-ACK low period once for50000ps
+using a replaceable host timer cookie. It starts stretching only while resolved
+SCL is low, and releases on its simulation deadline. Stale cookies are cancelled
+on reset/START/STOP; expired cookies are ignored unless still armed. Pause retains
+pending timers/drives. Timer callbacks use committed reads and staged effects;
+failures fault the whole session without retry. Only the owner calls SystemC.
+
+## Integration and limits
+
+Optional VZLAB_I2C and --i2c use existing ARM/Linux/UIO, with --smp compatibility.
+No new dependency/patch/public ABI/guest-kernel driver. A fresh worker owns the
+fixed graph; replacement/cold restart reaps the pair and resets generation/state,
+never replays commands. Genuine GDB stops CPUs independently; existing bounded
+Remote-Port/owner-control behavior and honest joint pause apply to active I2C.
+The corrected1MiB TOTAL shared capture budget includes its one notice and covers
+new I2C rows. Existing SPI/UART/DMA/PL-only profiles remain. No physical chip,
+analog rise time, arbitration, ten-bit address, networking, framebuffer, broad
+configuration, waveform tooling or checkpoint support is claimed.
+
+Required evidence: retain236 full and97 PL-only names; native GHDL/compiled
+comparison zero/one plus16 recorded seeds; independent edge/ACK/START/STOP/read
+assertions, real C11 device/guest including SMP, stretch/stuck/X/contention/reset/
+cancel/recovery/pause/GDB/peer loss. Wrong-edge, illegal high-drive, ignored-stretch
+and premature-completion controls must fail specific assertions. Fresh full
+Debug/Release/UBSan, separate PL-only and affected live display checks are required.
+Source/artifact identities, all attempts and sanitizer scope remain separate from
+independent review. PR stays draft until gates complete, then ready/unmerged.

@@ -1,6 +1,12 @@
 # Project progress — 25 October 2026
 
-**Current:** PR10 R1 capture correction is implemented on `feat/spi-device-plugin`,
+**Current:** Phase3C is in progress on `feat/i2c-device-plugin`.
+PR10 merged exact approved48043e1 as `fca5cef9042fdb0af5b79a8970933a9d3717dd7d`,
+identical tree/all250 hashes and unchanged tag/history/evidence. Independent
+source/focused-host/selected-evidence checks remain separate from author full
+execution; no tests rerun merely to merge. See [PHASE3C.md](PHASE3C.md).
+
+**Previous Phase3B R1 handoff:** PR10 R1 capture correction is implemented on `feat/spi-device-plugin`,
 ready and unmerged for independent re-review. Checkpoint
 `b3de38da99b7611a3693c43fc6534384355ac71b` binds250 implementation inputs.
 Fresh focused Debug/Release/UBSan pass20/20 each; full suites pass236/236 each,
