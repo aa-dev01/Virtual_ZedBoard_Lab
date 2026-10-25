@@ -21,7 +21,7 @@ Each accepted command produces exactly one terminal state. START requires an
 idle or active bus, WRITE/READ/STOP require ACTIVE. Commands while BUSY are
 rejected except CANCEL/RESET. START/WRITE/READ/STOP clear prior terminal/error.
 ACK clears idle terminal/error. Failed command releases master SCL/SDA and clears
-ACTIVE, with ERROR: NACK1, unknown/contention2, timeout3, sequence4 for rejected
+ACTIVE, with ERROR: NACK1, unknown/contention/inconsistent-write2, timeout3, sequence4 for rejected
 MMIO. RX changes only on complete successful READ; COUNT counts successful byte
 reads/writes (modulo32bit), not START/STOP, reset0. NACKed WRITE is failed/not
 counted. READ_ACK pulls SDA low for clock9; READ_NACK releases it. CANCEL aborts
@@ -59,10 +59,14 @@ master NACK ends device transmission until START/STOP. Each complete acknowledge
 data byte commits immediately; completed writes are not rolled back by abort.
 Incomplete bytes are discarded. Fabric reset clears decoder/pointer and releases
 drives while preserving committed register bank; cold worker restart initializes
-all state freshly. Controller RESET/CANCEL do not assert device reset: the next
-START/STOP re-synchronizes its decoder, and already sampled complete bytes persist.
+all state freshly. A project-specific reset_n sideband is driven by RTL (one FCLK low pulse on
+controller RESET/CANCEL, held low by fabric reset). It cancels the device's frame
+and timers and resets its pointer, preserving committed bank bytes. This is an
+explicit lab wire, not an I2C standard feature or host-side transaction repair.
+It permits recovery after a partial read that left the slave pulling SDA low.
+External stuck-low sources still have to be removed before reset/START succeeds.
 
-The normal device stretches each address/data-ACK low period once for50000ps
+The normal device stretches each address/data-ACK low period once for500000ps
 using a replaceable host timer cookie. It starts stretching only while resolved
 SCL is low, and releases on its simulation deadline. Stale cookies are cancelled
 on reset/START/STOP; expired cookies are ignored unless still armed. Pause retains
@@ -89,3 +93,52 @@ and premature-completion controls must fail specific assertions. Fresh full
 Debug/Release/UBSan, separate PL-only and affected live display checks are required.
 Source/artifact identities, all attempts and sanitizer scope remain separate from
 independent review. PR stays draft until gates complete, then ready/unmerged.
+
+## Reproduce setup and launch
+
+No new downloads or patch: reuse the explicit pinned bootstrap commands in
+BUILD/PHASE2A/PHASE2B/PHASE2C/PHASE2D. Normal CMake never fetches dependencies.
+
+```bash
+cmake -S . -B build/i2c-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DVZLAB_VHDL=ON -DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_DMA=ON \
+  -DVZLAB_SMP=ON -DVZLAB_UART=ON -DVZLAB_SPI=ON -DVZLAB_I2C=ON -DVZLAB_BENCH=ON
+cmake --build build/i2c-debug -j8
+build/i2c-debug/vzlabctl --socket /tmp/vzlab-i2c.sock --i2c --uart-pty serve
+# In another terminal (add --smp to serve for two active CPUs):
+build/i2c-debug/vzlab-bench --socket /tmp/vzlab-i2c.sock
+build/i2c-debug/vzlabctl --socket /tmp/vzlab-i2c.sock status
+python3 scripts/validate_i2c.py --output build/new-i2c-evidence
+```
+
+The I2C guest and SPI guest are finite alternate demo profiles; select one of
+`--i2c`/`--spi` per session. All targets can coexist in a build; prior bare-metal,
+Linux, DMA, SMP and UART profiles remain. Headless requires no SDL/ImGui:
+set VZLAB_BENCH=OFF. PL-only fresh configuration needs no I2C/QEMU/Linux SDK.
+
+ARM snapshot roles8/9 are I2C STATUS/COUNT32; roles10/11 are resolved SCL/SDA1,
+including X/Z masks. The entire group is present or absent. IPC version8 retains
+layout sizes and rejects mismatched peers; public device ABI and PL-only roles
+are unchanged. Bench labels this external project register device separately.
+
+For direct GDB use the session-owned socket shown in supervisor.log, with the
+generated `i2c_generated/linux/init` ELF and `break vzlab_i2c_active`. The strict
+qualification helper verifies stopped registers/PC and both contexts with SMP;
+an unconditional printed marker is not attachment proof. Pause first stops QEMU,
+then the owner reaches the documented stable boundary. Resume preserves the
+active command and simulation timer. Peer loss/cold restart discards all state.
+
+A NACK reports FAILED/ERROR1: ACK clears the terminal, then a new START is allowed
+if resolved idle. X/contention reports ERROR2; stuck low reports ERROR3 before the
+whole-command budget expires. Remove the external fault, RESET, then START.
+RESET cannot force an externally held line high. Captures use the existing strict
+shared1MiB budget, including the one notice; full capture does not stop protocol
+recovery/control. Capture stays opt-in in the normal bench.
+
+Qualification uses a fresh scripted wired peer for native GHDL/compiled pin
+comparison, and the actual C11 device separately in the production adapter/guest.
+Each backend closes its own output-enable feedback against recorded external
+low/release stimuli. Comparison begins at an explicit reset assertion following
+inactive-reset setup, matching production. All19 outputs are expected-known in
+that window; reference unknowns fail rather than becoming wildcards. Zero/one
+and16 named random seeds are recorded, without arbitrary-HDL certification.

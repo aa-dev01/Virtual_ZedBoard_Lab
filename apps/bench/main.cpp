@@ -166,6 +166,12 @@ public:
             ImGui::Text("FCLK0 ticks: %llu    QEMU PID: %llu    Worker PID: %llu",
                 static_cast<unsigned long long>(snapshot_.signals[7].bits),static_cast<unsigned long long>(snapshot_.qemu_pid),static_cast<unsigned long long>(snapshot_.worker_pid));
             ImGui::TextWrapped("%s",snapshot_.diagnostic);
+            if(snapshot_.signals[8].width==32){
+                const auto i2c=snapshot_.signals[8].bits;
+                ImGui::Text("I2C register device 0x43c30000: %s / completed bytes %llu",i2c&1?"BUSY":i2c&4?"ERROR":i2c&8?"CANCELLED":i2c&2?"DONE":"IDLE",static_cast<unsigned long long>(snapshot_.signals[9].bits));
+                ImGui::Text("Resolved SCL %s / SDA %s",bench::value(snapshot_.signals[10]).c_str(),bench::value(snapshot_.signals[11]).c_str());
+                ImGui::TextWrapped("External project C11 register peripheral, seven-bit address0x52, open-drain pull-ups and bounded clock stretching. Cold restart initializes device state.");
+            }
             if(snapshot_.signals[14].width==32){
                 const auto spi=snapshot_.signals[14].bits;
                 ImGui::Text("SPI EEPROM 0x43c20000: %s / CS %s / completed bytes %llu",

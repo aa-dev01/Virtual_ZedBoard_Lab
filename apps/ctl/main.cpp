@@ -22,6 +22,11 @@ int main(int argc,char** argv) {
         std::vector<std::string> arguments;
         for(int n=1;n<argc;++n) {
             std::string arg=argv[n];
+            if(arg=="--i2c"){arm.enabled=true;arm.linux_profile=true;arm.i2c_profile=true;continue;}
+            if(arg=="--i2c-model" || arg=="--i2c-device"){
+                if(++n==argc)throw vzlab::ipc::Error("missing I2C option value");
+                (arg=="--i2c-model"?arm.i2c_model:arm.i2c_device)=argv[n];continue;
+            }
             if(arg=="--spi"){arm.enabled=true;arm.linux_profile=true;arm.spi_profile=true;continue;}
             if(arg=="--spi-model" || arg=="--spi-device"){
                 if(++n==argc)throw vzlab::ipc::Error("missing SPI option value");
@@ -52,9 +57,11 @@ int main(int argc,char** argv) {
         if(arguments.empty() || arguments[0]=="--help") {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
                 "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve [--uart-pty]\n"
-                "vzlabctl [--socket PATH] --linux|--dma|--smp|--spi [--arm-evidence DIR] serve\n"
+                "vzlabctl [--socket PATH] --linux|--dma|--smp|--spi|--i2c [--arm-evidence DIR] serve\n"
                 "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
         }
+        if((!arm.i2c_model.empty() || !arm.i2c_device.empty()) && !arm.i2c_profile)throw vzlab::ipc::Error("I2C overrides require --i2c");
+        if(arm.i2c_profile && arm.spi_profile)throw vzlab::ipc::Error("select one finite guest peripheral demo per session");
         if((!arm.spi_model.empty() || !arm.spi_device.empty()) && !arm.spi_profile)throw vzlab::ipc::Error("SPI overrides require --spi");
         if(!arm.dma_model.empty() && !arm.dma_profile)throw vzlab::ipc::Error("--dma-model requires --dma");
         if(arm.uart_pty && !arm.enabled)throw vzlab::ipc::Error("--uart-pty requires an ARM-family session");
@@ -122,6 +129,30 @@ int main(int argc,char** argv) {
                 )arm.initramfs=VZLAB_SPI_INITRAMFS;
 #else
                 throw vzlab::ipc::Error("SPI is optional; configure VZLAB_SPI=ON");
+#endif
+            }
+            if(arm.i2c_profile){
+#ifdef VZLAB_I2C_ENABLED
+                if(arm.i2c_model.empty())arm.i2c_model=VZLAB_I2C_MODEL;
+                if(arm.i2c_device.empty())arm.i2c_device=VZLAB_I2C_DEVICE;
+                if(arm.guest_dtb==VZLAB_LINUX_GUEST_DTB
+#ifdef VZLAB_DMA_ENABLED
+                    || arm.guest_dtb==VZLAB_DMA_GUEST_DTB
+#endif
+#ifdef VZLAB_SMP_ENABLED
+                    || arm.guest_dtb==VZLAB_SMP_GUEST_DTB
+#endif
+                )arm.guest_dtb=arm.smp_profile?VZLAB_I2C_SMP_DTB:VZLAB_I2C_SINGLE_DTB;
+                if(arm.initramfs==VZLAB_LINUX_INITRAMFS
+#ifdef VZLAB_DMA_ENABLED
+                    || arm.initramfs==VZLAB_DMA_INITRAMFS
+#endif
+#ifdef VZLAB_SMP_ENABLED
+                    || arm.initramfs==VZLAB_SMP_INITRAMFS
+#endif
+                )arm.initramfs=VZLAB_I2C_INITRAMFS;
+#else
+                throw vzlab::ipc::Error("I2C is optional; configure VZLAB_I2C=ON");
 #endif
             }
             return vzlab::control::supervise(socket,worker,model,arm);
