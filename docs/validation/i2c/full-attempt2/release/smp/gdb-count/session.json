@@ -1,0 +1,44 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-mvdc6oe4/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/release/smp/gdb-count/sessions",
+      "--dma",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-mvdc6oe4/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-mvdc6oe4/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.653770999813787
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 9.881032000066625
+    }
+  ],
+  "success": true
+}

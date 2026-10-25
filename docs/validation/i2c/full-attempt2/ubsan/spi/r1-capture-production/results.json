@@ -1,0 +1,26 @@
+{
+  "author_execution": true,
+  "kind": "actual SystemC production adapter; no QEMU",
+  "command": [
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlab-spi-capture",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlab_spi_native.so",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlab_spi_device_native.so",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/ubsan/spi/r1-capture-production/capture.log"
+  ],
+  "returncode": 0,
+  "executable_sha256": "9a59cd0239504d2232e148f8594d3754696a04ee91a4421195d4153887fcd28b",
+  "observations": {
+    "failures": 4096,
+    "recoveries": 65,
+    "before_burst": 1048559,
+    "after_burst": 1048559,
+    "final_bytes": 1048559,
+    "notices": 1,
+    "paused_and_resumed": true
+  },
+  "models_sha256": {
+    "vzlab_spi_native.so": "563138bd5a719650adcb950c26205a42a98aa9b1d8012f2deba24c2d42f9916f",
+    "vzlab_spi_device_native.so": "adf379c4b46fab56d1d328e5dfcfdf84119402f14e27d2022d292c193a63698c"
+  },
+  "passed": true
+}

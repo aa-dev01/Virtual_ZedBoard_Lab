@@ -1,0 +1,40 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3
+      Start 237: i2c.adapter-data
+      Start 238: i2c.adapter-nack
+      Start 239: i2c.adapter-stuck
+ 1/11 Test #238: i2c.adapter-nack .................   Passed    0.07 sec
+      Start 240: i2c.adapter-unknown
+ 2/11 Test #239: i2c.adapter-stuck ................   Passed    0.17 sec
+      Start 241: i2c.adapter-cancel
+ 3/11 Test #240: i2c.adapter-unknown ..............   Passed    0.15 sec
+      Start 242: i2c.adapter-reset
+ 4/11 Test #237: i2c.adapter-data .................   Passed    0.33 sec
+      Start 243: i2c.adapter-access
+ 5/11 Test #241: i2c.adapter-cancel ...............***Failed    0.24 sec
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=4 at 599170000 ps scl=0 sda=0
+Error: (E549) uncaught exception: ASSERT I2C MMIO write
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 599180 ns
+
+      Start 244: i2c.detect-edge
+ 6/11 Test #243: i2c.adapter-access ...............   Passed    0.09 sec
+      Start 245: i2c.detect-high
+ 7/11 Test #244: i2c.detect-edge ..................   Passed    0.04 sec
+      Start 246: i2c.detect-stretch
+ 8/11 Test #245: i2c.detect-high ..................   Passed    0.04 sec
+      Start 247: i2c.detect-premature
+ 9/11 Test #246: i2c.detect-stretch ...............   Passed    0.03 sec
+10/11 Test #247: i2c.detect-premature .............   Passed    0.03 sec
+11/11 Test #242: i2c.adapter-reset ................   Passed    0.29 sec
+
+91% tests passed, 1 tests failed out of 11
+
+Total Test time (real) =   0.52 sec
+
+The following tests FAILED:
+	241 - i2c.adapter-cancel (Failed)
+Errors while running CTest

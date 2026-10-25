@@ -1,0 +1,42 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-25lnyax5/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/uart/disabled/sessions",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-25lnyax5/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-25lnyax5/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.583432000051289
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 9.283840999955828
+    }
+  ],
+  "success": true
+}

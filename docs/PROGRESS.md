@@ -1,6 +1,11 @@
 # Project progress — 25 October 2026
 
-**Current:** Phase3C is in progress on `feat/i2c-device-plugin`.
+**Current:** Phase3C is implemented on `feat/i2c-device-plugin` in [PR11](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/11), ready and unmerged for independent review.
+Fresh author Debug/Release/UBSan pass267/267 each (all236 prior names); separate
+PL-only97/97 and optional UP/headless I2C29/29. All13 actual-display workflows pass,
+including active-I2C and genuine two-context GDB, SPI/UART/SMP/DMA preservation.
+Checkpoint `afb4d6063b519c9b876f131385b4ccd7d5e1aebc` binds272 implementation inputs.
+See [author results](PHASE3C_RESULTS.md) and [evidence](validation/i2c/README.md).
 PR10 merged exact approved48043e1 as `fca5cef9042fdb0af5b79a8970933a9d3717dd7d`,
 identical tree/all250 hashes and unchanged tag/history/evidence. Independent
 source/focused-host/selected-evidence checks remain separate from author full

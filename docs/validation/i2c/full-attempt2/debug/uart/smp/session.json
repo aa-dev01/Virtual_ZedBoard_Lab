@@ -1,0 +1,100 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-gmq1wtpk/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/uart/smp/sessions",
+      "--uart-pty",
+      "--smp",
+      "--initramfs",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/uart_generated/initramfs.cpio.gz",
+      "--guest-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/uart_generated/smp.dtb",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-gmq1wtpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-gmq1wtpk/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-gmq1wtpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-gmq1wtpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-gmq1wtpk/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-gmq1wtpk/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.660493000007591
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.648517000011452
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.3528899999737405
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.6355590000312077
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.4350890000496292
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.780455999982223
+    }
+  ],
+  "success": true
+}

@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="29"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="147"
+	timestamp="2026-10-25T14:41:30"
+	>
+	<testcase name="i2c.adapter-data" classname="i2c.adapter-data" time="0.469788" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS I2C data commands=978 stretch=25371
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-nack" classname="i2c.adapter-nack" time="0.121395" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=1 at 1730000 ps scl=0 sda=1
+I2C error=1 at 6490000 ps scl=0 sda=1
+I2C error=1 at 9730000 ps scl=0 sda=1
+PASS I2C nack commands=233 stretch=5860
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-stuck" classname="i2c.adapter-stuck" time="0.244263" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=3 at 41110000 ps scl=1 sda=0
+I2C error=3 at 281900000 ps scl=0 sda=1
+PASS I2C stuck commands=450 stretch=15168
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-unknown" classname="i2c.adapter-unknown" time="0.206101" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=2 at 160000 ps scl=1 sda=X
+I2C error=2 at 199990000 ps scl=X sda=1
+PASS I2C unknown commands=450 stretch=11073
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-cancel" classname="i2c.adapter-cancel" time="0.40155" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS I2C cancel commands=916 stretch=22801
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-reset" classname="i2c.adapter-reset" time="0.426503" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS I2C reset commands=916 stretch=22801
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-access" classname="i2c.adapter-access" time="0.114504" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=4 at 160000 ps scl=1 sda=1
+PASS I2C access commands=224 stretch=5536
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-stretch-cancel" classname="i2c.adapter-stretch-cancel" time="0.110008" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS I2C stretch-cancel commands=225 stretch=5544
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-pause" classname="i2c.adapter-pause" time="0.126666" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS I2C pause commands=227 stretch=5591
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-incomplete" classname="i2c.adapter-incomplete" time="0.0974229" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS I2C incomplete commands=228 stretch=5699
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-bounds" classname="i2c.adapter-bounds" time="0.123912" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=1 at 28730000 ps scl=0 sda=1
+PASS I2C bounds commands=252 stretch=6744
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-edge" classname="i2c.detect-edge" time="0.0318999" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C sampling only on resolved SCL high
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.i2c.evaluate @ 480 ns
+PASS expected rejection: ASSERT I2C sampling only on resolved SCL high
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-high" classname="i2c.detect-high" time="0.0319636" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C open-drain output must be zero
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.i2c.evaluate @ 190 ns
+PASS expected rejection: ASSERT I2C open-drain output must be zero
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-stretch" classname="i2c.detect-stretch" time="0.0355653" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C high phase waits for resolved SCL
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.i2c.evaluate @ 1230 ns
+PASS expected rejection: ASSERT I2C high phase waits for resolved SCL
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-premature" classname="i2c.detect-premature" time="0.0306756" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C completion after ninth falling edge
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.i2c.evaluate @ 1170 ns
+PASS expected rejection: ASSERT I2C completion after ninth falling edge
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-contention" classname="i2c.adapter-contention" time="0.201948" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=2 at 400000 ps scl=0 sda=X
+I2C error=2 at 200490000 ps scl=X sda=0
+PASS I2C contention commands=452 stretch=11072
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-device" classname="i2c.detect-device" time="0.0358918" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C complete register data and guards
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 6340 ns
+PASS expected rejection: ASSERT I2C complete register data and guards
+</system-out>
+	</testcase>
+	<testcase name="i2c.public-boundary" classname="i2c.public-boundary" time="0.862823" status="run">
+		<properties/>
+		<system-out>PASS independent strict C11 I2C plugin, sole exports and resolved feedback
+</system-out>
+	</testcase>
+	<testcase name="i2c.single" classname="i2c.single" time="27.7974" status="run">
+		<properties/>
+		<system-out>PASS real I2C single
+</system-out>
+	</testcase>
+	<testcase name="i2c.gdb" classname="i2c.gdb" time="28.9411" status="run">
+		<properties/>
+		<system-out>PASS real I2C gdb
+</system-out>
+	</testcase>
+	<testcase name="i2c.lifecycle" classname="i2c.lifecycle" time="118.084" status="run">
+		<properties/>
+		<system-out>PASS real I2C lifecycle
+</system-out>
+	</testcase>
+	<testcase name="i2c.startup" classname="i2c.startup" time="0.118758" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="i2c.production-corrupt" classname="i2c.production-corrupt" time="15.4686" status="run">
+		<properties/>
+		<system-out>PASS real I2C production-corrupt
+</system-out>
+	</testcase>
+	<testcase name="i2c.build-provenance" classname="i2c.build-provenance" time="0.0823637" status="run">
+		<properties/>
+		<system-out>PASS I2C source/host/guest/toolchain/ELF/DT provenance
+</system-out>
+	</testcase>
+	<testcase name="i2c.vhdl-native" classname="i2c.vhdl-native" time="1.23904" status="run">
+		<properties/>
+		<system-out>PASS I2C native/compiled native 18 runs 2389896 comparisons
+</system-out>
+	</testcase>
+	<testcase name="i2c.vhdl-edge" classname="i2c.vhdl-edge" time="1.9076" status="run">
+		<properties/>
+		<system-out>PASS I2C native/compiled edge 18 runs 2389896 comparisons
+</system-out>
+	</testcase>
+	<testcase name="i2c.vhdl-high" classname="i2c.vhdl-high" time="1.79361" status="run">
+		<properties/>
+		<system-out>PASS I2C native/compiled high 18 runs 2389896 comparisons
+</system-out>
+	</testcase>
+	<testcase name="i2c.vhdl-stretch" classname="i2c.vhdl-stretch" time="1.7188" status="run">
+		<properties/>
+		<system-out>PASS I2C native/compiled stretch 18 runs 2389896 comparisons
+</system-out>
+	</testcase>
+	<testcase name="i2c.vhdl-premature" classname="i2c.vhdl-premature" time="1.62412" status="run">
+		<properties/>
+		<system-out>PASS I2C native/compiled premature 18 runs 2389896 comparisons
+</system-out>
+	</testcase>
+</testsuite>

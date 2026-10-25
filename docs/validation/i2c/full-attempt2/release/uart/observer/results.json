@@ -1,0 +1,99 @@
+{
+  "author_execution": true,
+  "case": "observer",
+  "pause_during_burst": true,
+  "burst_bytes": 36373,
+  "status": {
+    "input_accepted": 10,
+    "input_forwarded": 10,
+    "input_pending": 0,
+    "input_discarded": 0,
+    "output_observed": 36373,
+    "output_forwarded": 24003,
+    "output_pending": 4096,
+    "output_dropped": 8274,
+    "state": 1,
+    "generation": 2912996930728600855,
+    "endpoint": "/tmp/vzarm-pcCoew/uart"
+  },
+  "first_failure": "uart_first_failure",
+  "final_status": {
+    "input_accepted": 10,
+    "input_forwarded": 10,
+    "input_pending": 0,
+    "input_discarded": 0,
+    "output_observed": 36373,
+    "output_forwarded": 24003,
+    "output_pending": 4096,
+    "output_dropped": 8274,
+    "state": 1,
+    "generation": 2912996930728600855,
+    "endpoint": "/tmp/vzarm-pcCoew/uart"
+  },
+  "passed": true,
+  "observed_reaped_pids": [
+    25816,
+    25820
+  ],
+  "endpoints": [
+    "/tmp/vzarm-pcCoew/uart"
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2244439999212773
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.558737999834193
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.021261999923809
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.277258000049187
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.550990999883652
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.8814699999202276
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5175159998980234
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3386020000089047
+    }
+  ]
+}

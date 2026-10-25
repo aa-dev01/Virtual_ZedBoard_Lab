@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzco-fijm5tx5/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-fijm5tx5/worker",
+      "--qemu",
+      "/tmp/vzco-fijm5tx5/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlab-arm-controls",
+      "/tmp/vzco-fijm5tx5/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzco-fijm5tx5/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}

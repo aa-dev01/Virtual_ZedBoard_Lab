@@ -1,0 +1,10 @@
+rd (r=r@entry=16) at /vzlab-source/guest/i2c/init.c:17
+warning: 17	/vzlab-source/guest/i2c/init.c: No such file or directory
+
+Breakpoint -1, vzlab_i2c_active () at /vzlab-source/guest/i2c/init.c:27
+27	in /vzlab-source/guest/i2c/init.c
+pc             0x10a1c             0x10a1c <vzlab_i2c_active>
+cpsr           0x20000010          536870928
+=> 0x10a1c <vzlab_i2c_active>:	nop	{0}
+VZLAB_LINUX_GDB_HALTED {"nonce": "5dfafde0d886443cbea1230324ff29b9", "stopped": true, "connection": "remote", "pc": 68124, "cpsr": 536870928, "instruction": {"addr": 68124, "asm": "nop\t{0}", "length": 4}, "thread": 1, "cpu_count": 1, "contexts": [{"thread": 1, "ptid": [1, 1, 0], "name": null, "pc": 68124, "cpsr": 536870928, "instruction": {"addr": 68124, "asm": "nop\t{0}", "length": 4}, "stopped": true}]}
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

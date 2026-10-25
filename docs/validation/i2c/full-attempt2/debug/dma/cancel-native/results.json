@@ -1,0 +1,1321 @@
+{
+  "author_execution": true,
+  "backend": "native",
+  "passed": true,
+  "expected_reviewed_failure": false,
+  "roles": "all outputs expected-known after explicit reset",
+  "window": "settled 5ns half-cycles; inputs established on low clock",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-a",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/dma_generated/native/dma_registers.vhd",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/dma/lab_dma.vhd",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/dma/native_tb.vhd"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-before-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-before-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-coincident-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-coincident-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-after-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-after-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-after-edge-beat-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-after-edge-beat-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-before-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-before-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-coincident-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-coincident-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-after-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-after-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-after-edge-beat-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-after-edge-beat-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-backpressure-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-backpressure-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-backpressure-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-backpressure-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-edge-beat-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/read-edge-beat-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-edge-beat-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/write-edge-beat-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/final-before-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/final-before-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/final-coincident-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/final-coincident-reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/work",
+      "dma_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/final-after-pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/dma/cancel-native/final-after-reference.txt"
+    ]
+  ],
+  "runs": [
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4312,
+      "mismatches": 0,
+      "case": "read-before",
+      "start": 39,
+      "cancel": 51,
+      "ack": 75,
+      "successor": 117,
+      "expected_bytes": 0,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 123,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 131,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 139,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 147,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 155,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 163,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 171,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 179,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4312,
+      "mismatches": 0,
+      "case": "read-coincident",
+      "start": 39,
+      "cancel": 51,
+      "ack": 75,
+      "successor": 117,
+      "expected_bytes": 0,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 123,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 131,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 139,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 147,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 155,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 163,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 171,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 179,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4312,
+      "mismatches": 0,
+      "case": "read-after",
+      "start": 39,
+      "cancel": 51,
+      "ack": 75,
+      "successor": 117,
+      "expected_bytes": 0,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 123,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 131,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 139,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 147,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 155,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 163,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 171,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 179,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4356,
+      "mismatches": 0,
+      "case": "read-after-edge-beat",
+      "start": 39,
+      "cancel": 51,
+      "ack": 77,
+      "successor": 119,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 51,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 125,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 133,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 141,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 149,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 157,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 165,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 173,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 181,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4488,
+      "mismatches": 0,
+      "case": "write-before",
+      "start": 39,
+      "cancel": 59,
+      "ack": 83,
+      "successor": 125,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 53,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 131,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 139,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 147,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 155,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 163,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 171,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 179,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 187,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4488,
+      "mismatches": 0,
+      "case": "write-coincident",
+      "start": 39,
+      "cancel": 59,
+      "ack": 83,
+      "successor": 125,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 53,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 131,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 139,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 147,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 155,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 163,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 171,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 179,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 187,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4488,
+      "mismatches": 0,
+      "case": "write-after",
+      "start": 39,
+      "cancel": 59,
+      "ack": 83,
+      "successor": 125,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 53,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 131,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 139,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 147,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 155,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 163,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 171,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 179,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 187,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4532,
+      "mismatches": 0,
+      "case": "write-after-edge-beat",
+      "start": 39,
+      "cancel": 59,
+      "ack": 85,
+      "successor": 127,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 53,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 59,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 133,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 141,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 149,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 157,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 165,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 173,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 181,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 189,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4356,
+      "mismatches": 0,
+      "case": "read-backpressure",
+      "start": 39,
+      "cancel": 53,
+      "ack": 77,
+      "successor": 119,
+      "expected_bytes": 0,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 125,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 133,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 141,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 149,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 157,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 165,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 173,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 181,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4532,
+      "mismatches": 0,
+      "case": "write-backpressure",
+      "start": 39,
+      "cancel": 61,
+      "ack": 85,
+      "successor": 127,
+      "expected_bytes": 0,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 133,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 141,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 149,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 157,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 165,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 173,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 181,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 189,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4400,
+      "mismatches": 0,
+      "case": "read-edge-beat",
+      "start": 39,
+      "cancel": 53,
+      "ack": 79,
+      "successor": 121,
+      "expected_bytes": 0,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 53,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 127,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 135,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 143,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 151,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 159,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 167,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 175,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 183,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4576,
+      "mismatches": 0,
+      "case": "write-edge-beat",
+      "start": 39,
+      "cancel": 61,
+      "ack": 87,
+      "successor": 129,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 61,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 135,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 143,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 151,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 159,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 167,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 175,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 183,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 191,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4488,
+      "mismatches": 0,
+      "case": "final-before",
+      "start": 39,
+      "cancel": 59,
+      "ack": 83,
+      "successor": 125,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 53,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 131,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 139,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 147,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 155,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 163,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 171,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 179,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 187,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4488,
+      "mismatches": 0,
+      "case": "final-coincident",
+      "start": 39,
+      "cancel": 59,
+      "ack": 83,
+      "successor": 125,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 53,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 131,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 139,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 147,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 155,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 163,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 171,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 179,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 187,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    },
+    {
+      "mode": 0,
+      "seed": 1,
+      "observations": 4488,
+      "mismatches": 0,
+      "case": "final-after",
+      "start": 39,
+      "cancel": 59,
+      "ack": 83,
+      "successor": 125,
+      "expected_bytes": 4,
+      "failures": [],
+      "accepted": [
+        {
+          "edge": 45,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 53,
+          "write": true,
+          "address": 16384
+        },
+        {
+          "edge": 131,
+          "write": false,
+          "address": 4096
+        },
+        {
+          "edge": 139,
+          "write": true,
+          "address": 16400
+        },
+        {
+          "edge": 147,
+          "write": false,
+          "address": 4100
+        },
+        {
+          "edge": 155,
+          "write": true,
+          "address": 16404
+        },
+        {
+          "edge": 163,
+          "write": false,
+          "address": 4104
+        },
+        {
+          "edge": 171,
+          "write": true,
+          "address": 16408
+        },
+        {
+          "edge": 179,
+          "write": false,
+          "address": 4108
+        },
+        {
+          "edge": 187,
+          "write": true,
+          "address": 16412
+        }
+      ],
+      "successful_writes": [
+        16384,
+        16400,
+        16404,
+        16408,
+        16412
+      ],
+      "terminals": [
+        1,
+        1
+      ],
+      "irq_assertions": [
+        1,
+        1
+      ]
+    }
+  ],
+  "failures": []
+}

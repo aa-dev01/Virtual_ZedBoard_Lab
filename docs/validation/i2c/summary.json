@@ -1,0 +1,471 @@
+{
+  "author_execution": true,
+  "source_checkpoint": "afb4d6063b519c9b876f131385b4ccd7d5e1aebc",
+  "source_count": 272,
+  "profiles": {
+    "debug": {
+      "tests": 267,
+      "preserved_previous": 236,
+      "native_compared_fields": 2389896,
+      "native_mismatches": 0,
+      "guest_cases": {
+        "single": {
+          "boot_seconds": 33.35757413099998,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "smp": {
+          "boot_seconds": 31.294660883000006,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "gdb": {
+          "boot_seconds": 36.35437801300009,
+          "pause_ms": [
+            5.576783000037722,
+            4.9031439999680515
+          ],
+          "pending_records": 2
+        },
+        "smp-gdb": {
+          "boot_seconds": 29.41794448799999,
+          "pause_ms": [
+            3.756997999971645,
+            3.442442000050505
+          ],
+          "pending_records": 2
+        },
+        "lifecycle": {
+          "boot_seconds": 32.826488451000046,
+          "pause_ms": [
+            4.4305080000413,
+            4.077348000009806,
+            4.252368000038587,
+            3.375781999920946,
+            3.5861970000041765,
+            3.3160030000090046
+          ],
+          "pending_records": 4
+        },
+        "startup": {
+          "boot_seconds": null,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "production-corrupt": {
+          "boot_seconds": 16.122005306000005,
+          "pause_ms": [],
+          "pending_records": 0
+        }
+      }
+    },
+    "release": {
+      "tests": 267,
+      "preserved_previous": 236,
+      "native_compared_fields": 2389896,
+      "native_mismatches": 0,
+      "guest_cases": {
+        "single": {
+          "boot_seconds": 19.249529636000034,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "smp": {
+          "boot_seconds": 18.589446404,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "gdb": {
+          "boot_seconds": 17.33577470499995,
+          "pause_ms": [
+            3.755651999881593,
+            3.4090499998455925
+          ],
+          "pending_records": 2
+        },
+        "smp-gdb": {
+          "boot_seconds": 17.39178779200006,
+          "pause_ms": [
+            3.0851690000872622,
+            3.435717000002114
+          ],
+          "pending_records": 2
+        },
+        "lifecycle": {
+          "boot_seconds": 17.28563764699993,
+          "pause_ms": [
+            3.13479900000857,
+            3.672608999977456,
+            3.5832190001201525,
+            3.2221950000348443,
+            3.146962000073472,
+            3.391726000018025
+          ],
+          "pending_records": 4
+        },
+        "startup": {
+          "boot_seconds": null,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "production-corrupt": {
+          "boot_seconds": 6.8822183789998235,
+          "pause_ms": [],
+          "pending_records": 0
+        }
+      }
+    },
+    "ubsan": {
+      "tests": 267,
+      "preserved_previous": 236,
+      "native_compared_fields": 2389896,
+      "native_mismatches": 0,
+      "guest_cases": {
+        "single": {
+          "boot_seconds": 54.70807033700021,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "smp": {
+          "boot_seconds": 54.710868979000224,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "gdb": {
+          "boot_seconds": 50.192291361000116,
+          "pause_ms": [
+            3.4132370001316303,
+            3.587307000088913
+          ],
+          "pending_records": 2
+        },
+        "smp-gdb": {
+          "boot_seconds": 49.569959476999884,
+          "pause_ms": [
+            3.257271000165929,
+            3.463861000000179
+          ],
+          "pending_records": 2
+        },
+        "lifecycle": {
+          "boot_seconds": 45.69443702400031,
+          "pause_ms": [
+            3.374052999788546,
+            3.7944440000501345,
+            3.336622000006173,
+            3.7310309999156743,
+            3.3810959998845647,
+            3.620749000219803
+          ],
+          "pending_records": 4
+        },
+        "startup": {
+          "boot_seconds": null,
+          "pause_ms": [],
+          "pending_records": 0
+        },
+        "production-corrupt": {
+          "boot_seconds": 31.272019025999725,
+          "pause_ms": [],
+          "pending_records": 0
+        }
+      }
+    }
+  },
+  "pl_only_tests": 97,
+  "up_headless_i2c_tests": 29,
+  "guis": [
+    {
+      "profile": "debug",
+      "kind": "gui-smp",
+      "pause_ns": 32088241,
+      "frames": 2236,
+      "max_frame_gap_ns": 31678619
+    },
+    {
+      "profile": "debug",
+      "kind": "gui-i2c",
+      "pause_ns": 32380165,
+      "frames": 2791,
+      "max_frame_gap_ns": 36311304
+    },
+    {
+      "profile": "debug",
+      "kind": "gui-spi",
+      "pause_ns": 32522032,
+      "frames": 2533,
+      "max_frame_gap_ns": 29478562
+    },
+    {
+      "profile": "release",
+      "kind": "gui-pl",
+      "pause_ns": 32315038,
+      "frames": 63,
+      "max_frame_gap_ns": 29789996
+    },
+    {
+      "profile": "release",
+      "kind": "gui-linux",
+      "pause_ns": 32247910,
+      "frames": 721,
+      "max_frame_gap_ns": 30148144
+    },
+    {
+      "profile": "release",
+      "kind": "gui-smp",
+      "pause_ns": 32164644,
+      "frames": 1443,
+      "max_frame_gap_ns": 29186817
+    },
+    {
+      "profile": "release",
+      "kind": "gui-dma",
+      "pause_ns": 32135740,
+      "frames": 1275,
+      "max_frame_gap_ns": 29045663
+    },
+    {
+      "profile": "release",
+      "kind": "gui-i2c",
+      "pause_ns": 32177396,
+      "frames": 1817,
+      "max_frame_gap_ns": 34170715
+    },
+    {
+      "profile": "release",
+      "kind": "gui-arm",
+      "pause_ns": 32336618,
+      "frames": 56,
+      "max_frame_gap_ns": 28917139
+    },
+    {
+      "profile": "release",
+      "kind": "gui-spi",
+      "pause_ns": 32124708,
+      "frames": 1884,
+      "max_frame_gap_ns": 29050644
+    },
+    {
+      "profile": "ubsan",
+      "kind": "gui-smp",
+      "pause_ns": 32165443,
+      "frames": 5583,
+      "max_frame_gap_ns": 29254364
+    },
+    {
+      "profile": "ubsan",
+      "kind": "gui-i2c",
+      "pause_ns": 32175334,
+      "frames": 5082,
+      "max_frame_gap_ns": 40666622
+    },
+    {
+      "profile": "ubsan",
+      "kind": "gui-spi",
+      "pause_ns": 32057541,
+      "frames": 4971,
+      "max_frame_gap_ns": 29289405
+    }
+  ],
+  "captures": [
+    {
+      "path": "full-attempt2/debug/i2c/single/sessions/635057421211515073/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/smp/sessions/9633328928112759642/bus.log",
+      "bytes": 1048576,
+      "notices": 1,
+      "sha256": "4e4994b00887c0e658f35ef7127f8b107ca06cf6ea7289971557590575985723"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/startup/sessions/2320930558017786068/bus.log",
+      "bytes": 0,
+      "notices": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/smp-gdb/sessions/18000722624427282358/bus.log",
+      "bytes": 1048576,
+      "notices": 1,
+      "sha256": "4e4994b00887c0e658f35ef7127f8b107ca06cf6ea7289971557590575985723"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/production-corrupt/sessions/17494766927598856217/bus.log",
+      "bytes": 29989,
+      "notices": 0,
+      "sha256": "a526594e5faac4fefd9b903d9af58e78f110a12e09d157ba732aeb39cfaf28ed"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/lifecycle/sessions/3586161825400189163/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/lifecycle/sessions/12338331435662651178/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/lifecycle/sessions/8995870294232155251/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/lifecycle/sessions/17878602308971665406/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/lifecycle/sessions/14504865059952833805/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/debug/i2c/gdb/sessions/1724830694071678394/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/release/i2c/single/sessions/8243722116741215275/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/release/i2c/smp/sessions/10971562081374533589/bus.log",
+      "bytes": 1048576,
+      "notices": 1,
+      "sha256": "4e4994b00887c0e658f35ef7127f8b107ca06cf6ea7289971557590575985723"
+    },
+    {
+      "path": "full-attempt2/release/i2c/startup/sessions/11072127606415447784/bus.log",
+      "bytes": 0,
+      "notices": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "full-attempt2/release/i2c/smp-gdb/sessions/12540331072239597497/bus.log",
+      "bytes": 1048576,
+      "notices": 1,
+      "sha256": "4e4994b00887c0e658f35ef7127f8b107ca06cf6ea7289971557590575985723"
+    },
+    {
+      "path": "full-attempt2/release/i2c/production-corrupt/sessions/12602372648173966477/bus.log",
+      "bytes": 29989,
+      "notices": 0,
+      "sha256": "a526594e5faac4fefd9b903d9af58e78f110a12e09d157ba732aeb39cfaf28ed"
+    },
+    {
+      "path": "full-attempt2/release/i2c/lifecycle/sessions/1724805948202404731/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/release/i2c/lifecycle/sessions/15554228332836450631/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/release/i2c/lifecycle/sessions/4712435434350023671/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/release/i2c/lifecycle/sessions/15241333735774928189/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/release/i2c/lifecycle/sessions/3628900351251478374/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/release/i2c/gdb/sessions/3357179912822646665/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/single/sessions/18299179042911658589/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/smp/sessions/11396551578991985598/bus.log",
+      "bytes": 1048576,
+      "notices": 1,
+      "sha256": "4e4994b00887c0e658f35ef7127f8b107ca06cf6ea7289971557590575985723"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/startup/sessions/14571136589299736579/bus.log",
+      "bytes": 0,
+      "notices": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/smp-gdb/sessions/9467941147337681366/bus.log",
+      "bytes": 1048576,
+      "notices": 1,
+      "sha256": "4e4994b00887c0e658f35ef7127f8b107ca06cf6ea7289971557590575985723"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/production-corrupt/sessions/16919709944438338179/bus.log",
+      "bytes": 29989,
+      "notices": 0,
+      "sha256": "a526594e5faac4fefd9b903d9af58e78f110a12e09d157ba732aeb39cfaf28ed"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/lifecycle/sessions/10600010346946354481/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/lifecycle/sessions/7947547282893521282/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/lifecycle/sessions/15456868242821627025/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/lifecycle/sessions/287341392819326641/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/lifecycle/sessions/1138591313718046902/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    },
+    {
+      "path": "full-attempt2/ubsan/i2c/gdb/sessions/10371497910488159199/bus.log",
+      "bytes": 1048513,
+      "notices": 1,
+      "sha256": "8bf320fad73bc2d7a0efc9317938bd222af485ab9fd12dd67d48180cf4dbe01c"
+    }
+  ],
+  "note": "Full attempt2 passed. Earlier failures/interruption remain separate. Measurements describe this host/run, not guaranteed latency. Rebuildable binary hashes are in artifacts.json and receipts."
+}

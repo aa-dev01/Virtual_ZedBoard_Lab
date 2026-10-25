@@ -1,0 +1,260 @@
+{
+  "case": "gdb",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "--arm",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/arm/paired/gdb/sessions",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "resume"
+    ],
+    [
+      "gdb",
+      "-q",
+      "--nx",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/arm_generated/firmware.elf"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzac-j3wmi481/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": "status",
+      "wall_ms": 1.574013,
+      "returncode": 0
+    },
+    {
+      "command": "resume",
+      "wall_ms": 1.797475,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 3.278633,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 2.06346,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.769668,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 1.899631,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.601094,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.527529,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 1.508689,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.491316,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.884207,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 1.63373,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.615252,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.972278,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 1.784961,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.630494,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.78498,
+      "returncode": 0
+    },
+    {
+      "command": "restart",
+      "wall_ms": 36.10791,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 1.861216,
+      "returncode": 0
+    },
+    {
+      "command": "shutdown",
+      "wall_ms": 1.831129,
+      "returncode": 0
+    },
+    {
+      "command": "stop",
+      "wall_ms": 1.490582,
+      "returncode": 0
+    }
+  ],
+  "observed_pids": [
+    9781,
+    9793,
+    9871,
+    9881
+  ],
+  "passed": true
+}

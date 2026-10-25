@@ -100,14 +100,14 @@ No new downloads or patch: reuse the explicit pinned bootstrap commands in
 BUILD/PHASE2A/PHASE2B/PHASE2C/PHASE2D. Normal CMake never fetches dependencies.
 
 ```bash
-cmake -S . -B build/i2c-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+cmake -S . -B build/i2c-qualified-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DVZLAB_VHDL=ON -DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_DMA=ON \
   -DVZLAB_SMP=ON -DVZLAB_UART=ON -DVZLAB_SPI=ON -DVZLAB_I2C=ON -DVZLAB_BENCH=ON
-cmake --build build/i2c-debug -j8
-build/i2c-debug/vzlabctl --socket /tmp/vzlab-i2c.sock --i2c --uart-pty serve
+cmake --build build/i2c-qualified-debug -j8
+build/i2c-qualified-debug/vzlabctl --socket /tmp/vzlab-i2c.sock --i2c --uart-pty serve
 # In another terminal (add --smp to serve for two active CPUs):
-build/i2c-debug/vzlab-bench --socket /tmp/vzlab-i2c.sock
-build/i2c-debug/vzlabctl --socket /tmp/vzlab-i2c.sock status
+build/i2c-qualified-debug/vzlab-bench --socket /tmp/vzlab-i2c.sock
+build/i2c-qualified-debug/vzlabctl --socket /tmp/vzlab-i2c.sock status
 python3 scripts/validate_i2c.py --output build/new-i2c-evidence
 ```
 
@@ -142,3 +142,43 @@ low/release stimuli. Comparison begins at an explicit reset assertion following
 inactive-reset setup, matching production. All19 outputs are expected-known in
 that window; reference unknowns fail rather than becoming wildcards. Zero/one
 and16 named random seeds are recorded, without arbitrary-HDL certification.
+
+## Qualification map and coverage boundaries
+
+The full profile adds31 names to the previous236. Twelve adapter cases cover
+complete bank/guard/count checks; ACK/NACK and bounds; actual X and contention
+on either wire; external stuck low and recovery; fabric reset; cancellation at
+multiple byte phases and during an armed stretch; discarded partial writes with
+completed writes retained; and real pause preserving a pending timer/drive.
+Five production-adapter controls select wrong edge, illegal high output, ignored
+stretching, premature completion and corrupted C11 device data. Five native/
+compiled cases compare the normal and four defective RTL variants. The other
+nine checks cover strict external C11/sole exports, build provenance and seven
+real guest/supervisor cases (single, SMP, single/two-context active GDB, lifecycle,
+startup rollback, corrupted-device assertion). All potentially hanging processes
+have CTest or subprocess deadlines; those deadlines alone are not recovery proof.
+
+`tests/i2c/peripheral.py` records the scripted external stimuli and382 independent
+register/handshake checks, then compares19 outputs over6988 settled half-cycles
+for each initialization run. That is2,389,896 compared fields per variant/profile.
+The native fixture is a fresh deterministic peer, not the C11 implementation;
+actual public device feedback is tested separately by `adapter.cpp`, independent
+C11 compilation and `integration.py`. A reference mismatch fails even when its
+independent register assertions happen to pass. Deliberate variants must hit the
+named protocol assertion; an unrelated process timeout does not satisfy them.
+
+`tests/i2c/integration.py` verifies real guest data/guards/byte counts, actual active
+BUSY at the strict direct-GDB breakpoint, stable acknowledged pause, advancement
+of the pending byte after resume, both peer-loss paths, cold-generation state and
+reaping/resource invariants. SMP GDB inspects both CPU contexts. The same guest
+full-bank initialization expectations run after every restart, detecting stale
+memory or replay. Existing SPI/UART/DMA/SMP fixtures remain separate and are rerun.
+The actual-display entry extends the existing SDL Linux smoke path with the I2C
+ELF/active breakpoint and asserts the BUSY snapshot before accepting its gate.
+
+The fixed digital pin graph and register protocol are qualified fixtures, not
+arbitrary VHDL, a named chip, physical I2C rate/rise-time fidelity, or multi-master
+behavior. Data changes are permitted at the declared low phases. The divider is
+a hold count, with extra FSM/observed-level cycles; it is not a promised wire
+frequency. Choose divider/whole-command budget consistently; a command exceeding
+its budget terminates with TIMEOUT. Removing a physical fault is outside RESET.

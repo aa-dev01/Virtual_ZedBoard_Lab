@@ -1,0 +1,84 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-iuyfbeec/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/focused-attempt1/smp/sessions",
+      "--i2c",
+      "--uart-pty",
+      "--smp",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-iuyfbeec/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-iuyfbeec/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-iuyfbeec/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-iuyfbeec/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-iuyfbeec/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3332099999606726
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.72233199996208
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4561889999858977
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5386529999877894
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.8246920000137834
+    }
+  ],
+  "success": true
+}

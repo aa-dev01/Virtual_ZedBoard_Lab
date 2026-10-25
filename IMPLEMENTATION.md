@@ -142,3 +142,20 @@ reproduction, frozen-reviewed-source sensitivity and fresh author20/20 focused,
 236/236 full per profile,97/97 PL-only plus live GDB/display checks.250 source
 identities match qualification. Existing233 names/history/evidence/tag remain;
 PR10 is unmerged for re-review and Phase3C is deferred.
+
+
+PR10 merged approved `48043e1061a80bf813c30f08d28f85ea64012462` as
+`fca5cef9042fdb0af5b79a8970933a9d3717dd7d`, identical tree/all250 source hashes
+and preserved Phase1A tag. Independent source/focused-host/selected-evidence
+re-review closed R1; full execution remains separately attributed. No tests were
+rerun merely to merge. The statements above retain their earlier handoff context.
+
+[Phase3C](docs/PHASE3C.md) implements optional `VZLAB_I2C=ON` / `--i2c`: actual
+Linux/UIO/QEMU/Remote-Port/compiled-VHDL → resolved open-drain SCL/SDA → unchanged
+public-C11 register-device API → guest-verified data. Repeated START/STOP, ACK/NACK,
+bounded stretching, timeout, cancellation/reset and cold-generation outcomes are
+explicit. New author suites pass267/267 per full profile (all236 previous names),
+PL-only97/97, optional UP/headless29/29 and13 actual-display/GDB workflows.
+[Results](docs/PHASE3C_RESULTS.md) bind272 source inputs, actual artifacts and
+retained attempts. PR11 remains unmerged for independent review; no later phase
+is started. See the contract for build/launch/GDB commands and functional limits.
