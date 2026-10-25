@@ -1,3 +1,4 @@
+#include "trace/bounded_log.hpp"
 #include "arm/platform.hpp"
 #include <dlfcn.h>
 #include <sys/socket.h>
@@ -55,13 +56,11 @@ void Router::transport(tlm::tlm_generic_payload& tr,sc_time& delay) {
         tr.set_address(address);
     }
     ++transactions;
-    if(log && log->tellp()>1048576) {
-        if(!trace_dropped++) {*log<<"TRACE_TRUNCATED byte_limit=1048576\n";log->flush();}
-    } else if(log) {
-        uint32_t data=0; if(tr.get_data_ptr()) std::memcpy(&data,tr.get_data_ptr(),std::min(size,4u));
-        *log<<"BUS ps="<<sc_time_stamp().value()<<" n="<<transactions<<" op="<<(tr.is_read()?"R":"W")
-            <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';log->flush();
-    }
+    if(!trace::bounded_log(log,[&](auto& row){
+        uint32_t data=0;if(tr.get_data_ptr())std::memcpy(&data,tr.get_data_ptr(),std::min(size,4u));
+        row<<"BUS ps="<<sc_time_stamp().value()<<" n="<<transactions<<" op="<<(tr.is_read()?"R":"W")
+            <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';
+    }) && log && log->is_open())++trace_dropped;
 }
 Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model,const std::filesystem::path& spi_model,const std::filesystem::path& spi_device)
     :sc_module(name),rp("remote_port",socket),irq_wires("irqf2p",dma_model.empty()?1:2,0) {
@@ -106,8 +105,8 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
 Platform::~Platform() {if(model_)api_->destroy(model_); /* process exit owns DSO mapping */}
 void Platform::evaluate() {
     const bool reset_n=fabric_reset[0].read();
-    if(log_ && ((!reset_observed && !reset_n) || (reset_observed && !release_observed && reset_n))) {
-        log_<<"RESET ps="<<sc_time_stamp().value()<<" reset_n="<<reset_n<<" source=QEMU_SLCR_wire0\n";log_.flush();
+    if((!reset_observed && !reset_n) || (reset_observed && !release_observed && reset_n)) {
+        trace::bounded_log(&log_,[&](auto& row){row<<"RESET ps="<<sc_time_stamp().value()<<" reset_n="<<reset_n<<" source=QEMU_SLCR_wire0\n";});
     }
     if(!reset_n) reset_observed=true;
     if(reset_n && reset_observed) release_observed=true;
@@ -122,6 +121,6 @@ void Platform::evaluate() {
     pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;irq=bool(values.irq);
 }
 void Platform::observe_irq() {
-    if(log_ && log_.tellp()<1048576) {log_<<"IRQ ps="<<sc_time_stamp().value()<<" level="<<irq.read()<<" rtl_ticks="<<values.ticks<<'\n';log_.flush();}
+    trace::bounded_log(&log_,[&](auto& row){row<<"IRQ ps="<<sc_time_stamp().value()<<" level="<<irq.read()<<" rtl_ticks="<<values.ticks<<'\n';});
 }
 }

@@ -1,0 +1,46 @@
+$ ctest --test-dir /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release -j3 --output-on-failure --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/r1/focused-attempt1/release/tests.xml -R ^(spi\.(capture|detect-reviewed|adapter)|dma\.adapter|arm\.access)
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release
+      Start 210: spi.adapter-data
+      Start 211: spi.adapter-framing
+      Start 212: spi.adapter-cancel
+ 1/20 Test #212: spi.adapter-cancel ...............   Passed    0.02 sec
+      Start 213: spi.adapter-reset
+ 2/20 Test #213: spi.adapter-reset ................   Passed    0.02 sec
+      Start 214: spi.adapter-contention
+ 3/20 Test #214: spi.adapter-contention ...........   Passed    0.03 sec
+      Start 215: spi.adapter-unknown
+ 4/20 Test #215: spi.adapter-unknown ..............   Passed    0.03 sec
+      Start 217: spi.adapter-access
+ 5/20 Test #211: spi.adapter-framing ..............   Passed    0.12 sec
+      Start 151: dma.adapter-copy
+ 6/20 Test #217: spi.adapter-access ...............   Passed    0.03 sec
+      Start 152: dma.adapter-range
+ 7/20 Test #151: dma.adapter-copy .................   Passed    0.01 sec
+      Start 154: dma.adapter-error-read
+ 8/20 Test #152: dma.adapter-range ................   Passed    0.01 sec
+      Start 156: dma.adapter-reset-read
+ 9/20 Test #154: dma.adapter-error-read ...........   Passed    0.01 sec
+      Start 157: dma.adapter-reset-write
+10/20 Test #156: dma.adapter-reset-read ...........   Passed    0.00 sec
+      Start 124: arm.access
+11/20 Test #157: dma.adapter-reset-write ..........   Passed    0.00 sec
+      Start 216: spi.adapter-release
+12/20 Test #124: arm.access .......................   Passed    0.00 sec
+      Start 155: dma.adapter-cancel
+13/20 Test #216: spi.adapter-release ..............   Passed    0.00 sec
+      Start 153: dma.adapter-error
+14/20 Test #155: dma.adapter-cancel ...............   Passed    0.00 sec
+      Start 163: dma.adapter-forbidden
+15/20 Test #153: dma.adapter-error ................   Passed    0.00 sec
+      Start 234: spi.capture-quota
+16/20 Test #163: dma.adapter-forbidden ............   Passed    0.00 sec
+      Start 235: spi.detect-reviewed-capture
+17/20 Test #210: spi.adapter-data .................   Passed    0.30 sec
+      Start 236: spi.capture-policy
+18/20 Test #236: spi.capture-policy ...............   Passed    0.05 sec
+19/20 Test #234: spi.capture-quota ................   Passed    0.44 sec
+20/20 Test #235: spi.detect-reviewed-capture ......   Passed    0.54 sec
+
+100% tests passed, 0 tests failed out of 20
+
+Total Test time (real) =   0.71 sec

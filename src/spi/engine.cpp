@@ -1,6 +1,7 @@
 #include "spi/engine.hpp"
 #include <dlfcn.h>
 #include <iostream>
+#include "trace/bounded_log.hpp"
 namespace vzlab::spi {
 Engine::Engine(sc_core::sc_module_name name,const std::filesystem::path& model,const std::filesystem::path& device,std::ofstream* log,unsigned mode,unsigned seed):sc_module(name),
  devices("devices",plugin::Host::Graph{{&sclk,&reset,&cs,&mosi,&miso},[this]{return faulted_;},[this](std::string d){faulted_=true;diagnostic_=std::move(d);},[this]{return diagnostic_;}},4096),log_(log){
@@ -32,15 +33,17 @@ void Engine::evaluate(){
   if(old.sclk&&!values.sclk)++falls_;
   if(values.sample && !(!old.sclk&&values.sclk))throw Error("ASSERT SPI samples only on rising SCLK");
   if(!(old.status&2)&&(values.status&2) && (values.sclk || rises_!=8 || falls_!=8))throw Error("ASSERT SPI completion after eighth falling edge");
-  if(values.error==2 && old.error!=2){std::cerr<<"SPI binary sample received "<<input.str()<<" at "<<now_ps()<<" ps; error2\n";if(log_ && log_->is_open()){*log_<<"SPI_UNKNOWN ps="<<now_ps()<<" resolved="<<input.str()<<" contention="<<miso.contention()<<'\n';log_->flush();}}
+  if(values.error==2 && old.error!=2){std::cerr<<"SPI binary sample received "<<input.str()<<" at "<<now_ps()<<" ps; error2\n";trace::bounded_log(log_,[&](auto& row){row<<"SPI_UNKNOWN ps="<<now_ps()<<" resolved="<<input.str()<<" contention="<<miso.contention()<<'\n';});}
  }
  previous_clk_=clk.read();
  pins.awready=bool(values.awready);pins.wready=bool(values.wready);pins.bvalid=bool(values.bvalid);pins.bresp=values.bresp;
  pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;
  reset.drive(reset_driver_,3,Logic::known(reset_n.read()));cs.drive(cs_driver_,3,Logic::known(values.cs_n));
  sclk.drive(clock_driver_,3,Logic::known(values.sclk));mosi.drive(mosi_driver_,3,Logic::known(values.mosi));
- if(log_&&log_->is_open()&&log_->tellp()<1048576 && (old.cs_n!=values.cs_n||old.sclk!=values.sclk||old.status!=values.status)){
-  *log_<<"SPI ps="<<now_ps()<<" cs="<<unsigned(values.cs_n)<<" sclk="<<unsigned(values.sclk)<<" mosi="<<unsigned(values.mosi)<<" miso="<<input.str()<<" status="<<values.status<<" count="<<values.count<<" rx="<<values.rdata<<'\n';log_->flush();++records_;
+ if(old.cs_n!=values.cs_n||old.sclk!=values.sclk||old.status!=values.status){
+  if(trace::bounded_log(log_,[&](auto& row){
+   row<<"SPI ps="<<now_ps()<<" cs="<<unsigned(values.cs_n)<<" sclk="<<unsigned(values.sclk)<<" mosi="<<unsigned(values.mosi)<<" miso="<<input.str()<<" status="<<values.status<<" count="<<values.count<<" rx="<<values.rdata<<'\n';
+  }))++records_;
  }
 }
 }

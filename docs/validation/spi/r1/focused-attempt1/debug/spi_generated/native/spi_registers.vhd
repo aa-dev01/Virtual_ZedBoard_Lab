@@ -1,0 +1,27 @@
+library ieee; use ieee.std_logic_1164.all;
+package spi_registers is
+constant SPI_BASE: natural := 1136787456;
+constant SPI_SPAN: natural := 4096;
+constant SPI_ID_VALUE: std_logic_vector(31 downto 0) := x"56535031";
+constant SPI_ID: natural := 0;
+constant SPI_COMMAND: natural := 4;
+constant SPI_TX: natural := 8;
+constant SPI_RX: natural := 12;
+constant SPI_STATUS: natural := 16;
+constant SPI_DIVIDER: natural := 20;
+constant SPI_COUNT: natural := 24;
+constant SPI_ERROR: natural := 28;
+constant SPI_SELECT: natural := 1;
+constant SPI_DESELECT: natural := 2;
+constant SPI_START: natural := 3;
+constant SPI_CANCEL: natural := 4;
+constant SPI_RESET: natural := 5;
+constant SPI_ACK: natural := 6;
+constant SPI_BUSY: natural := 1;
+constant SPI_DONE: natural := 2;
+constant SPI_FAILED: natural := 4;
+constant SPI_CANCELLED: natural := 8;
+constant SPI_SELECTED: natural := 16;
+constant SPI_ERR_SEQUENCE: natural := 1;
+constant SPI_ERR_MISO: natural := 2;
+end package;

@@ -1,6 +1,17 @@
-# Project progress — 24 October 2026
+# Project progress — 25 October 2026
 
-**Current:** Phase3B is implemented on `feat/spi-device-plugin` in
+**Current:** PR10 R1 correction is in progress on `feat/spi-device-plugin`.
+The PR is draft and unmerged at the reviewed baseline `d51910a413ba7f7482e730fbc11b9e6ba0da073e`.
+Independent review found uncapped SPI_UNKNOWN file writes. Before production
+changes, a real production-adapter reproduction grew capture to1202458 bytes
+through4096 X/Z failures while65 recovery bytes/pause/resume still worked.
+The correction shares a strict1MiB total budget (including one reserved notice)
+across every writer into that stream. Fresh focused/full evidence and reviewed-
+source sensitivity are in progress under `validation/spi/r1/`; see
+[PHASE3B_R1.md](PHASE3B_R1.md). Historical results below remain author execution,
+not proof that the reviewed logging quota was correct. Phase3C is deferred.
+
+**Previous Phase3B handoff:** Phase3B is implemented on `feat/spi-device-plugin` in
 [PR10](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/10), ready and unmerged
 for independent review. Source checkpoint `735bff58e14a8062780441e4f18fabe3f823eab6`
 is bound by all243 implementation hashes. Fresh author Debug/Release/UBSan pass

@@ -256,3 +256,9 @@ launch/troubleshooting. `scripts/validate_spi.py --output <fresh-directory>` run
 the complete profiles, all209 prior names, separate97-name PL-only baseline,
 SPI actual-display/direct-GDB and existing UART/SMP/DMA/display qualification.
 Phase3B stays in PR10, unmerged for independent review; incomplete gates keep it draft.
+
+PR10's R1 correction uses `scripts/validate_spi_r1.py --output <fresh-directory>`.
+It preserves the reviewed233 full-suite and97 PL-only names. Use `--focused
+--skip-gui` for development checks only; the full entry includes the required
+live SPI/SMP/UART/DMA/GDB/display gates. See [PHASE3B_R1.md](docs/PHASE3B_R1.md)
+for reproduction, strict shared capture quota and attribution.

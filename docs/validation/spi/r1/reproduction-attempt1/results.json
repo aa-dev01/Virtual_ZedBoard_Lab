@@ -1,0 +1,77 @@
+{
+  "author_execution": true,
+  "reviewed_head": "d51910a413ba7f7482e730fbc11b9e6ba0da073e",
+  "kind": "live SystemC production Router/Engine/compiled RTL, resolved X/Z; no QEMU",
+  "commands": [
+    [
+      "/usr/sbin/c++",
+      "-DSC_ALLOW_DEPRECATED_IEEE_API",
+      "-DSC_INCLUDE_DYNAMIC_PROCESSES=",
+      "-DVZLAB_DMA_ENABLED=1",
+      "-DVZLAB_SPI_ENABLED=1",
+      "-I/home/abdullah/projects/Virtual_ZedBoard_Lab/src",
+      "-I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/dma_generated/native",
+      "-I/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/spi_generated/native",
+      "-I/home/abdullah/projects/Virtual_ZedBoard_Lab/include",
+      "-isystem",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/libsystemctlm-soc",
+      "-isystem",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/src/libsystemctlm-soc/libremote-port",
+      "-isystem",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/systemc/include",
+      "-g",
+      "-std=c++20",
+      "-fPIE",
+      "-x",
+      "c++",
+      "-o",
+      "CMakeFiles/vzlab-spi-adapter.dir/tests/spi/adapter.cpp.o",
+      "-c",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/capture.cpp"
+    ],
+    [
+      "/usr/sbin/c++",
+      "-g",
+      "CMakeFiles/vzlab-spi-adapter.dir/tests/spi/adapter.cpp.o",
+      "-o",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-r1-reproduction/capture",
+      "-Wl,-rpath,/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/systemc/lib",
+      "libvzlab_arm_platform.a",
+      "libvzlab_remote_port.a",
+      "-lpthread",
+      "libvzlab_sim.a",
+      "libvzlab_trace.a",
+      "libvzlab_model_adapter.a",
+      "libvzlab_plugin_host.a",
+      "-ldl",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/systemc/lib/libsystemc.so.3.0.2",
+      "libvzlab_common.a",
+      "-lgcc_s_asneeded",
+      "-lgcc_s_asneeded"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-r1-reproduction/capture",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlab_spi_native.so",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlab_spi_device_native.so",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/r1/reproduction-attempt1/capture.log"
+    ]
+  ],
+  "engine_source_sha256": "48ce335a84561033557627d86936bf8e4988ffdca684608e1c7e70a092041069",
+  "host_archive_sha256": "a30404b38336d951ca35072434571f7392906f53591e7c37fb784c1c717f6c66",
+  "returncode": 1,
+  "observations": {
+    "failures": 4096,
+    "recoveries": 65,
+    "before_burst": 1101595,
+    "after_burst": 1202458,
+    "final_bytes": 1202458,
+    "notices": 1,
+    "paused_and_resumed": true
+  },
+  "artifact_sha256": {
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-r1-reproduction/capture": "a852856978bea54ced2fad438053f99eaeafd05f01d51461ea78e8c905d93186",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/capture.cpp": "f83642e9ce30cf4c9f6dc5066b19723e372612c3890f4df514a6032a1bdd42eb",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlab_spi_native.so": "e1ae20e242357324b787a514e1708776a8d1c6cf943c01458f82fe83449b672c",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlab_spi_device_native.so": "a33d3639784021361517431afc0dd6581fa76a224c15c04c9e91cf7590f71cd6"
+  }
+}

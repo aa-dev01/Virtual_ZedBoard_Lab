@@ -1,3 +1,4 @@
+#include "trace/bounded_log.hpp"
 #include "dma/engine.hpp"
 #include <dlfcn.h>
 #include <stdexcept>
@@ -25,7 +26,7 @@ void Engine::reset_epoch(){
 void Engine::reset_drained(){
     if(!reset_pending_)return;
     reset_pending_=false;++reset_cancellations;++terminal_jobs;
-    if(log_ && log_->is_open() && log_->tellp()<1048576){*log_<<"DMA_RESET_CANCEL epoch="<<epoch_<<" ps="<<sc_time_stamp().value()<<'\n';log_->flush();}
+    trace::bounded_log(log_,[&](auto& row){row<<"DMA_RESET_CANCEL epoch="<<epoch_<<" ps="<<sc_time_stamp().value()<<'\n';});
 }
 void Engine::evaluate(){
     vzlab_dma_pins in{pins.awaddr.read().to_uint(),pins.wdata.read().to_uint(),pins.wstrb.read().to_uint(),pins.araddr.read().to_uint(),rsp_error_.read(),rsp_data_.read(),
@@ -43,7 +44,7 @@ void Engine::evaluate(){
         if(!job_active_ && (values.status&DMA_BUSY)){job_active_=true;++accepted_jobs;}
         if(job_active_ && !(values.status&DMA_BUSY) && (values.status&(DMA_DONE|DMA_FAILED|DMA_CANCELLED))){
             job_active_=false;++terminal_jobs;
-            if(log_ && log_->is_open() && log_->tellp()<1048576){*log_<<"DMA_TERMINAL ps="<<sc_time_stamp().value()<<" tag="<<values.tag<<" outcome="<<values.status<<" bytes="<<values.bytes<<'\n';log_->flush();}
+            trace::bounded_log(log_,[&](auto& row){row<<"DMA_TERMINAL ps="<<sc_time_stamp().value()<<" tag="<<values.tag<<" outcome="<<values.status<<" bytes="<<values.bytes<<'\n';});
         }
     }
     irq=bool(values.irq);
@@ -74,10 +75,10 @@ void Engine::transport(){
             else for(unsigned i=0;i<4;++i)result|=uint32_t(bytes[i])<<(8*i);
         }
         if(error)++errors;
-        if(log_ && log_->is_open() && log_->tellp()<1048576){
-          *log_<<"DMA ps="<<sc_time_stamp().value()<<" tag="<<r.tag<<" offset="<<r.offset<<" op="<<(r.write?'W':'R')
-            <<" addr="<<std::hex<<r.address<<" data="<<(r.write?r.data:result)<<std::dec<<" error="<<error<<" epoch="<<epoch<<'\n';log_->flush();
-        }
+        trace::bounded_log(log_,[&](auto& row){
+          row<<"DMA ps="<<sc_time_stamp().value()<<" tag="<<r.tag<<" offset="<<r.offset<<" op="<<(r.write?'W':'R')
+            <<" addr="<<std::hex<<r.address<<" data="<<(r.write?r.data:result)<<std::dec<<" error="<<error<<" epoch="<<epoch<<'\n';
+        });
         if(epoch!=epoch_ || !reset_n.read()){
             reset_drained();active_=false;req_ready_=true;continue;
         }

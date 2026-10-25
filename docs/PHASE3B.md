@@ -156,3 +156,11 @@ Implementation and required author gates completed:233/233 per full profile,
 [Results](PHASE3B_RESULTS.md) record243 bound inputs, exact commands/artifacts,
 retained attempts and sanitizer limits. PR10 is ready and stays unmerged for
 independent review. No new independent validation is claimed.
+
+
+Independent R1 review found that SPI_UNKNOWN bypassed the capture quota at
+`d51910a413ba7f7482e730fbc11b9e6ba0da073e`. PR10 is draft for correction;
+[PHASE3B_R1.md](PHASE3B_R1.md) supersedes the earlier quota claim. The corrected
+policy caps the whole stream at1048576 bytes including one reserved terminal
+notice, shared by BUS/SPI/error/IRQ/reset/DMA rows. Capture saturation never
+clears or changes the controller's error, completion or acknowledgement state.
