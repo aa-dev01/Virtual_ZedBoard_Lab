@@ -91,3 +91,17 @@ Release, UBSan, separate PL-only and optional I2C gates, binding source/artifact
 and exact commands. Ordinary dependencies/guest code are not UBSan-instrumented.
 This slice adds no networking, framebuffer, broad workspace configuration,
 waveform tooling, checkpoints or subsequent milestone. New PR remains unmerged.
+
+Implementation decisions: status codes are signed, including session-loss -32;
+a lost peer remains inspectable instead of being mistaken for unavailable status.
+GUI reports include a one-second wall-time frame-progress observation, which can
+be stale/occluded and never establishes visibility. Stalled progress is warned;
+control/cancellation remains independent. Poll-command history retains128 entries
+with total/dropped counters, recent guest failures retain16 generations, and child
+logs retain1MiB plus bounded tails. Report I/O failure cannot bypass process
+cleanup. A pidfd-open failure rolls back the partially created owned child. Python
+builds without os.pidfd_open use the same libc/kernel operation, without changing
+the lifetime guarantee. Parent-death exec ignores SIGPIPE so closed owner log
+pipes cannot interrupt supervisor peer cleanup. SIGKILL can leave an empty runtime
+and stale record; it cannot run launcher filesystem cleanup. Status detects stale
+launcher PID/start identity and never adopts it.

@@ -1,4 +1,5 @@
 #include "bench/controls.hpp"
+#include "bench/launch_report.hpp"
 #include "control/client.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
@@ -85,12 +86,19 @@ public:
         if(client_ && key==SDLK_F10) controls_.command(Op::shutdown);
     }
     unsigned expected_dma_mode=2;
+    std::string launch_label; bool visibility_confirmed{};
     void draw() {
         const bool arm=snapshot_.mode!=0;
         const std::string diagnostic=snapshot_.diagnostic;
         const bool linux_guest=arm&&(diagnostic.find("LINUX-UIO")!=std::string::npos||diagnostic.find("Linux/PL")!=std::string::npos);
         auto& io=ImGui::GetIO(); ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(io.DisplaySize);
         ImGui::Begin("Engineering bench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
+        if(!launch_label.empty()) {
+            ImGui::Text("Lab profile / session: %s",launch_label.c_str());
+            if(visibility_confirmed)ImGui::TextUnformatted("Window visibility: operator confirmed");
+            else {ImGui::TextUnformatted("Window visibility unconfirmed (rendering alone is not visibility)");
+                if(ImGui::Button("Window visible / F2"))visibility_confirmed=true;}
+        }
         ImGui::TextUnformatted("VIRTUAL ZEDBOARD LAB"); ImGui::SameLine();
         ImGui::TextDisabled("%s",snapshot_.mode==3?"  /  ARM + PL  /  dual-core Linux DMA":snapshot_.mode==2?"  /  ARM + PL  /  single-core Linux DMA":linux_guest?"  /  ARM + PL  /  single-core Linux UIO":arm?"  /  ARM + PL":"  /  Native engineering bench  /  PL-only");
         ImGui::Separator();
@@ -354,37 +362,56 @@ private:
 int main(int argc,char** argv) {
     try {
         std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke; bool arm_smoke=false,linux_smoke=false,dma_smoke=false,smp_smoke=false;
+        std::filesystem::path launch_report;std::string profile_label;bool display_probe=false;
         for(int n=1;n<argc;++n) {
-            const std::string arg=argv[n]; if((arg=="--socket" || arg=="--smoke" || arg=="--arm-smoke" || arg=="--linux-smoke" || arg=="--dma-smoke" || arg=="--smp-smoke") && n+1<argc) { (arg=="--socket"?socket:smoke)=argv[++n]; if(arg=="--arm-smoke")arm_smoke=true;if(arg=="--linux-smoke")linux_smoke=true;if(arg=="--dma-smoke" || arg=="--smp-smoke")dma_smoke=true;if(arg=="--smp-smoke")smp_smoke=true; }
+            const std::string arg=argv[n];
+            if((arg=="--launch-report" || arg=="--display-probe" || arg=="--profile-label") && n+1<argc){
+                if(arg=="--profile-label")profile_label=argv[++n];else{launch_report=argv[++n];display_probe=arg=="--display-probe";}continue;
+            } if((arg=="--socket" || arg=="--smoke" || arg=="--arm-smoke" || arg=="--linux-smoke" || arg=="--dma-smoke" || arg=="--smp-smoke") && n+1<argc) { (arg=="--socket"?socket:smoke)=argv[++n]; if(arg=="--arm-smoke")arm_smoke=true;if(arg=="--linux-smoke")linux_smoke=true;if(arg=="--dma-smoke" || arg=="--smp-smoke")dma_smoke=true;if(arg=="--smp-smoke")smp_smoke=true; }
             else throw Error("usage: vzlab-bench [--socket PATH] [--smoke OUTPUT]");
         }
+        if(profile_label.size()>128)throw Error("profile label too long");
         if(!SDL_Init(SDL_INIT_VIDEO)) throw Error(SDL_GetError());
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE); SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
         SDL_Window* window=SDL_CreateWindow("Virtual ZedBoard Lab — Native engineering bench",1160,800,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);
         if(!window) throw Error(SDL_GetError());
         SDL_SetWindowMinimumSize(window,1080,700);
+        if(!profile_label.empty())SDL_SetWindowTitle(window,("Virtual ZedBoard Lab / "+profile_label).c_str());
+        if(!launch_report.empty()){SDL_SetWindowPosition(window,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);if(!SDL_ShowWindow(window))throw Error(SDL_GetError());}
         SDL_GLContext context=SDL_GL_CreateContext(window); if(!context) throw Error(SDL_GetError());
-        SDL_GL_MakeCurrent(window,context); SDL_GL_SetSwapInterval(1);
+        if(!SDL_GL_MakeCurrent(window,context))throw Error(SDL_GetError());
+        SDL_GL_SetSwapInterval(1);
         IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGui::GetIO().IniFilename=nullptr;
         ImFontConfig font; font.SizePixels=17; ImGui::GetIO().Fonts->AddFontDefault(&font);
         ImGui::StyleColorsDark(); auto& style=ImGui::GetStyle(); style.WindowPadding={18,14}; style.ItemSpacing={10,12}; style.FrameRounding=4;
         style.Colors[ImGuiCol_WindowBg]={.055f,.08f,.10f,1}; style.Colors[ImGuiCol_ChildBg]={.075f,.11f,.13f,1};
-        ImGui_ImplSDL3_InitForOpenGL(window,context); ImGui_ImplOpenGL3_Init("#version 330 core");
+        if(!ImGui_ImplSDL3_InitForOpenGL(window,context) || !ImGui_ImplOpenGL3_Init("#version 330 core"))throw Error("ImGui initialization failed");
         Bench bench(socket,smoke,arm_smoke,linux_smoke,dma_smoke); bench.expected_dma_mode=smp_smoke?3:2; bench.log(std::string("SDL driver=")+SDL_GetCurrentVideoDriver());
         bench.log(std::string("OpenGL renderer=")+reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
         bench.log(std::string("OpenGL version=")+reinterpret_cast<const char*>(glGetString(GL_VERSION)));
-        bool done=false;
+        bench.launch_label=profile_label;
+        bool done=false,reported_confirmed=false;uint64_t rendered=0,last_report_ns=0;std::string close_reason;
         while(!done) {
             const auto frame_start=SDL_GetTicksNS(); SDL_Event event;
-            while(SDL_PollEvent(&event)) { ImGui_ImplSDL3_ProcessEvent(&event); bench.event(event); if(event.type==SDL_EVENT_QUIT) done=true; }
-            bench.tick(); ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSDL3_NewFrame(); ImGui::NewFrame(); bench.draw();
-            if(bench.smoke(window)) done=true;
+            while(SDL_PollEvent(&event)) { ImGui_ImplSDL3_ProcessEvent(&event); bench.event(event); if(event.type==SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.key==SDLK_F2 && !launch_report.empty() && !display_probe)bench.visibility_confirmed=true; if(event.type==SDL_EVENT_QUIT){done=true;close_reason="SDL quit event";}
+                if(event.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID==SDL_GetWindowID(window)){done=true;close_reason="owned window close requested";} }
+            if(!display_probe)bench.tick();
+            ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSDL3_NewFrame(); ImGui::NewFrame();
+            if(display_probe){ImGui::Begin("Display probe");ImGui::TextUnformatted("Rendering probe only; no simulation connection. A frame is not desktop visibility proof.");ImGui::End();}
+            else{bench.draw();if(bench.smoke(window)){done=true;close_reason="automated smoke complete";}}
             ImGui::Render(); int width=0,height=0; SDL_GetWindowSizeInPixels(window,&width,&height);
             glViewport(0,0,width,height); glClearColor(.04f,.06f,.08f,1); glClear(GL_COLOR_BUFFER_BIT);
-            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); bench.capture(width,height); SDL_GL_SwapWindow(window);
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); bench.capture(width,height); if(!SDL_GL_SwapWindow(window))throw Error(SDL_GetError());
+            if(width>0 && height>0){++rendered;
+                if(rendered==1 || (display_probe && rendered==3) || (bench.visibility_confirmed && !reported_confirmed) || (!display_probe && frame_start-last_report_ns>=1000000000)){
+                    vzlab::bench::window_report(launch_report,window,rendered,bench.visibility_confirmed,false,display_probe);reported_confirmed=bench.visibility_confirmed;last_report_ns=frame_start;
+                }
+            }
+            if(display_probe && rendered>=3)done=true;
             const auto elapsed=SDL_GetTicksNS()-frame_start; if(elapsed<16000000) SDL_DelayNS(16000000-elapsed);
         }
+        if(!display_probe)vzlab::bench::window_report(launch_report,window,rendered,bench.visibility_confirmed,true,false,close_reason);
         ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplSDL3_Shutdown(); ImGui::DestroyContext();
         SDL_GL_DestroyContext(context); SDL_DestroyWindow(window); SDL_Quit(); return 0;
     } catch(const std::exception& e) { std::cerr<<"vzlab-bench: "<<e.what()<<'\n'; SDL_Quit(); return 1; }
