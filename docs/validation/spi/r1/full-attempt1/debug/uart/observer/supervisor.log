@@ -1,0 +1,16 @@
+qemu_started pid=15738 generation=6202920581620047504 gdb="/tmp/vzarm-5D9gzP/gdb"
+worker_spawned pid=15742 generation=6202920581620047504
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=15742 generation=6202920581620047504
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792923986, "microseconds": 754382}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+UART evidence quota reached for qemu.log; stream observation continues independently
+uart_mirror_overflow: output dropped; inspect UART counters
+worker_exit pid=15742 wait_status=0
+qemu_reaped pid=15738 wait_status=0

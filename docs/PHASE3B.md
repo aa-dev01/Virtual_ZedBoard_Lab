@@ -159,8 +159,13 @@ independent review. No new independent validation is claimed.
 
 
 Independent R1 review found that SPI_UNKNOWN bypassed the capture quota at
-`d51910a413ba7f7482e730fbc11b9e6ba0da073e`. PR10 is draft for correction;
+`d51910a413ba7f7482e730fbc11b9e6ba0da073e`. R1 is corrected and awaiting independent re-review;
 [PHASE3B_R1.md](PHASE3B_R1.md) supersedes the earlier quota claim. The corrected
 policy caps the whole stream at1048576 bytes including one reserved terminal
 notice, shared by BUS/SPI/error/IRQ/reset/DMA rows. Capture saturation never
 clears or changes the controller's error, completion or acknowledgement state.
+
+R1 fresh author qualification passed236/236 in Debug/Release/UBSan and97/97
+PL-only, preserving all reviewed names, with real capture growth/recovery,
+reviewed-source sensitivity and live display/GDB gates. See the correction report
+for exact commands/hashes. PR10 remains unmerged; Phase3C is deferred.

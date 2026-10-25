@@ -1,0 +1,46 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-vgqt3vls/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/r1/full-attempt1/ubsan/spi/startup/sessions",
+      "--spi",
+      "--uart-pty",
+      "--spi-device",
+      "/nonexistent/vzlab-eeprom.so",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-vgqt3vls/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-vgqt3vls/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 1,
+      "wall_ms": 10.340704000554979
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.086547999577306
+    }
+  ],
+  "success": true
+}

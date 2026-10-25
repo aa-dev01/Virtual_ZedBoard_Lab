@@ -133,3 +133,12 @@ pass233/233 each and PL-only97/97, with live active-SPI and existing SMP/UART/DM
 GDB/display checks. [Results](docs/PHASE3B_RESULTS.md) preserve commands, source/
 artifact identities, failed attempts and limits. PR10 stays unmerged for review;
 no subsequent milestone has started.
+
+
+PR10 R1 corrected SPI_UNKNOWN capture growth with a shared strict1MiB total
+stream quota, including one reserved terminal notice across BUS/SPI/error/IRQ/
+reset/DMA writers. [PHASE3B_R1.md](docs/PHASE3B_R1.md) records pre-fix production
+reproduction, frozen-reviewed-source sensitivity and fresh author20/20 focused,
+236/236 full per profile,97/97 PL-only plus live GDB/display checks.250 source
+identities match qualification. Existing233 names/history/evidence/tag remain;
+PR10 is unmerged for re-review and Phase3C is deferred.

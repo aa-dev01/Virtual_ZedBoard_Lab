@@ -1,0 +1,42 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d4u9i8di/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/r1/full-attempt1/ubsan/uart/disabled/sessions",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d4u9i8di/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d4u9i8di/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.463242999918293
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 12.878050999461266
+    }
+  ],
+  "success": true
+}

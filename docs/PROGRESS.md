@@ -1,15 +1,18 @@
 # Project progress — 25 October 2026
 
-**Current:** PR10 R1 correction is in progress on `feat/spi-device-plugin`.
-The PR is draft and unmerged at the reviewed baseline `d51910a413ba7f7482e730fbc11b9e6ba0da073e`.
-Independent review found uncapped SPI_UNKNOWN file writes. Before production
-changes, a real production-adapter reproduction grew capture to1202458 bytes
-through4096 X/Z failures while65 recovery bytes/pause/resume still worked.
-The correction shares a strict1MiB total budget (including one reserved notice)
-across every writer into that stream. Fresh focused/full evidence and reviewed-
-source sensitivity are in progress under `validation/spi/r1/`; see
-[PHASE3B_R1.md](PHASE3B_R1.md). Historical results below remain author execution,
-not proof that the reviewed logging quota was correct. Phase3C is deferred.
+**Current:** PR10 R1 capture correction is implemented on `feat/spi-device-plugin`,
+ready and unmerged for independent re-review. Checkpoint
+`b3de38da99b7611a3693c43fc6534384355ac71b` binds250 implementation inputs.
+Fresh focused Debug/Release/UBSan pass20/20 each; full suites pass236/236 each,
+preserving all233 reviewed names, with97/97 separate PL-only. Live SPI and existing
+SMP/DMA/UART/two-context-GDB/display gates pass in all profiles. The real adapter
+stabilizes at1048559 bytes through4096 X/Z failures,65 recovery bytes and pause/
+resume; the frozen reviewed Engine specifically fails at1202458 bytes. See
+[PHASE3B_R1.md](PHASE3B_R1.md) and [evidence](validation/spi/r1/README.md).
+The shared strict1MiB TOTAL cap includes one reserved notice for every writer.
+History, reviewed head d51910a4, older evidence and the Phase1A tag are preserved.
+All new execution is author qualification; independent R1 closure remains pending.
+PR10 is unmerged and Phase3C is deferred.
 
 **Previous Phase3B handoff:** Phase3B is implemented on `feat/spi-device-plugin` in
 [PR10](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/10), ready and unmerged

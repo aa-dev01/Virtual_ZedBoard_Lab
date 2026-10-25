@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "specific_failure": "premature debugger exit",
+  "observed": [
+    {
+      "mode": "zero-exit",
+      "returncode": 0,
+      "diagnostic": "debugger exited before release (status 0): 0x00010884 in ?? ()\npc             0x10884             0x10884\ncpsr           0x20000010          536870928\n=> 0x10884:\tdmb\tsy\nVZLAB_LINUX_GDB_HALTED {\"nonce\": \"1bdac4e87dff4f62872804f37f109e47\", \"stopped\": true, \"connection\": \"remote\", \"pc\": 67716, \"cpsr\": 536870928, \"instruction\": {\"addr\": 67716, \"asm\": \"dmb\\tsy\", \"length\": 4}, \"thread\": 1, \"cpu_count\": 1, \"contexts\": [{\"thread\": 1, \"ptid\": [1, 1, 0], \"name\": null, \"pc\": 67716, \"cpsr\": 536870928, \"instruction\": {\"addr\": 67716, \"asm\": \"dmb\\tsy\", \"length\": 4}, \"stopped\": true}]}\n[Inferior 1 (process 1) detached]\n"
+    },
+    {
+      "mode": "killed",
+      "returncode": -9,
+      "diagnostic": "debugger exited before release (status -9): 0x00010884 in ?? ()\npc             0x10884             0x10884\ncpsr           0x20000010          536870928\n=> 0x10884:\tdmb\tsy\nVZLAB_LINUX_GDB_HALTED {\"nonce\": \"af477ee0088e4d4ea3c7b723cdf3145e\", \"stopped\": true, \"connection\": \"remote\", \"pc\": 67716, \"cpsr\": 536870928, \"instruction\": {\"addr\": 67716, \"asm\": \"dmb\\tsy\", \"length\": 4}, \"thread\": 1, \"cpu_count\": 1, \"contexts\": [{\"thread\": 1, \"ptid\": [1, 1, 0], \"name\": null, \"pc\": 67716, \"cpsr\": 536870928, \"instruction\": {\"addr\": 67716, \"asm\": \"dmb\\tsy\", \"length\": 4}, \"stopped\": true}]}\n"
+    }
+  ]
+}

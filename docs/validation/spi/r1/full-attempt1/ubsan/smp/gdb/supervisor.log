@@ -1,0 +1,32 @@
+qemu_started pid=34393 generation=1447039979959284509 gdb="/tmp/vzarm-N1GHNF/gdb"
+worker_spawned pid=34397 generation=1447039979959284509
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+qmp_request query-cpus-fast id=2
+qmp_response {"return": [{"thread-id": 34396, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}, {"thread-id": 34396, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[1]", "cpu-index": 1, "target": "aarch64"}], "id": 2}
+worker_started pid=34397 generation=1447039979959284509
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=3
+qmp_response {"timestamp": {"seconds": 1792925219, "microseconds": 742190}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 3}
+worker_reaped pid=34397 wait_status=0 graceful=1
+qemu_reaped pid=34393 wait_status=0
+qemu_started pid=34504 generation=486374591393571468 gdb="/tmp/vzarm-x0tDFD/gdb"
+worker_spawned pid=34508 generation=486374591393571468
+qmp_request qmp_capabilities id=4
+qmp_response {"return": {}, "id": 4}
+qmp_request query-cpus-fast id=5
+qmp_response {"return": [{"thread-id": 34507, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}, {"thread-id": 34507, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[1]", "cpu-index": 1, "target": "aarch64"}], "id": 5}
+worker_started pid=34508 generation=486374591393571468
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=6
+qmp_response {"timestamp": {"seconds": 1792925275, "microseconds": 26787}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 6}
+worker_exit pid=34508 wait_status=0
+qemu_reaped pid=34504 wait_status=0
