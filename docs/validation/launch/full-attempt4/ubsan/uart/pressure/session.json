@@ -1,0 +1,151 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/ubsan/uart/pressure/sessions",
+      "--uart-pty",
+      "--initramfs",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/uart_generated/initramfs.cpio.gz",
+      "--guest-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/uart_generated/single.dtb",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-02ajmwv3/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.3798789991124067
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0946120004955446
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.41607699940505
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1848549986316357
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9885420006175991
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.8962029989779694
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.9935839995450806
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.567108999050106
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0501999990519835
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.866689001166378
+    }
+  ],
+  "success": true
+}

@@ -1,0 +1,101 @@
+{
+  "command_count": 4,
+  "commands_dropped": 0,
+  "guest_failures": [],
+  "schema": 1,
+  "run_id": "c6c89d3cb034",
+  "profile": "bare",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+  "launcher_pid": 92507,
+  "launcher_start": "794358",
+  "runtime": "/tmp/vzlab-launch-nq0c37zk",
+  "socket": "/tmp/vzlab-launch-nq0c37zk/control",
+  "phase": "active",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "gui",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-bench",
+        "--socket",
+        "/tmp/vzlab-launch-nq0c37zk/control",
+        "--launch-report",
+        "/tmp/vzlab-launch-nq0c37zk/window.json",
+        "--profile-label",
+        "bare / c6c89d3cb034"
+      ]
+    },
+    {
+      "role": "supervisor",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-nq0c37zk/control",
+        "--arm",
+        "--uart-pty",
+        "serve"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-nq0c37zk/control",
+        "status"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-nq0c37zk/control",
+        "resume"
+      ]
+    }
+  ],
+  "children": {
+    "gui": {
+      "pid": 92545,
+      "pgid": 92545
+    },
+    "supervisor": {
+      "pid": 92553,
+      "pgid": 92553
+    }
+  },
+  "cleanup": {},
+  "gui": {
+    "schema": 1,
+    "pid": 92545,
+    "frames": 1,
+    "visibility_confirmed": false,
+    "phase": "first-frame",
+    "kind": "lab-window",
+    "title": "Virtual ZedBoard Lab / bare / c6c89d3cb034",
+    "driver": "x11",
+    "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+    "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+    "close_reason": "",
+    "width": 1160,
+    "height": 800,
+    "x": 668,
+    "y": 368,
+    "window_flags": 546
+  },
+  "snapshot": {
+    "generation": 10179005663525392544,
+    "reply_status": 0,
+    "boundary": 2,
+    "state": 1,
+    "time_ps": 13001,
+    "worker_pid": 92559,
+    "qemu_pid": 92555,
+    "mode": 1,
+    "cpus": 1,
+    "uart_endpoint": "/tmp/vzarm-fpNW7e/uart",
+    "diagnostic": "ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM"
+  },
+  "initial_resume_outcome": "generation=10179005663525392544 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0\nsnapshot state=2 time_ps=13001 pid=92559 mode=1 cpus=1 qemu_pid=92555 telemetry=0 dropped=1\nuart availability=1 epoch=10179005663525392544 endpoint=/tmp/vzarm-fpNW7e/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0\nsignal=0 bits=1 x=0 z=0\nsignal=1 bits=0 x=0 z=0\nsignal=2 bits=0 x=0 z=0\nsignal=3 bits=0 x=0 z=0\nsignal=4 bits=0 x=0 z=0\nsignal=5 bits=0 x=0 z=0\nsignal=6 bits=0 x=0 z=0\nsignal=7 bits=0 x=0 z=0\nsignal=8 bits=0 x=0 z=0\nsignal=9 bits=0 x=0 z=0\nsignal=10 bits=0 x=0 z=0\nsignal=11 bits=0 x=0 z=0\nsignal=12 bits=0 x=0 z=0\nsignal=13 bits=0 x=0 z=0\nsignal=14 bits=0 x=0 z=0\nsignal=15 bits=0 x=0 z=0\nsignal=16 bits=0 x=0 z=0\nsignal=17 bits=0 x=0 z=0\nsignal=18 bits=0 x=0 z=0\nsignal=19 bits=0 x=0 z=0\nsignal=20 bits=0 x=0 z=0\ndiagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM\n"
+}

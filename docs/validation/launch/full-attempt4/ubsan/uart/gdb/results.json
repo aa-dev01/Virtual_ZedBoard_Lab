@@ -1,0 +1,150 @@
+{
+  "author_execution": true,
+  "case": "gdb",
+  "stopped_contexts": {
+    "nonce": "8574e74a1b05410a961d3d745eff127f",
+    "stopped": true,
+    "connection": "remote",
+    "pc": 3221306408,
+    "cpsr": 1610612883,
+    "instruction": {
+      "addr": 3221306408,
+      "asm": "bx\tlr",
+      "length": 4
+    },
+    "thread": 1,
+    "cpu_count": 1,
+    "contexts": [
+      {
+        "thread": 1,
+        "ptid": [
+          1,
+          1,
+          0
+        ],
+        "name": null,
+        "pc": 3221306408,
+        "cpsr": 1610612883,
+        "instruction": {
+          "addr": 3221306408,
+          "asm": "bx\tlr",
+          "length": 4
+        },
+        "stopped": true
+      }
+    ]
+  },
+  "queued_status": {
+    "input_accepted": 266,
+    "input_forwarded": 0,
+    "input_pending": 266,
+    "input_discarded": 0,
+    "output_observed": 3388,
+    "output_forwarded": 3388,
+    "output_pending": 0,
+    "output_dropped": 0,
+    "state": 1,
+    "generation": 9270376878166267995,
+    "endpoint": "/tmp/vzarm-VZxSTZ/uart"
+  },
+  "final_status": {
+    "input_accepted": 285,
+    "input_forwarded": 285,
+    "input_pending": 0,
+    "input_discarded": 0,
+    "output_observed": 3673,
+    "output_forwarded": 3673,
+    "output_pending": 0,
+    "output_dropped": 0,
+    "state": 1,
+    "generation": 9270376878166267995,
+    "endpoint": "/tmp/vzarm-VZxSTZ/uart"
+  },
+  "passed": true,
+  "observed_reaped_pids": [
+    118902,
+    118906
+  ],
+  "endpoints": [
+    "/tmp/vzarm-VZxSTZ/uart"
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.578397999968729
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.5058550001849653
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.022458999315859
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1878299994568806
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.658764999068808
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.8142909995949594
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1850049997738097
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.7199739999778103
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.9147690001991577
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.536044001521077
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.928889998656814
+    }
+  ]
+}

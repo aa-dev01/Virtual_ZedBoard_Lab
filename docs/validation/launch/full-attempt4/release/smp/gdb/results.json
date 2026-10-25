@@ -1,0 +1,214 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "case": "gdb",
+  "pending_states": [
+    {
+      "meta": {
+        "generation": 6517843475925204791,
+        "time_ps": 22934740000,
+        "state": 2,
+        "pid": 102401,
+        "mode": 3,
+        "cpus": 2,
+        "qemu_pid": 102397
+      },
+      "values": {
+        "0": 1,
+        "1": 1,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 2293427,
+        "8": 0,
+        "9": 0,
+        "10": 0,
+        "11": 0,
+        "12": 0,
+        "13": 1099,
+        "14": 0,
+        "15": 0,
+        "16": 0,
+        "17": 0,
+        "18": 165,
+        "19": 17,
+        "20": 0
+      },
+      "stopped_target": {
+        "nonce": "248e7ea17a6c42dcabaab66a6d4c91cf",
+        "stopped": true,
+        "connection": "remote",
+        "pc": 3222554044,
+        "cpsr": 1610612755,
+        "instruction": {
+          "addr": 3222554044,
+          "asm": "nop\t{0}",
+          "length": 4
+        },
+        "thread": 1,
+        "cpu_count": 2,
+        "contexts": [
+          {
+            "thread": 1,
+            "ptid": [
+              1,
+              1,
+              0
+            ],
+            "name": null,
+            "pc": 3222554044,
+            "cpsr": 1610612755,
+            "instruction": {
+              "addr": 3222554044,
+              "asm": "nop\t{0}",
+              "length": 4
+            },
+            "stopped": true
+          },
+          {
+            "thread": 2,
+            "ptid": [
+              1,
+              2,
+              0
+            ],
+            "name": null,
+            "pc": 68648,
+            "cpsr": 2147483664,
+            "instruction": {
+              "addr": 68648,
+              "asm": "cmp\tr2, #4096\t@ 0x1000",
+              "length": 4
+            },
+            "stopped": true
+          }
+        ]
+      }
+    }
+  ],
+  "boot_seconds": [
+    9.863399658001072
+  ],
+  "observed_pids": [
+    102397,
+    102401,
+    102479,
+    102483
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0182939990481827
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.9541940002673073
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.9144470010796795
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3975010008143727
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.894106999519863
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4112620012601838
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.41499600087991
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4177480008802377
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4015309991227696
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1244899999146583
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.1035049996717134
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 54.04933099998743
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.682556998479413
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3460249994968763
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.8841740004281746
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.056022000237135
+    }
+  ]
+}

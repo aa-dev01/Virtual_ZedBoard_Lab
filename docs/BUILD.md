@@ -142,3 +142,30 @@ the CLI or bench. `--spi --smp` preserves the two-core profile. The controller
 and external EEPROM are compiled from project VHDL and public C11 sources;
 [PHASE3B.md](PHASE3B.md) documents the finite protocol, setup and exact gates.
 Keep VZLAB_SPI=OFF for independent PL-only builds; fresh caches default OFF.
+
+
+## Foreground lab launch
+
+After the explicit pinned bootstrap, a graphical PL build needs only:
+
+```bash
+python3 scripts/bootstrap_desktop.py --jobs 4
+cmake -S . -B build/launch-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DVZLAB_VHDL=ON -DVZLAB_BENCH=ON
+cmake --build build/launch-release -j4
+python3 scripts/lab.py --build build/launch-release --profile pl
+```
+
+For the existing ARM demos, perform their explicit bootstrap from the phase
+contracts, then add `VZLAB_ARM`, `VZLAB_LINUX`, `VZLAB_DMA`, `VZLAB_SMP`,
+`VZLAB_UART`, `VZLAB_SPI` and `VZLAB_I2C` as needed. The launcher verifies the
+chosen build's compiled paths and receipts; it never configures/builds/downloads.
+Use `--headless` with a desktop-disabled build. See the
+[manual quickstart](MANUAL_QUICKSTART.md) for all seven profiles, private status,
+controls, current UART endpoint and cleanup; [diagnostics](DESKTOP_DIAGNOSTICS.md)
+for the rendering/visibility distinction; [native Fedora](NATIVE_FEDORA.md) for a
+prepared, explicitly unverified native setup. Use fresh validation output:
+
+```bash
+python3 scripts/validate_launch.py --output build/new-launch-evidence --jobs 4
+```

@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "run_id": "run",
+  "profile": "pl",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev",
+  "launcher_pid": 25494,
+  "launcher_start": "374413",
+  "runtime": "/tmp/vzlab-launch-h160gr40",
+  "socket": "/tmp/vzlab-launch-h160gr40/control",
+  "phase": "active",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "supervisor",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-h160gr40/control",
+        "serve"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-h160gr40/control",
+        "status"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-h160gr40/control",
+        "resume"
+      ]
+    }
+  ],
+  "children": {
+    "supervisor": {
+      "pid": 25551,
+      "pgid": 25551
+    }
+  },
+  "cleanup": {},
+  "snapshot": {
+    "generation": 13704237914768528907,
+    "reply_status": 0,
+    "boundary": 1,
+    "state": 1,
+    "worker_pid": 25554,
+    "qemu_pid": 0,
+    "mode": 0,
+    "cpus": 0,
+    "uart_endpoint": "",
+    "diagnostic": ""
+  }
+}

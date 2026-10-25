@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "run_id": "run",
+  "profile": "pl",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev",
+  "launcher_pid": 25261,
+  "launcher_start": "374263",
+  "runtime": "/tmp/vzlab-launch-hv4d1nab",
+  "socket": "/tmp/vzlab-launch-hv4d1nab/control",
+  "phase": "finished",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "supervisor",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-hv4d1nab/control",
+        "serve"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-hv4d1nab/control",
+        "status"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-hv4d1nab/control",
+        "resume"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-hv4d1nab/control",
+        "status"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-hv4d1nab/control",
+        "stop"
+      ]
+    }
+  ],
+  "children": {
+    "supervisor": {
+      "pid": 25347,
+      "pgid": 25347,
+      "exit_code": 0
+    }
+  },
+  "cleanup": {
+    "complete": true,
+    "errors": [],
+    "runtime_removed": true
+  },
+  "snapshot": {
+    "generation": 1751794645875704912,
+    "reply_status": 0,
+    "boundary": 277,
+    "state": 2,
+    "worker_pid": 25352,
+    "qemu_pid": 0,
+    "mode": 0,
+    "cpus": 0,
+    "uart_endpoint": "",
+    "diagnostic": ""
+  },
+  "guest_verdict": "not applicable",
+  "reason": "requested duration completed",
+  "display_after_window": {
+    "platform": "Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "wsl": true,
+    "environment": {
+      "DISPLAY": ":0",
+      "WAYLAND_DISPLAY": "wayland-0",
+      "XDG_RUNTIME_DIR": "/run/user/1000",
+      "WSL_DISTRO_NAME": "FedoraLinux-44",
+      "WSL2_GUI_APPS_ENABLED": "1"
+    },
+    "visibility": "unconfirmed",
+    "wslg_versions": "WSLg: 1.0.79\nArchitecture: x86_64\nBuilt: 2026-06-25T17:27:16Z\nOS: Microsoft Azure Linux 3.0\n\nwslg:            6942bb534b537302a7a22617261d9274db3cfa37\nDirectX-Headers: v1.608.0\nFreeRDP:         c4030980b29322a9cb2190711a5fadeeeb8b6a33\nmesa:            23.1.0\npulseaudio:      c33051f2296af748ac5cd13e51abfac4d129e4c7\nweston:          a7e35fdab455dce5774b43b8aff682f748307e31\n",
+    "weston_relevant_lines": [
+      "[18:09:13.870] RDP backend: use_gfxredir = 1",
+      "[18:09:13.870] RDP backend: enable_copy_warning_title = 1"
+    ],
+    "shared_allocation_failure_observed": false,
+    "note": "Warning-title enabled is not evidence of an allocation failure. COPY MODE concerns WSLg transport; changing the GL renderer is not a guaranteed fix. No global changes made."
+  },
+  "exit_code": 0,
+  "log_tails": {
+    "supervisor": "worker_spawned pid=25352 generation=1751794645875704912\nworker_started pid=25352 generation=1751794645875704912\n\n        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\nworker_reaped pid=25352 wait_status=0 graceful=1\n"
+  }
+}

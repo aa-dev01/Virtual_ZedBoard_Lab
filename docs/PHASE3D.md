@@ -1,9 +1,9 @@
-# Phase3D — launch, diagnostics and manual use
+# Phase 3D — launch, diagnostics and manual use
 
 Current user instructions and the v2.1 amendment govern. PR11 merged exact
 approved c39a08be6250f6f3d5517721affb5dd6a4dc69ec as
-588f1994746fcd8d246ff4af300426ab3f3277fd, identical tree/all272 implementation
-hashes. History, evidence and Phase1A tag remain. Independent focused audit and
+588f1994746fcd8d246ff4af300426ab3f3277fd, identical tree/all 272 implementation
+hashes. History, evidence and Phase 1A tag remain. Independent focused audit and
 author full runtime execution are separately attributed; no merge-time rerun.
 
 ## Launch/lifetime contract (before implementation)
@@ -81,7 +81,7 @@ qualification is explicitly unverified unless independently executed there.
 
 ## Exit qualification
 
-Preserve267 existing full names,97 PL-only and the optional UP/headless I2C
+Preserve 267 existing full names,97 PL-only and the optional UP/headless I2C
 configuration. Add meaningful process-boundary tests for preflight, partial
 startup, GUI/supervisor failure, peer loss, cancellation, private ownership and
 unrelated-process survival; require real cleanup/reaping assertions. Exercise
@@ -105,3 +105,11 @@ the lifetime guarantee. Parent-death exec ignores SIGPIPE so closed owner log
 pipes cannot interrupt supervisor peer cleanup. SIGKILL can leave an empty runtime
 and stale record; it cannot run launcher filesystem cleanup. Status detects stale
 launcher PID/start identity and never adopts it.
+
+## Completed author qualification
+
+See [results](PHASE3D_RESULTS.md): fresh281/281 per full profile,111/111 PL-only
+and 43/43 selected optional UP/headless I2C, all preserved names and required live
+launch/failure/display/GDB gates. The separate direct user PL/X11 preview
+visibility acknowledgement is retained with its own artifact identities. Native
+Fedora remains unverified. PR12 stays unmerged for independent review.

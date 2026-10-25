@@ -1,0 +1,32 @@
+{
+  "command_count": 1,
+  "commands_dropped": 0,
+  "guest_failures": [],
+  "schema": 1,
+  "run_id": "a6cceec0e760",
+  "profile": "pl",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+  "launcher_pid": 54567,
+  "launcher_start": "610032",
+  "runtime": "/tmp/vzlab-launch-_ca3xejs",
+  "socket": "/tmp/vzlab-launch-_ca3xejs/control",
+  "phase": "preflight",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "gui",
+      "argv": [
+        "/home/abdullah/.local/bin/python3.11",
+        "-c",
+        "import time;time.sleep(30)"
+      ]
+    }
+  ],
+  "children": {
+    "gui": {
+      "pid": 54569,
+      "pgid": 54569
+    }
+  },
+  "cleanup": {}
+}

@@ -75,3 +75,21 @@ a separate user decision after saving/closing relevant work; this launcher never
 initiates it. This milestone does not claim a universal fix for an invisible
 WSLg desktop. Native Fedora is an alternative documented route, explicitly
 unverified until run on a genuine native host.
+
+
+## Current desktop observation (25 October 2026)
+
+The user ran the PL preview with `build/launch-dev --profile pl --backend x11`
+and reported **"Visible and usable; pressed F2"**. Its matching report records the
+operator acknowledgement and clean shutdown. This is direct human observation of
+that current WSLg PL preview, separate from author rendering probes and final
+profile-build identities; see `validation/launch/manual-visibility.json`.
+
+The read-only local checks found WSLg 1.0.79, `use_gfxredir=1` and warning-title
+enablement, without a matching shared-allocation failure in the retained bounded
+Weston lines. Client rendering identified D3D12/AMD Mesa 26.2.5 and, when explicitly
+selected, llvmpipe LLVM 22.1.8. WSLg's system-distro Mesa version is a different
+component. This does not establish the cause of the earlier invisible-window
+symptom or a universal repair. No global workaround was applied. The Windows
+inspection helper was unavailable because its tool rejected the WSL cwd URI;
+that failed tool attempt is retained, not counted as a desktop observation.

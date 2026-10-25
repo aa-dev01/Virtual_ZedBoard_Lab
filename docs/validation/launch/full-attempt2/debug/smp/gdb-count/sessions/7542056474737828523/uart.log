@@ -1,0 +1,14 @@
+VZLAB LINUX BOOT zedboard-linux-uio-v1
+VZLAB LINUX BOOT entry=00008000 dtb=06000000 reset_id=PASS
+Booting Linux on physical CPU 0x0
+Linux version 6.12.114-vzlab2b (vzlab@reproducible) (arm-buildroot-linux-musleabihf-gcc.br_real (Buildroot 2021.11-18033-g83947c7bb6) 14.3.0, GNU ld (GNU Binutils) 2.43.1) #1 2024-11-18 00:00:00 +0000
+CPU: ARMv7 Processor [413fc090] revision 0 (ARMv7), cr=10c53c7d
+CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+OF: fdt: Machine model: Virtual ZedBoard managed DDR DMA fixture
+earlycon: cdns0 at MMIO 0xe0000000 (options '')
+printk: legacy bootconsole [cdns0] enabled
+Memory policy: Data cache writeback
+Ignoring RAM at 0x07e00000-0x08000000
+Consider using a HIGHMEM enabled kernel.
+Zone ranges:
+  Normal   [mem 0x0000000000000000-0x0000000007efffff]

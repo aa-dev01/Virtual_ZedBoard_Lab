@@ -1,0 +1,214 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "case": "gdb",
+  "pending_states": [
+    {
+      "meta": {
+        "generation": 15511451006485021616,
+        "time_ps": 22929710000,
+        "state": 2,
+        "pid": 85977,
+        "mode": 3,
+        "cpus": 2,
+        "qemu_pid": 85973
+      },
+      "values": {
+        "0": 1,
+        "1": 1,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 2292924,
+        "8": 0,
+        "9": 0,
+        "10": 0,
+        "11": 0,
+        "12": 0,
+        "13": 1099,
+        "14": 0,
+        "15": 0,
+        "16": 0,
+        "17": 0,
+        "18": 165,
+        "19": 17,
+        "20": 0
+      },
+      "stopped_target": {
+        "nonce": "367e72bced644a52b06e6d01ec88d804",
+        "stopped": true,
+        "connection": "remote",
+        "pc": 3222554044,
+        "cpsr": 1610612755,
+        "instruction": {
+          "addr": 3222554044,
+          "asm": "nop\t{0}",
+          "length": 4
+        },
+        "thread": 1,
+        "cpu_count": 2,
+        "contexts": [
+          {
+            "thread": 1,
+            "ptid": [
+              1,
+              1,
+              0
+            ],
+            "name": null,
+            "pc": 3222554044,
+            "cpsr": 1610612755,
+            "instruction": {
+              "addr": 3222554044,
+              "asm": "nop\t{0}",
+              "length": 4
+            },
+            "stopped": true
+          },
+          {
+            "thread": 2,
+            "ptid": [
+              1,
+              2,
+              0
+            ],
+            "name": null,
+            "pc": 68640,
+            "cpsr": 2147483664,
+            "instruction": {
+              "addr": 68640,
+              "asm": "add\tr12, r3, r2, lsr #3",
+              "length": 4
+            },
+            "stopped": true
+          }
+        ]
+      }
+    }
+  ],
+  "boot_seconds": [
+    16.345007706000615
+  ],
+  "observed_pids": [
+    85973,
+    85977,
+    86058,
+    86062
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.462489999947138
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.6159640001424123
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.446343000177876
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.468360999955621
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.651522000633122
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.44431800001621
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.842012999986764
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.031752999755554
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.056658000583411
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.911837999614363
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.061673000753217
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 47.77509399991686
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.0851710005445057
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7118690004499513
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5839749996521277
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5690149996080436
+    }
+  ]
+}

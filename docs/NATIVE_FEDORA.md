@@ -1,6 +1,6 @@
 # Native Fedora setup — prepared, not yet natively qualified
 
-The available development host is Fedora44 **inside WSL2**. It is not evidence
+The available development host is Fedora 44 **inside WSL2**. It is not evidence
 of a native Fedora boot/graphics session. These commands prepare a reproducible
 native Linux x86-64 path using the same pinned dependencies; actual native Fedora
 qualification remains **unverified** unless separately executed and recorded.
@@ -37,8 +37,8 @@ python3 scripts/lab.py --build build/native-release --profile pl
 ```
 
 The explicit bootstrap verifies locked source/archive hashes. Normal configuration
-and launch never download. Core pins are SystemC3.0.2/Verilator5.052/GHDL6.0.0;
-SDL3.2.28/ImGui1.92.6 provide the existing OpenGL3.3 bench. No QEMU or ARM SDK is
+and launch never download. Core pins are SystemC 3.0.2/Verilator 5.052/GHDL 6.0.0;
+SDL 3.2.28/ImGui 1.92.6 provide the existing OpenGL3.3 bench. No QEMU or ARM SDK is
 needed for this PL profile. Use the real desktop's DISPLAY/WAYLAND_DISPLAY and
 XDG_RUNTIME_DIR; don't invent them in an SSH/text-only session. Choose
 `--backend x11` for XWayland or `--backend wayland` only when the actual backend

@@ -1,0 +1,111 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "part": "failures",
+  "records": [
+    {
+      "case": "gui-loss",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      },
+      "snapshot": {
+        "generation": 2196346098210206388,
+        "reply_status": 0,
+        "boundary": 110,
+        "state": 2,
+        "time_ps": 34880000,
+        "worker_pid": 121519,
+        "qemu_pid": 0,
+        "mode": 0,
+        "cpus": 0,
+        "uart_endpoint": "",
+        "diagnostic": ""
+      }
+    },
+    {
+      "case": "supervisor-loss",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      },
+      "snapshot": {
+        "generation": 16041450064048854474,
+        "reply_status": 0,
+        "boundary": 2,
+        "state": 1,
+        "time_ps": 13001,
+        "worker_pid": 121575,
+        "qemu_pid": 121571,
+        "mode": 1,
+        "cpus": 1,
+        "uart_endpoint": "/tmp/vzarm-yorT4e/uart",
+        "diagnostic": "ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM"
+      }
+    },
+    {
+      "case": "peer-loss",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      },
+      "snapshot": {
+        "generation": 2303559826598374080,
+        "reply_status": 0,
+        "boundary": 1,
+        "state": 1,
+        "time_ps": 0,
+        "worker_pid": 121624,
+        "qemu_pid": 0,
+        "mode": 0,
+        "cpus": 0,
+        "uart_endpoint": "",
+        "diagnostic": ""
+      }
+    },
+    {
+      "case": "gui-stall",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      },
+      "snapshot": {
+        "generation": 390972773406467101,
+        "reply_status": 0,
+        "boundary": 12429,
+        "state": 2,
+        "time_ps": 3976960000,
+        "worker_pid": 121680,
+        "qemu_pid": 0,
+        "mode": 0,
+        "cpus": 0,
+        "uart_endpoint": "",
+        "diagnostic": ""
+      }
+    },
+    {
+      "case": "parent-death",
+      "cleanup": {
+        "complete": true
+      },
+      "snapshot": null
+    },
+    {
+      "case": "partial-arm",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      },
+      "qemu_pids": [
+        "121815",
+        "121815"
+      ]
+    }
+  ],
+  "visibility_scope": "Actual SDL/GL rendering, X11 mapping/close and real supervisor/guest controls. No automated Windows desktop visibility or manual usability claim; no synthetic F2 confirmations."
+}

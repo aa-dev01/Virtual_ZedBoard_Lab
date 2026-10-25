@@ -1,0 +1,17 @@
+$ python3 scripts/validate_i2c_gui.py --build /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug --output /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt3/debug/gui-i2c
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/validate_i2c_gui.py", line 26, in <module>
+    if __name__=='__main__':gui.main()
+                            ~~~~~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/validate_linux_gui.py", line 24, in main
+    text=(out/'gui.log').read_text();assert bench.poll()==0,text
+                                            ^^^^^^^^^^^^^^^
+AssertionError: Dropped Escape call with ulEscapeCode : 0x03007703
+SDL driver=x11
+OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)
+OpenGL version=4.6 (Core Profile) Mesa 26.2.5
+Linux cold paired session
+real Linux PID1 UIO PASS, guest qualification and GPIO A5
+switch sampled by Linux through RTL, guest GPIO response confirmed
+vzlab-bench: Linux GUI smoke deadline stage=4
+

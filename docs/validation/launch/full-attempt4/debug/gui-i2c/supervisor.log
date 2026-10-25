@@ -1,0 +1,45 @@
+qemu_started pid=92777 generation=569560175079110333 gdb="/tmp/vzarm-3OZN2a/gdb"
+worker_spawned pid=92781 generation=569560175079110333
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=92781 generation=569560175079110333
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792956105, "microseconds": 533537}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+I2C error=1 at 24610350000 ps scl=0 sda=1
+I2C error=1 at 24615090000 ps scl=0 sda=1
+I2C error=1 at 24624550000 ps scl=0 sda=1
+worker_reaped pid=92781 wait_status=0 graceful=1
+qemu_reaped pid=92777 wait_status=0
+qemu_started pid=92821 generation=6239227967317984454 gdb="/tmp/vzarm-v2w243/gdb"
+worker_spawned pid=92825 generation=6239227967317984454
+qmp_request qmp_capabilities id=3
+qmp_response {"return": {}, "id": 3}
+worker_started pid=92825 generation=6239227967317984454
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=4
+qmp_response {"timestamp": {"seconds": 1792956126, "microseconds": 91604}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 4}
+I2C error=1 at 24610350000 ps scl=0 sda=1
+I2C error=1 at 24615090000 ps scl=0 sda=1
+I2C error=1 at 24624550000 ps scl=0 sda=1
+worker_reaped pid=92825 wait_status=256 graceful=1
+qemu_reaped pid=92821 wait_status=9
+qemu_started pid=92855 generation=1150568985326555713 gdb="/tmp/vzarm-PUW4bD/gdb"
+worker_spawned pid=92859 generation=1150568985326555713
+qmp_request qmp_capabilities id=5
+qmp_response {"return": {}, "id": 5}
+worker_started pid=92859 generation=1150568985326555713
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+worker_exit pid=92859 wait_status=0
+qemu_reaped pid=92855 wait_status=0

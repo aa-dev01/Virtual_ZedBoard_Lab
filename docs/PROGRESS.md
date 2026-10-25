@@ -1,10 +1,23 @@
 # Project progress — 25 October 2026
 
-**Current:** Phase3D launch/manual readiness on `feat/lab-launch-workflow`, from
-guarded PR11 merge588f1994746fcd8d246ff4af300426ab3f3277fd. Identical approved
-tree/all272 hashes; tag/history/evidence preserved. Independent focused audit and
-author full execution remain separate; no tests rerun merely to merge.
-[Contract](PHASE3D.md).
+**Current:** Phase3D is implemented and qualified on `feat/lab-launch-workflow`
+in [PR12](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/12), left unmerged
+for independent review. Fresh author Debug/Release/UBSan pass **281/281** each,
+preserving all267 prior names; separate PL-only **111/111** preserves97, optional
+UP/headless I2C **43/43 selected** preserves29. All seven real launches per profile,
+six failure workflows per profile, three renderer probes per profile and13
+existing display/GDB workflows pass. The279 implementation inputs at checkpoint
+`a610254ef7ac9ab46c2d4b2ab479d48453c00567` are unchanged by handoff/evidence commits.
+The user separately confirmed the frozen PL/X11 preview was visible/usable and
+pressed F2; native Fedora remains unverified. Failed/interrupted attempts remain.
+[Contract](PHASE3D.md), [author results](PHASE3D_RESULTS.md),
+[quickstart](MANUAL_QUICKSTART.md), [evidence](validation/launch/README.md).
+
+PR11 merged exact approved `c39a08be6250f6f3d5517721affb5dd6a4dc69ec` as
+`588f1994746fcd8d246ff4af300426ab3f3277fd`, identical tree/all272 implementation
+hashes. Tag/history/older evidence remain preserved. Independent focused audit
+and author full execution remain separate; no tests rerun merely to merge.
+Earlier handoffs below retain their then-current status. No later phase started.
 
 **Previous Phase3C handoff:** Phase3C is implemented on `feat/i2c-device-plugin` in [PR11](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/11), ready and unmerged for independent review.
 Fresh author Debug/Release/UBSan pass267/267 each (all236 prior names); separate

@@ -1,0 +1,9 @@
+{
+  "source_commit": "a051cbaab200349ec9374cd9a16d58f2f6d8e424",
+  "observed_exception": "KeyError('supervisor')",
+  "specific_assertion": "ASSERT all owned processes reaped after log open failure",
+  "assertion_passed": false,
+  "remaining_owned_role": "gui",
+  "fixture_cleanup": "Fixture explicitly killed/reaped only its own remaining child; no unrelated processes affected.",
+  "scope": "Fresh OS process fixture invoking unchanged production Run.cleanup, not RTL/QEMU execution."
+}

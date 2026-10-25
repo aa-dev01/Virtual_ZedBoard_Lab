@@ -1,0 +1,85 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pwztksv1/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/up-headless/i2c/production-corrupt/sessions",
+      "--i2c",
+      "--uart-pty",
+      "--i2c-device",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_i2c_device_corrupt.so",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pwztksv1/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pwztksv1/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pwztksv1/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pwztksv1/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-pwztksv1/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.373643999817432
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.92747599996801
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.727254001001711
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4914879995776573
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3467319988412783
+    }
+  ],
+  "success": true
+}

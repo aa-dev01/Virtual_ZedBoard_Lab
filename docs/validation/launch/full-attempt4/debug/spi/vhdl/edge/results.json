@@ -1,0 +1,363 @@
+{
+  "author_execution": true,
+  "defect": "edge",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-a",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/work",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/spi_generated/native/spi_registers.vhd",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/designs/spi/lab_spi.vhd",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/native_tb.vhd"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/work",
+      "spi_native_tb",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/reference.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/install/ghdl/bin/ghdl",
+      "-r",
+      "--std=08",
+      "--workdir=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/work",
+      "spi_native_tb",
+      "-gDEFECT=1",
+      "-gINPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "-gOUTPUT_FILE=/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/native-defect.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "0",
+      "1",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-0-1.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "1",
+      "1",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-1-1.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "1701",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-1701.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "2111",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-2111.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "3109",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-3109.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "4111",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-4111.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "5113",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-5113.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "6101",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-6101.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "7103",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-7103.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "8111",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-8111.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "9103",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-9103.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "10111",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-10111.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "11113",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-11113.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "12101",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-12101.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "13103",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-13103.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "14107",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-14107.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "15101",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-15101.txt"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-model-probe",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_edge.so",
+      "2",
+      "16111",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/pins.txt",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/vhdl/edge/compiled-2-16111.txt"
+    ]
+  ],
+  "runs": [
+    {
+      "mode": 0,
+      "seed": 1,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 1,
+      "seed": 1,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 1701,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 2111,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 3109,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 4111,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 5113,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 6101,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 7103,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 8111,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 9103,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 10111,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 11113,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 12101,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 13103,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 14107,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 15101,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    },
+    {
+      "mode": 2,
+      "seed": 16111,
+      "comparisons": 40740,
+      "mismatches": 376,
+      "detected": [
+        "independent SPI readback",
+        "sample only rising SCLK"
+      ]
+    }
+  ],
+  "assertions": 228,
+  "roles": "all15 outputs expected-known after asserted reset; MISO known flag explicitly marks unsupported active X/Z; deselected release accepted",
+  "window": "5ns settled half-cycles; inputs established on low clock, no edge-coincident reference input"
+}

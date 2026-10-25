@@ -1,0 +1,12 @@
+Virtual ZedBoard Lab / pl / build /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug
+Session report: /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/log-open-correction-focused/report-io-1792954180919403975/run/session.json
+Launch failed: fresh fixture report I/O failure
+Session ended: fresh fixture report I/O failure; cleanup complete; report /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/log-open-correction-focused/report-io-1792954180919403975/run/session.json
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 166, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 140, in main
+    time.sleep(.1);r.cleanup();assert not r.cleanup_errors
+                                      ^^^^^^^^^^^^^^^^^^^^
+AssertionError

@@ -1,0 +1,322 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "case": "smp-gdb",
+  "boot_seconds": 24.093383118999554,
+  "pending": [
+    {
+      "stopped_target": {
+        "nonce": "c336edeef7e94152953f2aec386bf186",
+        "stopped": true,
+        "connection": "remote",
+        "pc": 68192,
+        "cpsr": 2684354576,
+        "instruction": {
+          "addr": 68192,
+          "asm": "nop\t{0}",
+          "length": 4
+        },
+        "thread": 1,
+        "cpu_count": 2,
+        "contexts": [
+          {
+            "thread": 1,
+            "ptid": [
+              1,
+              1,
+              0
+            ],
+            "name": null,
+            "pc": 68192,
+            "cpsr": 2684354576,
+            "instruction": {
+              "addr": 68192,
+              "asm": "nop\t{0}",
+              "length": 4
+            },
+            "stopped": true
+          },
+          {
+            "thread": 2,
+            "ptid": [
+              1,
+              2,
+              0
+            ],
+            "name": null,
+            "pc": 3221310696,
+            "cpsr": 1610612883,
+            "instruction": {
+              "addr": 3221310696,
+              "asm": "bx\tlr",
+              "length": 4
+            },
+            "stopped": true
+          }
+        ]
+      },
+      "meta": {
+        "generation": 2427342391229707936,
+        "time_ps": 20281470000,
+        "state": 2,
+        "pid": 72901,
+        "mode": 3,
+        "cpus": 2,
+        "qemu_pid": 72897
+      },
+      "signals": {
+        "0": 1,
+        "1": 1,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 2028100,
+        "8": 17,
+        "9": 129,
+        "10": 0,
+        "11": 1,
+        "12": 0,
+        "13": 0,
+        "14": 0,
+        "15": 0,
+        "16": 0,
+        "17": 0,
+        "18": 165,
+        "19": 0,
+        "20": 0
+      }
+    },
+    {
+      "stopped_target": {
+        "nonce": "1c77cdafe7624575bc6a31e5df598ff0",
+        "stopped": true,
+        "connection": "remote",
+        "pc": 68192,
+        "cpsr": 2684354576,
+        "instruction": {
+          "addr": 68192,
+          "asm": "nop\t{0}",
+          "length": 4
+        },
+        "thread": 1,
+        "cpu_count": 2,
+        "contexts": [
+          {
+            "thread": 1,
+            "ptid": [
+              1,
+              1,
+              0
+            ],
+            "name": null,
+            "pc": 68192,
+            "cpsr": 2684354576,
+            "instruction": {
+              "addr": 68192,
+              "asm": "nop\t{0}",
+              "length": 4
+            },
+            "stopped": true
+          },
+          {
+            "thread": 2,
+            "ptid": [
+              1,
+              2,
+              0
+            ],
+            "name": null,
+            "pc": 3221310696,
+            "cpsr": 1610612883,
+            "instruction": {
+              "addr": 3221310696,
+              "asm": "bx\tlr",
+              "length": 4
+            },
+            "stopped": true
+          }
+        ]
+      },
+      "meta": {
+        "generation": 2427342391229707936,
+        "time_ps": 20341610000,
+        "state": 2,
+        "pid": 72901,
+        "mode": 3,
+        "cpus": 2,
+        "qemu_pid": 72897
+      },
+      "signals": {
+        "0": 1,
+        "1": 1,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 2034114,
+        "8": 17,
+        "9": 131,
+        "10": 0,
+        "11": 1,
+        "12": 0,
+        "13": 0,
+        "14": 0,
+        "15": 0,
+        "16": 0,
+        "17": 0,
+        "18": 165,
+        "19": 0,
+        "20": 0
+      }
+    }
+  ],
+  "observed_pids": [
+    72897,
+    72901
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7090089997727773
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.9744990006292937
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.6885050001510535
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.532604999942123
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.153863000079582
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9349700005477644
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.179454000724945
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9294890007586218
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5480080003035255
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.6049589996546274
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.811364999615762
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.423101000204042
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4743350004428066
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5340379997942364
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.553739000177302
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7438420001999475
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4222559995905613
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.144298000734125
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.6529309996258235
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.6794969997135922
+    }
+  ]
+}

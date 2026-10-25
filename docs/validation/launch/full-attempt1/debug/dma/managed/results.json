@@ -1,0 +1,47 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64",
+      "-M",
+      "arm-generic-fdt,linux=off,ignore-mem-tx-failures=off",
+      "-smp",
+      "1",
+      "-m",
+      "128M",
+      "-hw-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/dma_generated/hardware-hole.dtb",
+      "-kernel",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/dma_generated/probe.elf",
+      "-display",
+      "none",
+      "-serial",
+      "file:/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt1/debug/dma/managed/uart.log",
+      "-monitor",
+      "none",
+      "-nic",
+      "none",
+      "-machine-path",
+      "/tmp/vzdm-_xfsfk0e",
+      "-sync-quantum",
+      "1000",
+      "-icount",
+      "shift=0,align=off,sleep=off",
+      "-global",
+      "xilinx-zynq_slcr.vzlab-fixed-fclk=on"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-arm-entry",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_arm_native.so",
+      "/tmp/vzdm-_xfsfk0e/qemu-rport-_amba_cosim@0",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt1/debug/dma/managed/bus.log"
+    ]
+  ],
+  "worker_env": {
+    "VZLAB_DMA_MODEL": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_dma_native.so"
+  },
+  "accepted_job_reset_cancellations": 3,
+  "uart": "VZLAB DMA MANAGED PROBE\nVZLAB DMA DECODE_ERROR RECOVERED\nVZLAB PASS DMA MANAGED ERROR RESET RECOVERY\n",
+  "negative_hardware": "real DDR hole 0x07000000..0x07001000, no mock responses"
+}

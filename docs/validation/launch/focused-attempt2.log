@@ -1,0 +1,38 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev
+    Start 268: launch.preflight
+    Start 269: launch.lifecycle
+    Start 270: launch.supervisor-loss
+1/9 Test #268: launch.preflight .................   Passed    0.43 sec
+    Start 271: launch.peer-loss
+2/9 Test #270: launch.supervisor-loss ...........   Passed    0.67 sec
+    Start 272: launch.ownership
+3/9 Test #269: launch.lifecycle .................   Passed    1.09 sec
+    Start 273: launch.cancel
+4/9 Test #273: launch.cancel ....................   Passed    0.40 sec
+    Start 274: launch.partial-start
+5/9 Test #272: launch.ownership .................   Passed    0.83 sec
+    Start 275: launch.parent-death
+6/9 Test #274: launch.partial-start .............   Passed    0.52 sec
+    Start 276: launch.logs
+7/9 Test #275: launch.parent-death ..............   Passed    0.53 sec
+8/9 Test #276: launch.logs ......................   Passed    0.13 sec
+9/9 Test #271: launch.peer-loss .................***Failed   15.54 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 55, in main
+    lost=wait_for(lambda:(d if(d:=read(j.manifest)).get('snapshot',{}).get('state')==4 else None));assert j.p.poll()is None
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 13, in wait_for
+    raise AssertionError('fixture deadline: '+str(fn))
+AssertionError: fixture deadline: <function main.<locals>.<lambda> at 0x7fa6e35e4720>
+
+
+89% tests passed, 1 tests failed out of 9
+
+Total Test time (real) =  15.98 sec
+
+The following tests FAILED:
+	271 - launch.peer-loss (Failed)
+Errors while running CTest

@@ -1,0 +1,156 @@
+{
+  "command_count": 6,
+  "commands_dropped": 0,
+  "guest_failures": [],
+  "schema": 1,
+  "run_id": "2da938025290",
+  "profile": "bare",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+  "launcher_pid": 73516,
+  "launcher_start": "685545",
+  "runtime": "/tmp/vzlab-launch-tbib4k32",
+  "socket": "/tmp/vzlab-launch-tbib4k32/control",
+  "phase": "finished",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "gui",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-bench",
+        "--socket",
+        "/tmp/vzlab-launch-tbib4k32/control",
+        "--launch-report",
+        "/tmp/vzlab-launch-tbib4k32/window.json",
+        "--profile-label",
+        "bare / 2da938025290"
+      ]
+    },
+    {
+      "role": "supervisor",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-tbib4k32/control",
+        "--arm",
+        "--uart-pty",
+        "--arm-evidence",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt3/debug/launch-profiles/bare/capture",
+        "serve"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-tbib4k32/control",
+        "status"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-tbib4k32/control",
+        "resume"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-tbib4k32/control",
+        "status"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-tbib4k32/control",
+        "stop"
+      ]
+    }
+  ],
+  "children": {
+    "gui": {
+      "pid": 73554,
+      "pgid": 73554,
+      "exit_code": 0
+    },
+    "supervisor": {
+      "pid": 75169,
+      "pgid": 75169,
+      "exit_code": 0
+    }
+  },
+  "cleanup": {
+    "complete": true,
+    "errors": [],
+    "runtime_removed": true
+  },
+  "gui": {
+    "schema": 1,
+    "pid": 73554,
+    "frames": 28,
+    "visibility_confirmed": false,
+    "phase": "closed",
+    "kind": "lab-window",
+    "title": "Virtual ZedBoard Lab / bare / 2da938025290",
+    "driver": "x11",
+    "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+    "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+    "close_reason": "SDL quit event",
+    "width": 1160,
+    "height": 800,
+    "x": 668,
+    "y": 368,
+    "window_flags": 1570
+  },
+  "snapshot": {
+    "generation": 3685629830041491606,
+    "reply_status": 0,
+    "boundary": 746,
+    "state": 2,
+    "time_ps": 154503000,
+    "worker_pid": 75179,
+    "qemu_pid": 75171,
+    "mode": 1,
+    "cpus": 1,
+    "uart_endpoint": "/tmp/vzarm-V0wcT6/uart",
+    "diagnostic": "VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\\x0a"
+  },
+  "initial_resume_outcome": "generation=3685629830041491606 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0\nsnapshot state=2 time_ps=13001 pid=75179 mode=1 cpus=1 qemu_pid=75171 telemetry=0 dropped=1\nuart availability=1 epoch=3685629830041491606 endpoint=/tmp/vzarm-V0wcT6/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0\nsignal=0 bits=1 x=0 z=0\nsignal=1 bits=0 x=0 z=0\nsignal=2 bits=0 x=0 z=0\nsignal=3 bits=0 x=0 z=0\nsignal=4 bits=0 x=0 z=0\nsignal=5 bits=0 x=0 z=0\nsignal=6 bits=0 x=0 z=0\nsignal=7 bits=0 x=0 z=0\nsignal=8 bits=0 x=0 z=0\nsignal=9 bits=0 x=0 z=0\nsignal=10 bits=0 x=0 z=0\nsignal=11 bits=0 x=0 z=0\nsignal=12 bits=0 x=0 z=0\nsignal=13 bits=0 x=0 z=0\nsignal=14 bits=0 x=0 z=0\nsignal=15 bits=0 x=0 z=0\nsignal=16 bits=0 x=0 z=0\nsignal=17 bits=0 x=0 z=0\nsignal=18 bits=0 x=0 z=0\nsignal=19 bits=0 x=0 z=0\nsignal=20 bits=0 x=0 z=0\ndiagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM\n",
+  "verdict_generation": 3685629830041491606,
+  "guest_verdict": "PASS",
+  "render_stalled": false,
+  "reason": "normal close",
+  "display_after_window": {
+    "platform": "Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "wsl": true,
+    "environment": {
+      "DISPLAY": ":0",
+      "WAYLAND_DISPLAY": "wayland-0",
+      "XDG_RUNTIME_DIR": "/run/user/1000",
+      "WSL_DISTRO_NAME": "FedoraLinux-44",
+      "WSL2_GUI_APPS_ENABLED": "1"
+    },
+    "visibility": "unconfirmed",
+    "wslg_versions": "WSLg: 1.0.79\nArchitecture: x86_64\nBuilt: 2026-06-25T17:27:16Z\nOS: Microsoft Azure Linux 3.0\n\nwslg:            6942bb534b537302a7a22617261d9274db3cfa37\nDirectX-Headers: v1.608.0\nFreeRDP:         c4030980b29322a9cb2190711a5fadeeeb8b6a33\nmesa:            23.1.0\npulseaudio:      c33051f2296af748ac5cd13e51abfac4d129e4c7\nweston:          a7e35fdab455dce5774b43b8aff682f748307e31\n",
+    "weston_relevant_lines": [
+      "[18:09:13.870] RDP backend: use_gfxredir = 1",
+      "[18:09:13.870] RDP backend: enable_copy_warning_title = 1"
+    ],
+    "shared_allocation_failure_observed": false,
+    "note": "Warning-title enabled is not evidence of an allocation failure. COPY MODE concerns WSLg transport; changing the GL renderer is not a guaranteed fix. No global changes made."
+  },
+  "exit_code": 0,
+  "diagnostic_errors": [],
+  "log_tails": {
+    "gui": "Dropped Escape call with ulEscapeCode : 0x03007703\nSDL driver=x11\nOpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)\nOpenGL version=4.6 (Core Profile) Mesa 26.2.5\n",
+    "supervisor": "qemu_started pid=75171 generation=3685629830041491606 gdb=\"/tmp/vzarm-V0wcT6/gdb\"\nworker_spawned pid=75179 generation=3685629830041491606\nqmp_request qmp_capabilities id=1\nqmp_response {\"return\": {}, \"id\": 1}\r\nworker_started pid=75179 generation=3685629830041491606\n\n        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\nqmp_request cont id=2\nqmp_response {\"timestamp\": {\"seconds\": 1792955011, \"microseconds\": 122789}, \"event\": \"RESUME\"}\r\nqmp_response {\"return\": {}, \"id\": 2}\r\nworker_reaped pid=75179 wait_status=0 graceful=1\nqemu_reaped pid=75171 wait_status=0\n"
+  }
+}

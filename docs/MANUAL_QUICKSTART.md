@@ -37,6 +37,9 @@ This records your explicit acknowledgement. Rendering, window flags or a process
 in the taskbar are not visibility proof. If the window is invisible, keep this
 state unconfirmed and follow [desktop diagnostics](DESKTOP_DIAGNOSTICS.md).
 
+The board and status panels scroll independently if lower indicators or text do
+not fit the current window.
+
 Controls:
 
 - Click switches, or use number keys1–8. Hold Q/W/E/R/T for the five PL buttons.

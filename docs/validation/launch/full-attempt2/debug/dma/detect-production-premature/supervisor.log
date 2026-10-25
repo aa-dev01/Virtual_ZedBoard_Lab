@@ -1,0 +1,17 @@
+qemu_started pid=58400 generation=12885732407796538015 gdb="/tmp/vzarm-pRTaLa/gdb"
+worker_spawned pid=58404 generation=12885732407796538015
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=58404 generation=12885732407796538015
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792954320, "microseconds": 260397}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+vzlab-plsim: Error: (E549) uncaught exception: ASSERT DMA premature completion: successful write responses do not cover length
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: arm_pl.dma.evaluate @ 24021800 ns
+worker_exit pid=58404 wait_status=256
+qemu_reaped pid=58400 wait_status=0
