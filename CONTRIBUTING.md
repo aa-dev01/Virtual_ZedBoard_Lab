@@ -276,3 +276,9 @@ policy and launch/GDB commands. `python3 scripts/validate_i2c.py --output <fresh
 runs new and retained236 full-suite checks, separate97-name PL-only baseline,
 and live I2C/SPI/UART/SMP/DMA/display/direct-GDB gates. The new PR stays draft
 until those gates pass and remains unmerged for independent review.
+
+PR11 merged exact approved c39a08be6250f6f3d5517721affb5dd6a4dc69ec as
+588f1994746fcd8d246ff4af300426ab3f3277fd with an exact-head guard, identical
+merged tree and all272 implementation hashes. Independent focused audit remains
+separate from author full execution. No tests rerun merely to merge. Phase3D
+uses `feat/lab-launch-workflow`; see [PHASE3D.md](docs/PHASE3D.md).
