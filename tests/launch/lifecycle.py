@@ -137,7 +137,8 @@ def main():
     try:r.spawn('supervisor',[sys.executable,'-c','import time;print("diagnostic",flush=True);time.sleep(30)'])
     except OSError:pass
     else:raise AssertionError('log-open failure fixture did not execute')
-    time.sleep(.1);r.cleanup();assert not r.cleanup_errors
+    assert lab.select.select([r.children[-1].process.stdout],[],[],2)[0],'log-open fixture must have unread diagnostics'
+    r.cleanup();assert not r.cleanup_errors
     assert all(c.reaped and not Path('/proc/'+str(c.pid)).exists()for c in r.children),'ASSERT all owned processes reaped after log open failure'
     assert not r.runtime.exists()
    finally:
@@ -145,6 +146,19 @@ def main():
     for c in r.children:
      if not c.reaped:c.group_signal(signal.SIGKILL);c.process.wait(timeout=2);c.reaped=True;lab.reap_group(c.pid,time.monotonic()+2);c.close()
      if not c.process.stdout.closed:c.process.stdout.close()
+    r.log.close()
+    for log in r.logs.values():log.close()
+    r.selector.close()
+    for sig,handler in r.original_handlers.items():signal.signal(sig,handler)
+   args.output=out/'log-write';r=lab.Run(args)
+   try:
+    child=r.spawn('gui',[sys.executable,'-c','import time;print("diagnostic",flush=True);time.sleep(30)'])
+    assert lab.select.select([child.process.stdout],[],[],2)[0]
+    def deny_write(data):raise OSError('fresh fixture log write failure')
+    r.logs['gui'].write=deny_write;r.cleanup();assert not r.cleanup_errors and r.diagnostic_errors
+    assert child.reaped and not Path('/proc/'+str(child.pid)).exists()and not r.runtime.exists(),'log write failure interrupted process cleanup'
+   finally:
+    if not child.reaped:child.group_signal(signal.SIGKILL);child.process.wait(timeout=2);child.reaped=True;lab.reap_group(child.pid,time.monotonic()+2);child.close()
     r.log.close()
     for log in r.logs.values():log.close()
     r.selector.close()

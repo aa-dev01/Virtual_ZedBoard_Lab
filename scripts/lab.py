@@ -180,9 +180,10 @@ class Run:
    if b:log.write(b)
    else:self.selector.unregister(key.fd);child.process.stdout.close()
  def spawn(self,role,command,env=None):
-  child=Owned(role,command,env or os.environ.copy());self.children.append(child);log=Log(self.out/(role+'.log'));self.logs[role]=log
-  os.set_blocking(child.process.stdout.fileno(),False);self.selector.register(child.process.stdout,selectors.EVENT_READ,(child,log));self.record_command(dict(role=role,argv=list(map(str,command))))
-  self.data['children'][role]=dict(pid=child.pid,pgid=child.pid);self.save();return child
+  child=Owned(role,command,env or os.environ.copy());self.children.append(child)
+  self.data['children'][role]=dict(pid=child.pid,pgid=child.pid);self.record_command(dict(role=role,argv=list(map(str,command))))
+  log=Log(self.out/(role+'.log'));self.logs[role]=log
+  os.set_blocking(child.process.stdout.fileno(),False);self.selector.register(child.process.stdout,selectors.EVENT_READ,(child,log));self.save();return child
  def command(self,name,cleanup=False):
   command=[self.build/'vzlabctl','--socket',self.socket,name];self.record_command(dict(role='control',argv=list(map(str,command))))
   return capture(command,self.args.control_timeout,self.pump,None if cleanup else self.check)
@@ -292,6 +293,12 @@ class Run:
    for sig,handler in old_handlers.items():signal.signal(sig,handler)
   return result
  def cleanup(self):
+  def drain(timeout):
+   try:self.pump(timeout)
+   except OSError as e:
+    message='cleanup log I/O: '+str(e)
+    if message not in self.diagnostic_errors:self.diagnostic_errors.append(message)
+    if timeout:time.sleep(min(timeout,.02))
   # Leader identities remain unreaped until all signals to their groups finish.
   for child in reversed(self.children):
    try:
@@ -299,11 +306,11 @@ class Run:
      try:self.command('stop',cleanup=True)
      except Exception:pass
      end=time.monotonic()+1
-     while not child.exited()and time.monotonic()<end:self.pump(.02)
+     while not child.exited()and time.monotonic()<end:drain(.02)
     child.group_signal(signal.SIGTERM);child.group_signal(signal.SIGCONT);end=time.monotonic()+.7
-    while not child.exited()and time.monotonic()<end:self.pump(.02)
+    while not child.exited()and time.monotonic()<end:drain(.02)
     # Kill remaining owned descendants, including orphans after supervisor loss.
-    child.group_signal(signal.SIGKILL);child.process.wait(timeout=2);child.reaped=True;self.data['children'][child.role]['exit_code']=child.process.returncode;reap_group(child.pid,time.monotonic()+2);child.close();self.pump(0)
+    child.group_signal(signal.SIGKILL);child.process.wait(timeout=2);child.reaped=True;self.data['children'][child.role]['exit_code']=child.process.returncode;reap_group(child.pid,time.monotonic()+2);child.close();drain(0)
    except Exception as e:self.cleanup_errors.append(child.role+': '+str(e))
    finally:
     stream=child.process.stdout
