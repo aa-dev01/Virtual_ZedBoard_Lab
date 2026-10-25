@@ -1,0 +1,555 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/release/smp/lifecycle/sessions",
+      "--smp",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "resume"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/release/smp/lifecycle/pending-debugger-0/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/vmlinux"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "resume"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/release/smp/lifecycle/pending-debugger-1/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/vmlinux"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlab-arm-pending",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "qemu"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "resume"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/release/smp/lifecycle/pending-debugger-2/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/vmlinux"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlab-arm-pending",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "worker"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-7mt57bpk/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7060810000421043
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4399929998253356
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.468452999892179
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.128603000073781
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.0116959999540995
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9617540001490852
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.466576999950121
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3461380001208454
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 52.3487739999382
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2421020000820135
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7305800001613534
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.507037999952445
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5263090001317323
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.8997059999037447
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 1,
+      "wall_ms": 2.5116950000665383
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 39.32465899993076
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.080858999988777
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.384363999908601
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0521390001467807
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2783850001815154
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.233639999985826
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 1,
+      "wall_ms": 1.9040469999254128
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 39.02900799994313
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1015119998537557
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9226130000333796
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.357112000026973
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.056779000165989
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 46.76987599987115
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.011093000191977
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9257359999755863
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3361250000561995
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 5.02968000000692
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 52.36001799994483
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3032230001263088
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.0597930001713394
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.402527999947779
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.4398939999391587
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.873516999921776
+    }
+  ],
+  "success": true
+}

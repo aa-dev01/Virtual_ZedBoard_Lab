@@ -1,0 +1,66 @@
+{
+  "author_execution": true,
+  "case": "single",
+  "binary_cases": 5,
+  "detected_corruption": false,
+  "host_bytes": 777,
+  "final_status": {
+    "input_accepted": 848,
+    "input_forwarded": 848,
+    "input_pending": 0,
+    "input_discarded": 0,
+    "output_observed": 4236,
+    "output_forwarded": 4236,
+    "output_pending": 0,
+    "output_dropped": 0,
+    "state": 1,
+    "generation": 6267232801121664169,
+    "endpoint": "/tmp/vzarm-YHsSS3/uart"
+  },
+  "passed": true,
+  "observed_reaped_pids": [
+    25788,
+    25792
+  ],
+  "endpoints": [
+    "/tmp/vzarm-YHsSS3/uart",
+    "/tmp/vzarm-YHsSS3/uart"
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.6615310000579484
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.8001940002013725
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.924260999861872
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.119432999937999
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7332649999607384
+    }
+  ]
+}

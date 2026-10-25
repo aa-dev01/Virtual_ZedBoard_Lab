@@ -1,0 +1,46 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-altv49pk/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/focused-attempt1/startup/sessions",
+      "--i2c",
+      "--uart-pty",
+      "--i2c-device",
+      "/nonexistent/vzlab-register-device.so",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-altv49pk/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-altv49pk/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 1,
+      "wall_ms": 2.8177799999866693
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2115969999276786
+    }
+  ],
+  "success": true
+}

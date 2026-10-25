@@ -1,0 +1,856 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control resume
+generation=14615772285875363841 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=2 time_ps=13001 pid=25597 mode=3 cpus=2 qemu_pid=25593 telemetry=0 dropped=1
+uart availability=1 epoch=14615772285875363841 endpoint=/tmp/vzarm-bPzGjw/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=14615772285875363841 request=1 command=2 status=0 time_ps=22934740000 boundary=78495 extra=0
+snapshot state=2 time_ps=22934740000 pid=25597 mode=3 cpus=2 qemu_pid=25593 telemetry=0 dropped=1
+uart availability=1 epoch=14615772285875363841 endpoint=/tmp/vzarm-bPzGjw/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control pause
+generation=14615772285875363841 request=1 command=3 status=0 time_ps=22934740000 boundary=78496 extra=0
+snapshot state=1 time_ps=22934740000 pid=25597 mode=3 cpus=2 qemu_pid=25593 telemetry=0 dropped=1
+uart availability=1 epoch=14615772285875363841 endpoint=/tmp/vzarm-bPzGjw/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=14615772285875363841 request=1 command=4 status=0 time_ps=22934740000 boundary=78497 extra=0
+snapshot state=1 time_ps=22934740000 pid=25597 mode=3 cpus=2 qemu_pid=25593 telemetry=0 dropped=1
+uart availability=1 epoch=14615772285875363841 endpoint=/tmp/vzarm-bPzGjw/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=14615772285875363841 request=1 command=5 status=0 time_ps=22934740000 boundary=78498 extra=0
+snapshot state=1 time_ps=22934740000 pid=25597 mode=3 cpus=2 qemu_pid=25593 telemetry=0 dropped=1
+uart availability=1 epoch=14615772285875363841 endpoint=/tmp/vzarm-bPzGjw/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control resume
+generation=14615772285875363841 request=1 command=6 status=0 time_ps=22934740000 boundary=78499 extra=0
+snapshot state=2 time_ps=22934740000 pid=25597 mode=3 cpus=2 qemu_pid=25593 telemetry=0 dropped=1
+uart availability=1 epoch=14615772285875363841 endpoint=/tmp/vzarm-bPzGjw/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=14615772285875363841 request=1 command=7 status=0 time_ps=22982039000 boundary=78656 extra=0
+snapshot state=2 time_ps=22982359000 pid=25597 mode=3 cpus=2 qemu_pid=25593 telemetry=0 dropped=1
+uart availability=1 epoch=14615772285875363841 endpoint=/tmp/vzarm-bPzGjw/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=0 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2298188 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=64 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control resume
+generation=14615772285875363841 request=1 command=8 status=0 time_ps=22986039000 boundary=78673 extra=0
+snapshot state=2 time_ps=22986039000 pid=25597 mode=3 cpus=2 qemu_pid=25593 telemetry=0 dropped=4
+uart availability=1 epoch=14615772285875363841 endpoint=/tmp/vzarm-bPzGjw/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=0 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2298556 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=72 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control restart
+generation=14615772285875363841 request=1 command=0 status=0 time_ps=30122236000 boundary=102807 new_generation=5609233461141250386
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=5609233461141250386 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=25690 mode=3 cpus=2 qemu_pid=25686 telemetry=0 dropped=0
+uart availability=1 epoch=5609233461141250386 endpoint=/tmp/vzarm-ubiLi7/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control resume
+generation=5609233461141250386 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=25690 mode=3 cpus=2 qemu_pid=25686 telemetry=0 dropped=0
+uart availability=1 epoch=5609233461141250386 endpoint=/tmp/vzarm-ubiLi7/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=5609233461141250386 request=1 command=3 status=0 time_ps=22934740000 boundary=79316 extra=0
+snapshot state=2 time_ps=22934740000 pid=25690 mode=3 cpus=2 qemu_pid=25686 telemetry=0 dropped=1
+uart availability=1 epoch=5609233461141250386 endpoint=/tmp/vzarm-ubiLi7/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control pause
+generation=5609233461141250386 request=1 command=4 status=0 time_ps=22934740000 boundary=79317 extra=0
+snapshot state=1 time_ps=22934740000 pid=25690 mode=3 cpus=2 qemu_pid=25686 telemetry=0 dropped=1
+uart availability=1 epoch=5609233461141250386 endpoint=/tmp/vzarm-ubiLi7/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=5609233461141250386 request=1 command=5 status=0 time_ps=22934740000 boundary=79318 extra=0
+snapshot state=1 time_ps=22934740000 pid=25690 mode=3 cpus=2 qemu_pid=25686 telemetry=0 dropped=1
+uart availability=1 epoch=5609233461141250386 endpoint=/tmp/vzarm-ubiLi7/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=5609233461141250386 request=1 command=0 status=-32 time_ps=22934740000 boundary=79319 extra=0
+snapshot state=4 time_ps=22934740000 pid=25690 mode=3 cpus=2 qemu_pid=25686 telemetry=0 dropped=0
+uart availability=2 epoch=5609233461141250386 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: QEMU peer exited; whole platform lost; Q_ENTRY qemu_ns=20095960 cpu=0 interrupted_pc=c0173018
+VZLAB_IRQ_RECEIPT qemu_ns=20100610 raw_qemu_ns=20100610 pl_ns=20100450 dev=9 line=0 level=1
+VZLAB
+QEMU peer exited; whole platform lost; Q_ENTRY qemu_ns=20095960 cpu=0 interrupted_pc=c0173018
+VZLAB_IRQ_RECEIPT qemu_ns=20100610 raw_qemu_ns=20100610 pl_ns=20100450 dev=9 line=0 level=1
+VZLAB
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control restart
+generation=5609233461141250386 request=1 command=0 status=0 time_ps=22934740000 boundary=79319 new_generation=6505393584709653899
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=6505393584709653899 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=25833 mode=3 cpus=2 qemu_pid=25829 telemetry=0 dropped=1
+uart availability=1 epoch=6505393584709653899 endpoint=/tmp/vzarm-Qftxhb/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control resume
+generation=6505393584709653899 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=25833 mode=3 cpus=2 qemu_pid=25829 telemetry=0 dropped=1
+uart availability=1 epoch=6505393584709653899 endpoint=/tmp/vzarm-Qftxhb/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=6505393584709653899 request=1 command=3 status=0 time_ps=22934740000 boundary=78776 extra=0
+snapshot state=2 time_ps=22934740000 pid=25833 mode=3 cpus=2 qemu_pid=25829 telemetry=0 dropped=1
+uart availability=1 epoch=6505393584709653899 endpoint=/tmp/vzarm-Qftxhb/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control pause
+generation=6505393584709653899 request=1 command=4 status=0 time_ps=22934740000 boundary=78777 extra=0
+snapshot state=1 time_ps=22934740000 pid=25833 mode=3 cpus=2 qemu_pid=25829 telemetry=0 dropped=1
+uart availability=1 epoch=6505393584709653899 endpoint=/tmp/vzarm-Qftxhb/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=6505393584709653899 request=1 command=5 status=0 time_ps=22934740000 boundary=78778 extra=0
+snapshot state=1 time_ps=22934740000 pid=25833 mode=3 cpus=2 qemu_pid=25829 telemetry=0 dropped=0
+uart availability=1 epoch=6505393584709653899 endpoint=/tmp/vzarm-Qftxhb/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=6505393584709653899 request=1 command=0 status=-32 time_ps=22934740000 boundary=78779 extra=0
+snapshot state=4 time_ps=22934740000 pid=25833 mode=3 cpus=2 qemu_pid=25829 telemetry=0 dropped=0
+uart availability=2 epoch=6505393584709653899 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: worker exited, wait status 9; 0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+
+worker exited, wait status 9; 0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control restart
+generation=6505393584709653899 request=1 command=0 status=0 time_ps=22934740000 boundary=78779 new_generation=3555886057409031160
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=3555886057409031160 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=25882 mode=3 cpus=2 qemu_pid=25878 telemetry=0 dropped=1
+uart availability=1 epoch=3555886057409031160 endpoint=/tmp/vzarm-igRsJp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=3555886057409031160 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=25882 mode=3 cpus=2 qemu_pid=25878 telemetry=0 dropped=1
+uart availability=1 epoch=3555886057409031160 endpoint=/tmp/vzarm-igRsJp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control resume
+generation=3555886057409031160 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=25882 mode=3 cpus=2 qemu_pid=25878 telemetry=0 dropped=0
+uart availability=1 epoch=3555886057409031160 endpoint=/tmp/vzarm-igRsJp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control pause
+generation=3555886057409031160 request=1 command=4 status=0 time_ps=30044358000 boundary=102530 extra=0
+snapshot state=1 time_ps=30044358000 pid=25882 mode=3 cpus=2 qemu_pid=25878 telemetry=0 dropped=3
+uart availability=1 epoch=3555886057409031160 endpoint=/tmp/vzarm-igRsJp/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=6414 output_forwarded=6414 output_pending=0 output_dropped=0
+signal=0 bits=0 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=3004388 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=990 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=16 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control restart
+generation=3555886057409031160 request=1 command=0 status=0 time_ps=30044358000 boundary=102530 new_generation=18138173477919518533
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=18138173477919518533 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=25897 mode=3 cpus=2 qemu_pid=25893 telemetry=0 dropped=1
+uart availability=1 epoch=18138173477919518533 endpoint=/tmp/vzarm-qrfT54/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=18138173477919518533 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=25897 mode=3 cpus=2 qemu_pid=25893 telemetry=0 dropped=1
+uart availability=1 epoch=18138173477919518533 endpoint=/tmp/vzarm-qrfT54/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control resume
+generation=18138173477919518533 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=25897 mode=3 cpus=2 qemu_pid=25893 telemetry=0 dropped=1
+uart availability=1 epoch=18138173477919518533 endpoint=/tmp/vzarm-qrfT54/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control pause
+generation=18138173477919518533 request=1 command=4 status=0 time_ps=30044373000 boundary=102409 extra=0
+snapshot state=1 time_ps=30044373000 pid=25897 mode=3 cpus=2 qemu_pid=25893 telemetry=0 dropped=3
+uart availability=1 epoch=18138173477919518533 endpoint=/tmp/vzarm-qrfT54/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=6414 output_forwarded=6414 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=3004390 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=991 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=16 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control restart
+generation=18138173477919518533 request=1 command=0 status=0 time_ps=30044373000 boundary=102409 new_generation=1793555616661259753
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=1793555616661259753 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=25928 mode=3 cpus=2 qemu_pid=25924 telemetry=0 dropped=1
+uart availability=1 epoch=1793555616661259753 endpoint=/tmp/vzarm-0j54QA/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control status
+generation=1793555616661259753 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=1 time_ps=13001 pid=25928 mode=3 cpus=2 qemu_pid=25924 telemetry=0 dropped=1
+uart availability=1 epoch=1793555616661259753 endpoint=/tmp/vzarm-0j54QA/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control resume
+generation=1793555616661259753 request=1 command=3 status=0 time_ps=13001 boundary=4 extra=0
+snapshot state=2 time_ps=13001 pid=25928 mode=3 cpus=2 qemu_pid=25924 telemetry=0 dropped=1
+uart availability=1 epoch=1793555616661259753 endpoint=/tmp/vzarm-0j54QA/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control shutdown
+generation=1793555616661259753 request=1 command=4 status=0 time_ps=30114414000 boundary=102403 extra=0
+snapshot state=1 time_ps=30114414000 pid=25928 mode=3 cpus=2 qemu_pid=25924 telemetry=0 dropped=3
+uart availability=1 epoch=1793555616661259753 endpoint=/tmp/vzarm-0j54QA/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=6414 output_forwarded=6414 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=3011394 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=974 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=16 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl --socket /tmp/vzlinux-7mt57bpk/control stop
+generation=1793555616661259753 request=1 command=0 status=0 time_ps=30114414000 boundary=102403 extra=1793555616661259753

@@ -1,0 +1,72 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-988k8dbd/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/ubsan/smp/missing-secondary/sessions",
+      "--smp",
+      "--guest-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/smp_generated/guest-no-secondary.dtb",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-988k8dbd/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-988k8dbd/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-988k8dbd/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-988k8dbd/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.3116530003098887
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.131253000196011
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.570401999899332
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 13.550882000345155
+    }
+  ],
+  "success": true
+}

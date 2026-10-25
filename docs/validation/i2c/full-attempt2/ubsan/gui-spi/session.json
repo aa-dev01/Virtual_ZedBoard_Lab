@@ -1,0 +1,63 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-mgvh1er9/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/ubsan/gui-spi/sessions",
+      "--uart-pty",
+      "--spi",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlab-bench",
+      "--socket",
+      "/tmp/vzlinux-mgvh1er9/control",
+      "--linux-smoke",
+      "/tmp/vzlinux-mgvh1er9/images"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/ubsan/gui-spi/debugger/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/spi_generated/linux/init"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-mgvh1er9/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-mgvh1er9/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.214600999854156
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.568076999978075
+    }
+  ],
+  "success": true
+}

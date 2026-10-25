@@ -1,0 +1,83 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-kia_b5vm/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/focused-attempt1/single/sessions",
+      "--i2c",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-kia_b5vm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-kia_b5vm/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-kia_b5vm/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-kia_b5vm/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-kia_b5vm/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.376203000016176
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.913504000048306
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.9697080000232745
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1521329999814043
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1366309999848454
+    }
+  ],
+  "success": true
+}

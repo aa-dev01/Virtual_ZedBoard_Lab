@@ -1,0 +1,82 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-fgtlvt3o/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/release/linux/gdb-premature-exit/session/sessions",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-fgtlvt3o/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-fgtlvt3o/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-fgtlvt3o/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-fgtlvt3o/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-fgtlvt3o/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9200680001176806
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2791780002080486
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.5778290000507695
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9924450000416982
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 5.784497000149713
+    }
+  ],
+  "success": true
+}

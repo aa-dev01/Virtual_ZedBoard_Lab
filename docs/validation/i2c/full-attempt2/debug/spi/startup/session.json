@@ -1,0 +1,46 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d8sj4qkf/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/spi/startup/sessions",
+      "--spi",
+      "--uart-pty",
+      "--spi-device",
+      "/nonexistent/vzlab-eeprom.so",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d8sj4qkf/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d8sj4qkf/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 1,
+      "wall_ms": 3.0048059999217003
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.755109999952765
+    }
+  ],
+  "success": true
+}

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="11"
+	failures="1"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="0"
+	timestamp="2026-10-25T13:14:10"
+	>
+	<testcase name="i2c.adapter-data" classname="i2c.adapter-data" time="0.326412" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS I2C data commands=978 stretch=25371
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-nack" classname="i2c.adapter-nack" time="0.0732842" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=1 at 1690000 ps scl=0 sda=1
+I2C error=1 at 6310000 ps scl=0 sda=1
+I2C error=1 at 9450000 ps scl=0 sda=1
+PASS I2C nack commands=233 stretch=5860
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-stuck" classname="i2c.adapter-stuck" time="0.172933" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=3 at 41090000 ps scl=1 sda=0
+I2C error=3 at 274180000 ps scl=0 sda=1
+PASS I2C stuck commands=450 stretch=15168
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-unknown" classname="i2c.adapter-unknown" time="0.150197" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=2 at 140000 ps scl=1 sda=X
+I2C error=2 at 192270000 ps scl=X sda=1
+PASS I2C unknown commands=450 stretch=11073
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-cancel" classname="i2c.adapter-cancel" time="0.237235" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=4 at 599170000 ps scl=0 sda=0
+Error: (E549) uncaught exception: ASSERT I2C MMIO write
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 599180 ns
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-reset" classname="i2c.adapter-reset" time="0.292783" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS I2C reset commands=916 stretch=22811
+</system-out>
+	</testcase>
+	<testcase name="i2c.adapter-access" classname="i2c.adapter-access" time="0.0894297" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+I2C error=4 at 160000 ps scl=1 sda=1
+PASS I2C access commands=224 stretch=5536
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-edge" classname="i2c.detect-edge" time="0.0368905" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C sampling only on resolved SCL high
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.i2c.evaluate @ 440 ns
+PASS expected rejection: ASSERT I2C sampling only on resolved SCL high
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-high" classname="i2c.detect-high" time="0.0353567" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C open-drain output must be zero
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.i2c.evaluate @ 170 ns
+PASS expected rejection: ASSERT I2C open-drain output must be zero
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-stretch" classname="i2c.detect-stretch" time="0.0281952" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C high phase waits for resolved SCL
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.i2c.evaluate @ 1190 ns
+PASS expected rejection: ASSERT I2C high phase waits for resolved SCL
+</system-out>
+	</testcase>
+	<testcase name="i2c.detect-premature" classname="i2c.detect-premature" time="0.0269288" status="run">
+		<properties/>
+		<system-out>SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT I2C completion after ninth falling edge
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.i2c.evaluate @ 1130 ns
+PASS expected rejection: ASSERT I2C completion after ninth falling edge
+</system-out>
+	</testcase>
+</testsuite>

@@ -9,7 +9,7 @@
 namespace vzlab::ipc {
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
 constexpr uint64_t magic = 0x565a4c4142495043ULL;
-constexpr uint32_t version = 7; // optional ARM SPI roles at signals14/15
+constexpr uint32_t version = 8; // optional ARM I2C roles8..11 and SPI roles14/15
 constexpr size_t queue_size = 32, signal_count = 21, snapshot_slots = 3;
 enum class Kind : uint32_t { hello=1, request, accepted, completed, session_lost };
 enum class Op : uint32_t { status, inputs, pause, resume, step, advance, shutdown, restart, server_stop, sda_drive };

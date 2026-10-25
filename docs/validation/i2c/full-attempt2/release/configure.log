@@ -1,0 +1,114 @@
+$ cmake -S /home/abdullah/projects/Virtual_ZedBoard_Lab -B /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DVZLAB_VHDL=ON -DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_DMA=ON -DVZLAB_SMP=ON -DVZLAB_UART=ON -DVZLAB_SPI=ON -DVZLAB_I2C=ON -DVZLAB_BENCH=ON -DVZLAB_UBSAN=OFF
+-- The C compiler identification is GNU 16.1.1
+-- The CXX compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/sbin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/sbin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test _faligned_new
+-- Performing Test _faligned_new - Success
+-- Performing Test _fbracket_depth_4096
+-- Performing Test _fbracket_depth_4096 - Failed
+-- Performing Test _fcf_protection_none
+-- Performing Test _fcf_protection_none - Success
+-- Performing Test _Xclang
+-- Performing Test _Xclang - Failed
+-- Performing Test _fno_pch_timestamp
+-- Performing Test _fno_pch_timestamp - Failed
+-- Performing Test _mno_cet
+-- Performing Test _mno_cet - Failed
+-- Performing Test _Qunused_arguments
+-- Performing Test _Qunused_arguments - Failed
+-- Performing Test _Wno_bool_operation
+-- Performing Test _Wno_bool_operation - Success
+-- Performing Test _Wno_c__11_narrowing
+-- Performing Test _Wno_c__11_narrowing - Failed
+-- Performing Test _Wno_constant_logical_operand
+-- Performing Test _Wno_constant_logical_operand - Failed
+-- Performing Test _Wno_int_in_bool_context
+-- Performing Test _Wno_int_in_bool_context - Success
+-- Performing Test _Wno_non_pod_varargs
+-- Performing Test _Wno_non_pod_varargs - Failed
+-- Performing Test _Wno_parentheses_equality
+-- Performing Test _Wno_parentheses_equality - Failed
+-- Performing Test _Wno_shadow
+-- Performing Test _Wno_shadow - Success
+-- Performing Test _Wno_sign_compare
+-- Performing Test _Wno_sign_compare - Success
+-- Performing Test _Wno_subobject_linkage
+-- Performing Test _Wno_subobject_linkage - Success
+-- Performing Test _Wno_tautological_bitwise_compare
+-- Performing Test _Wno_tautological_bitwise_compare - Failed
+-- Performing Test _Wno_tautological_compare
+-- Performing Test _Wno_tautological_compare - Success
+-- Performing Test _Wno_uninitialized
+-- Performing Test _Wno_uninitialized - Success
+-- Performing Test _Wno_unnecessary_virtual_specifier
+-- Performing Test _Wno_unnecessary_virtual_specifier - Failed
+-- Performing Test _Wno_unused_but_set_parameter
+-- Performing Test _Wno_unused_but_set_parameter - Success
+-- Performing Test _Wno_unused_but_set_variable
+-- Performing Test _Wno_unused_but_set_variable - Success
+-- Performing Test _Wno_unused_parameter
+-- Performing Test _Wno_unused_parameter - Success
+-- Performing Test _Wno_unused_variable
+-- Performing Test _Wno_unused_variable - Success
+-- Performing Test _Wno_vla_cxx_extension
+-- Performing Test _Wno_vla_cxx_extension - Failed
+-- Performing Test _mt
+-- Performing Test _mt - Failed
+-- Performing Test _pthread
+-- Performing Test _pthread - Success
+-- Performing Test _lpthread
+-- Performing Test _lpthread - Success
+-- Performing Test _latomic
+-- Performing Test _latomic - Success
+-- Found Python3: /home/abdullah/.local/bin/python3.11 (found version "3.11.15") found components: Interpreter
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Performing Test VZLAB_HAS_CONTROL_ASAN
+-- Performing Test VZLAB_HAS_CONTROL_ASAN - Success
+-- Found OpenGL: /usr/lib64/libOpenGL.so
+Pinned patched ARM dependencies and compiler verified
+-- Executing Verilator...
+-- Executing Verilator...
+PASS pinned Linux kernel/toolchain/config/artifacts
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned optional DMA kernel/driver
+PASS pinned Linux kernel/toolchain/config/artifacts
+PASS pinned optional SMP kernel/driver
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Executing Verilator...
+-- Configuring done (26.9s)
+-- Generating done (0.3s)
+-- Build files have been written to: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release

@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-fpf8pkws/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-fpf8pkws/worker",
+      "--qemu",
+      "/tmp/vzco-fpf8pkws/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlab-arm-controls",
+      "/tmp/vzco-fpf8pkws/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-fpf8pkws/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}

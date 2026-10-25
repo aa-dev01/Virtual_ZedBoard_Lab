@@ -24,6 +24,9 @@ void settle(Platform* platform=nullptr){
 #else
         (void)platform;
 #endif
+#ifdef VZLAB_I2C_ENABLED
+        if(platform && platform->i2c && platform->i2c->devices.drain_due())continue;
+#endif
         break;
     }
 }
@@ -36,7 +39,8 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     const char* evidence=std::getenv("VZLAB_ARM_BUS_LOG");
     const char* dma_model=std::getenv("VZLAB_DMA_MODEL");
     const char* spi_model=std::getenv("VZLAB_SPI_MODEL");const char* spi_device=std::getenv("VZLAB_SPI_DEVICE");
-    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"",spi_model?spi_model:"",spi_device?spi_device:"");
+    const char* i2c_model=std::getenv("VZLAB_I2C_MODEL");const char* i2c_device=std::getenv("VZLAB_I2C_DEVICE");
+    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"",spi_model?spi_model:"",spi_device?spi_device:"",i2c_model?i2c_model:"",i2c_device?i2c_device:"");
     Capture capture(false);ActivityGuard guard(4096);
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
@@ -44,6 +48,9 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     platform.endpoint_reset=true;sc_start(1,SC_PS);
 #ifdef VZLAB_SPI_ENABLED
     if(platform.spi){settle(&platform);platform.spi->cold_start();settle(&platform);}
+#endif
+#ifdef VZLAB_I2C_ENABLED
+    if(platform.i2c){settle(&platform);platform.i2c->cold_start();settle(&platform);}
 #endif
     platform.endpoint_reset=false;sc_start(320,SC_NS);settle(&platform);
     bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=dma_model && *dma_model?2:1;
@@ -65,6 +72,11 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
 #endif
 #ifdef VZLAB_SPI_ENABLED
         if(platform.spi){signal(14,platform.spi->values.status,32);signal(15,platform.spi->values.count,32);}
+#endif
+#ifdef VZLAB_I2C_ENABLED
+        if(platform.i2c){signal(8,platform.i2c->values.status,32);signal(9,platform.i2c->values.count,32);
+            const auto c=platform.i2c->scl.read(),d=platform.i2c->sda.read();
+            snapshot.signals[10]={c.bits,c.x,c.z,1,0};snapshot.signals[11]={d.bits,d.x,d.z,1,0};}
 #endif
         // Unconnected PL-only signals retain width=0: not fabricated zeros.
         std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"ARM/PL: fixed FCLK0 100 MHz; reset_seen=%d release_seen=%d; cold restart loses firmware/RAM",platform.reset_observed,platform.release_observed);

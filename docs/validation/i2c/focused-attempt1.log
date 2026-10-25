@@ -1,0 +1,78 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-debug-attempt3
+      Start 241: i2c.adapter-cancel
+      Start 237: i2c.adapter-data
+      Start 242: i2c.adapter-reset
+ 1/30 Test #241: i2c.adapter-cancel ...............   Passed    0.28 sec
+      Start 239: i2c.adapter-stuck
+ 2/30 Test #242: i2c.adapter-reset ................   Passed    0.28 sec
+      Start 240: i2c.adapter-unknown
+ 3/30 Test #237: i2c.adapter-data .................   Passed    0.33 sec
+      Start 243: i2c.adapter-access
+ 4/30 Test #243: i2c.adapter-access ...............   Passed    0.07 sec
+      Start 238: i2c.adapter-nack
+ 5/30 Test #240: i2c.adapter-unknown ..............   Passed    0.12 sec
+      Start 248: i2c.detect-edge
+ 6/30 Test #239: i2c.adapter-stuck ................   Passed    0.15 sec
+      Start 249: i2c.detect-high
+ 7/30 Test #248: i2c.detect-edge ..................   Passed    0.02 sec
+      Start 250: i2c.detect-stretch
+ 8/30 Test #249: i2c.detect-high ..................   Passed    0.02 sec
+      Start 251: i2c.detect-premature
+ 9/30 Test #250: i2c.detect-stretch ...............   Passed    0.02 sec
+      Start 244: i2c.adapter-stretch-cancel
+10/30 Test #251: i2c.detect-premature .............   Passed    0.02 sec
+      Start 245: i2c.adapter-pause
+11/30 Test #238: i2c.adapter-nack .................   Passed    0.08 sec
+      Start 246: i2c.adapter-incomplete
+12/30 Test #244: i2c.adapter-stretch-cancel .......   Passed    0.06 sec
+      Start 247: i2c.adapter-bounds
+13/30 Test #245: i2c.adapter-pause ................   Passed    0.09 sec
+      Start 252: i2c.adapter-contention
+14/30 Test #246: i2c.adapter-incomplete ...........   Passed    0.08 sec
+      Start 253: i2c.detect-device
+15/30 Test #253: i2c.detect-device ................   Passed    0.03 sec
+      Start 254: i2c.public-boundary
+16/30 Test #247: i2c.adapter-bounds ...............   Passed    0.09 sec
+      Start 255: i2c.single
+17/30 Test #252: i2c.adapter-contention ...........   Passed    0.12 sec
+      Start 256: i2c.gdb
+18/30 Test #254: i2c.public-boundary ..............   Passed    0.75 sec
+      Start 257: i2c.lifecycle
+19/30 Test #255: i2c.single .......................   Passed   24.21 sec
+      Start 258: i2c.startup
+20/30 Test #258: i2c.startup ......................   Passed    0.09 sec
+      Start 259: i2c.production-corrupt
+21/30 Test #256: i2c.gdb ..........................   Passed   25.29 sec
+      Start 260: i2c.smp
+22/30 Test #259: i2c.production-corrupt ...........   Passed   12.92 sec
+      Start 261: i2c.build-provenance
+23/30 Test #261: i2c.build-provenance .............   Passed    0.09 sec
+      Start 262: i2c.vhdl-native
+24/30 Test #262: i2c.vhdl-native ..................***Failed    0.57 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/i2c/peripheral.py", line 106, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/i2c/peripheral.py", line 103, in main
+    else:assert not mismatch and not bad,(mismatch,bad)
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: (16, set())
+
+      Start 263: i2c.vhdl-edge
+25/30 Test #263: i2c.vhdl-edge ....................   Passed    1.38 sec
+      Start 264: i2c.vhdl-high
+26/30 Test #264: i2c.vhdl-high ....................   Passed    1.44 sec
+      Start 265: i2c.vhdl-stretch
+27/30 Test #265: i2c.vhdl-stretch .................   Passed    1.38 sec
+      Start 266: i2c.vhdl-premature
+28/30 Test #266: i2c.vhdl-premature ...............   Passed    1.41 sec
+29/30 Test #260: i2c.smp ..........................   Passed   26.23 sec
+30/30 Test #257: i2c.lifecycle ....................   Passed  106.50 sec
+
+97% tests passed, 1 tests failed out of 30
+
+Total Test time (real) = 107.84 sec
+
+The following tests FAILED:
+	262 - i2c.vhdl-native (Failed)
+Errors while running CTest

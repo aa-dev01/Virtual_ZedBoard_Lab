@@ -1,0 +1,16 @@
+{
+  "command": [
+    "/usr/libexec/gdb",
+    "-q",
+    "--nx",
+    "--batch",
+    "-iex",
+    "set debuginfod enabled off",
+    "-x",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/i2c/full-attempt2/debug/i2c/smp-gdb/debugger-0/probe.gdb",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/i2c_generated/linux/init"
+  ],
+  "gdb_sha256": "f65a5802ae79706b3eeff45aaefb53581ccfa0b30d06530ee3831dba235f27a8",
+  "gdb_version": "GNU gdb (Fedora Linux) 17.2-2.fc44",
+  "nonce": "f45f1ce535ed443588b2fb7cbe11b66a"
+}

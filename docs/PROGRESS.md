@@ -1,6 +1,17 @@
 # Project progress — 25 October 2026
 
-**Current:** PR10 R1 capture correction is implemented on `feat/spi-device-plugin`,
+**Current:** Phase3C is implemented on `feat/i2c-device-plugin` in [PR11](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/11), ready and unmerged for independent review.
+Fresh author Debug/Release/UBSan pass267/267 each (all236 prior names); separate
+PL-only97/97 and optional UP/headless I2C29/29. All13 actual-display workflows pass,
+including active-I2C and genuine two-context GDB, SPI/UART/SMP/DMA preservation.
+Checkpoint `afb4d6063b519c9b876f131385b4ccd7d5e1aebc` binds272 implementation inputs.
+See [author results](PHASE3C_RESULTS.md) and [evidence](validation/i2c/README.md).
+PR10 merged exact approved48043e1 as `fca5cef9042fdb0af5b79a8970933a9d3717dd7d`,
+identical tree/all250 hashes and unchanged tag/history/evidence. Independent
+source/focused-host/selected-evidence checks remain separate from author full
+execution; no tests rerun merely to merge. See [PHASE3C.md](PHASE3C.md).
+
+**Previous Phase3B R1 handoff:** PR10 R1 capture correction is implemented on `feat/spi-device-plugin`,
 ready and unmerged for independent re-review. Checkpoint
 `b3de38da99b7611a3693c43fc6534384355ac71b` binds250 implementation inputs.
 Fresh focused Debug/Release/UBSan pass20/20 each; full suites pass236/236 each,

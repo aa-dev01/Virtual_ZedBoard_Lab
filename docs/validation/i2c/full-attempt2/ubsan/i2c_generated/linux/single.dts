@@ -1,0 +1,33 @@
+/dts-v1/;
+// Linux enumeration only; this tree does NOT construct QEMU hardware.
+/ {
+    compatible = "vzlab,linux-uio-v1", "linux,dummy-virt";
+    model = "Virtual ZedBoard finite Linux/RTL fixture";
+    #address-cells = <1>; #size-cells = <1>;
+    interrupt-parent = <&gic>;
+    chosen { stdout-path = "/uart@e0000000";
+        bootargs = "console=ttyPS0,115200 earlycon=cdns,mmio,0xe0000000 rdinit=/init uio_pdrv_genirq.of_id=vzlab,lab-axil panic=0";
+        linux,initrd-start = <0x04000000>; linux,initrd-end = <0x040084aa>;
+    };
+    memory@0 { device_type = "memory"; reg = <0 0x08000000>; };
+    reserved-memory { #address-cells = <1>; #size-cells = <1>; ranges;
+        bootshim@7f00000 { reg = <0x07f00000 0x00100000>; no-map; };
+    };
+    cpus { #address-cells = <1>; #size-cells = <0>;
+        cpu@0 { device_type = "cpu"; compatible = "arm,cortex-a9"; reg = <0>; };
+    };
+    timerclk: clock-timer { compatible = "fixed-clock"; #clock-cells = <0>; clock-frequency = <100000000>; };
+    uartclk: clock-uart { compatible = "fixed-clock"; #clock-cells = <0>; clock-frequency = <50000000>; };
+    pclk: clock-pclk { compatible = "fixed-clock"; #clock-cells = <0>; clock-frequency = <100000000>; };
+    gic: interrupt-controller@f8f01000 { compatible = "arm,cortex-a9-gic";
+        #interrupt-cells = <3>; interrupt-controller;
+        reg = <0xf8f01000 0x1000>, <0xf8f00100 0x100>; };
+    timer@f8f00200 { compatible = "arm,cortex-a9-global-timer";
+        reg = <0xf8f00200 0x20>; interrupts = <1 11 0x104>; clocks = <&timerclk>; };
+    uart@e0000000 { compatible = "xlnx,xuartps", "cdns,uart-r1p8";
+        reg = <0xe0000000 0x1000>; interrupts = <0 27 4>;
+        clocks = <&uartclk &pclk>; clock-names = "uart_clk", "pclk"; };
+    i2c@43c30000 { compatible = "vzlab,lab-axil"; linux,uio-name = "vzlab-i2c"; reg = <0x43c30000 0x1000>; };
+    lab@43c00000 { compatible = "vzlab,lab-axil"; linux,uio-name = "vzlab-rtl";
+        reg = <0x43c00000 0x1000>; interrupts = <0 29 4>; };
+};

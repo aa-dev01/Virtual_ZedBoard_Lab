@@ -15,6 +15,9 @@ using namespace sc_dt;
 #include <fstream>
 #include <memory>
 #include <poll.h>
+#ifdef VZLAB_I2C_ENABLED
+#include "i2c/engine.hpp"
+#endif
 #ifdef VZLAB_SPI_ENABLED
 #include "spi/engine.hpp"
 #endif
@@ -44,8 +47,9 @@ struct Router : sc_module {
     std::ofstream* log{};
     tlm_utils::simple_initiator_socket_optional<Router> dma_initiator{"dma_initiator"};
     tlm_utils::simple_initiator_socket_optional<Router> spi_initiator{"spi"};
-    bool dma_enabled{},spi_enabled{};
-    uint64_t dma_base{},dma_span{},spi_base{},spi_span{};
+    tlm_utils::simple_initiator_socket_optional<Router> i2c_initiator{"i2c"};
+    bool dma_enabled{},spi_enabled{},i2c_enabled{};
+    uint64_t dma_base{},dma_span{},spi_base{},spi_span{},i2c_base{},i2c_span{};
     uint64_t transactions{};
     uint64_t trace_dropped{};
     explicit Router(sc_module_name name):sc_module(name){target.register_b_transport(this,&Router::transport);}
@@ -72,11 +76,14 @@ public:
 #ifdef VZLAB_SPI_ENABLED
     std::unique_ptr<spi::Engine> spi;
 #endif
+#ifdef VZLAB_I2C_ENABLED
+    std::unique_ptr<i2c::Engine> i2c;
+#endif
     vzlab_arm_values values{};
     bool reset_observed{},release_observed{};
     uint64_t evaluations{};
     SC_HAS_PROCESS(Platform);
-    Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1,const std::filesystem::path& dma_model={},const std::filesystem::path& spi_model={},const std::filesystem::path& spi_device={});
+    Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1,const std::filesystem::path& dma_model={},const std::filesystem::path& spi_model={},const std::filesystem::path& spi_device={},const std::filesystem::path& i2c_model={},const std::filesystem::path& i2c_device={});
     ~Platform();
 private:
     void evaluate();

@@ -1,0 +1,67 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-gcc",
+      "-std=c11",
+      "-static",
+      "-Os",
+      "-g",
+      "-mcpu=cortex-a9",
+      "-mfpu=neon",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-ffile-prefix-map=/home/abdullah/projects/Virtual_ZedBoard_Lab=/vzlab-source",
+      "-Wl,--build-id=none",
+      "-I",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/i2c_generated/linux",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/i2c/init.c",
+      "-o",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/i2c_generated/linux/init"
+    ],
+    [
+      "dtc",
+      "-I",
+      "dts",
+      "-O",
+      "dtb",
+      "-o",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/i2c_generated/linux/single.dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/i2c_generated/linux/single.dts"
+    ],
+    [
+      "dtc",
+      "-I",
+      "dts",
+      "-O",
+      "dtb",
+      "-o",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/i2c_generated/linux/smp.dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-debug/i2c_generated/linux/smp.dts"
+    ]
+  ],
+  "source_sha256": {
+    "tools/arm_registers.py": "99427459abf742e4c6acd6358f29a055cc9641d00e2e9bf13637cb05399ba3a3",
+    "designs/arm/registers.json": "f98a4f7391fecb1172fa6c82bddeae7662694878de5a8fe5c3a5ff2a158468c6",
+    "tools/i2c_image.py": "7675134941c5694fb053aeed8689bf2d21aa4dcb6c6488c757b2309e189dfdf2",
+    "guest/i2c/init.c": "cfc710e3f98cec526aa50cc17ec0494571e12d2366f15c0d85f956c099b98920",
+    "tools/i2c_registers.py": "ad54516fa09b70893d43e50db245a35f2e2b9bfc403adaf722fcfbbad7beb7d2",
+    "designs/i2c/registers.json": "499af5b97c6a7ed5f2903826ee41e65142b2b5c536b9c26b257eee707ce1c3b5",
+    "tools/linux_image.py": "9d3c0fb1f5c32e41aa41bd5f6d8b5b3cbf191adc6151749a5cfd5f6f5bf629e1",
+    "boards/zedboard/phase2b/guest.dts": "26fa7b3082adca9b3453c6bfff284a9e66f3fd5a06a0b66aaca6dd6cd11a8a80",
+    "boards/zedboard/phase2d/guest.dts": "ff1c660f7a19adde611a86bae8393c12a9c8724d55f09057665185bd77ddb358"
+  },
+  "dependency_receipt_sha256": "fd200dde8b83936e5324da2ceb30dd6ce9306212d1c936270a0a12129a65b9f0",
+  "artifacts_sha256": {
+    "registers.h": "e736c32f88109f963724f3c5fd995b0f307857d13286e1c3663960667d271fc5",
+    "single.dts": "2af4b18938f40c0c5025be13c8f3a06eba6d4a50c07ea6cadd309b099509d3e4",
+    "i2c_registers.h": "a6cd216757770fab17dee27cd7c0b5141c9c57902734ef48a5dee7017a952b07",
+    "single.dtb": "ac2eb9b95d3c26cc0f21df6ad7b59f68a54e892ca1a2989e107acbbf9a5c624b",
+    "smp.dts": "ba0e0ca7a09ffcee3c3b11967daf2ce3f7878420ad4bf509f52ab94a4c835721",
+    "init": "d4d4dee392fc8a2a470de825937971db7187f87b18001542e72a9f43005543b8",
+    "initramfs.cpio.gz": "482a5b907ad8b3f3ec1a304291b02fa42bbb9f8b4a4f932cd30d59d1b338a8fe",
+    "i2c_registers.vhd": "f4db3f3d3ed3f6604b5d5460dcb64c237ec39f17453cfbe8c66c2131c0631ab9",
+    "smp.dtb": "b6aac2eee40712be9cc7abda469d16164055ab57f8e8f89d91c07b8fdfdfe1cf",
+    "registers.vhd": "7ed1097a2b6e9514e6ce14ff1f6faef8cf4528dd37e165ed7937b259e8a35deb"
+  }
+}

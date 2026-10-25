@@ -86,11 +86,13 @@ bool latest(Region& r,uint64_t gen,Snapshot& out) {
         constexpr unsigned widths[]{1,1,8,1,1,1,1,8,8,8,1,1,1,8,1,1,8,5,8,7,7};
         constexpr unsigned arm_widths[]{1,1,0,0,0,0,0,32,0,0,0,0,1,32,0,0,8,5,8,0,0};
         constexpr unsigned dma_widths[]{1,1,0,0,0,0,0,32,0,0,0,0,1,32,0,0,8,5,8,32,32};
+        const bool i2c=value.mode && value.signals[8].width==32;
+        if(value.boundary && value.mode && (value.signals[9].width!=(i2c?32:0) || value.signals[10].width!=(i2c?1:0) || value.signals[11].width!=(i2c?1:0)))throw Error("malformed I2C role group");
         const bool spi=value.mode && value.signals[14].width==32;
         if(value.boundary && value.mode && value.signals[15].width!=(spi?32:0))throw Error("malformed SPI role pair");
         for(size_t n=0;n<signal_count;++n) {
             const auto& v=value.signals[n];
-            if(v.reserved || (value.boundary && v.width!=((spi && (n==14 || n==15))?32:(value.mode>=2?dma_widths[n]:value.mode?arm_widths[n]:widths[n]))) || v.width>64) throw Error("malformed snapshot signal width");
+            if(v.reserved || (value.boundary && v.width!=((i2c && (n==8 || n==9))?32:(i2c && (n==10 || n==11))?1:(spi && (n==14 || n==15))?32:(value.mode>=2?dma_widths[n]:value.mode?arm_widths[n]:widths[n]))) || v.width>64) throw Error("malformed snapshot signal width");
             const auto mask=v.width==64?UINT64_MAX:v.width?(uint64_t{1}<<v.width)-1:0;
             if(((v.bits|v.x|v.z)&~mask) || (v.bits&v.x) || (v.bits&v.z) || (v.x&v.z)) throw Error("malformed four-state snapshot value");
         }

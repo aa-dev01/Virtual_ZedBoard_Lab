@@ -1,0 +1,17 @@
+qemu_started pid=11105 generation=6157216766367980033 gdb="/tmp/vzarm-ENt6jv/gdb"
+worker_spawned pid=11109 generation=6157216766367980033
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=11109 generation=6157216766367980033
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792930499, "microseconds": 106957}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+I2C error=1 at 24572250000 ps scl=0 sda=1
+I2C error=1 at 24576850000 ps scl=0 sda=1
+I2C error=1 at 24585990000 ps scl=0 sda=1
+worker_exit pid=11109 wait_status=0
+qemu_reaped pid=11105 wait_status=0

@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzco-3ydc8ic0/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-3ydc8ic0/worker",
+      "--qemu",
+      "/tmp/vzco-3ydc8ic0/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlab-arm-controls",
+      "/tmp/vzco-3ydc8ic0/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/i2c-qualified-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzco-3ydc8ic0/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}
