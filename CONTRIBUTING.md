@@ -175,7 +175,10 @@ Use a fresh destination, and disable VZLAB_UART before Linux/ARM in reused cache
 python3 scripts/validate_uart.py --output build/new-uart-evidence
 ```
 
-PR #9 remains unmerged for independent review. A PTY is a WSL/Linux endpoint,
+PR #9 merged exact approved `a941cdd18e04df905fc90b40cdbe00500b89eb4b` as
+`2e961a81c1eb71ec639942a3117850ddf17bb417` with an exact-head guard, identical tree and all221 hashes.
+Independent focused review and author full execution remain separate; no tests
+were rerun merely to merge. Phase3B proceeds on `feat/spi-device-plugin`. A PTY is a WSL/Linux endpoint,
 not a Windows COM relay; no GUI terminal panel is included.
 
 To capture new evidence:
@@ -244,3 +247,18 @@ Current explicit user instructions and the **v2.1 amendment** in
 in `Master_Architecture_v2.md`, `Architecture_Audit.md` and the original README.
 External reviews apply to their named SHA; their suggested next steps do not
 automatically authorize a new milestone.
+
+Phase3B adds optional `VZLAB_SPI=ON` (requires ARM/Linux) and runtime `--spi`.
+It uses the same pinned GHDL/Verilator, resolver, public C11 host and paired
+supervision; no new dependency bootstrap or patch. See [PHASE3B.md](docs/PHASE3B.md)
+for the project EEPROM protocol, register map, reset/cancellation framing and
+launch/troubleshooting. `scripts/validate_spi.py --output <fresh-directory>` runs
+the complete profiles, all209 prior names, separate97-name PL-only baseline,
+SPI actual-display/direct-GDB and existing UART/SMP/DMA/display qualification.
+Phase3B stays in PR10, unmerged for independent review; incomplete gates keep it draft.
+
+PR10's R1 correction uses `scripts/validate_spi_r1.py --output <fresh-directory>`.
+It preserves the reviewed233 full-suite and97 PL-only names. Use `--focused
+--skip-gui` for development checks only; the full entry includes the required
+live SPI/SMP/UART/DMA/GDB/display gates. See [PHASE3B_R1.md](docs/PHASE3B_R1.md)
+for reproduction, strict shared capture quota and attribution.

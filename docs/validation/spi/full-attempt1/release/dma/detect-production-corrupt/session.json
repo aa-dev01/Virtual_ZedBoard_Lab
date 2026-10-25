@@ -1,0 +1,59 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5hp3995p/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/full-attempt1/release/dma/detect-production-corrupt/sessions",
+      "--dma",
+      "--dma-model",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlab_dma_corrupt.so",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5hp3995p/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5hp3995p/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-5hp3995p/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1523750037886202
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1680549980374053
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 6.062223998014815
+    }
+  ],
+  "success": true
+}

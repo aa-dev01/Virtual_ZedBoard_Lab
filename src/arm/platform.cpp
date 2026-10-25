@@ -1,3 +1,4 @@
+#include "trace/bounded_log.hpp"
 #include "arm/platform.hpp"
 #include <dlfcn.h>
 #include <sys/socket.h>
@@ -40,29 +41,28 @@ void Router::transport(tlm::tlm_generic_payload& tr,sc_time& delay) {
     const auto* enables=tr.get_byte_enable_ptr();const auto enable_size=tr.get_byte_enable_length();
     bool invalid_enables=(!enables && enable_size) || (enables && (!enable_size || enable_size>size));
     if(enables && enable_size<=4)for(unsigned n=0;n<enable_size;++n)if(enables[n]!=0 && enables[n]!=0xff)invalid_enables=true;
+    const bool spi_access=spi_enabled && address>=spi_base && address-spi_base<spi_span;
     const bool dma_access=dma_enabled && address>=dma_base && address-dma_base<dma_span;
-    if(!dma_access && (address<0x43c00000 || address>=0x43c01000)) tr.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
+    if(!dma_access && !spi_access && (address<0x43c00000 || address>=0x43c01000)) tr.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
     else if(invalid_enables)tr.set_response_status(tlm::TLM_BYTE_ENABLE_ERROR_RESPONSE);
     else if(!tr.get_data_ptr() || (size!=1 && size!=2 && size!=4) || address%size ||
             tr.get_streaming_width()<size || (tr.get_byte_enable_ptr() && !tr.get_byte_enable_length()) ||
             (!tr.is_read() && !tr.is_write())) tr.set_response_status(tlm::TLM_BURST_ERROR_RESPONSE);
-    else if(dma_access && (size!=4 || enables))tr.set_response_status(tlm::TLM_BURST_ERROR_RESPONSE);
+    else if((dma_access || spi_access) && (size!=4 || enables))tr.set_response_status(tlm::TLM_BURST_ERROR_RESPONSE);
     else {
         // The exact bridge uses address low bits for byte-lane placement.
-        tr.set_address(address-(dma_access?dma_base:0x43c00000));
-        if(dma_access)dma_initiator->b_transport(tr,delay);else initiator->b_transport(tr,delay);
+        tr.set_address(address-(spi_access?spi_base:dma_access?dma_base:0x43c00000));
+        if(spi_access)spi_initiator->b_transport(tr,delay);else if(dma_access)dma_initiator->b_transport(tr,delay);else initiator->b_transport(tr,delay);
         tr.set_address(address);
     }
     ++transactions;
-    if(log && log->tellp()>1048576) {
-        if(!trace_dropped++) {*log<<"TRACE_TRUNCATED byte_limit=1048576\n";log->flush();}
-    } else if(log) {
-        uint32_t data=0; if(tr.get_data_ptr()) std::memcpy(&data,tr.get_data_ptr(),std::min(size,4u));
-        *log<<"BUS ps="<<sc_time_stamp().value()<<" n="<<transactions<<" op="<<(tr.is_read()?"R":"W")
-            <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';log->flush();
-    }
+    if(!trace::bounded_log(log,[&](auto& row){
+        uint32_t data=0;if(tr.get_data_ptr())std::memcpy(&data,tr.get_data_ptr(),std::min(size,4u));
+        row<<"BUS ps="<<sc_time_stamp().value()<<" n="<<transactions<<" op="<<(tr.is_read()?"R":"W")
+            <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';
+    }) && log && log->is_open())++trace_dropped;
 }
-Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model)
+Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model,const std::filesystem::path& spi_model,const std::filesystem::path& spi_device)
     :sc_module(name),rp("remote_port",socket),irq_wires("irqf2p",dma_model.empty()?1:2,0) {
     library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);
     if(!library_) throw std::runtime_error(dlerror());
@@ -70,6 +70,15 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
     if(!entry || !(api_=entry()) || api_->version!=1 || api_->bytes!=sizeof(vzlab_arm_api) || !api_->create || !api_->destroy || !api_->eval) throw std::runtime_error("incompatible private ARM model");
     if(!(model_=api_->create(mode,seed))) throw std::runtime_error("ARM model creation failed");
     if(!log.empty()) {log_.open(log);if(!log_) throw std::runtime_error("cannot open ARM bus evidence");router.log=&log_;}
+    #ifdef VZLAB_SPI_ENABLED
+    if(!spi_model.empty()){
+        spi=std::make_unique<spi::Engine>("spi",spi_model,spi_device,&log_,mode,seed);
+        spi->clk(fclk0);spi->reset_n(fabric_reset[0]);router.spi_enabled=true;router.spi_base=SPI_BASE;router.spi_span=SPI_SPAN;
+        router.spi_initiator.bind(spi->bridge.tgt_socket);
+    }
+#else
+    if(!spi_model.empty() || !spi_device.empty())throw std::runtime_error("SPI was not compiled");
+#endif
     #ifdef VZLAB_DMA_ENABLED
     if(!dma_model.empty()){
         dma=std::make_unique<vzlab::dma::Engine>("dma",dma_model,&log_,mode,seed);
@@ -96,8 +105,8 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
 Platform::~Platform() {if(model_)api_->destroy(model_); /* process exit owns DSO mapping */}
 void Platform::evaluate() {
     const bool reset_n=fabric_reset[0].read();
-    if(log_ && ((!reset_observed && !reset_n) || (reset_observed && !release_observed && reset_n))) {
-        log_<<"RESET ps="<<sc_time_stamp().value()<<" reset_n="<<reset_n<<" source=QEMU_SLCR_wire0\n";log_.flush();
+    if((!reset_observed && !reset_n) || (reset_observed && !release_observed && reset_n)) {
+        trace::bounded_log(&log_,[&](auto& row){row<<"RESET ps="<<sc_time_stamp().value()<<" reset_n="<<reset_n<<" source=QEMU_SLCR_wire0\n";});
     }
     if(!reset_n) reset_observed=true;
     if(reset_n && reset_observed) release_observed=true;
@@ -112,6 +121,6 @@ void Platform::evaluate() {
     pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;irq=bool(values.irq);
 }
 void Platform::observe_irq() {
-    if(log_ && log_.tellp()<1048576) {log_<<"IRQ ps="<<sc_time_stamp().value()<<" level="<<irq.read()<<" rtl_ticks="<<values.ticks<<'\n';log_.flush();}
+    trace::bounded_log(&log_,[&](auto& row){row<<"IRQ ps="<<sc_time_stamp().value()<<" level="<<irq.read()<<" rtl_ticks="<<values.ticks<<'\n';});
 }
 }

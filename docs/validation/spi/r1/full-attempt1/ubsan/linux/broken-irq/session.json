@@ -1,0 +1,58 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-ndzvw0ni/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/r1/full-attempt1/ubsan/linux/broken-irq/sessions",
+      "--guest-dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/linux_generated/guest-bad-irq.dtb",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-ndzvw0ni/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-ndzvw0ni/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-ndzvw0ni/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.978882999945199
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 5.538700000215613
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 15.81052700021246
+    }
+  ],
+  "success": true
+}

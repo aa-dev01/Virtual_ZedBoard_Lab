@@ -1,0 +1,65 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug
+      Start 210: spi.adapter-data
+      Start 211: spi.adapter-cancel
+      Start 212: spi.adapter-reset
+ 1/14 Test #211: spi.adapter-cancel ...............   Passed    0.06 sec
+ 2/14 Test #212: spi.adapter-reset ................   Passed    0.06 sec
+      Start 213: spi.adapter-contention
+      Start 214: spi.adapter-unknown
+ 3/14 Test #213: spi.adapter-contention ...........   Passed    0.05 sec
+ 4/14 Test #214: spi.adapter-unknown ..............   Passed    0.05 sec
+      Start 215: spi.adapter-access
+      Start 216: spi.detect-edge
+ 5/14 Test #216: spi.detect-edge ..................   Passed    0.02 sec
+      Start 217: spi.detect-corrupt
+ 6/14 Test #217: spi.detect-corrupt ...............***Failed    0.02 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py", line 84, in <module>
+    main()
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/verify.py", line 22, in main
+    raise AssertionError(f'Expected clean failure with {expected!r}; got {result.returncode}:\n{output}')
+AssertionError: Expected clean failure with 'ASSERT SPI complete EEPROM data and guards'; got 1:
+
+Warning: (W505) object already exists: test.spi.reset_n. Latter declaration will be renamed to test.spi.reset_n_0
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_object_manager.cpp:153
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+Error: (E549) uncaught exception: ASSERT SPI header response
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_except.cpp:101
+In process: test.run @ 570 ns
+
+
+      Start 218: spi.detect-premature
+ 7/14 Test #218: spi.detect-premature .............   Passed    0.02 sec
+      Start 219: spi.detect-device
+ 8/14 Test #219: spi.detect-device ................   Passed    0.02 sec
+      Start 220: spi.vhdl-native
+ 9/14 Test #210: spi.adapter-data .................   Passed    0.46 sec
+      Start 221: spi.vhdl-edge
+10/14 Test #220: spi.vhdl-native ..................   Passed    0.30 sec
+      Start 222: spi.vhdl-corrupt
+11/14 Test #221: spi.vhdl-edge ....................   Passed    0.38 sec
+      Start 223: spi.vhdl-premature
+12/14 Test #222: spi.vhdl-corrupt .................   Passed    0.38 sec
+13/14 Test #223: spi.vhdl-premature ...............   Passed    0.37 sec
+14/14 Test #215: spi.adapter-access ...............***Failed   15.74 sec
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+
+Warning: (W505) object already exists: test.spi.reset_n. Latter declaration will be renamed to test.spi.reset_n_0
+In file: /home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/src/systemc-70b0fc8e4a74acc677b0fc73cea08f940c2115d5/src/sysc/kernel/sc_object_manager.cpp:153
+ASSERT bounded SPI completion/recovery
+
+
+86% tests passed, 2 tests failed out of 14
+
+Total Test time (real) =  15.86 sec
+
+The following tests FAILED:
+	215 - spi.adapter-access (Failed)
+	217 - spi.detect-corrupt (Failed)
+Errors while running CTest

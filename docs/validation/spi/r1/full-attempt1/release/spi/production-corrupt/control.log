@@ -1,0 +1,106 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-ljnpwpsn/control status
+generation=7597261135652113390 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=28817 mode=1 cpus=1 qemu_pid=28810 telemetry=0 dropped=1
+uart availability=1 epoch=7597261135652113390 endpoint=/tmp/vzarm-Xx9hKW/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-ljnpwpsn/control resume
+generation=7597261135652113390 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=28817 mode=1 cpus=1 qemu_pid=28810 telemetry=0 dropped=1
+uart availability=1 epoch=7597261135652113390 endpoint=/tmp/vzarm-Xx9hKW/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-ljnpwpsn/control status
+generation=7597261135652113390 request=1 command=3 status=0 time_ps=23681447000 boundary=77921 extra=0
+snapshot state=2 time_ps=23681767000 pid=28817 mode=1 cpus=1 qemu_pid=28810 telemetry=0 dropped=4
+uart availability=1 epoch=7597261135652113390 endpoint=/tmp/vzarm-Xx9hKW/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=3444 output_forwarded=3444 output_pending=0 output_dropped=0
+signal=0 bits=0 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2368129 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=18 x=0 z=0
+signal=15 bits=4 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB FAIL LINUX-UIO {"assertion":"spi_complete_data_and_guards","errno":2}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-ljnpwpsn/control shutdown
+generation=7597261135652113390 request=1 command=4 status=0 time_ps=23691527000 boundary=77961 extra=0
+snapshot state=1 time_ps=23691527000 pid=28817 mode=1 cpus=1 qemu_pid=28810 telemetry=0 dropped=3
+uart availability=1 epoch=7597261135652113390 endpoint=/tmp/vzarm-Xx9hKW/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=3444 output_forwarded=3444 output_pending=0 output_dropped=0
+signal=0 bits=0 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2369105 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=18 x=0 z=0
+signal=15 bits=4 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB FAIL LINUX-UIO {"assertion":"spi_complete_data_and_guards","errno":2}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-ljnpwpsn/control stop
+generation=7597261135652113390 request=1 command=0 status=0 time_ps=23691527000 boundary=77961 extra=7597261135652113390

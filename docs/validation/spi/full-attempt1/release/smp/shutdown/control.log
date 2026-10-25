@@ -1,0 +1,132 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-01o6l15n/control resume
+generation=3080185998955163120 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=2 time_ps=13001 pid=268617 mode=3 cpus=2 qemu_pid=268613 telemetry=0 dropped=1
+uart availability=1 epoch=3080185998955163120 endpoint=/tmp/vzarm-DtD5MB/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: 
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-01o6l15n/control status
+generation=3080185998955163120 request=1 command=2 status=0 time_ps=22934740000 boundary=78283 extra=0
+snapshot state=2 time_ps=22934740000 pid=268617 mode=3 cpus=2 qemu_pid=268613 telemetry=0 dropped=1
+uart availability=1 epoch=3080185998955163120 endpoint=/tmp/vzarm-DtD5MB/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-01o6l15n/control pause
+generation=3080185998955163120 request=1 command=3 status=0 time_ps=22934740000 boundary=78284 extra=0
+snapshot state=1 time_ps=22934740000 pid=268617 mode=3 cpus=2 qemu_pid=268613 telemetry=0 dropped=1
+uart availability=1 epoch=3080185998955163120 endpoint=/tmp/vzarm-DtD5MB/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-01o6l15n/control status
+generation=3080185998955163120 request=1 command=4 status=0 time_ps=22934740000 boundary=78285 extra=0
+snapshot state=1 time_ps=22934740000 pid=268617 mode=3 cpus=2 qemu_pid=268613 telemetry=0 dropped=1
+uart availability=1 epoch=3080185998955163120 endpoint=/tmp/vzarm-DtD5MB/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-01o6l15n/control shutdown
+generation=3080185998955163120 request=1 command=5 status=0 time_ps=22934740000 boundary=78286 extra=0
+snapshot state=1 time_ps=22934740000 pid=268617 mode=3 cpus=2 qemu_pid=268613 telemetry=0 dropped=1
+uart availability=1 epoch=3080185998955163120 endpoint=/tmp/vzarm-DtD5MB/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=4605 output_forwarded=4605 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2293427 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1099 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=17 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: Linux/PL: guest running; UART tail: RQ {"event":8,"pending":0,"rearmed":1}\x0d\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzlinux-01o6l15n/control stop
+generation=3080185998955163120 request=1 command=0 status=0 time_ps=22934740000 boundary=78286 extra=3080185998955163120

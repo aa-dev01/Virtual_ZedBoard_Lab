@@ -87,7 +87,10 @@ live integration. Record exact sources/artifacts/commands, failures and coverage
 Implementation and required author qualification are complete: 209/209 in
 Debug/Release/UBSan,97/97 PL-only and actual-display/genuine-GDB checks.
 [Results](PHASE3A_RESULTS.md) bind 221 implementation inputs and retained attempts.
-PR #9 remains unmerged for independent review.
+PR #9 merged exact approved `a941cdd18e04df905fc90b40cdbe00500b89eb4b` as
+`2e961a81c1eb71ec639942a3117850ddf17bb417` with an exact-head guard, identical tree and all221 hashes.
+Independent focused review and author full execution remain separate; no tests
+were rerun merely to merge. Phase3B proceeds on `feat/spi-device-plugin`.
 
 ## Setup and practical use
 

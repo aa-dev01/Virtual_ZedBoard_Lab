@@ -1,0 +1,26 @@
+{
+  "author_execution": true,
+  "kind": "actual SystemC production adapter; no QEMU",
+  "command": [
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab-spi-capture",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab_spi_native.so",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlab_spi_device_native.so",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/r1/full-attempt1/ubsan/spi/r1-capture-production/capture.log"
+  ],
+  "returncode": 0,
+  "executable_sha256": "3ebbec5f7f009f28ed8c068eef2e3ba70a3d7fa907bb911de06b7fc143eccece",
+  "observations": {
+    "failures": 4096,
+    "recoveries": 65,
+    "before_burst": 1048559,
+    "after_burst": 1048559,
+    "final_bytes": 1048559,
+    "notices": 1,
+    "paused_and_resumed": true
+  },
+  "models_sha256": {
+    "vzlab_spi_native.so": "3704b66f18f5c113e2f4361714810fba1cbc46d4d7144e7954cb0c1aaf82e140",
+    "vzlab_spi_device_native.so": "7b3e3df4a6af732def4e231de8c3082217426a7fd8bfd41332d4349acf351947"
+  },
+  "passed": true
+}

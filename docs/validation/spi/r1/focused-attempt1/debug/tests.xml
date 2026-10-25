@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="20"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="1"
+	timestamp="2026-10-25T11:19:06"
+	>
+	<testcase name="arm.access" classname="arm.access" time="0.00673612" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS exact bridge, production decode and real RTL narrow accesses/errors
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-copy" classname="dma.adapter-copy" time="0.0245407" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA copy requests=682
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-range" classname="dma.adapter-range" time="0.00682721" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA range requests=2
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-error" classname="dma.adapter-error" time="0.00599182" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA error requests=12
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-error-read" classname="dma.adapter-error-read" time="0.00641355" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA error-read requests=11
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-cancel" classname="dma.adapter-cancel" time="0.00541023" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA cancel requests=9
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-reset-read" classname="dma.adapter-reset-read" time="0.00519085" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA reset-read requests=9
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-reset-write" classname="dma.adapter-reset-write" time="0.00564731" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA reset-write requests=10
+</system-out>
+	</testcase>
+	<testcase name="dma.adapter-forbidden" classname="dma.adapter-forbidden" time="0.00569643" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS DMA forbidden requests=0
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-data" classname="spi.adapter-data" time="0.849195" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI data bytes=4100
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-framing" classname="spi.adapter-framing" time="0.383765" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI framing bytes=1842
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-cancel" classname="spi.adapter-cancel" time="0.0594886" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI cancel bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-reset" classname="spi.adapter-reset" time="0.0640328" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI reset bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-contention" classname="spi.adapter-contention" time="0.0649255" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+SPI binary sample received X at 220000 ps; error2
+PASS SPI contention bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-unknown" classname="spi.adapter-unknown" time="0.0712478" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+SPI binary sample received X at 220000 ps; error2
+PASS SPI unknown bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-release" classname="spi.adapter-release" time="0.00469536" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+SPI binary sample received Z at 220000 ps; error2
+PASS SPI release bytes=0
+</system-out>
+	</testcase>
+	<testcase name="spi.adapter-access" classname="spi.adapter-access" time="0.0613141" status="run">
+		<properties/>
+		<system-out>
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+PASS SPI access bytes=304
+</system-out>
+	</testcase>
+	<testcase name="spi.capture-quota" classname="spi.capture-quota" time="0.852531" status="run">
+		<properties/>
+		<system-out>PASS R1 capture production {'failures': 4096, 'recoveries': 65, 'before_burst': 1048559, 'after_burst': 1048559, 'final_bytes': 1048559, 'notices': 1, 'paused_and_resumed': True}
+</system-out>
+	</testcase>
+	<testcase name="spi.detect-reviewed-capture" classname="spi.detect-reviewed-capture" time="0.967385" status="run">
+		<properties/>
+		<system-out>PASS R1 capture reviewed {'failures': 4096, 'recoveries': 65, 'before_burst': 1101595, 'after_burst': 1202458, 'final_bytes': 1202458, 'notices': 1, 'paused_and_resumed': True}
+</system-out>
+	</testcase>
+	<testcase name="spi.capture-policy" classname="spi.capture-policy" time="0.0849137" status="run">
+		<properties/>
+		<system-out>PASS R1 capture policy {}
+</system-out>
+	</testcase>
+</testsuite>

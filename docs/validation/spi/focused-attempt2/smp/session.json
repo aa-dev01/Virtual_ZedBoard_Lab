@@ -1,0 +1,32 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-bvjirmoz/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/focused-attempt2/smp/sessions",
+      "--spi",
+      "--uart-pty",
+      "--smp",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-bvjirmoz/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 1,
+      "wall_ms": 1.3256759993964806
+    }
+  ],
+  "success": false
+}

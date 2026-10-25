@@ -1,0 +1,25 @@
+{
+  "author_execution": true,
+  "passed": true,
+  "command": [
+    "/usr/sbin/cc",
+    "-std=c11",
+    "-pedantic-errors",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fPIC",
+    "-shared",
+    "-fvisibility=hidden",
+    "-I",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/include",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/plugins/spi/eeprom.c",
+    "-Wl,--version-script=/home/abdullah/projects/Virtual_ZedBoard_Lab/src/plugin/exports.map",
+    "-o",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/full-attempt1/ubsan/spi/boundary-1792870769387377646/external.so",
+    "-fsanitize=undefined",
+    "-fno-sanitize-recover=all"
+  ],
+  "artifact_sha256": "375ca4a38b68722962d78bfad1b8225082d945d38c3c58663634fa9cedb53418",
+  "public_header_sha256": "18c3ce870f9db87bdd8376a15a86ce9b561a9c8fe644d2d2cf9f0476998cfb3e"
+}

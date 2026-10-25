@@ -132,3 +132,13 @@ lab benchmark. Neither a 100 MHz configured clock nor a fast future GUI implies
 The build uses the official [SystemC CMake installation guidance](https://github.com/accellera-official/systemc/blob/3.0.2/INSTALL.md)
 and [Verilator Linux source installation](https://verilator.org/guide/latest/install.html).
 The generated model uses Verilator's [CMake integration and plain C++ output](https://verilator.org/guide/latest/verilating.html).
+
+## Optional pin-level SPI fixture
+
+`VZLAB_SPI=ON` requires the existing ARM/Linux optional dependencies. There is
+no extra download or upstream patch. Add it to the existing full configuration,
+then launch `build/spi-debug/vzlabctl --spi --uart-pty serve` and resume through
+the CLI or bench. `--spi --smp` preserves the two-core profile. The controller
+and external EEPROM are compiled from project VHDL and public C11 sources;
+[PHASE3B.md](PHASE3B.md) documents the finite protocol, setup and exact gates.
+Keep VZLAB_SPI=OFF for independent PL-only builds; fresh caches default OFF.

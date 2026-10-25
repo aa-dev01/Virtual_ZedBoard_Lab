@@ -14,11 +14,21 @@ Logic internal(vzlab_logic64 v) {
     result.validate(); return result;
 }
 }
-Host::Host(sc_core::sc_module_name name, Session& session, uint64_t activity_budget)
-    : sc_module(name), session_(session), owner_(std::this_thread::get_id()), activity_budget_(activity_budget) {
+Host::Host(sc_core::sc_module_name name, Session& session, uint64_t budget)
+    : Host(name, [&] {
+        Graph g;
+        for(unsigned n=0;n<net_count;++n)g.nets.push_back(&session.net(static_cast<NetId>(n)));
+        g.faulted=[&session]{return session.faulted();};
+        g.fail=[&session](std::string text){session.fail(std::move(text));};
+        g.diagnostic=[&session]{return session.diagnostic();};return g;
+    }(), budget) {}
+Host::Host(sc_core::sc_module_name name, Graph graph, uint64_t activity_budget)
+    : sc_module(name), graph_(std::move(graph)), owner_(std::this_thread::get_id()), activity_budget_(activity_budget) {
+    if(graph_.nets.empty() || graph_.nets.size()>128 || !graph_.faulted || !graph_.fail || !graph_.diagnostic)
+        throw Error("invalid cold plugin graph");
     instances_.reserve(32);
     SC_METHOD(pins_changed);
-    for (unsigned n = 0; n < net_count; ++n) sensitive << session_.net(static_cast<NetId>(n)).changed_event();
+    for(auto* pin:graph_.nets) {if(!pin)throw Error("null plugin graph pin");sensitive << pin->changed_event();}
     dont_initialize();
     SC_METHOD(wakeup); sensitive << deadline_event_; dont_initialize();
 }
@@ -27,12 +37,12 @@ size_t Host::add(const std::filesystem::path& path, std::string config, std::vec
     if (std::this_thread::get_id() != owner_) throw Error("plugin setup from non-owner thread");
     if (sc_core::sc_start_of_simulation_invoked() || cold_started_)
         throw Error("plugin replacement/addition requires a cold process restart");
-    if (session_.faulted()) throw Error("cannot connect to faulted session");
+    if (graph_.faulted()) throw Error("cannot connect to faulted session");
     if (instances_.size() == 32 || !limits.operations || limits.operations > 128 || limits.timers > 64 ||
         limits.publications > 128 || !limits.bindings || limits.bindings > 128) throw Error("invalid plugin capacity limits");
     for (size_t n = 0; n < grants.size(); ++n) {
         const auto& g = grants[n];
-        if (g.name.empty() || g.name.size() > 127 || static_cast<unsigned>(g.net) >= net_count ||
+        if (g.name.empty() || g.name.size() > 127 || static_cast<unsigned>(g.net) >= graph_.nets.size() ||
             (g.rights & ~(VZLAB_READ | VZLAB_SUBSCRIBE | VZLAB_DRIVE)) ||
             ((g.rights & VZLAB_SUBSCRIBE) && !(g.rights & VZLAB_READ)) || g.mode > VZLAB_OPEN_DRAIN)
             throw Error("invalid plugin grant");
@@ -51,7 +61,7 @@ size_t Host::add(const std::filesystem::path& path, std::string config, std::vec
         // Only successful connect acquires visible rights. Initial push-pull
         // zero is a declared port setup value, never initialization of RTL state.
         for (auto& b : bindings_) if (b.active && b.owner == i.id && b.driver && b.mode == VZLAB_PUSH_PULL)
-            session_.net(b.net).drive(b.native, actor(i.id), Logic::known(0, session_.net(b.net).read().width));
+            net(b.net).drive(b.native, actor(i.id), Logic::known(0, net(b.net).read().width));
         i.connected = true;
     } catch (...) {
         rollback(i);
@@ -65,23 +75,23 @@ void Host::invoke(Instance& i, Phase phase, const std::function<vzlab_status()>&
     if (current_) throw Error("recursive plugin callback");
     if (activity_time_ != now_ps()) { activity_time_ = now_ps(); activity_ = 0; }
     if (phase == Phase::dispatch && ++activity_ > activity_budget_) {
-        session_.fail("zero-time plugin activity budget exceeded at " + std::to_string(now_ps()) + " ps");
-        throw Error(session_.diagnostic());
+        graph_.fail("zero-time plugin activity budget exceeded at " + std::to_string(now_ps()) + " ps");
+        throw Error(graph_.diagnostic());
     }
     current_ = &i; phase_ = phase;
     tx_.operations = tx_.drive_count = tx_.message_count = 0;
     tx_.timers = timers_; tx_.sequence = sequence_;
-    for (unsigned n = 0; n < net_count; ++n) tx_.reads[n] = session_.net(static_cast<NetId>(n)).read();
+    for (unsigned n = 0; n < graph_.nets.size(); ++n) tx_.reads[n] = net(static_cast<NetId>(n)).read();
     vzlab_status status = VZLAB_E_PLUGIN;
     try { status = callback(); }
-    catch (...) { current_ = nullptr; phase_ = Phase::none; session_.fail("plugin violated no-exceptions contract"); throw Error(session_.diagnostic()); }
+    catch (...) { current_ = nullptr; phase_ = Phase::none; graph_.fail("plugin violated no-exceptions contract"); throw Error(graph_.diagnostic()); }
     current_ = nullptr; phase_ = Phase::none;
     if (status != VZLAB_OK) {
         const char* label = phase == Phase::dispatch ? "dispatch" : phase == Phase::connect ? "connect" :
             phase == Phase::create ? "create" : phase == Phase::reset ? "reset" : phase == Phase::start ? "start" : "stop";
         auto diagnostic = std::string("plugin ") + i.library.api().identity + " " + label + " failed status " +
             std::to_string(status) + " at " + std::to_string(now_ps()) + " ps; staged effects discarded";
-        if (phase != Phase::create && phase != Phase::connect) session_.fail(diagnostic);
+        if (phase != Phase::create && phase != Phase::connect) graph_.fail(diagnostic);
         throw Error(diagnostic);
     }
     if (effects) commit(i);
@@ -92,7 +102,7 @@ void Host::commit(Instance& i) {
     // in the host; the existing Net channel owns deferred kernel updates.
     for (size_t n = 0; n < tx_.drive_count; ++n) {
         const auto& d = tx_.drives[n];
-        session_.net(d.binding->net).drive(d.binding->native, actor(i.id), d.value);
+        net(d.binding->net).drive(d.binding->native, actor(i.id), d.value);
     }
     timers_ = tx_.timers; sequence_ = tx_.sequence;
     for (size_t n = 0; n < tx_.message_count; ++n)
@@ -101,13 +111,13 @@ void Host::commit(Instance& i) {
 }
 void Host::rollback(Instance& i) {
     for (auto& b : bindings_) if (b.active && b.owner == i.id) {
-        if (b.driver) session_.net(b.net).release(b.native, actor(i.id));
+        if (b.driver) net(b.net).release(b.native, actor(i.id));
         b.active = false;
     }
 }
 void Host::cold_start() {
     if (cold_started_) throw Error("plugin cold setup already completed");
-    if (session_.net(NetId::reset_n).binary() != 0) throw Error("plugin cold setup requires asserted RTL reset");
+    if (net(NetId::reset_n).binary() != 0) throw Error("plugin cold setup requires asserted RTL reset");
     cold_started_ = true;
     for (auto& owned : instances_) {
         auto& i = *owned;
@@ -122,7 +132,7 @@ void Host::dispatch(Instance& i, std::span<const vzlab_event> events) {
     invoke(i, Phase::dispatch, [&] { return i.library.api().dispatch(i.state, &batch); }, true);
 }
 void Host::pins_changed() {
-    if (session_.faulted()) return;
+    if (graph_.faulted()) return;
     for (auto& owned : instances_) {
         auto& i = *owned;
         if (!i.started || i.stopped) continue;
@@ -130,11 +140,11 @@ void Host::pins_changed() {
         for (size_t n = 0; n < bindings_.size(); ++n) {
             const auto& b = bindings_[n];
             if (!b.active || b.driver || b.owner != i.id || !(b.rights & VZLAB_SUBSCRIBE) ||
-                !session_.net(b.net).changed_event().triggered()) continue;
+                !net(b.net).changed_event().triggered()) continue;
             auto& e = events[count++];
             e.time_ps = now_ps(); e.local_delta = local_delta(); e.sequence = ++sequence_;
             e.target = (uint64_t{b.generation} << 32) | (n + 1); e.kind = VZLAB_EVENT_PIN;
-            e.value.logic = external(session_.net(b.net).read());
+            e.value.logic = external(net(b.net).read());
         }
         if (count) dispatch(i, {events.data(), count});
     }
@@ -209,7 +219,7 @@ const Library& Host::library(size_t id) const { return instances_.at(id)->librar
 void* Host::instance(size_t id) const { return instances_.at(id)->state; }
 vzlab_status Host::guard(Instance& i, bool connecting) const {
     if (std::this_thread::get_id() != owner_ || current_ != &i) return VZLAB_E_OWNER;
-    if (session_.faulted()) return VZLAB_E_STATE;
+    if (graph_.faulted()) return VZLAB_E_STATE;
     if (connecting ? phase_ != Phase::connect : (phase_ != Phase::reset && phase_ != Phase::start && phase_ != Phase::dispatch))
         return VZLAB_E_STATE;
     return VZLAB_OK;
@@ -229,7 +239,7 @@ vzlab_status Host::acquire(Instance& i, const char* name, uint32_t width, uint32
     if (!name || !out || strnlen(name, 128) == 128) return VZLAB_E_ARGUMENT;
     auto grant = std::find_if(i.grants.begin(), i.grants.end(), [&](const auto& g) { return g.name == name; });
     if (grant == i.grants.end()) return VZLAB_E_NOT_FOUND;
-    if (width != session_.net(grant->net).read().width) return VZLAB_E_WIDTH;
+    if (width != net(grant->net).read().width) return VZLAB_E_WIDTH;
     if (driver ? (flags > VZLAB_OPEN_DRAIN || flags != grant->mode || !(grant->rights & VZLAB_DRIVE)) :
         (!(flags & VZLAB_READ) || (flags & ~(VZLAB_READ | VZLAB_SUBSCRIBE)) || (flags & ~grant->rights))) return VZLAB_E_RIGHTS;
     size_t used = 0;
@@ -240,7 +250,7 @@ vzlab_status Host::acquire(Instance& i, const char* name, uint32_t width, uint32
     auto free = std::find_if(bindings_.begin(), bindings_.end(), [](const auto& b) { return !b.active; });
     if (used == i.limits.bindings || free == bindings_.end() || next_generation == UINT32_MAX) return VZLAB_E_CAPACITY;
     DriverHandle native = 0;
-    if (driver) native = session_.net(grant->net).bind(actor(i.id), flags == VZLAB_OPEN_DRAIN ? DriveMode::open_drain : DriveMode::push_pull,
+    if (driver) native = net(grant->net).bind(actor(i.id), flags == VZLAB_OPEN_DRAIN ? DriveMode::open_drain : DriveMode::push_pull,
                                                      Logic::released(width));
     *free = {true, driver, next_generation++, driver ? uint32_t(VZLAB_DRIVE) : flags, driver ? flags : 0, i.id, grant->net, native};
     *out = (uint64_t{free->generation} << 32) | (static_cast<size_t>(free - bindings_.begin()) + 1);
@@ -267,7 +277,7 @@ vzlab_status Host::drive(void* context, vzlab_driver driver, const vzlab_logic64
     if (auto s = h.guard(i, false); s != VZLAB_OK) return s;
     if (!value) return VZLAB_E_ARGUMENT;
     Binding* b = nullptr; if (auto s = h.validate(i, driver, true, b); s != VZLAB_OK) return s;
-    if (value->width != h.session_.net(b->net).read().width) return VZLAB_E_WIDTH;
+    if (value->width != h.net(b->net).read().width) return VZLAB_E_WIDTH;
     auto logic = internal(*value);
     if (b->mode == VZLAB_OPEN_DRAIN && (logic.bits || logic.x)) return VZLAB_E_ARGUMENT;
     if (!h.capacity(i)) return VZLAB_E_CAPACITY;

@@ -1,0 +1,8 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlab-arm-controls /tmp/vzco-4g7z3lhi/control ordering
+PASS production FIFO clients=1 first=2 later=3 boundary=3 time_ps=13001 rejected-before-effects=1 joint-state=1
+PASS production FIFO clients=1 first=3 later=2 boundary=9 time_ps=393001 rejected-before-effects=1 joint-state=1
+PASS production FIFO clients=2 first=2 later=3 boundary=13 time_ps=410000 rejected-before-effects=1 joint-state=1
+PASS production FIFO clients=2 first=3 later=2 boundary=18 time_ps=430000 rejected-before-effects=1 joint-state=1
+PASS production transition barrier survives client disconnect and slot reuse
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-release/vzlabctl --socket /tmp/vzco-4g7z3lhi/control stop
+generation=5717439409564522236 request=1 command=0 status=0 time_ps=740000 boundary=35 extra=5717439409564522236

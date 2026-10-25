@@ -1,0 +1,103 @@
+VZLAB LINUX BOOT zedboard-linux-uio-v1
+VZLAB LINUX BOOT entry=00008000 dtb=06000000 reset_id=PASS
+Booting Linux on physical CPU 0x0
+Linux version 6.12.114-vzlab2d (vzlab@reproducible) (arm-buildroot-linux-musleabihf-gcc.br_real (Buildroot 2021.11-18033-g83947c7bb6) 14.3.0, GNU ld (GNU Binutils) 2.43.1) #1 SMP 2024-11-18 00:00:00 +0000
+CPU: ARMv7 Processor [413fc090] revision 0 (ARMv7), cr=10c5387d
+CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+OF: fdt: Machine model: Virtual ZedBoard dual Cortex-A9 DMA fixture
+earlycon: cdns0 at MMIO 0xe0000000 (options '')
+printk: legacy bootconsole [cdns0] enabled
+Memory policy: Data cache writealloc
+Ignoring RAM at 0x07e00000-0x08000000
+Consider using a HIGHMEM enabled kernel.
+Zone ranges:
+  Normal   [mem 0x0000000000000000-0x0000000007efffff]
+Movable zone start for each node
+Early memory node ranges
+  node   0: [mem 0x0000000000000000-0x0000000007dfffff]
+Initmem setup node 0 [mem 0x0000000000000000-0x0000000007dfffff]
+OF: reserved mem: 0x07f00000..0x07ffffff (1024 KiB) nomap non-reusable bootshim@7f00000
+psci: probing for conduit method from DT.
+psci: PSCIv1.1 detected in firmware.
+psci: Using standard PSCI v0.2 function IDs
+psci: Trusted OS migration not required
+psci: SMC Calling Convention v1.0
+percpu: Embedded 8 pages/cpu s11472 r0 d21296 u32768
+Kernel command line: console=ttyPS0,115200 earlycon=cdns,mmio,0xe0000000 rdinit=/init uio_pdrv_genirq.of_id=vzlab,lab-axil panic=0
+Dentry cache hash table entries: 16384 (order: 4, 65536 bytes, linear)
+Inode-cache hash table entries: 8192 (order: 3, 32768 bytes, linear)
+Built 1 zonelists, mobility grouping on.  Total pages: 32256
+mem auto-init: stack:all(pattern), heap alloc:off, heap free:off
+SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+rcu: Hierarchical RCU implementation.
+rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+NR_IRQS: 16, nr_irqs: 16, preallocated irqs: 16
+rcu: srcu_init: Setting srcu_struct sizes based on contention.
+clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+sched_clock: 64 bits at 100MHz, resolution 10ns, wraps every 4398046511100ns
+clocksource: arm_global_timer: mask: 0xffffffffffffffff max_cycles: 0x171024e7e0, max_idle_ns: 440795205315 ns
+Switching to timer-based delay loop, resolution 10ns
+Calibrating delay loop (skipped), value calculated using timer frequency.. 200.00 BogoMIPS (lpj=1000000)
+CPU: Testing write buffer coherency: ok
+Spectre V2: workarounds disabled by configuration
+pid_max: default: 32768 minimum: 301
+Mount-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Mountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Setting up static identity map for 0x81a0 - 0x8200
+rcu: Hierarchical SRCU implementation.
+rcu: 	Max phase no-delay instances is 1000.
+smp: Bringing up secondary CPUs ...
+smp: Brought up 1 node, 2 CPUs
+SMP: Total of 2 processors activated (400.00 BogoMIPS).
+CPU: All CPU(s) started in SVC mode.
+Memory: 124632K/129024K available (1451K kernel code, 448K rwdata, 164K rodata, 156K init, 168K bss, 3768K reserved, 0K cma-reserved)
+devtmpfs: initialized
+VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+DMA: preallocated 256 KiB pool for atomic coherent allocations
+e0000000.uart: ttyPS0 at MMIO 0xe0000000 (irq = 25, base_baud = 3125000) is a xuartps
+printk: legacy console [ttyPS0] enabled
+printk: legacy console [ttyPS0] enabled
+printk: legacy bootconsole [cdns0] disabled
+printk: legacy bootconsole [cdns0] disabled
+clocksource: Switched to clocksource arm_global_timer
+workingset: timestamp_bits=30 max_order=15 bucket_order=0
+Unpacking initramfs...
+Freeing initrd memory: 64K
+vzlab-dma 43c10000.dma: managed DMA coherent buffers allocated, GIC IRQ 26, fixed lifetime
+Registering SWP/SWPB emulation handler
+clk: Disabling unused clocks
+Freeing unused kernel image (initmem) memory: 156K
+Kernel memory protection not selected by kernel config.
+Run /init as init process
+VZLAB LINUX USER pid1 musl UIO
+VZLAB LINUX IRQ {"event":1,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":2,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":3,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":4,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":5,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":6,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":7,"pending":0,"rearmed":1}
+VZLAB LINUX IRQ {"event":8,"pending":0,"rearmed":1}
+VZLAB SMP DMA {"cpu":0,"tag":754974720,"bytes":1024,"irq":1,"guest_ns":530700}
+VZLAB SMP DMA {"cpu":1,"tag":755040256,"bytes":1024,"irq":2,"guest_ns":552400}
+VZLAB SMP DMA {"cpu":0,"tag":754974721,"bytes":4,"irq":3,"guest_ns":10830}
+VZLAB SMP DMA {"cpu":0,"tag":754974722,"bytes":16,"irq":4,"guest_ns":18840}
+VZLAB SMP DMA {"cpu":1,"tag":755040257,"bytes":4,"irq":5,"guest_ns":11840}
+VZLAB SMP DMA {"cpu":0,"tag":754974723,"bytes":64,"irq":6,"guest_ns":45110}
+VZLAB SMP DMA {"cpu":1,"tag":755040258,"bytes":16,"irq":7,"guest_ns":17430}
+VZLAB SMP DMA {"cpu":0,"tag":754974724,"bytes":256,"irq":8,"guest_ns":150580}
+VZLAB SMP DMA {"cpu":1,"tag":755040259,"bytes":64,"irq":9,"guest_ns":55430}
+VZLAB SMP DMA {"cpu":0,"tag":754974725,"bytes":4,"irq":10,"guest_ns":10830}
+VZLAB SMP DMA {"cpu":1,"tag":755040260,"bytes":256,"irq":11,"guest_ns":132340}
+VZLAB SMP DMA {"cpu":0,"tag":754974726,"bytes":16,"irq":12,"guest_ns":19840}
+VZLAB SMP DMA {"cpu":0,"tag":754974727,"bytes":1024,"irq":13,"guest_ns":522620}
+VZLAB SMP DMA {"cpu":1,"tag":755040261,"bytes":4,"irq":14,"guest_ns":11820}
+VZLAB SMP DMA {"cpu":1,"tag":755040262,"bytes":16,"irq":15,"guest_ns":11350}
+VZLAB SMP DMA {"cpu":1,"tag":755040263,"bytes":1024,"irq":16,"guest_ns":515910}
+VZLAB SMP DMA {"cpu":0,"tag":754974752,"bytes":16,"irq":17,"guest_ns":10610}
+VZLAB SMP DMA {"cpu":0,"tag":754974753,"bytes":16,"irq":18,"guest_ns":10610}
+VZLAB SMP DMA {"cpu":1,"tag":755040288,"bytes":16,"irq":19,"guest_ns":10930}
+VZLAB SMP DMA {"cpu":1,"tag":755040289,"bytes":16,"irq":20,"guest_ns":10610}
+VZLAB SMP PASS {"online":2,"progress0":32,"progress1":32,"dma_jobs":20,"max_active":1,"contentions":5,"dma_irq0":18,"dma_irq1":2,"uio_affinity_jobs":4}
+VZLAB PASS LINUX-UIO {"result":"PASS","id":1448758322,"version":131073,"irqs":8,"inputs":0}

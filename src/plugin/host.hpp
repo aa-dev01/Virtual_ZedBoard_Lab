@@ -19,6 +19,14 @@ class Host final : public sc_core::sc_module {
 public:
     SC_HAS_PROCESS(Host);
     Host(sc_core::sc_module_name name, Session& session, uint64_t activity_budget);
+    // Fixed, cold graph view; same transactional host for the ARM SPI graph.
+    struct Graph {
+        std::vector<Net*> nets;
+        std::function<bool()> faulted;
+        std::function<void(std::string)> fail;
+        std::function<std::string()> diagnostic;
+    };
+    Host(sc_core::sc_module_name name, Graph graph, uint64_t activity_budget);
     ~Host() override;
     size_t add(const std::filesystem::path&, std::string configuration, std::vector<Grant>, Limits = {});
     void cold_start();
@@ -55,7 +63,7 @@ private:
         std::array<Timer, 64> timers;
         std::array<Drive, 128> drives;
         std::array<vzlab_message, 128> messages;
-        std::array<Logic, net_count> reads;
+        std::array<Logic, 128> reads;
         size_t operations{}, drive_count{}, message_count{};
         uint64_t sequence{};
     };
@@ -76,7 +84,8 @@ private:
     static vzlab_status timer_cancel(void*, uint64_t) noexcept;
     static vzlab_status publish(void*, const vzlab_message*) noexcept;
     static const void* extension(void*, const char*) noexcept { return nullptr; }
-    Session& session_;
+    Graph graph_;
+    Net& net(NetId id) const { return *graph_.nets.at(static_cast<unsigned>(id)); }
     std::thread::id owner_;
     uint64_t activity_budget_, activity_time_{UINT64_MAX}, activity_{}, sequence_{};
     std::vector<std::unique_ptr<Instance>> instances_;

@@ -1,0 +1,151 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-debug
+      Start 215: spi.adapter-access
+      Start 217: spi.detect-corrupt
+      Start 210: spi.adapter-data
+ 1/20 Test #217: spi.detect-corrupt ...............   Passed    0.02 sec
+      Start 222: spi.vhdl-corrupt
+ 2/20 Test #215: spi.adapter-access ...............   Passed    0.05 sec
+      Start 221: spi.vhdl-edge
+ 3/20 Test #222: spi.vhdl-corrupt .................   Passed    0.40 sec
+      Start 223: spi.vhdl-premature
+ 4/20 Test #210: spi.adapter-data .................   Passed    0.45 sec
+      Start 220: spi.vhdl-native
+ 5/20 Test #221: spi.vhdl-edge ....................   Passed    0.40 sec
+      Start 211: spi.adapter-cancel
+ 6/20 Test #211: spi.adapter-cancel ...............   Passed    0.05 sec
+      Start 212: spi.adapter-reset
+ 7/20 Test #212: spi.adapter-reset ................   Passed    0.05 sec
+      Start 213: spi.adapter-contention
+ 8/20 Test #213: spi.adapter-contention ...........   Passed    0.05 sec
+      Start 214: spi.adapter-unknown
+ 9/20 Test #214: spi.adapter-unknown ..............   Passed    0.05 sec
+      Start 216: spi.detect-edge
+10/20 Test #216: spi.detect-edge ..................   Passed    0.02 sec
+      Start 219: spi.detect-device
+11/20 Test #219: spi.detect-device ................   Passed    0.02 sec
+      Start 218: spi.detect-premature
+12/20 Test #218: spi.detect-premature .............   Passed    0.02 sec
+      Start 224: spi.single
+13/20 Test #220: spi.vhdl-native ..................   Passed    0.28 sec
+      Start 225: spi.gdb
+14/20 Test #223: spi.vhdl-premature ...............   Passed    0.38 sec
+      Start 226: spi.lifecycle
+15/20 Test #224: spi.single .......................***Failed    0.11 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 72, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 38, in main
+    base=quiescent_fds(s.process.pid,s.socket);elapsed=boot();m,v,_=current()
+                                                       ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 25, in boot
+    elapsed=s.boot(expect='spi_complete_data_and_guards'if case=='production-corrupt'else None,timeout=240)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 45, in boot
+    generation=self.status()[0]['generation'];self.control('resume');start=time.monotonic();end=start+timeout
+               ^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 40, in status
+    text=self.control('status');meta={k:int(v)for k,v in re.findall(r'(generation|pid|qemu_pid|time_ps|state|mode|cpus)=(\d+)',text)}
+         ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/linux/session.py", line 37, in control
+    if ok and r.returncode:raise RuntimeError(r.stdout+r.stderr)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: vzlabctl: connect supervisor: No such file or directory
+
+
+      Start 227: spi.startup
+16/20 Test #225: spi.gdb ..........................***Failed    0.10 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 72, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 38, in main
+    base=quiescent_fds(s.process.pid,s.socket);elapsed=boot();m,v,_=current()
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/resources.py", line 14, in quiescent_fds
+    for line in Path(f'/proc/{pid}/net/unix').read_text().splitlines()[1:]:
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/pathlib.py", line 1058, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/pathlib.py", line 1044, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/proc/235801/net/unix'
+
+      Start 228: spi.production-corrupt
+17/20 Test #226: spi.lifecycle ....................***Failed    0.06 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 72, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 38, in main
+    base=quiescent_fds(s.process.pid,s.socket);elapsed=boot();m,v,_=current()
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/resources.py", line 14, in quiescent_fds
+    for line in Path(f'/proc/{pid}/net/unix').read_text().splitlines()[1:]:
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/pathlib.py", line 1058, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/pathlib.py", line 1044, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/proc/235818/net/unix'
+
+      Start 229: spi.smp
+18/20 Test #227: spi.startup ......................***Failed    0.06 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 72, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 17, in main
+    with Session(b,out,extra):raise AssertionError('invalid plugin accepted')
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: invalid plugin accepted
+
+19/20 Test #228: spi.production-corrupt ...........***Failed    0.06 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 72, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 38, in main
+    base=quiescent_fds(s.process.pid,s.socket);elapsed=boot();m,v,_=current()
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/resources.py", line 14, in quiescent_fds
+    for line in Path(f'/proc/{pid}/net/unix').read_text().splitlines()[1:]:
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/pathlib.py", line 1058, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/pathlib.py", line 1044, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/proc/235829/net/unix'
+
+20/20 Test #229: spi.smp ..........................***Failed    0.06 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 72, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/spi/integration.py", line 38, in main
+    base=quiescent_fds(s.process.pid,s.socket);elapsed=boot();m,v,_=current()
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/control/resources.py", line 19, in quiescent_fds
+    try:links[fd.name]=os.readlink(fd)
+                       ^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/proc/235840/fd/0'
+
+
+70% tests passed, 6 tests failed out of 20
+
+Total Test time (real) =   0.93 sec
+
+The following tests FAILED:
+	224 - spi.single (Failed)
+	225 - spi.gdb (Failed)
+	226 - spi.lifecycle (Failed)
+	227 - spi.startup (Failed)
+	228 - spi.production-corrupt (Failed)
+	229 - spi.smp (Failed)
+Errors while running CTest

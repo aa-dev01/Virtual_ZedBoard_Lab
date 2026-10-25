@@ -1,0 +1,14 @@
+qemu_started pid=40471 generation=16560779018681168052 gdb="/tmp/vzarm-Dhgz3D/gdb"
+worker_spawned pid=40475 generation=16560779018681168052
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=40475 generation=16560779018681168052
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792925752, "microseconds": 515113}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+worker_reaped pid=40475 wait_status=0 graceful=1
+qemu_reaped pid=40471 wait_status=0

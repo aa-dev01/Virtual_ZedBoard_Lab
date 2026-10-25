@@ -1,0 +1,9 @@
+qemu_started pid=258078 generation=6532316102527950059 gdb="/tmp/vzarm-c88yuY/gdb"
+worker_spawned pid=258082 generation=6532316102527950059
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+qmp_request query-cpus-fast id=2
+qmp_response {"return": [{"thread-id": 258081, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}], "id": 2}
+worker_reaped pid=258082 wait_status=0 graceful=1
+qemu_reaped pid=258078 wait_status=0
+vzlabctl: SMP QEMU CPU count mismatch: expected 2

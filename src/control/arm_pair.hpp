@@ -11,8 +11,8 @@ struct ArmConfig {
     bool linux_profile{};
     bool dma_profile{};
     bool smp_profile{};
-    bool uart_pty{};
-    std::filesystem::path dma_model;
+    bool uart_pty{},spi_profile{};
+    std::filesystem::path dma_model,spi_model,spi_device;
     std::filesystem::path kernel,guest_dtb,initramfs;
 };
 // No SystemC dependency. Owns confirmed QEMU lifetime, not PL physical time.
@@ -35,6 +35,8 @@ public:
     int log_event()const{return error_.value;}
     pid_t pid()const{return pid_;}
     const std::filesystem::path& dma_model()const{return config_.dma_model;}
+    const std::filesystem::path& spi_model()const{return config_.spi_model;}
+    const std::filesystem::path& spi_device()const{return config_.spi_device;}
     bool dma_profile()const{return config_.dma_profile;}
     unsigned cpus()const{return config_.smp_profile?2:1;}
     unsigned mode()const{return config_.smp_profile?3:config_.dma_profile?2:1;}

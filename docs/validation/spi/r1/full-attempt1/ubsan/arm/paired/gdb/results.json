@@ -1,0 +1,260 @@
+{
+  "case": "gdb",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "--arm",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/spi/r1/full-attempt1/ubsan/arm/paired/gdb/sessions",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "resume"
+    ],
+    [
+      "gdb",
+      "-q",
+      "--nx",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/arm_generated/firmware.elf"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/spi-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzac-_s6_m2ub/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": "status",
+      "wall_ms": 3.564135,
+      "returncode": 0
+    },
+    {
+      "command": "resume",
+      "wall_ms": 4.19094,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 5.570642,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 6.30451,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 4.984795,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 2.654505,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.209879,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 4.365135,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 3.682098,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.731824,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.430483,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 3.285323,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 4.576631,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 4.535894,
+      "returncode": 0
+    },
+    {
+      "command": "pause",
+      "wall_ms": 4.220787,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.707178,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 3.708414,
+      "returncode": 0
+    },
+    {
+      "command": "restart",
+      "wall_ms": 77.096544,
+      "returncode": 0
+    },
+    {
+      "command": "status",
+      "wall_ms": 6.420094,
+      "returncode": 0
+    },
+    {
+      "command": "shutdown",
+      "wall_ms": 4.054233,
+      "returncode": 0
+    },
+    {
+      "command": "stop",
+      "wall_ms": 2.832113,
+      "returncode": 0
+    }
+  ],
+  "observed_pids": [
+    43435,
+    43444,
+    43493,
+    43498
+  ],
+  "passed": true
+}

@@ -116,6 +116,29 @@ Fresh author Debug/Release/UBSan pass 209/209 (all 191 previous names), PL-only 
 and actual WSLg/SMP/DMA/GDB with an independent PTY observer pass in every profile.
 [Results](docs/PHASE3A_RESULTS.md) bind 221 inputs at the tested checkpoint,
 artifacts/commands and retained failures. No dependency pins or integration
-patches changed. PR #9 remains unmerged for independent review. The local trusted
+patches changed. PR #9 merged exact approved `a941cdd18e04df905fc90b40cdbe00500b89eb4b` as
+`2e961a81c1eb71ec639942a3117850ddf17bb417` with an exact-head guard, identical tree and all221 hashes.
+Independent focused review and author full execution remain separate; no tests
+were rerun merely to merge. Phase3B proceeds on `feat/spi-device-plugin`. The local trusted
 single-client/raw/lossy-mirror limits are explicit; no terminal GUI or later
 milestone was added. Earlier reports retain their historical attribution.
+
+
+[Phase3B](docs/PHASE3B.md) adds optional `VZLAB_SPI=ON` / `--spi`: real guest
+MMIO to a compiled VHDL mode0 SPI master, centrally resolved pins and a public
+C11 project EEPROM. The guest verifies full256-byte contents and bounded framed
+writes. Cold memory/reset/cancellation outcomes and active X/Z handling are
+explicit. Source checkpoint735bff58 binds243 inputs; fresh author full suites
+pass233/233 each and PL-only97/97, with live active-SPI and existing SMP/UART/DMA
+GDB/display checks. [Results](docs/PHASE3B_RESULTS.md) preserve commands, source/
+artifact identities, failed attempts and limits. PR10 stays unmerged for review;
+no subsequent milestone has started.
+
+
+PR10 R1 corrected SPI_UNKNOWN capture growth with a shared strict1MiB total
+stream quota, including one reserved terminal notice across BUS/SPI/error/IRQ/
+reset/DMA writers. [PHASE3B_R1.md](docs/PHASE3B_R1.md) records pre-fix production
+reproduction, frozen-reviewed-source sensitivity and fresh author20/20 focused,
+236/236 full per profile,97/97 PL-only plus live GDB/display checks.250 source
+identities match qualification. Existing233 names/history/evidence/tag remain;
+PR10 is unmerged for re-review and Phase3C is deferred.
