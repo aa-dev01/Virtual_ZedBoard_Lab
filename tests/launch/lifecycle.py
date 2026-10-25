@@ -125,6 +125,31 @@ def main():
    run.save=failing;assert run.run()==1;d=read(run.manifest);assert d['cleanup']['complete']and d['diagnostic_errors']
    for child in d['children'].values():assert not Path('/proc/'+str(child['pid'])).exists()
    assert not Path(d['runtime']).exists(),'report failure bypassed runtime cleanup'
+   # Log creation can fail after a second child exists but before registration.
+   # It must not prevent reaching/reaping the first child in the cleanup list.
+   args.output=out/'log-open';r=lab.Run(args);original_log=lab.Log
+   try:
+    r.spawn('gui',[sys.executable,'-c','import time;time.sleep(30)'])
+    def deny(path):
+     if str(path).endswith('supervisor.log'):raise OSError('fresh fixture log open failure')
+     return original_log(path)
+    lab.Log=deny
+    try:r.spawn('supervisor',[sys.executable,'-c','import time;print("diagnostic",flush=True);time.sleep(30)'])
+    except OSError:pass
+    else:raise AssertionError('log-open failure fixture did not execute')
+    time.sleep(.1);r.cleanup();assert not r.cleanup_errors
+    assert all(c.reaped and not Path('/proc/'+str(c.pid)).exists()for c in r.children),'ASSERT all owned processes reaped after log open failure'
+    assert not r.runtime.exists()
+   finally:
+    lab.Log=original_log
+    for c in r.children:
+     if not c.reaped:c.group_signal(signal.SIGKILL);c.process.wait(timeout=2);c.reaped=True;lab.reap_group(c.pid,time.monotonic()+2);c.close()
+     if not c.process.stdout.closed:c.process.stdout.close()
+    r.log.close()
+    for log in r.logs.values():log.close()
+    r.selector.close()
+    for sig,handler in r.original_handlers.items():signal.signal(sig,handler)
+
   elif a.case=='logs':
    path=out/'bounded.log';log=lab.Log(path)
    for _ in range(500):log.write(b'x'*4096)

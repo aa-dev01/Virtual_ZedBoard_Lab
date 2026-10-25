@@ -315,8 +315,10 @@ class Run:
       try:b=os.read(stream.fileno(),8192)
       except BlockingIOError:break
       if not b:break
-      try:self.logs[child.role].write(b)
-      except OSError as e:self.diagnostic_errors.append('log tail: '+str(e));break
+      log=self.logs.get(child.role)
+      if log is not None:
+       try:log.write(b)
+       except OSError as e:self.diagnostic_errors.append('log tail: '+str(e));break
      stream.close()
   if not self.cleanup_errors:
    for p in self.runtime.iterdir():p.unlink()
