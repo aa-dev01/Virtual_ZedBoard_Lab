@@ -1,0 +1,403 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/linux/gdb/sessions",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/linux/gdb/gdb-0/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "restart"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/linux/gdb/gdb-1/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "pause"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "shutdown"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-d6ax9hf_/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7659199986374006
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0219549989851657
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.6463030008017085
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 4.434868998941965
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3308929994527716
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.070836999337189
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4817830017127562
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7857480017701164
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4183190034818836
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1460839998326264
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3610200005350634
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9439659990894143
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 56.97142300050473
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.281696000864031
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1361239996622317
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.6566480009933002
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.987392999784788
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.9314660025411285
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2496949968626723
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.272000001539709
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.573883000877686
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.327748999960022
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.984614999149926
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.7359519990568515
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2945230011828244
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1720429976994637
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.10449899896048
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.474709999660263
+    }
+  ],
+  "success": true
+}

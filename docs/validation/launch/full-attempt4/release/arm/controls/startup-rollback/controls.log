@@ -1,0 +1,1520 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=16528111376654684763 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=99447 mode=1 cpus=1 qemu_pid=99443 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=4637474926173684474 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control failed-state
+PASS listener usable; failed generation=4637474926173684474 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control restart
+generation=4637474926173684474 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=3449966208673140627
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=3449966208673140627 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control resume
+generation=3449966208673140627 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=0
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=3449966208673140627 request=1 command=3 status=0 time_ps=470000 boundary=9 extra=0
+snapshot state=2 time_ps=470000 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=10 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=3449966208673140627 request=1 command=4 status=0 time_ps=7920000 boundary=87 extra=0
+snapshot state=2 time_ps=7920000 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=755 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=49 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=3449966208673140627 request=1 command=5 status=0 time_ps=9420000 boundary=163 extra=0
+snapshot state=2 time_ps=9420000 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=905 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=199 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=3449966208673140627 request=1 command=6 status=0 time_ps=11040000 boundary=245 extra=0
+snapshot state=2 time_ps=11040000 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1067 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=361 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=3449966208673140627 request=1 command=7 status=0 time_ps=21051000 boundary=320 extra=0
+snapshot state=2 time_ps=21051000 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2068 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control pause
+generation=3449966208673140627 request=1 command=8 status=0 time_ps=28051000 boundary=349 extra=0
+snapshot state=1 time_ps=28051000 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2768 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=3449966208673140627 request=1 command=9 status=0 time_ps=28051000 boundary=350 extra=0
+snapshot state=1 time_ps=28051000 pid=99471 mode=1 cpus=1 qemu_pid=99461 telemetry=0 dropped=0
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2768 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=7599409152392107796 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control failed-state
+PASS listener usable; failed generation=7599409152392107796 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control restart
+generation=7599409152392107796 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=13041591538735767316
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=13041591538735767316 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control resume
+generation=13041591538735767316 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=13041591538735767316 request=1 command=3 status=0 time_ps=490000 boundary=10 extra=0
+snapshot state=2 time_ps=490000 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=12 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=13041591538735767316 request=1 command=4 status=0 time_ps=6820000 boundary=78 extra=0
+snapshot state=2 time_ps=6820000 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=645 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=39 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=13041591538735767316 request=1 command=5 status=0 time_ps=8220000 boundary=149 extra=0
+snapshot state=2 time_ps=8220000 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=785 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=179 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=13041591538735767316 request=1 command=6 status=0 time_ps=9760000 boundary=227 extra=0
+snapshot state=2 time_ps=9760000 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=939 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=333 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=13041591538735767316 request=1 command=7 status=0 time_ps=15120000 boundary=297 extra=0
+snapshot state=2 time_ps=15120000 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1475 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COU
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control pause
+generation=13041591538735767316 request=1 command=8 status=0 time_ps=24050000 boundary=332 extra=0
+snapshot state=1 time_ps=24050000 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2368 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=13041591538735767316 request=1 command=9 status=0 time_ps=24050000 boundary=333 extra=0
+snapshot state=1 time_ps=24050000 pid=99530 mode=1 cpus=1 qemu_pid=99512 telemetry=0 dropped=0
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2368 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control restart-fails cannot spawn simulation worker: 2
+PASS restart rollback response generation=2033022355367328546 diagnostic=restart failed: cannot spawn simulation worker: 2
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control failed-state
+PASS listener usable; failed generation=2033022355367328546 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control restart
+generation=2033022355367328546 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=4807183787635213361
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4807183787635213361 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control resume
+generation=4807183787635213361 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4807183787635213361 request=1 command=3 status=0 time_ps=470000 boundary=9 extra=0
+snapshot state=2 time_ps=470000 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=10 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4807183787635213361 request=1 command=4 status=0 time_ps=7740000 boundary=78 extra=0
+snapshot state=2 time_ps=7740000 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=737 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=31 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4807183787635213361 request=1 command=5 status=0 time_ps=9260000 boundary=155 extra=0
+snapshot state=2 time_ps=9260000 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=889 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=183 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4807183787635213361 request=1 command=6 status=0 time_ps=10820000 boundary=234 extra=0
+snapshot state=2 time_ps=10820000 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1045 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=339 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4807183787635213361 request=1 command=7 status=0 time_ps=20011000 boundary=315 extra=0
+snapshot state=2 time_ps=20051000 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1968 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control pause
+generation=4807183787635213361 request=1 command=8 status=0 time_ps=27051000 boundary=345 extra=0
+snapshot state=1 time_ps=27051000 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2668 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4807183787635213361 request=1 command=9 status=0 time_ps=27051000 boundary=346 extra=0
+snapshot state=1 time_ps=27051000 pid=99584 mode=1 cpus=1 qemu_pid=99571 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2668 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=433 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=16681247976191048394 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-Ynh3sh/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control failed-state
+PASS listener usable; failed generation=16681247976191048394 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control restart
+generation=16681247976191048394 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=11060741542102773918
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11060741542102773918 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control resume
+generation=11060741542102773918 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11060741542102773918 request=1 command=3 status=0 time_ps=530000 boundary=12 extra=0
+snapshot state=2 time_ps=530000 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=16 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11060741542102773918 request=1 command=4 status=0 time_ps=7820000 boundary=82 extra=0
+snapshot state=2 time_ps=7820000 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=745 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=39 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11060741542102773918 request=1 command=5 status=0 time_ps=9240000 boundary=154 extra=0
+snapshot state=2 time_ps=9240000 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=887 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=181 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11060741542102773918 request=1 command=6 status=0 time_ps=10660000 boundary=226 extra=0
+snapshot state=2 time_ps=10660000 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1029 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=323 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11060741542102773918 request=1 command=7 status=0 time_ps=17020000 boundary=299 extra=0
+snapshot state=2 time_ps=17020000 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1665 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=1 x=0 z=0
+signal=13 bits=526 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11060741542102773918 request=1 command=8 status=0 time_ps=54051000 boundary=448 extra=0
+snapshot state=2 time_ps=54051000 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5368 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control pause
+generation=11060741542102773918 request=1 command=9 status=0 time_ps=65051000 boundary=487 extra=0
+snapshot state=1 time_ps=65051000 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=6468 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11060741542102773918 request=1 command=10 status=0 time_ps=65051000 boundary=488 extra=0
+snapshot state=1 time_ps=65051000 pid=99992 mode=1 cpus=1 qemu_pid=99988 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=6468 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=533 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=1170728325302567692 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-mofZx8/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control failed-state
+PASS listener usable; failed generation=1170728325302567692 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control restart
+generation=1170728325302567692 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=11347602281110344786
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11347602281110344786 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control resume
+generation=11347602281110344786 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11347602281110344786 request=1 command=3 status=0 time_ps=510000 boundary=11 extra=0
+snapshot state=2 time_ps=510000 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=14 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11347602281110344786 request=1 command=4 status=0 time_ps=7760000 boundary=79 extra=0
+snapshot state=2 time_ps=7760000 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=739 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=33 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11347602281110344786 request=1 command=5 status=0 time_ps=9120000 boundary=148 extra=0
+snapshot state=2 time_ps=9120000 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=875 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=169 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11347602281110344786 request=1 command=6 status=0 time_ps=10440000 boundary=215 extra=0
+snapshot state=2 time_ps=10440000 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1007 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=301 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11347602281110344786 request=1 command=7 status=0 time_ps=11770000 boundary=278 extra=0
+snapshot state=2 time_ps=11770000 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1140 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=1 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11347602281110344786 request=1 command=8 status=0 time_ps=49063000 boundary=425 extra=0
+snapshot state=2 time_ps=49063000 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=4869 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control pause
+generation=11347602281110344786 request=1 command=9 status=0 time_ps=56063000 boundary=453 extra=0
+snapshot state=1 time_ps=56063000 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5569 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=11347602281110344786 request=1 command=10 status=0 time_ps=56063000 boundary=454 extra=0
+snapshot state=1 time_ps=56063000 pid=100016 mode=1 cpus=1 qemu_pid=100012 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5569 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control restart-fails QEMU setup socket unavailable:
+PASS restart rollback response generation=10499273790530453692 diagnostic=restart failed: QEMU setup socket unavailable: /tmp/vzarm-kOZwC1/qmp
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls /tmp/vzco-gwif5fqt/control failed-state
+PASS listener usable; failed generation=10499273790530453692 worker_pid=0 qemu_pid=0
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control restart
+generation=10499273790530453692 request=1 command=0 status=0 time_ps=0 boundary=0 new_generation=4321796500045144751
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4321796500045144751 request=1 command=1 status=0 time_ps=13001 boundary=2 extra=0
+snapshot state=1 time_ps=13001 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control resume
+generation=4321796500045144751 request=1 command=2 status=0 time_ps=13001 boundary=3 extra=0
+snapshot state=2 time_ps=13001 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=1
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=0 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=0 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=0; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4321796500045144751 request=1 command=3 status=0 time_ps=530000 boundary=12 extra=0
+snapshot state=2 time_ps=530000 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=16 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=0 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4321796500045144751 request=1 command=4 status=0 time_ps=7780000 boundary=79 extra=0
+snapshot state=2 time_ps=7780000 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=741 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=35 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4321796500045144751 request=1 command=5 status=0 time_ps=9120000 boundary=147 extra=0
+snapshot state=2 time_ps=9120000 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=875 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=169 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4321796500045144751 request=1 command=6 status=0 time_ps=10560000 boundary=220 extra=0
+snapshot state=2 time_ps=10560000 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1019 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=313 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4321796500045144751 request=1 command=7 status=0 time_ps=17040000 boundary=297 extra=0
+snapshot state=2 time_ps=17040000 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=1667 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=1 x=0 z=0
+signal=13 bits=528 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: ARM/PL: fixed FCLK0 100 MHz; reset_seen=1 release_seen=1; cold restart loses firmware/RAM
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control status
+generation=4321796500045144751 request=1 command=8 status=0 time_ps=55023000 boundary=446 extra=0
+snapshot state=2 time_ps=55063000 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=3
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=5469 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control pause
+generation=4321796500045144751 request=1 command=9 status=0 time_ps=62063000 boundary=474 extra=0
+snapshot state=1 time_ps=62063000 pid=100115 mode=1 cpus=1 qemu_pid=100111 telemetry=0 dropped=2
+uart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=6169 x=0 z=0
+signal=8 bits=0 x=0 z=0
+signal=9 bits=0 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=0 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=535 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=0 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=165 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\x0a
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl --socket /tmp/vzco-gwif5fqt/control stop
+generation=4321796500045144751 request=1 command=0 status=0 time_ps=62063000 boundary=474 extra=4321796500045144751

@@ -1,0 +1,56 @@
+{
+  "attribution": "Author read-only environment inventory, separate from runtime gates.",
+  "python": "3.14.6 (main, Jun 11 2026, 00:00:00) [GCC 16.1.1 20260515 (Red Hat 16.1.1-2)]",
+  "python_executable": "/usr/sbin/python3",
+  "commands": [
+    {
+      "argv": [
+        "python3",
+        "--version"
+      ],
+      "returncode": 0,
+      "output": "Python 3.14.6\n"
+    },
+    {
+      "argv": [
+        "cmake",
+        "--version"
+      ],
+      "returncode": 0,
+      "output": "cmake version 4.3.0\n\nCMake suite maintained and supported by Kitware (kitware.com/cmake).\n"
+    },
+    {
+      "argv": [
+        "ninja",
+        "--version"
+      ],
+      "returncode": 0,
+      "output": "1.13.2\n"
+    },
+    {
+      "argv": [
+        "c++",
+        "--version"
+      ],
+      "returncode": 0,
+      "output": "c++ (GCC) 16.1.1 20260515 (Red Hat 16.1.1-2)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
+    },
+    {
+      "argv": [
+        "rpm",
+        "-q",
+        "fedora-release",
+        "glibc",
+        "mesa-libGL",
+        "mesa-dri-drivers",
+        "mesa-d3d12",
+        "libX11",
+        "libubsan"
+      ],
+      "returncode": 2,
+      "output": "package fedora-release is not installed\nglibc-2.43-7.fc44.x86_64\nglibc-2.43-7.fc44.i686\nmesa-libGL-26.2.5-1.fc44.x86_64\nmesa-dri-drivers-26.2.5-1.fc44.x86_64\npackage mesa-d3d12 is not installed\nlibX11-1.8.13-3.fc44.x86_64\nlibubsan-16.2.1-2.fc44.x86_64\n"
+    }
+  ],
+  "os_release": "NAME=\"Fedora Linux\"\nVERSION=\"44 (WSL)\"\nRELEASE_TYPE=stable\nID=fedora\nVERSION_ID=44\nVERSION_CODENAME=\"\"\nPRETTY_NAME=\"Fedora Linux 44 (WSL)\"\nANSI_COLOR=\"0;38;2;60;110;180\"\nLOGO=fedora-logo-icon\nCPE_NAME=\"cpe:/o:fedoraproject:fedora:44\"\nDEFAULT_HOSTNAME=\"fedora\"\nHOME_URL=\"https://fedoraproject.org/\"\nDOCUMENTATION_URL=\"https://docs.fedoraproject.org/en-US/fedora/f44/\"\nSUPPORT_URL=\"https://ask.fedoraproject.org/\"\nBUG_REPORT_URL=\"https://bugzilla.redhat.com/\"\nREDHAT_BUGZILLA_PRODUCT=\"Fedora\"\nREDHAT_BUGZILLA_PRODUCT_VERSION=44\nREDHAT_SUPPORT_PRODUCT=\"Fedora\"\nREDHAT_SUPPORT_PRODUCT_VERSION=44\nSUPPORT_END=2027-05-19\nVARIANT=\"WSL\"\nVARIANT_ID=wsl\n",
+  "inventory_note": "rpm query retains missing package names as observations; those optional inventory names are not validation failures. Actual linked runtime dependency checks are in each launcher preflight."
+}

@@ -147,3 +147,5 @@ endif()
 if(VZLAB_I2C)
  include(cmake/I2c.cmake)
 endif()
+
+include(cmake/Launch.cmake)

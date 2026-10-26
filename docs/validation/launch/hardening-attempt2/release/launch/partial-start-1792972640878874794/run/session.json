@@ -1,0 +1,71 @@
+{
+  "command_count": 2,
+  "commands_dropped": 0,
+  "guest_failures": [],
+  "schema": 1,
+  "run_id": "6c8989c9d393",
+  "profile": "pl",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release",
+  "launcher_pid": 243534,
+  "launcher_start": "2448861",
+  "runtime": "/tmp/vzlab-launch-mtbuqwi3",
+  "socket": "/tmp/vzlab-launch-mtbuqwi3/control",
+  "phase": "failed",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "supervisor",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-mtbuqwi3/control",
+        "--worker",
+        "/nonexistent/vzlab-worker",
+        "serve"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-mtbuqwi3/control",
+        "status"
+      ]
+    }
+  ],
+  "children": {
+    "supervisor": {
+      "pid": 243568,
+      "pgid": 243568,
+      "exit_code": 1
+    }
+  },
+  "cleanup": {
+    "complete": true,
+    "errors": [],
+    "runtime_removed": true
+  },
+  "reason": "Supervisor exited during startup; vzlabctl: cannot spawn simulation worker: 2\n",
+  "display_after_window": {
+    "platform": "Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "wsl": true,
+    "environment": {
+      "DISPLAY": ":0",
+      "WAYLAND_DISPLAY": "wayland-0",
+      "XDG_RUNTIME_DIR": "/run/user/1000",
+      "WSL_DISTRO_NAME": "FedoraLinux-44",
+      "WSL2_GUI_APPS_ENABLED": "1"
+    },
+    "visibility": "unconfirmed",
+    "wslg_versions": "WSLg: 1.0.79\nArchitecture: x86_64\nBuilt: 2026-06-25T17:27:16Z\nOS: Microsoft Azure Linux 3.0\n\nwslg:            6942bb534b537302a7a22617261d9274db3cfa37\nDirectX-Headers: v1.608.0\nFreeRDP:         c4030980b29322a9cb2190711a5fadeeeb8b6a33\nmesa:            23.1.0\npulseaudio:      c33051f2296af748ac5cd13e51abfac4d129e4c7\nweston:          a7e35fdab455dce5774b43b8aff682f748307e31\n",
+    "weston_relevant_lines": [],
+    "shared_allocation_failure_observed": false,
+    "note": "Warning-title enabled is not evidence of an allocation failure. COPY MODE concerns WSLg transport; changing the GL renderer is not a guaranteed fix. No global changes made."
+  },
+  "exit_code": 1,
+  "diagnostic_errors": [],
+  "log_tails": {
+    "supervisor": "vzlabctl: cannot spawn simulation worker: 2\n"
+  }
+}

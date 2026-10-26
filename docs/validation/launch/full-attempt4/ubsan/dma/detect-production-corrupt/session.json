@@ -1,0 +1,59 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-i_v24pxr/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/ubsan/dma/detect-production-corrupt/sessions",
+      "--dma",
+      "--dma-model",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_dma_corrupt.so",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-i_v24pxr/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-i_v24pxr/control",
+      "resume"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-i_v24pxr/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 7.118669998817495
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.184301000146661
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 16.45152600030997
+    }
+  ],
+  "success": true
+}

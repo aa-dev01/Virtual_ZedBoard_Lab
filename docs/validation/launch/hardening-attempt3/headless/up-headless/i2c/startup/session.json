@@ -1,0 +1,46 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-ve157tef/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt3/headless/up-headless/i2c/startup/sessions",
+      "--i2c",
+      "--uart-pty",
+      "--i2c-device",
+      "/nonexistent/vzlab-register-device.so",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-ve157tef/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-ve157tef/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 1,
+      "wall_ms": 3.60694200026046
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.38141199997699
+    }
+  ],
+  "success": true
+}

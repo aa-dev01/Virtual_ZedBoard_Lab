@@ -1,0 +1,41 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "case": "production-corrupt",
+  "boot_seconds": 30.48070511900005,
+  "pending": [],
+  "observed_pids": [
+    119251,
+    119257
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.570085000115796
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.204470998753095
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.5910160004277714
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.6577150003722636
+    }
+  ]
+}

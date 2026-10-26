@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="9"
+	failures="1"
+	disabled="0"
+	skipped="0"
+	hostname="Abdullah"
+	time="15"
+	timestamp="2026-10-25T19:11:34"
+	>
+	<testcase name="launch.preflight" classname="launch.preflight" time="0.431739" status="run">
+		<properties/>
+		<system-out>PASS launcher preflight
+</system-out>
+	</testcase>
+	<testcase name="launch.lifecycle" classname="launch.lifecycle" time="1.09252" status="run">
+		<properties/>
+		<system-out>PASS launcher lifecycle
+</system-out>
+	</testcase>
+	<testcase name="launch.supervisor-loss" classname="launch.supervisor-loss" time="0.674069" status="run">
+		<properties/>
+		<system-out>PASS launcher supervisor-loss
+</system-out>
+	</testcase>
+	<testcase name="launch.peer-loss" classname="launch.peer-loss" time="15.5419" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in &lt;module&gt;
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 55, in main
+    lost=wait_for(lambda:(d if(d:=read(j.manifest)).get('snapshot',{}).get('state')==4 else None));assert j.p.poll()is None
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 13, in wait_for
+    raise AssertionError('fixture deadline: '+str(fn))
+AssertionError: fixture deadline: &lt;function main.&lt;locals&gt;.&lt;lambda&gt; at 0x7fa6e35e4720&gt;
+</system-out>
+	</testcase>
+	<testcase name="launch.ownership" classname="launch.ownership" time="0.827265" status="run">
+		<properties/>
+		<system-out>PASS launcher ownership
+</system-out>
+	</testcase>
+	<testcase name="launch.cancel" classname="launch.cancel" time="0.402789" status="run">
+		<properties/>
+		<system-out>PASS launcher cancel
+</system-out>
+	</testcase>
+	<testcase name="launch.partial-start" classname="launch.partial-start" time="0.522719" status="run">
+		<properties/>
+		<system-out>PASS launcher partial-start
+</system-out>
+	</testcase>
+	<testcase name="launch.parent-death" classname="launch.parent-death" time="0.527367" status="run">
+		<properties/>
+		<system-out>PASS launcher parent-death
+</system-out>
+	</testcase>
+	<testcase name="launch.logs" classname="launch.logs" time="0.134867" status="run">
+		<properties/>
+		<system-out>PASS launcher logs
+</system-out>
+	</testcase>
+</testsuite>

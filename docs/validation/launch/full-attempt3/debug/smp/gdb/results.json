@@ -1,0 +1,214 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "case": "gdb",
+  "pending_states": [
+    {
+      "meta": {
+        "generation": 15417190282083729869,
+        "time_ps": 22929710000,
+        "state": 2,
+        "pid": 70403,
+        "mode": 3,
+        "cpus": 2,
+        "qemu_pid": 70399
+      },
+      "values": {
+        "0": 1,
+        "1": 1,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 2292924,
+        "8": 0,
+        "9": 0,
+        "10": 0,
+        "11": 0,
+        "12": 0,
+        "13": 1099,
+        "14": 0,
+        "15": 0,
+        "16": 0,
+        "17": 0,
+        "18": 165,
+        "19": 17,
+        "20": 0
+      },
+      "stopped_target": {
+        "nonce": "d4adf4a9b4864a31b4390e5597b4a5ab",
+        "stopped": true,
+        "connection": "remote",
+        "pc": 3222554044,
+        "cpsr": 1610612755,
+        "instruction": {
+          "addr": 3222554044,
+          "asm": "nop\t{0}",
+          "length": 4
+        },
+        "thread": 1,
+        "cpu_count": 2,
+        "contexts": [
+          {
+            "thread": 1,
+            "ptid": [
+              1,
+              1,
+              0
+            ],
+            "name": null,
+            "pc": 3222554044,
+            "cpsr": 1610612755,
+            "instruction": {
+              "addr": 3222554044,
+              "asm": "nop\t{0}",
+              "length": 4
+            },
+            "stopped": true
+          },
+          {
+            "thread": 2,
+            "ptid": [
+              1,
+              2,
+              0
+            ],
+            "name": null,
+            "pc": 68664,
+            "cpsr": 2147483664,
+            "instruction": {
+              "addr": 68664,
+              "asm": "add\tr1, r1, #37\t@ 0x25",
+              "length": 4
+            },
+            "stopped": true
+          }
+        ]
+      }
+    }
+  ],
+  "boot_seconds": [
+    16.453341793000618
+  ],
+  "observed_pids": [
+    70399,
+    70403,
+    70496,
+    70500
+  ],
+  "control_measurements": [
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0697479996888433
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.9324469996936386
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.6293390003265813
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.098680999552016
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.500591999705648
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1972610002194415
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.909147999867855
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.1600509999188944
+    },
+    {
+      "command": [
+        "pause"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.314717999979621
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 1.9388470000194502
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3075810004229425
+    },
+    {
+      "command": [
+        "restart"
+      ],
+      "returncode": 0,
+      "wall_ms": 53.537009000137914
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.300686999660684
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.3461519995180424
+    },
+    {
+      "command": [
+        "resume"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.5553479999871342
+    },
+    {
+      "command": [
+        "shutdown"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0193780003173742
+    }
+  ]
+}

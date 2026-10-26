@@ -1,0 +1,228 @@
+$ ctest --test-dir /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-pl-only -j4 --output-on-failure --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/pl-tests.xml
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-pl-only
+        Start  39: plugin.feedback
+        Start  40: plugin.feedback.devices-first
+        Start   1: semantic.logic
+        Start   2: semantic.resolution
+  1/111 Test   #1: semantic.logic .............................   Passed    0.00 sec
+        Start   3: semantic.handles
+  2/111 Test   #2: semantic.resolution ........................   Passed    0.00 sec
+        Start   4: semantic.feedback
+  3/111 Test   #3: semantic.handles ...........................   Passed    0.00 sec
+        Start   5: semantic.coincident
+  4/111 Test   #5: semantic.coincident ........................   Passed    0.00 sec
+        Start   6: semantic.endpoint
+  5/111 Test  #39: plugin.feedback ............................   Passed    0.01 sec
+        Start   7: semantic.pause
+  6/111 Test  #40: plugin.feedback.devices-first ..............   Passed    0.01 sec
+        Start   8: semantic.pause-before-reset
+  7/111 Test   #6: semantic.endpoint ..........................   Passed    0.00 sec
+  8/111 Test   #4: semantic.feedback ..........................   Passed    0.01 sec
+        Start   9: semantic.reset
+        Start  10: semantic.reset-postedge
+  9/111 Test   #9: semantic.reset .............................   Passed    0.00 sec
+        Start  11: semantic.open-drain
+ 10/111 Test  #10: semantic.reset-postedge ....................   Passed    0.00 sec
+        Start  12: semantic.quiet
+ 11/111 Test  #11: semantic.open-drain ........................   Passed    0.00 sec
+        Start  13: semantic.fault-sticky
+ 12/111 Test  #12: semantic.quiet .............................   Passed    0.00 sec
+        Start  14: semantic.owner-thread
+ 13/111 Test  #13: semantic.fault-sticky ......................   Passed    0.00 sec
+        Start  15: semantic.invalid-control
+ 14/111 Test  #14: semantic.owner-thread ......................   Passed    0.00 sec
+        Start  16: semantic.feedback.devices-first
+ 15/111 Test  #15: semantic.invalid-control ...................   Passed    0.00 sec
+        Start  17: semantic.coincident.devices-first
+ 16/111 Test  #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+        Start  18: semantic.reset.devices-first
+ 17/111 Test  #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+        Start  19: semantic.open-drain.devices-first
+ 18/111 Test  #16: semantic.feedback.devices-first ............   Passed    0.01 sec
+        Start  20: sensitivity.one-eval
+ 19/111 Test  #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+        Start  21: sensitivity.clock-skew
+ 20/111 Test   #7: semantic.pause .............................   Passed    0.02 sec
+        Start  22: sensitivity.pre-edge
+ 21/111 Test   #8: semantic.pause-before-reset ................   Passed    0.02 sec
+        Start  23: sensitivity.missing-async-reset
+ 22/111 Test  #20: sensitivity.one-eval .......................   Passed    0.02 sec
+ 23/111 Test  #21: sensitivity.clock-skew .....................   Passed    0.02 sec
+        Start  24: safety.oscillation
+        Start  25: safety.unknown-x
+ 24/111 Test  #22: sensitivity.pre-edge .......................   Passed    0.03 sec
+ 25/111 Test  #23: sensitivity.missing-async-reset ............   Passed    0.02 sec
+        Start  26: safety.unknown-z
+        Start  27: safety.contention
+ 26/111 Test  #24: safety.oscillation .........................   Passed    0.03 sec
+ 27/111 Test  #25: safety.unknown-x ...........................   Passed    0.02 sec
+        Start  28: integration.trace-and-construction-order
+        Start  29: integration.model-symbols
+ 28/111 Test  #26: safety.unknown-z ...........................   Passed    0.02 sec
+        Start  30: integration.console
+ 29/111 Test  #27: safety.contention ..........................   Passed    0.02 sec
+        Start  31: plugin.loader
+ 30/111 Test  #31: plugin.loader ..............................   Passed    0.01 sec
+        Start  32: plugin.negotiation
+ 31/111 Test  #32: plugin.negotiation .........................   Passed    0.00 sec
+        Start  33: plugin.create-failure
+ 32/111 Test  #33: plugin.create-failure ......................   Passed    0.00 sec
+        Start  34: plugin.rollback
+ 33/111 Test  #34: plugin.rollback ............................   Passed    0.00 sec
+        Start  35: plugin.handles
+ 34/111 Test  #35: plugin.handles .............................   Passed    0.00 sec
+        Start  36: plugin.owner
+ 35/111 Test  #36: plugin.owner ...............................   Passed    0.00 sec
+        Start  37: plugin.owner-thread
+ 36/111 Test  #28: integration.trace-and-construction-order ...   Passed    0.03 sec
+        Start  38: plugin.cold
+ 37/111 Test  #37: plugin.owner-thread ........................   Passed    0.00 sec
+        Start  41: plugin.open-drain
+ 38/111 Test  #30: integration.console ........................   Passed    0.03 sec
+        Start  42: plugin.pause
+ 39/111 Test  #38: plugin.cold ................................   Passed    0.00 sec
+        Start  43: plugin.stale-events
+ 40/111 Test  #41: plugin.open-drain ..........................   Passed    0.00 sec
+        Start  44: plugin.dispatch-failure
+ 41/111 Test  #42: plugin.pause ...............................   Passed    0.00 sec
+        Start  45: plugin.fail-reset
+ 42/111 Test  #43: plugin.stale-events ........................   Passed    0.00 sec
+        Start  46: plugin.fail-start
+ 43/111 Test  #44: plugin.dispatch-failure ....................   Passed    0.00 sec
+        Start  47: plugin.stop-failure
+ 44/111 Test  #45: plugin.fail-reset ..........................   Passed    0.00 sec
+        Start  48: plugin.unknown
+ 45/111 Test  #46: plugin.fail-start ..........................   Passed    0.00 sec
+        Start  49: plugin.released
+ 46/111 Test  #47: plugin.stop-failure ........................   Passed    0.00 sec
+        Start  50: plugin.contention
+ 47/111 Test  #29: integration.model-symbols ..................   Passed    0.04 sec
+        Start  51: plugin.oscillate
+ 48/111 Test  #48: plugin.unknown .............................   Passed    0.00 sec
+        Start  52: plugin.batch
+ 49/111 Test  #49: plugin.released ............................   Passed    0.00 sec
+        Start  53: plugin.reads
+ 50/111 Test  #50: plugin.contention ..........................   Passed    0.00 sec
+        Start  54: plugin.capacity
+ 51/111 Test  #51: plugin.oscillate ...........................   Passed    0.00 sec
+        Start  55: plugin.timer-limit
+ 52/111 Test  #52: plugin.batch ...............................   Passed    0.00 sec
+        Start  56: plugin.publication-limit
+ 53/111 Test  #53: plugin.reads ...............................   Passed    0.00 sec
+ 54/111 Test  #54: plugin.capacity ............................   Passed    0.00 sec
+        Start  57: plugin.timers
+        Start  58: plugin.postedge
+ 55/111 Test  #55: plugin.timer-limit .........................   Passed    0.00 sec
+ 56/111 Test  #56: plugin.publication-limit ...................   Passed    0.00 sec
+        Start  59: plugin.dynamic-timer
+        Start  60: plugin.dynamic-zero
+ 57/111 Test  #57: plugin.timers ..............................   Passed    0.00 sec
+ 58/111 Test  #58: plugin.postedge ............................   Passed    0.00 sec
+        Start  61: plugin.timer-retirement
+        Start  62: plugin.timer-retirement-zero
+ 59/111 Test  #59: plugin.dynamic-timer .......................   Passed    0.00 sec
+ 60/111 Test  #60: plugin.dynamic-zero ........................   Passed    0.00 sec
+        Start  63: plugin.timer-retirement-full
+        Start  64: plugin.detect.bad-rom
+ 61/111 Test  #61: plugin.timer-retirement ....................   Passed    0.00 sec
+        Start  65: plugin.detect.bad-od
+ 62/111 Test  #62: plugin.timer-retirement-zero ...............   Passed    0.00 sec
+        Start  66: plugin.symbols-and-order
+ 63/111 Test  #63: plugin.timer-retirement-full ...............   Passed    0.01 sec
+        Start  67: plugin.external-c11
+ 64/111 Test  #64: plugin.detect.bad-rom ......................   Passed    0.02 sec
+        Start  68: plugin.provenance
+ 65/111 Test  #65: plugin.detect.bad-od .......................   Passed    0.02 sec
+        Start  69: plugin.abi-c11
+ 66/111 Test  #69: plugin.abi-c11 .............................   Passed    0.00 sec
+        Start  70: plugin.abi-cxx20
+ 67/111 Test  #70: plugin.abi-cxx20 ...........................   Passed    0.00 sec
+        Start  71: plugin.demo
+ 68/111 Test  #71: plugin.demo ................................   Passed    0.00 sec
+        Start  72: control.disconnect-pause
+ 69/111 Test  #66: plugin.symbols-and-order ...................   Passed    0.08 sec
+        Start  73: control.disconnect-resume
+ 70/111 Test  #68: plugin.provenance ..........................   Passed    0.12 sec
+        Start  74: control.asan-disconnect-pause
+ 71/111 Test  #67: plugin.external-c11 ........................   Passed    0.18 sec
+        Start  75: control.asan-disconnect-resume
+ 72/111 Test  #72: control.disconnect-pause ...................   Passed    0.50 sec
+        Start  76: ipc.atomic
+ 73/111 Test  #76: ipc.atomic .................................   Passed    0.02 sec
+        Start  77: ipc.ownership
+ 74/111 Test  #77: ipc.ownership ..............................   Passed    0.00 sec
+        Start  78: ipc.malformed
+ 75/111 Test  #78: ipc.malformed ..............................   Passed    0.00 sec
+        Start  79: ipc.ack-pressure
+ 76/111 Test  #79: ipc.ack-pressure ...........................   Passed    0.03 sec
+        Start  80: ipc.responsive
+ 77/111 Test  #73: control.disconnect-resume ..................   Passed    0.51 sec
+        Start  81: ipc.pressure
+ 78/111 Test  #81: ipc.pressure ...............................   Passed    0.03 sec
+        Start  82: ipc.slow-reader
+ 79/111 Test  #82: ipc.slow-reader ............................   Passed    0.03 sec
+        Start  83: ipc.failure-restart
+ 80/111 Test  #74: control.asan-disconnect-pause ..............   Passed    0.51 sec
+        Start  84: ipc.fault-cleanup
+ 81/111 Test  #83: ipc.failure-restart ........................   Passed    0.03 sec
+        Start  85: ipc.startup-failure
+ 82/111 Test  #84: ipc.fault-cleanup ..........................   Passed    0.02 sec
+        Start  86: ipc.supervisor-exit-order
+ 83/111 Test  #75: control.asan-disconnect-resume .............   Passed    0.51 sec
+        Start  87: ipc.cycles
+ 84/111 Test  #85: ipc.startup-failure ........................   Passed    0.03 sec
+        Start  88: ipc.disconnect
+ 85/111 Test  #86: ipc.supervisor-exit-order ..................   Passed    0.02 sec
+        Start  89: ipc.detect-broken-ownership
+ 86/111 Test  #89: ipc.detect-broken-ownership ................   Passed    0.02 sec
+        Start  90: uart.transport-binary
+ 87/111 Test  #80: ipc.responsive .............................   Passed    0.14 sec
+        Start  91: uart.transport-capacity
+ 88/111 Test  #91: uart.transport-capacity ....................   Passed    0.01 sec
+        Start  92: uart.transport-lifecycle
+ 89/111 Test  #92: uart.transport-lifecycle ...................   Passed    0.00 sec
+        Start  93: uart.transport-display
+ 90/111 Test  #88: ipc.disconnect .............................   Passed    0.04 sec
+        Start  94: uart.detect-host-corrupt
+ 91/111 Test  #93: uart.transport-display .....................   Passed    0.00 sec
+ 92/111 Test  #90: uart.transport-binary ......................   Passed    0.02 sec
+        Start  95: uart.detect-stale-control
+        Start  96: bench.input-backpressure
+ 93/111 Test  #96: bench.input-backpressure ...................   Passed    0.00 sec
+        Start  97: ipc.build-provenance
+ 94/111 Test  #95: uart.detect-stale-control ..................   Passed    0.02 sec
+        Start  98: launch.preflight
+ 95/111 Test  #94: uart.detect-host-corrupt ...................   Passed    0.04 sec
+        Start  99: launch.lifecycle
+ 96/111 Test  #97: ipc.build-provenance .......................   Passed    0.06 sec
+        Start 100: launch.supervisor-loss
+ 97/111 Test  #87: ipc.cycles .................................   Passed    0.12 sec
+        Start 101: launch.peer-loss
+ 98/111 Test  #98: launch.preflight ...........................   Passed    0.41 sec
+        Start 102: launch.ownership
+ 99/111 Test #100: launch.supervisor-loss .....................   Passed    0.53 sec
+        Start 103: launch.cancel
+100/111 Test #103: launch.cancel ..............................   Passed    0.38 sec
+        Start 104: launch.partial-start
+101/111 Test  #99: launch.lifecycle ...........................   Passed    0.98 sec
+        Start 105: launch.parent-death
+102/111 Test #102: launch.ownership ...........................   Passed    0.71 sec
+        Start 106: launch.logs
+103/111 Test #106: launch.logs ................................   Passed    0.11 sec
+        Start 107: launch.report-identity
+104/111 Test #104: launch.partial-start .......................   Passed    0.43 sec
+        Start 108: launch.command-timeout
+105/111 Test #105: launch.parent-death ........................   Passed    0.42 sec
+        Start 109: launch.display-diagnostics
+106/111 Test #109: launch.display-diagnostics .................   Passed    0.04 sec
+        Start 110: launch.spawn-rollback
+107/111 Test #110: launch.spawn-rollback ......................   Passed    0.04 sec
+        Start 111: launch.report-io
+108/111 Test #107: launch.report-identity .....................   Passed    0.26 sec
+109/111 Test #108: launch.command-timeout .....................   Passed    0.34 sec
+110/111 Test #101: launch.peer-loss ...........................   Passed    1.72 sec
+111/111 Test #111: launch.report-io ...........................   Passed    1.58 sec
+
+100% tests passed, 0 tests failed out of 111
+
+Total Test time (real) =   3.97 sec

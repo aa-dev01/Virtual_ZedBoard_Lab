@@ -1,4 +1,5 @@
 #include "control/client.hpp"
+#include "launch_info.hpp"
 #include <charconv>
 #include <iostream>
 #include <map>
@@ -13,6 +14,7 @@ uint64_t number(const std::string& text) {
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==2 && std::string_view(argv[1])=="--launch-info")return launch_info::describe();
         std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",worker=VZLAB_WORKER,model=VZLAB_WORKER_MODEL;
         vzlab::control::ArmConfig arm;
 #ifdef VZLAB_ARM_ENABLED

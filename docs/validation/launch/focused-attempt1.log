@@ -1,0 +1,133 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-dev
+    Start 268: launch.preflight
+    Start 269: launch.lifecycle
+    Start 270: launch.supervisor-loss
+1/9 Test #268: launch.preflight .................***Failed    0.36 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 40, in main
+    cmd=[sys.executable,ROOT/'scripts/lab.py','--build',b/'not-built','--headless','--output',out/'missing'];r=subprocess.run(cmd,capture_output=True,text=True,timeout=8);assert r.returncode==1 and'Missing executable'in r.stdout,(r.stdout,r.stderr);assert read(out/'missing/session.json')['cleanup']['complete']
+                                                                                                                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('', 'Lab: Launcher requires the existing Linux pidfd process-ownership profile\n')
+
+    Start 271: launch.peer-loss
+2/9 Test #269: launch.lifecycle .................***Failed   15.10 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 50, in main
+    j=Job(b,out/'run',['--duration','.4']);jobs.append(j);d=j.active();assert d['snapshot']['generation']and d['snapshot']['state']in(1,2);assert oct(Path(d['runtime']).stat().st_mode&0o777)=='0o700';assert Path(d['socket']).is_socket();j.finish()
+                                                            ^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 20, in active
+    def active(self):return wait_for(lambda:(d if(d:=read(self.manifest)).get('phase')=='active'and d.get('snapshot')else None))
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 13, in wait_for
+    raise AssertionError('fixture deadline: '+str(fn))
+AssertionError: fixture deadline: <function Job.active.<locals>.<lambda> at 0x7dcf27d345e0>
+
+    Start 272: launch.ownership
+3/9 Test #270: launch.supervisor-loss ...........***Failed   15.10 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 52, in main
+    sentinel=subprocess.Popen(['sleep','30']);j=Job(b,out/'run');jobs.append(j);d=j.active();worker=d['snapshot']['worker_pid'];os.kill(worker,signal.SIGSTOP);os.kill(d['children']['supervisor']['pid'],signal.SIGKILL);j.finish(1);assert sentinel.poll()is None
+                                                                                  ^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 20, in active
+    def active(self):return wait_for(lambda:(d if(d:=read(self.manifest)).get('phase')=='active'and d.get('snapshot')else None))
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 13, in wait_for
+    raise AssertionError('fixture deadline: '+str(fn))
+AssertionError: fixture deadline: <function Job.active.<locals>.<lambda> at 0x72160eda45e0>
+
+    Start 273: launch.cancel
+4/9 Test #271: launch.peer-loss .................***Failed   15.06 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 54, in main
+    j=Job(b,out/'run');jobs.append(j);d=j.active();old=d['snapshot'];os.kill(old['worker_pid'],signal.SIGKILL)
+                                        ^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 20, in active
+    def active(self):return wait_for(lambda:(d if(d:=read(self.manifest)).get('phase')=='active'and d.get('snapshot')else None))
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 13, in wait_for
+    raise AssertionError('fixture deadline: '+str(fn))
+AssertionError: fixture deadline: <function Job.active.<locals>.<lambda> at 0x796abcf805e0>
+
+    Start 274: launch.partial-start
+5/9 Test #274: launch.partial-start .............***Failed    0.08 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 68, in main
+    r=subprocess.run([sys.executable,runner],capture_output=True,text=True,timeout=15);(out/'partial.log').write_text(r.stdout+r.stderr);assert r.returncode==1 and'cannot spawn simulation worker'in r.stdout,(r.stdout,r.stderr);d=read(out/'run/session.json');assert d['cleanup']['complete']and not Path(d['runtime']).exists()
+                                                                                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('', 'Traceback (most recent call last):\n  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/focused-attempt1/partial-start-1792951730020255910/partial.py", line 10, in <module>\n    sys.exit(lab.main())\n             ^^^^^^^^^^\n  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py", line 278, in main\n    if sys.platform!=\'linux\' or not hasattr(os,\'pidfd_open\'):raise Failure(\'Launcher requires the existing Linux pidfd process-ownership profile\')\n                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nlab.Failure: Launcher requires the existing Linux pidfd process-ownership profile\n')
+
+    Start 275: launch.parent-death
+6/9 Test #273: launch.cancel ....................***Failed   15.07 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 63, in main
+    j=Job(b,out/'early');jobs.append(j);wait_for(lambda:read(j.manifest));j.p.send_signal(signal.SIGINT);j.finish(130)
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 13, in wait_for
+    raise AssertionError('fixture deadline: '+str(fn))
+AssertionError: fixture deadline: <function main.<locals>.<lambda> at 0x75ce97f705e0>
+
+    Start 276: launch.logs
+7/9 Test #272: launch.ownership .................***Failed   15.07 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 60, in main
+    sentinel=subprocess.Popen(['sleep','30']);one=Job(b,out/'one');two=Job(b,out/'two');jobs.extend([one,two]);d=one.active();e=two.active();assert d['socket']!=e['socket']and d['snapshot']['generation']!=e['snapshot']['generation'];one.p.send_signal(signal.SIGINT);one.finish(130);assert two.p.poll()is None and sentinel.poll()is None
+                                                                                                                 ^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 20, in active
+    def active(self):return wait_for(lambda:(d if(d:=read(self.manifest)).get('phase')=='active'and d.get('snapshot')else None))
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 13, in wait_for
+    raise AssertionError('fixture deadline: '+str(fn))
+AssertionError: fixture deadline: <function Job.active.<locals>.<lambda> at 0x7e25cbd0c5e0>
+
+8/9 Test #276: launch.logs ......................   Passed    0.14 sec
+9/9 Test #275: launch.parent-death ..............***Failed   15.06 sec
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 70, in main
+    j=Job(b,out/'run');jobs.append(j);d=j.active();supervisor=d['children']['supervisor']['pid'];worker=d['snapshot']['worker_pid'];os.kill(j.p.pid,signal.SIGKILL);assert j.p.wait(timeout=3)==-signal.SIGKILL
+                                        ^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 20, in active
+    def active(self):return wait_for(lambda:(d if(d:=read(self.manifest)).get('phase')=='active'and d.get('snapshot')else None))
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/tests/launch/lifecycle.py", line 13, in wait_for
+    raise AssertionError('fixture deadline: '+str(fn))
+AssertionError: fixture deadline: <function Job.active.<locals>.<lambda> at 0x71187b02c5e0>
+
+
+11% tests passed, 8 tests failed out of 9
+
+Total Test time (real) =  30.56 sec
+
+The following tests FAILED:
+	268 - launch.preflight (Failed)
+	269 - launch.lifecycle (Failed)
+	270 - launch.supervisor-loss (Failed)
+	271 - launch.peer-loss (Failed)
+	272 - launch.ownership (Failed)
+	273 - launch.cancel (Failed)
+	274 - launch.partial-start (Failed)
+	275 - launch.parent-death (Failed)
+Errors while running CTest

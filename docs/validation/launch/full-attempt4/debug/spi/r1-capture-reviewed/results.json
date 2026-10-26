@@ -1,0 +1,32 @@
+{
+  "author_execution": true,
+  "kind": "actual SystemC production adapter; no QEMU",
+  "command": [
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab-spi-capture-reviewed",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_native.so",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlab_spi_device_native.so",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/debug/spi/r1-capture-reviewed/capture.log"
+  ],
+  "returncode": 1,
+  "executable_sha256": "6b10a8d4be9cb78fa16b1b047dc5db3c1fd9d6e791075d95986c3e3cb101aa9d",
+  "reviewed_source": {
+    "commit": "d51910a413ba7f7482e730fbc11b9e6ba0da073e",
+    "path": "src/spi/engine.cpp",
+    "sha256": "48ce335a84561033557627d86936bf8e4988ffdca684608e1c7e70a092041069",
+    "purpose": "Unmodified reviewed production implementation; actual-adapter R1 sensitivity control, not a replacement or mock."
+  },
+  "observations": {
+    "failures": 4096,
+    "recoveries": 65,
+    "before_burst": 1101595,
+    "after_burst": 1202458,
+    "final_bytes": 1202458,
+    "notices": 1,
+    "paused_and_resumed": true
+  },
+  "models_sha256": {
+    "vzlab_spi_native.so": "2bbb6032fbe35f032d8175f34d7380fad56d92be3d8b04d6b8519098d735dd8c",
+    "vzlab_spi_device_native.so": "a08d97378c797b6fbaec97a59a81df461422d5ff30fb11dc71a6109d68a22ea6"
+  },
+  "passed": true
+}

@@ -1,0 +1,16 @@
+{
+  "command": [
+    "/usr/libexec/gdb",
+    "-q",
+    "--nx",
+    "--batch",
+    "-iex",
+    "set debuginfod enabled off",
+    "-x",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/ubsan/gui-spi/debugger/probe.gdb",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/spi_generated/linux/init"
+  ],
+  "gdb_sha256": "f65a5802ae79706b3eeff45aaefb53581ccfa0b30d06530ee3831dba235f27a8",
+  "gdb_version": "GNU gdb (Fedora Linux) 17.2-2.fc44",
+  "nonce": "2fca7073d0494341bc44b85474a43014"
+}

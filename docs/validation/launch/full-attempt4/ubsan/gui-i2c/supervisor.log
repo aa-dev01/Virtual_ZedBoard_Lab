@@ -1,0 +1,45 @@
+qemu_started pid=121980 generation=555380838814882781 gdb="/tmp/vzarm-BmNpph/gdb"
+worker_spawned pid=121984 generation=555380838814882781
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=121984 generation=555380838814882781
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792958202, "microseconds": 228034}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+I2C error=1 at 24610350000 ps scl=0 sda=1
+I2C error=1 at 24615090000 ps scl=0 sda=1
+I2C error=1 at 24624550000 ps scl=0 sda=1
+worker_reaped pid=121984 wait_status=0 graceful=1
+qemu_reaped pid=121980 wait_status=0
+qemu_started pid=122031 generation=8418548374027195398 gdb="/tmp/vzarm-sFhFxe/gdb"
+worker_spawned pid=122035 generation=8418548374027195398
+qmp_request qmp_capabilities id=3
+qmp_response {"return": {}, "id": 3}
+worker_started pid=122035 generation=8418548374027195398
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=4
+qmp_response {"timestamp": {"seconds": 1792958243, "microseconds": 693696}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 4}
+I2C error=1 at 24610350000 ps scl=0 sda=1
+I2C error=1 at 24615090000 ps scl=0 sda=1
+I2C error=1 at 24624550000 ps scl=0 sda=1
+worker_reaped pid=122035 wait_status=256 graceful=1
+qemu_reaped pid=122031 wait_status=9
+qemu_started pid=122045 generation=1658762058345535177 gdb="/tmp/vzarm-NEgb9J/gdb"
+worker_spawned pid=122049 generation=1658762058345535177
+qmp_request qmp_capabilities id=5
+qmp_response {"return": {}, "id": 5}
+worker_started pid=122049 generation=1658762058345535177
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+worker_exit pid=122049 wait_status=0
+qemu_reaped pid=122045 wait_status=0

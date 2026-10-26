@@ -1,0 +1,10 @@
+$ python3 /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt1/reviewed-code/launcher/tests/launch/lifecycle.py --build /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug --case pidfd-cleanup
+exit=1
+Traceback (most recent call last):
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt1/reviewed-code/launcher/tests/launch/lifecycle.py", line 200, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt1/reviewed-code/launcher/tests/launch/lifecycle.py", line 130, in main
+    assert child.pidfd is None,'pidfd ownership must be cleared on every cleanup path'
+           ^^^^^^^^^^^^^^^^^^^
+AssertionError: pidfd ownership must be cleared on every cleanup path

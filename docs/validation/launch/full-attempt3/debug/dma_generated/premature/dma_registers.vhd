@@ -1,0 +1,28 @@
+library ieee; use ieee.std_logic_1164.all;
+package dma_registers is
+constant DMA_BASE: natural := 1136721920;
+constant DMA_SPAN: natural := 4096;
+constant DMA_ID_VALUE: std_logic_vector(31 downto 0) := x"56444D31";
+constant DMA_DDR_END: natural := 134217728;
+constant DMA_MAX_LENGTH: natural := 1024;
+constant DMA_ID: natural := 0;
+constant DMA_SRC: natural := 4;
+constant DMA_DST: natural := 8;
+constant DMA_LENGTH: natural := 12;
+constant DMA_COMMAND: natural := 16;
+constant DMA_STATUS: natural := 20;
+constant DMA_BYTES: natural := 24;
+constant DMA_TAG: natural := 28;
+constant DMA_IRQ_ENABLE: natural := 32;
+constant DMA_IRQ_ACK: natural := 36;
+constant DMA_ERROR: natural := 40;
+constant DMA_START: natural := 1;
+constant DMA_CANCEL: natural := 2;
+constant DMA_BUSY: natural := 1;
+constant DMA_DONE: natural := 2;
+constant DMA_FAILED: natural := 4;
+constant DMA_CANCELLED: natural := 8;
+constant DMA_ADAPTER_ACTIVE: natural := 16;
+constant DMA_ERR_RANGE: natural := 1;
+constant DMA_ERR_TRANSPORT: natural := 2;
+end package;

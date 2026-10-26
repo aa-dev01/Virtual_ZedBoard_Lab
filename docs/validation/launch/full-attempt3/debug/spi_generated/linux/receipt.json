@@ -1,0 +1,67 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/src/toolchain/bin/arm-buildroot-linux-musleabihf-gcc",
+      "-std=c11",
+      "-static",
+      "-Os",
+      "-g",
+      "-mcpu=cortex-a9",
+      "-mfpu=neon",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-ffile-prefix-map=/home/abdullah/projects/Virtual_ZedBoard_Lab=/vzlab-source",
+      "-Wl,--build-id=none",
+      "-I",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/spi_generated/linux",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/guest/spi/init.c",
+      "-o",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/spi_generated/linux/init"
+    ],
+    [
+      "dtc",
+      "-I",
+      "dts",
+      "-O",
+      "dtb",
+      "-o",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/spi_generated/linux/single.dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/spi_generated/linux/single.dts"
+    ],
+    [
+      "dtc",
+      "-I",
+      "dts",
+      "-O",
+      "dtb",
+      "-o",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/spi_generated/linux/smp.dtb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/spi_generated/linux/smp.dts"
+    ]
+  ],
+  "source_sha256": {
+    "tools/arm_registers.py": "99427459abf742e4c6acd6358f29a055cc9641d00e2e9bf13637cb05399ba3a3",
+    "designs/arm/registers.json": "f98a4f7391fecb1172fa6c82bddeae7662694878de5a8fe5c3a5ff2a158468c6",
+    "tools/spi_image.py": "7212fe3d3ca3d0e55ec48be37211b886b4364c7837e75b30a7157068c0dcb718",
+    "guest/spi/init.c": "a4a48bdac541d157ba092c02905e866eabc6ab8da72795891e9a3b63c6a329b9",
+    "tools/spi_registers.py": "0d96114450d2d808d712cf428acb260aa770f142a3100a6c22685885ebf45bf0",
+    "designs/spi/registers.json": "8b869531702a036368afb36a25a756a904086ce25b14d3a93a4a01badf2f17bb",
+    "tools/linux_image.py": "9d3c0fb1f5c32e41aa41bd5f6d8b5b3cbf191adc6151749a5cfd5f6f5bf629e1",
+    "boards/zedboard/phase2b/guest.dts": "26fa7b3082adca9b3453c6bfff284a9e66f3fd5a06a0b66aaca6dd6cd11a8a80",
+    "boards/zedboard/phase2d/guest.dts": "ff1c660f7a19adde611a86bae8393c12a9c8724d55f09057665185bd77ddb358"
+  },
+  "dependency_receipt_sha256": "fd200dde8b83936e5324da2ceb30dd6ce9306212d1c936270a0a12129a65b9f0",
+  "artifacts_sha256": {
+    "registers.h": "e736c32f88109f963724f3c5fd995b0f307857d13286e1c3663960667d271fc5",
+    "single.dts": "11de023c060e70604f9311c24ff20e5e1cad5b4b7d20a878a3bb430aa354d99d",
+    "single.dtb": "5e486db5a1e55749f30b762013f0b99d00a30309bd4fe4ee17a0c59807cfac22",
+    "spi_registers.vhd": "fda97ea3829eeddb9d6e74d5afaac5aa0019f5cfb6dbe7f69255b2069c0ed075",
+    "smp.dts": "ff4ae09e22b335e592e627bfe0c15804ec2c6ec71680ef425aa7588a16088950",
+    "init": "131f99466e71f078df1061cd9dac9d683044e82945cacfb21f22acd12e418add",
+    "initramfs.cpio.gz": "4c68c91227ce6d46184991e8a859cd94ffb785709282c556042fa83aa8dad63e",
+    "smp.dtb": "e0823fc669ed2ba8097aebb94897999d439c986e64385285041c0b4896490db7",
+    "registers.vhd": "7ed1097a2b6e9514e6ce14ff1f6faef8cf4528dd37e165ed7937b259e8a35deb",
+    "spi_registers.h": "9cc56412677a653e33aa082ca806c649de8d99aa10900120ca43f7220ea4bc88"
+  }
+}

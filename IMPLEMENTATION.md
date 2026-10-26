@@ -11,6 +11,14 @@ Start with [build and run instructions](docs/BUILD.md), the
 For branch conventions, dependency setup, full validation and reviews pinned to
 an exact commit, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+For everyday use, start with the [manual quickstart](docs/MANUAL_QUICKSTART.md):
+`python3 scripts/lab.py --build build/launch-release --profile pl` launches an
+owned bench/supervisor session. Select `bare`, `linux`, `dma`, `smp`, `spi` or
+`i2c` for the existing ARM demos. Build/setup remains explicit.
+[Desktop diagnostics](docs/DESKTOP_DIAGNOSTICS.md) distinguish rendered frames
+from an actually usable window; [native Fedora setup](docs/NATIVE_FEDORA.md) is
+prepared but remains unverified on a genuine native host.
+
 `vzlab-plsim` runs real compiled SystemVerilog through a private model module, a
 SystemC clock/reset source, external combinational ROM, an external clocked flop,
 and an open-drain pin. It provides bounded runs, edge stepping, pause/resume,
@@ -159,3 +167,12 @@ PL-only97/97, optional UP/headless29/29 and13 actual-display/GDB workflows.
 [Results](docs/PHASE3C_RESULTS.md) bind272 source inputs, actual artifacts and
 retained attempts. PR11 remains unmerged for independent review; no later phase
 is started. See the contract for build/launch/GDB commands and functional limits.
+
+
+PR11 merged exact approved `c39a08be6250f6f3d5517721affb5dd6a4dc69ec` as
+`588f1994746fcd8d246ff4af300426ab3f3277fd`, identical tree/all272 implementation
+hashes. Independent focused audit and author full execution remain separate; no
+tests were rerun merely to merge. Earlier handoff paragraphs retain their original
+status. [Phase3D](docs/PHASE3D.md) adds the optional foreground launch/diagnostics
+workflow on `feat/lab-launch-workflow` in [PR12](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/12),
+which remains unmerged. Existing simulation ownership/time contracts are unchanged.

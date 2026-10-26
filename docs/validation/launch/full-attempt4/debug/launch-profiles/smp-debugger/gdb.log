@@ -1,0 +1,6 @@
+0xc0014ce8 in cpu_v7_do_idle ()
+pc             0xc0014ce8          0xc0014ce8 <cpu_v7_do_idle+8>
+cpsr           0x60000093          1610612883
+=> 0xc0014ce8 <cpu_v7_do_idle+8>:	bx	lr
+VZLAB_LINUX_GDB_HALTED {"nonce": "4c9a2cae585943428f907591ef39011d", "stopped": true, "connection": "remote", "pc": 3221310696, "cpsr": 1610612883, "instruction": {"addr": 3221310696, "asm": "bx\tlr", "length": 4}, "thread": 1, "cpu_count": 2, "contexts": [{"thread": 1, "ptid": [1, 1, 0], "name": null, "pc": 3221310696, "cpsr": 1610612883, "instruction": {"addr": 3221310696, "asm": "bx\tlr", "length": 4}, "stopped": true}, {"thread": 2, "ptid": [1, 2, 0], "name": null, "pc": 3221310696, "cpsr": 1610612883, "instruction": {"addr": 3221310696, "asm": "bx\tlr", "length": 4}, "stopped": true}]}
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

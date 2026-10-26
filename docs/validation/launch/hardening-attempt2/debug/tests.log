@@ -1,0 +1,572 @@
+$ ctest --test-dir /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug -j3 --output-on-failure --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/tests.xml
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug
+        Start  39: plugin.feedback
+        Start  40: plugin.feedback.devices-first
+        Start 229: spi.lifecycle
+  1/283 Test  #39: plugin.feedback ............................   Passed    0.01 sec
+        Start 258: i2c.lifecycle
+  2/283 Test  #40: plugin.feedback.devices-first ..............   Passed    0.01 sec
+        Start 192: smp.lifecycle
+  3/283 Test #192: smp.lifecycle ..............................   Passed   93.79 sec
+        Start 168: dma.lifecycle
+  4/283 Test #229: spi.lifecycle ..............................   Passed  123.29 sec
+        Start 202: uart.pressure
+  5/283 Test #258: i2c.lifecycle ..............................   Passed  127.09 sec
+        Start 149: linux.lifecycle
+  6/283 Test #149: linux.lifecycle ............................   Passed   41.84 sec
+        Start 203: uart.lifecycle
+  7/283 Test #202: uart.pressure ..............................   Passed   64.89 sec
+        Start 191: smp.gdb
+  8/283 Test #168: dma.lifecycle ..............................   Passed   94.50 sec
+        Start 169: dma.gdb
+  9/283 Test #203: uart.lifecycle .............................   Passed   31.85 sec
+        Start 201: uart.observer
+ 10/283 Test #169: dma.gdb ....................................   Passed   30.21 sec
+        Start 228: spi.gdb
+ 11/283 Test #191: smp.gdb ....................................   Passed   30.60 sec
+        Start 261: i2c.smp
+ 12/283 Test #201: uart.observer ..............................   Passed   29.16 sec
+        Start 148: linux.control-startup-rollback
+ 13/283 Test #228: spi.gdb ....................................   Passed   28.08 sec
+        Start 262: i2c.smp-gdb
+ 14/283 Test #261: i2c.smp ....................................   Passed   28.17 sec
+        Start 257: i2c.gdb
+ 15/283 Test #148: linux.control-startup-rollback .............   Passed   26.68 sec
+        Start 256: i2c.single
+ 16/283 Test #257: i2c.gdb ....................................   Passed   25.95 sec
+        Start 232: spi.smp
+ 17/283 Test #262: i2c.smp-gdb ................................   Passed   28.92 sec
+        Start 227: spi.single
+ 18/283 Test #256: i2c.single .................................   Passed   25.22 sec
+        Start 188: smp.linux
+ 19/283 Test #232: spi.smp ....................................   Passed   25.51 sec
+        Start 150: linux.gdb
+ 20/283 Test #227: spi.single .................................   Passed   22.98 sec
+        Start 166: dma.linux
+ 21/283 Test #188: smp.linux ..................................   Passed   17.20 sec
+        Start 173: dma.detect-production-premature
+ 22/283 Test #173: dma.detect-production-premature ............   Passed   15.93 sec
+        Start 231: spi.production-corrupt
+ 23/283 Test #166: dma.linux ..................................   Passed   18.60 sec
+        Start 260: i2c.production-corrupt
+ 24/283 Test #150: linux.gdb ..................................   Passed   19.16 sec
+        Start 174: dma.detect-production-corrupt
+ 25/283 Test #231: spi.production-corrupt .....................   Passed   14.98 sec
+        Start 193: smp.shutdown
+ 26/283 Test #260: i2c.production-corrupt .....................   Passed   15.33 sec
+        Start 190: smp.corrupt-handoff
+ 27/283 Test #174: dma.detect-production-corrupt ..............   Passed   15.51 sec
+        Start 207: uart.smp
+ 28/283 Test #193: smp.shutdown ...............................   Passed   14.94 sec
+        Start 121: arm.control-startup-rollback
+ 29/283 Test #207: uart.smp ...................................   Passed   13.19 sec
+        Start 189: smp.missing-secondary
+ 30/283 Test #190: smp.corrupt-handoff ........................   Passed   14.09 sec
+        Start 208: uart.smp-gdb
+ 31/283 Test #121: arm.control-startup-rollback ...............   Passed   10.44 sec
+        Start 146: linux.broken-irq
+ 32/283 Test #189: smp.missing-secondary ......................   Passed   10.00 sec
+        Start 199: uart.single
+ 33/283 Test #208: uart.smp-gdb ...............................   Passed    9.76 sec
+        Start 204: uart.gdb
+ 34/283 Test #146: linux.broken-irq ...........................   Passed    9.22 sec
+        Start 143: linux.gdb-premature-exit
+ 35/283 Test #204: uart.gdb ...................................   Passed    8.49 sec
+        Start 147: linux.control-ordering
+ 36/283 Test #199: uart.single ................................   Passed    8.85 sec
+        Start 145: linux.broken-mmio
+ 37/283 Test #147: linux.control-ordering .....................   Passed    8.49 sec
+        Start 209: uart.detect-corruption
+ 38/283 Test #143: linux.gdb-premature-exit ...................   Passed    8.82 sec
+        Start 144: linux.boot
+ 39/283 Test #145: linux.broken-mmio ..........................   Passed    8.27 sec
+        Start  87: vhdl.hardening.lifecycle
+ 40/283 Test  #87: vhdl.hardening.lifecycle ...................   Passed    4.18 sec
+        Start 198: smp.detect-no-release
+ 41/283 Test #198: smp.detect-no-release ......................   Passed    3.11 sec
+        Start 272: launch.peer-loss
+ 42/283 Test #209: uart.detect-corruption .....................   Passed    7.95 sec
+        Start 123: arm.paired-lifecycle
+ 43/283 Test #144: linux.boot .................................   Passed    8.01 sec
+        Start 178: dma.cancel-compiled
+ 44/283 Test #272: launch.peer-loss ...........................   Passed    1.68 sec
+        Start 267: i2c.vhdl-stretch
+ 45/283 Test #178: dma.cancel-compiled ........................   Passed    1.40 sec
+        Start 266: i2c.vhdl-high
+ 46/283 Test #123: arm.paired-lifecycle .......................   Passed    1.70 sec
+        Start 265: i2c.vhdl-edge
+ 47/283 Test #267: i2c.vhdl-stretch ...........................   Passed    1.36 sec
+        Start 268: i2c.vhdl-premature
+ 48/283 Test #266: i2c.vhdl-high ..............................   Passed    1.36 sec
+        Start  88: vhdl.hardening.provenance
+ 49/283 Test #265: i2c.vhdl-edge ..............................   Passed    1.30 sec
+        Start 270: launch.lifecycle
+ 50/283 Test #268: i2c.vhdl-premature .........................   Passed    1.32 sec
+        Start  72: vhdl.counter-debounce
+ 51/283 Test #270: launch.lifecycle ...........................   Passed    0.98 sec
+        Start 264: i2c.vhdl-native
+ 52/283 Test  #88: vhdl.hardening.provenance ..................   Passed    1.28 sec
+        Start 234: spi.public-boundary
+ 53/283 Test  #72: vhdl.counter-debounce ......................   Passed    0.97 sec
+        Start 137: arm.build-provenance
+ 54/283 Test #264: i2c.vhdl-native ............................   Passed    1.00 sec
+        Start  84: vhdl.diagnostics
+ 55/283 Test #234: spi.public-boundary ........................   Passed    0.81 sec
+        Start  75: vhdl.feedback
+ 56/283 Test #137: arm.build-provenance .......................   Passed    1.00 sec
+        Start 236: spi.detect-reviewed-capture
+ 57/283 Test  #75: vhdl.feedback ..............................   Passed    0.81 sec
+        Start 177: dma.cancel-native
+ 58/283 Test  #84: vhdl.diagnostics ...........................   Passed    0.91 sec
+        Start 273: launch.ownership
+ 59/283 Test #177: dma.cancel-native ..........................   Passed    0.71 sec
+        Start 211: spi.adapter-data
+ 60/283 Test #236: spi.detect-reviewed-capture ................   Passed    0.79 sec
+        Start  81: vhdl.detect.debounce
+ 61/283 Test #273: launch.ownership ...........................   Passed    0.71 sec
+        Start 171: dma.build-provenance
+ 62/283 Test #211: spi.adapter-data ...........................   Passed    0.65 sec
+        Start 255: i2c.public-boundary
+ 63/283 Test  #81: vhdl.detect.debounce .......................   Passed    0.67 sec
+        Start 235: spi.capture-quota
+ 64/283 Test #171: dma.build-provenance .......................   Passed    0.69 sec
+        Start 196: smp.build-provenance
+ 65/283 Test #255: i2c.public-boundary ........................   Passed    0.43 sec
+        Start  77: vhdl.detect.counter-step
+ 66/283 Test #235: spi.capture-quota ..........................   Passed    0.66 sec
+        Start 271: launch.supervisor-loss
+ 67/283 Test #196: smp.build-provenance .......................   Passed    0.64 sec
+        Start  78: vhdl.detect.combinational
+ 68/283 Test  #77: vhdl.detect.counter-step ...................   Passed    0.67 sec
+        Start 151: linux.build-provenance
+ 69/283 Test #271: launch.supervisor-loss .....................   Passed    0.64 sec
+        Start 108: bench.qualify
+ 70/283 Test  #78: vhdl.detect.combinational ..................   Passed    0.66 sec
+        Start 175: dma.fixture-complete-records
+ 71/283 Test #151: linux.build-provenance .....................   Passed    0.53 sec
+        Start  93: control.asan-disconnect-resume
+ 72/283 Test #108: bench.qualify ..............................   Passed    0.56 sec
+        Start  92: control.asan-disconnect-pause
+ 73/283 Test #175: dma.fixture-complete-records ...............   Passed    0.53 sec
+        Start  73: vhdl.initialization
+ 74/283 Test  #93: control.asan-disconnect-resume .............   Passed    0.51 sec
+        Start  91: control.disconnect-resume
+ 75/283 Test  #73: vhdl.initialization ........................   Passed    0.48 sec
+        Start  90: control.disconnect-pause
+ 76/283 Test  #92: control.asan-disconnect-pause ..............   Passed    0.51 sec
+        Start 225: spi.vhdl-corrupt
+ 77/283 Test  #91: control.disconnect-resume ..................   Passed    0.50 sec
+        Start 167: dma.managed
+ 78/283 Test #225: spi.vhdl-corrupt ...........................   Passed    0.49 sec
+        Start 122: arm.paired-firmware
+ 79/283 Test  #90: control.disconnect-pause ...................   Passed    0.50 sec
+        Start 224: spi.vhdl-edge
+ 80/283 Test #167: dma.managed ................................   Passed    0.44 sec
+        Start 226: spi.vhdl-premature
+ 81/283 Test #122: arm.paired-firmware ........................   Passed    0.47 sec
+        Start  79: vhdl.detect.open-drain
+ 82/283 Test #224: spi.vhdl-edge ..............................   Passed    0.52 sec
+        Start 275: launch.partial-start
+ 83/283 Test #226: spi.vhdl-premature .........................   Passed    0.56 sec
+        Start  74: vhdl.reset
+ 84/283 Test  #79: vhdl.detect.open-drain .....................   Passed    0.52 sec
+        Start  82: vhdl.detect.initialization
+ 85/283 Test #275: launch.partial-start .......................   Passed    0.50 sec
+        Start  76: vhdl.open-drain
+ 86/283 Test  #74: vhdl.reset .................................   Passed    0.63 sec
+        Start  80: vhdl.detect.reset
+ 87/283 Test  #82: vhdl.detect.initialization .................   Passed    0.67 sec
+        Start  83: vhdl.detect.reference-unknown
+ 88/283 Test  #76: vhdl.open-drain ............................   Passed    0.70 sec
+        Start 276: launch.parent-death
+ 89/283 Test  #80: vhdl.detect.reset ..........................   Passed    0.61 sec
+        Start 269: launch.preflight
+ 90/283 Test  #83: vhdl.detect.reference-unknown ..............   Passed    0.51 sec
+        Start 223: spi.vhdl-native
+ 91/283 Test #276: launch.parent-death ........................   Passed    0.55 sec
+        Start 163: dma.vhdl-corrupt
+ 92/283 Test #269: launch.preflight ...........................   Passed    0.48 sec
+        Start 274: launch.cancel
+ 93/283 Test #223: spi.vhdl-native ............................   Passed    0.46 sec
+        Start 238: i2c.adapter-data
+ 94/283 Test #163: dma.vhdl-corrupt ...........................   Passed    0.46 sec
+        Start  86: vhdl.contention
+ 95/283 Test #274: launch.cancel ..............................   Passed    0.39 sec
+        Start 161: dma.vhdl-native
+ 96/283 Test #238: i2c.adapter-data ...........................   Passed    0.32 sec
+        Start 162: dma.vhdl-premature
+ 97/283 Test  #86: vhdl.contention ............................   Passed    0.40 sec
+        Start 279: launch.command-timeout
+ 98/283 Test #161: dma.vhdl-native ............................   Passed    0.39 sec
+        Start 197: smp.psci-probe
+ 99/283 Test #162: dma.vhdl-premature .........................   Passed    0.40 sec
+        Start 124: arm.paired-gdb
+100/283 Test #197: smp.psci-probe .............................   Passed    0.22 sec
+        Start 212: spi.adapter-framing
+101/283 Test #279: launch.command-timeout .....................   Passed    0.35 sec
+        Start 242: i2c.adapter-cancel
+102/283 Test #124: arm.paired-gdb .............................   Passed    0.33 sec
+        Start 243: i2c.adapter-reset
+103/283 Test #242: i2c.adapter-cancel .........................   Passed    0.29 sec
+        Start 278: launch.report-identity
+104/283 Test #212: spi.adapter-framing ........................   Passed    0.32 sec
+        Start 194: smp.gdb-count
+105/283 Test #243: i2c.adapter-reset ..........................   Passed    0.30 sec
+        Start 283: launch.report-io
+106/283 Test #278: launch.report-identity .....................   Passed    0.30 sec
+        Start 120: arm.control-ordering
+107/283 Test #194: smp.gdb-count ..............................   Passed    0.30 sec
+        Start 130: arm.detect-broken
+108/283 Test #130: arm.detect-broken ..........................   Passed    0.19 sec
+        Start  67: plugin.external-c11
+109/283 Test #120: arm.control-ordering .......................   Passed    0.24 sec
+        Start 176: dma.resource-observation
+110/283 Test  #67: plugin.external-c11 ........................   Passed    0.09 sec
+        Start 142: linux.gdb-unavailable
+111/283 Test #176: dma.resource-observation ...................   Passed    0.21 sec
+        Start 129: arm.peripheral
+112/283 Test #142: linux.gdb-unavailable ......................   Passed    0.21 sec
+        Start 240: i2c.adapter-stuck
+113/283 Test #129: arm.peripheral .............................   Passed    0.20 sec
+        Start 119: ipc.build-provenance
+114/283 Test #240: i2c.adapter-stuck ..........................   Passed    0.16 sec
+        Start 200: uart.bare
+115/283 Test #200: uart.bare ..................................   Passed    0.15 sec
+        Start 253: i2c.adapter-contention
+116/283 Test #119: ipc.build-provenance .......................   Passed    0.18 sec
+        Start  98: ipc.responsive
+117/283 Test #253: i2c.adapter-contention .....................   Passed    0.14 sec
+        Start 241: i2c.adapter-unknown
+118/283 Test  #98: ipc.responsive .............................   Passed    0.14 sec
+        Start 109: bench.detect-broken
+119/283 Test #241: i2c.adapter-unknown ........................   Passed    0.13 sec
+        Start 277: launch.logs
+120/283 Test #109: bench.detect-broken ........................   Passed    0.13 sec
+        Start 105: ipc.cycles
+121/283 Test #277: launch.logs ................................   Passed    0.11 sec
+        Start 126: arm.boot
+122/283 Test #105: ipc.cycles .................................   Passed    0.11 sec
+        Start  68: plugin.provenance
+123/283 Test  #68: plugin.provenance ..........................   Passed    0.09 sec
+        Start 248: i2c.adapter-bounds
+124/283 Test #126: arm.boot ...................................   Passed    0.12 sec
+        Start 205: uart.disabled
+125/283 Test #248: i2c.adapter-bounds .........................   Passed    0.08 sec
+        Start 230: spi.startup
+126/283 Test #205: uart.disabled ..............................   Passed    0.08 sec
+        Start 246: i2c.adapter-pause
+127/283 Test #230: spi.startup ................................   Passed    0.07 sec
+        Start 195: smp.startup-count
+128/283 Test #246: i2c.adapter-pause ..........................   Passed    0.08 sec
+        Start 263: i2c.build-provenance
+129/283 Test #195: smp.startup-count ..........................   Passed    0.08 sec
+        Start  66: plugin.symbols-and-order
+130/283 Test #283: launch.report-io ...........................   Passed    1.67 sec
+        Start 259: i2c.startup
+131/283 Test #263: i2c.build-provenance .......................   Passed    0.08 sec
+        Start 128: arm.boot-no-release
+132/283 Test  #66: plugin.symbols-and-order ...................   Passed    0.07 sec
+        Start 233: spi.build-provenance
+133/283 Test #259: i2c.startup ................................   Passed    0.08 sec
+        Start 206: uart.startup
+134/283 Test #128: arm.boot-no-release ........................   Passed    0.07 sec
+        Start 247: i2c.adapter-incomplete
+135/283 Test #233: spi.build-provenance .......................   Passed    0.08 sec
+        Start 239: i2c.adapter-nack
+136/283 Test #206: uart.startup ...............................   Passed    0.07 sec
+        Start 141: linux.console-generation-reset
+137/283 Test #247: i2c.adapter-incomplete .....................   Passed    0.07 sec
+        Start 245: i2c.adapter-stretch-cancel
+138/283 Test #239: i2c.adapter-nack ...........................   Passed    0.07 sec
+        Start 244: i2c.adapter-access
+139/283 Test #245: i2c.adapter-stretch-cancel .................   Passed    0.07 sec
+        Start 127: arm.boot-bad-clock
+140/283 Test #141: linux.console-generation-reset .............   Passed    0.08 sec
+        Start 210: uart.build-provenance
+141/283 Test #244: i2c.adapter-access .........................   Passed    0.07 sec
+        Start  89: vhdl.hardening.timing
+142/283 Test #210: uart.build-provenance ......................   Passed    0.06 sec
+        Start 237: spi.capture-policy
+143/283 Test #127: arm.boot-bad-clock .........................   Passed    0.07 sec
+        Start 216: spi.adapter-unknown
+144/283 Test #237: spi.capture-policy .........................   Passed    0.06 sec
+        Start 172: dma.endpoint-backpressure
+145/283 Test  #89: vhdl.hardening.timing ......................   Passed    0.08 sec
+        Start 282: launch.pidfd-cleanup
+146/283 Test #216: spi.adapter-unknown ........................   Passed    0.07 sec
+        Start 213: spi.adapter-cancel
+147/283 Test #172: dma.endpoint-backpressure ..................   Passed    0.05 sec
+        Start 215: spi.adapter-contention
+148/283 Test #213: spi.adapter-cancel .........................   Passed    0.05 sec
+        Start 214: spi.adapter-reset
+149/283 Test #282: launch.pidfd-cleanup .......................   Passed    0.08 sec
+        Start 218: spi.adapter-access
+150/283 Test #215: spi.adapter-contention .....................   Passed    0.05 sec
+        Start 118: bench.process-link-boundary
+151/283 Test #214: spi.adapter-reset ..........................   Passed    0.06 sec
+        Start 280: launch.display-diagnostics
+152/283 Test #218: spi.adapter-access .........................   Passed    0.06 sec
+        Start 114: uart.detect-host-corrupt
+153/283 Test #118: bench.process-link-boundary ................   Passed    0.04 sec
+        Start 100: ipc.slow-reader
+154/283 Test #280: launch.display-diagnostics .................   Passed    0.04 sec
+        Start  29: integration.model-symbols
+155/283 Test #114: uart.detect-host-corrupt ...................   Passed    0.04 sec
+        Start 106: ipc.disconnect
+156/283 Test #100: ipc.slow-reader ............................   Passed    0.04 sec
+        Start  28: integration.trace-and-construction-order
+157/283 Test  #29: integration.model-symbols ..................   Passed    0.03 sec
+        Start  99: ipc.pressure
+158/283 Test #106: ipc.disconnect .............................   Passed    0.03 sec
+        Start  30: integration.console
+159/283 Test  #28: integration.trace-and-construction-order ...   Passed    0.03 sec
+        Start 101: ipc.failure-restart
+160/283 Test  #99: ipc.pressure ...............................   Passed    0.03 sec
+        Start 249: i2c.detect-edge
+161/283 Test  #30: integration.console ........................   Passed    0.03 sec
+        Start  24: safety.oscillation
+162/283 Test #249: i2c.detect-edge ............................   Passed    0.02 sec
+        Start 103: ipc.startup-failure
+163/283 Test #101: ipc.failure-restart ........................   Passed    0.03 sec
+        Start 254: i2c.detect-device
+164/283 Test  #24: safety.oscillation .........................   Passed    0.03 sec
+        Start 165: dma.detect-bypass
+165/283 Test #103: ipc.startup-failure ........................   Passed    0.03 sec
+        Start  97: ipc.ack-pressure
+166/283 Test #254: i2c.detect-device ..........................   Passed    0.03 sec
+        Start  64: plugin.detect.bad-rom
+167/283 Test #165: dma.detect-bypass ..........................   Passed    0.02 sec
+        Start 221: spi.detect-premature
+168/283 Test  #64: plugin.detect.bad-rom ......................   Passed    0.02 sec
+        Start 250: i2c.detect-high
+169/283 Test  #97: ipc.ack-pressure ...........................   Passed    0.03 sec
+        Start 159: dma.detect-premature
+170/283 Test #221: spi.detect-premature .......................   Passed    0.03 sec
+        Start 252: i2c.detect-premature
+171/283 Test #250: i2c.detect-high ............................   Passed    0.02 sec
+172/283 Test #159: dma.detect-premature .......................   Passed    0.02 sec
+        Start 220: spi.detect-corrupt
+        Start 251: i2c.detect-stretch
+173/283 Test #252: i2c.detect-premature .......................   Passed    0.02 sec
+        Start 136: arm.detect-upstream-reset-hang
+174/283 Test #251: i2c.detect-stretch .........................   Passed    0.02 sec
+        Start 219: spi.detect-edge
+175/283 Test #220: spi.detect-corrupt .........................   Passed    0.03 sec
+        Start 222: spi.detect-device
+176/283 Test #136: arm.detect-upstream-reset-hang .............   Passed    0.02 sec
+        Start 104: ipc.supervisor-exit-order
+177/283 Test #219: spi.detect-edge ............................   Passed    0.02 sec
+        Start 102: ipc.fault-cleanup
+178/283 Test #222: spi.detect-device ..........................   Passed    0.02 sec
+        Start 160: dma.detect-corrupt
+179/283 Test #104: ipc.supervisor-exit-order ..................   Passed    0.02 sec
+        Start 107: ipc.detect-broken-ownership
+180/283 Test #160: dma.detect-corrupt .........................   Passed    0.02 sec
+        Start  65: plugin.detect.bad-od
+181/283 Test #102: ipc.fault-cleanup ..........................   Passed    0.03 sec
+        Start   8: semantic.pause-before-reset
+182/283 Test #107: ipc.detect-broken-ownership ................   Passed    0.02 sec
+        Start   7: semantic.pause
+183/283 Test  #65: plugin.detect.bad-od .......................   Passed    0.02 sec
+        Start  20: sensitivity.one-eval
+184/283 Test   #8: semantic.pause-before-reset ................   Passed    0.02 sec
+        Start  23: sensitivity.missing-async-reset
+185/283 Test   #7: semantic.pause .............................   Passed    0.02 sec
+        Start  27: safety.contention
+186/283 Test  #20: sensitivity.one-eval .......................   Passed    0.02 sec
+        Start  21: sensitivity.clock-skew
+187/283 Test  #23: sensitivity.missing-async-reset ............   Passed    0.02 sec
+        Start  26: safety.unknown-z
+188/283 Test  #27: safety.contention ..........................   Passed    0.02 sec
+        Start  25: safety.unknown-x
+189/283 Test  #26: safety.unknown-z ...........................   Passed    0.02 sec
+        Start 115: uart.detect-stale-control
+190/283 Test  #21: sensitivity.clock-skew .....................   Passed    0.03 sec
+        Start  22: sensitivity.pre-edge
+191/283 Test  #25: safety.unknown-x ...........................   Passed    0.02 sec
+        Start 117: bench.launch-report-null-c-strings
+192/283 Test #117: bench.launch-report-null-c-strings .........   Passed    0.00 sec
+        Start  85: vhdl.comparator-rules
+193/283 Test #115: uart.detect-stale-control ..................   Passed    0.02 sec
+        Start 152: dma.adapter-copy
+194/283 Test  #22: sensitivity.pre-edge .......................   Passed    0.02 sec
+        Start 110: uart.transport-binary
+195/283 Test  #85: vhdl.comparator-rules ......................   Passed    0.02 sec
+        Start 138: linux.console-burst
+196/283 Test #152: dma.adapter-copy ...........................   Passed    0.02 sec
+        Start  94: ipc.atomic
+197/283 Test #110: uart.transport-binary ......................   Passed    0.02 sec
+        Start 281: launch.spawn-rollback
+198/283 Test #138: linux.console-burst ........................   Passed    0.02 sec
+        Start 111: uart.transport-capacity
+199/283 Test #111: uart.transport-capacity ....................   Passed    0.00 sec
+        Start  16: semantic.feedback.devices-first
+200/283 Test  #94: ipc.atomic .................................   Passed    0.02 sec
+        Start   4: semantic.feedback
+201/283 Test  #16: semantic.feedback.devices-first ............   Passed    0.01 sec
+        Start  63: plugin.timer-retirement-full
+202/283 Test   #4: semantic.feedback ..........................   Passed    0.01 sec
+        Start 139: linux.console-split-markers
+203/283 Test  #63: plugin.timer-retirement-full ...............   Passed    0.01 sec
+        Start  71: plugin.demo
+204/283 Test #139: linux.console-split-markers ................   Passed    0.00 sec
+        Start 180: dma.cancel-adapter-read-coincident
+205/283 Test  #71: plugin.demo ................................   Passed    0.00 sec
+        Start  62: plugin.timer-retirement-zero
+206/283 Test #180: dma.cancel-adapter-read-coincident .........   Passed    0.00 sec
+        Start  61: plugin.timer-retirement
+207/283 Test  #62: plugin.timer-retirement-zero ...............   Passed    0.01 sec
+        Start 153: dma.adapter-range
+208/283 Test  #61: plugin.timer-retirement ....................   Passed    0.00 sec
+        Start 125: arm.access
+209/283 Test #281: launch.spawn-rollback ......................   Passed    0.04 sec
+        Start 182: dma.cancel-adapter-write-before
+210/283 Test #153: dma.adapter-range ..........................   Passed    0.00 sec
+        Start  57: plugin.timers
+211/283 Test #125: arm.access .................................   Passed    0.00 sec
+        Start 131: arm.bridge-reset-AW
+212/283 Test #182: dma.cancel-adapter-write-before ............   Passed    0.00 sec
+        Start 186: dma.cancel-adapter-final-coincident
+213/283 Test  #57: plugin.timers ..............................   Passed    0.00 sec
+        Start 187: dma.cancel-adapter-final-after
+214/283 Test #131: arm.bridge-reset-AW ........................   Passed    0.00 sec
+        Start  10: semantic.reset-postedge
+215/283 Test #186: dma.cancel-adapter-final-coincident ........   Passed    0.00 sec
+        Start 156: dma.adapter-cancel
+216/283 Test #187: dma.cancel-adapter-final-after .............   Passed    0.00 sec
+        Start 179: dma.cancel-adapter-read-before
+217/283 Test  #10: semantic.reset-postedge ....................   Passed    0.00 sec
+        Start 184: dma.cancel-adapter-write-after
+218/283 Test #156: dma.adapter-cancel .........................   Passed    0.00 sec
+        Start 164: dma.adapter-forbidden
+219/283 Test #179: dma.cancel-adapter-read-before .............   Passed    0.00 sec
+        Start   2: semantic.resolution
+220/283 Test #184: dma.cancel-adapter-write-after .............   Passed    0.00 sec
+        Start   9: semantic.reset
+221/283 Test #164: dma.adapter-forbidden ......................   Passed    0.00 sec
+        Start 183: dma.cancel-adapter-write-coincident
+222/283 Test   #2: semantic.resolution ........................   Passed    0.00 sec
+        Start 181: dma.cancel-adapter-read-after
+223/283 Test   #9: semantic.reset .............................   Passed    0.00 sec
+        Start 157: dma.adapter-reset-read
+224/283 Test #183: dma.cancel-adapter-write-coincident ........   Passed    0.00 sec
+        Start 155: dma.adapter-error-read
+225/283 Test #181: dma.cancel-adapter-read-after ..............   Passed    0.00 sec
+        Start 217: spi.adapter-release
+226/283 Test #157: dma.adapter-reset-read .....................   Passed    0.00 sec
+        Start 158: dma.adapter-reset-write
+227/283 Test #155: dma.adapter-error-read .....................   Passed    0.00 sec
+        Start  37: plugin.owner-thread
+228/283 Test #217: spi.adapter-release ........................   Passed    0.00 sec
+        Start 154: dma.adapter-error
+229/283 Test #158: dma.adapter-reset-write ....................   Passed    0.00 sec
+        Start  38: plugin.cold
+230/283 Test  #37: plugin.owner-thread ........................   Passed    0.00 sec
+        Start  95: ipc.ownership
+231/283 Test #154: dma.adapter-error ..........................   Passed    0.00 sec
+        Start  34: plugin.rollback
+232/283 Test  #38: plugin.cold ................................   Passed    0.00 sec
+        Start  43: plugin.stale-events
+233/283 Test  #95: ipc.ownership ..............................   Passed    0.00 sec
+        Start  42: plugin.pause
+234/283 Test  #34: plugin.rollback ............................   Passed    0.00 sec
+        Start  41: plugin.open-drain
+235/283 Test  #43: plugin.stale-events ........................   Passed    0.00 sec
+        Start 185: dma.cancel-adapter-final-before
+236/283 Test  #42: plugin.pause ...............................   Passed    0.00 sec
+        Start  33: plugin.create-failure
+237/283 Test  #41: plugin.open-drain ..........................   Passed    0.00 sec
+        Start  54: plugin.capacity
+238/283 Test  #33: plugin.create-failure ......................   Passed    0.00 sec
+239/283 Test #185: dma.cancel-adapter-final-before ............   Passed    0.00 sec
+        Start  44: plugin.dispatch-failure
+        Start 116: bench.input-backpressure
+240/283 Test  #54: plugin.capacity ............................   Passed    0.00 sec
+        Start  31: plugin.loader
+241/283 Test #116: bench.input-backpressure ...................   Passed    0.00 sec
+242/283 Test  #44: plugin.dispatch-failure ....................   Passed    0.00 sec
+        Start  46: plugin.fail-start
+        Start  32: plugin.negotiation
+243/283 Test  #31: plugin.loader ..............................   Passed    0.00 sec
+        Start  58: plugin.postedge
+244/283 Test  #46: plugin.fail-start ..........................   Passed    0.00 sec
+        Start 113: uart.transport-display
+245/283 Test  #32: plugin.negotiation .........................   Passed    0.00 sec
+        Start  15: semantic.invalid-control
+246/283 Test  #58: plugin.postedge ............................   Passed    0.00 sec
+        Start  60: plugin.dynamic-zero
+247/283 Test #113: uart.transport-display .....................   Passed    0.00 sec
+        Start   5: semantic.coincident
+248/283 Test  #15: semantic.invalid-control ...................   Passed    0.00 sec
+        Start  14: semantic.owner-thread
+249/283 Test  #60: plugin.dynamic-zero ........................   Passed    0.00 sec
+        Start 132: arm.bridge-reset-W
+250/283 Test   #5: semantic.coincident ........................   Passed    0.00 sec
+        Start  50: plugin.contention
+251/283 Test  #14: semantic.owner-thread ......................   Passed    0.00 sec
+        Start  53: plugin.reads
+252/283 Test #132: arm.bridge-reset-W .........................   Passed    0.00 sec
+        Start   3: semantic.handles
+253/283 Test  #50: plugin.contention ..........................   Passed    0.00 sec
+        Start  47: plugin.stop-failure
+254/283 Test  #53: plugin.reads ...............................   Passed    0.00 sec
+        Start  12: semantic.quiet
+255/283 Test   #3: semantic.handles ...........................   Passed    0.00 sec
+        Start  52: plugin.batch
+256/283 Test  #47: plugin.stop-failure ........................   Passed    0.00 sec
+        Start  55: plugin.timer-limit
+257/283 Test  #12: semantic.quiet .............................   Passed    0.00 sec
+        Start  11: semantic.open-drain
+258/283 Test  #52: plugin.batch ...............................   Passed    0.00 sec
+        Start  51: plugin.oscillate
+259/283 Test  #55: plugin.timer-limit .........................   Passed    0.00 sec
+        Start   1: semantic.logic
+260/283 Test  #11: semantic.open-drain ........................   Passed    0.00 sec
+        Start  48: plugin.unknown
+261/283 Test  #51: plugin.oscillate ...........................   Passed    0.00 sec
+        Start  45: plugin.fail-reset
+262/283 Test   #1: semantic.logic .............................   Passed    0.00 sec
+        Start  56: plugin.publication-limit
+263/283 Test  #48: plugin.unknown .............................   Passed    0.00 sec
+        Start 133: arm.bridge-reset-B
+264/283 Test  #45: plugin.fail-reset ..........................   Passed    0.00 sec
+        Start  35: plugin.handles
+265/283 Test  #56: plugin.publication-limit ...................   Passed    0.00 sec
+        Start  36: plugin.owner
+266/283 Test #133: arm.bridge-reset-B .........................   Passed    0.00 sec
+        Start   6: semantic.endpoint
+267/283 Test  #35: plugin.handles .............................   Passed    0.00 sec
+        Start  17: semantic.coincident.devices-first
+268/283 Test  #36: plugin.owner ...............................   Passed    0.00 sec
+        Start  59: plugin.dynamic-timer
+269/283 Test   #6: semantic.endpoint ..........................   Passed    0.00 sec
+        Start  19: semantic.open-drain.devices-first
+270/283 Test  #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+        Start 134: arm.bridge-reset-AR
+271/283 Test  #59: plugin.dynamic-timer .......................   Passed    0.00 sec
+        Start  18: semantic.reset.devices-first
+272/283 Test  #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+        Start 140: linux.console-sticky
+273/283 Test #134: arm.bridge-reset-AR ........................   Passed    0.00 sec
+        Start  49: plugin.released
+274/283 Test  #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+        Start  96: ipc.malformed
+275/283 Test #140: linux.console-sticky .......................   Passed    0.00 sec
+        Start 135: arm.bridge-reset-R
+276/283 Test  #49: plugin.released ............................   Passed    0.00 sec
+        Start  13: semantic.fault-sticky
+277/283 Test  #96: ipc.malformed ..............................   Passed    0.00 sec
+        Start  70: plugin.abi-cxx20
+278/283 Test #135: arm.bridge-reset-R .........................   Passed    0.00 sec
+        Start 112: uart.transport-lifecycle
+279/283 Test  #70: plugin.abi-cxx20 ...........................   Passed    0.00 sec
+        Start 170: dma.range-boundaries
+280/283 Test  #13: semantic.fault-sticky ......................   Passed    0.00 sec
+        Start  69: plugin.abi-c11
+281/283 Test #112: uart.transport-lifecycle ...................   Passed    0.00 sec
+282/283 Test #170: dma.range-boundaries .......................   Passed    0.00 sec
+283/283 Test  #69: plugin.abi-c11 .............................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 283
+
+Total Test time (real) = 397.94 sec

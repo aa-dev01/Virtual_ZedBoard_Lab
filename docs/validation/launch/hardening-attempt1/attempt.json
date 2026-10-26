@@ -1,0 +1,11 @@
+{
+  "status": "initial-focused-build-blocked-by-path-wrapper;focused-debug-and-ubsan-passed",
+  "reviewed_head": "58a19528947f3bd69bb704ccacdcc62cc0d03b65",
+  "failed_command": "cmake --build build/launch-debug --target vzlabctl vzlab-bench-report -j4",
+  "failed_reason": "CMake verify-only resolved arm-none-eabi-gcc through /usr/lib64/ccache to /usr/bin/ccache, which differs from the compiler path recorded in the pinned ARM receipt. The actual /usr/bin compiler/tool binaries and hashes match the receipt.",
+  "recovered_command": "env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin cmake --build build/launch-debug --target vzlab-bench-report vzlabctl -j4",
+  "recovery": "The restricted PATH resolves the recorded /usr/bin/arm-none-eabi-gcc; no dependency bootstrap/download or receipt rewrite was performed.",
+  "debug_focused": "docs/validation/launch/hardening-attempt1/debug-focused.xml: 4/4 passed",
+  "ubsan_focused": "docs/validation/launch/hardening-attempt1/ubsan-focused.xml: 4/4 passed",
+  "review_sensitivity": "docs/validation/launch/hardening-attempt1/sensitivity.json: both reviewed defects fail their specific probes."
+}

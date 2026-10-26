@@ -1,0 +1,65 @@
+{
+  "command_count": 3,
+  "commands_dropped": 0,
+  "guest_failures": [],
+  "schema": 1,
+  "run_id": "ba1298335f7e",
+  "profile": "pl",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+  "launcher_pid": 45056,
+  "launcher_start": "585458",
+  "runtime": "/tmp/vzlab-launch-xtnmc6bn",
+  "socket": "/tmp/vzlab-launch-xtnmc6bn/control",
+  "phase": "active",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "supervisor",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-xtnmc6bn/control",
+        "serve"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-xtnmc6bn/control",
+        "status"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-xtnmc6bn/control",
+        "resume"
+      ]
+    }
+  ],
+  "children": {
+    "supervisor": {
+      "pid": 45118,
+      "pgid": 45118
+    }
+  },
+  "cleanup": {},
+  "snapshot": {
+    "generation": 799802490410327987,
+    "reply_status": 0,
+    "boundary": 1,
+    "state": 1,
+    "time_ps": 0,
+    "worker_pid": 45120,
+    "qemu_pid": 0,
+    "mode": 0,
+    "cpus": 0,
+    "uart_endpoint": "",
+    "diagnostic": ""
+  },
+  "initial_resume_outcome": "generation=799802490410327987 request=1 command=2 status=0 time_ps=0 boundary=1 extra=0\nsnapshot state=2 time_ps=0 pid=45120 mode=0 cpus=0 qemu_pid=0 telemetry=0 dropped=1\nuart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0\nsignal=0 bits=0 x=0 z=0\nsignal=1 bits=0 x=0 z=0\nsignal=2 bits=7 x=0 z=0\nsignal=3 bits=0 x=0 z=0\nsignal=4 bits=0 x=0 z=0\nsignal=5 bits=0 x=0 z=0\nsignal=6 bits=1 x=0 z=0\nsignal=7 bits=0 x=0 z=0\nsignal=8 bits=162 x=0 z=0\nsignal=9 bits=0 x=0 z=0\nsignal=10 bits=0 x=0 z=0\nsignal=11 bits=0 x=0 z=0\nsignal=12 bits=1 x=0 z=0\nsignal=13 bits=0 x=0 z=0\nsignal=14 bits=0 x=0 z=1\nsignal=15 bits=0 x=0 z=0\nsignal=16 bits=0 x=0 z=0\nsignal=17 bits=0 x=0 z=0\nsignal=18 bits=0 x=0 z=0\nsignal=19 bits=63 x=0 z=0\nsignal=20 bits=63 x=0 z=0\n"
+}

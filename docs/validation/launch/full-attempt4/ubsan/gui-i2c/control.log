@@ -1,0 +1,28 @@
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl --socket /tmp/vzlinux-mcv292wv/control status
+generation=555380838814882781 request=1 command=5 status=0 time_ps=24954280000 boundary=135493 extra=0
+snapshot state=2 time_ps=24954280000 pid=121984 mode=1 cpus=1 qemu_pid=121980 telemetry=0 dropped=1
+uart availability=1 epoch=555380838814882781 endpoint=/tmp/vzarm-BmNpph/uart input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=3460 output_forwarded=3460 output_pending=0 output_dropped=0
+signal=0 bits=1 x=0 z=0
+signal=1 bits=1 x=0 z=0
+signal=2 bits=0 x=0 z=0
+signal=3 bits=0 x=0 z=0
+signal=4 bits=0 x=0 z=0
+signal=5 bits=0 x=0 z=0
+signal=6 bits=0 x=0 z=0
+signal=7 bits=2495381 x=0 z=0
+signal=8 bits=17 x=0 z=0
+signal=9 bits=132 x=0 z=0
+signal=10 bits=0 x=0 z=0
+signal=11 bits=1 x=0 z=0
+signal=12 bits=0 x=0 z=0
+signal=13 bits=0 x=0 z=0
+signal=14 bits=0 x=0 z=0
+signal=15 bits=0 x=0 z=0
+signal=16 bits=1 x=0 z=0
+signal=17 bits=0 x=0 z=0
+signal=18 bits=1 x=0 z=0
+signal=19 bits=0 x=0 z=0
+signal=20 bits=0 x=0 z=0
+diagnostic: VZLAB PASS LINUX-UIO {"result":"PASS","i2c":1,"registers":32,"write_frames":3,"address":82}
+$ /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl --socket /tmp/vzlinux-mcv292wv/control stop
+generation=1658762058345535177 request=1 command=0 status=0 time_ps=13001 boundary=2 extra=1658762058345535177

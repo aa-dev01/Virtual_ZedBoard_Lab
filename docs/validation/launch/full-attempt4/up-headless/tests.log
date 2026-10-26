@@ -1,0 +1,92 @@
+$ ctest --test-dir /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless -j3 -R ^(i2c|launch)\. --output-on-failure --output-junit /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/full-attempt4/up-headless/tests.xml
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless
+      Start 150: i2c.adapter-data
+      Start 151: i2c.adapter-nack
+      Start 152: i2c.adapter-stuck
+ 1/43 Test #151: i2c.adapter-nack .................   Passed    0.07 sec
+      Start 153: i2c.adapter-unknown
+ 2/43 Test #152: i2c.adapter-stuck ................   Passed    0.15 sec
+      Start 154: i2c.adapter-cancel
+ 3/43 Test #153: i2c.adapter-unknown ..............   Passed    0.13 sec
+      Start 155: i2c.adapter-reset
+ 4/43 Test #150: i2c.adapter-data .................   Passed    0.29 sec
+      Start 156: i2c.adapter-access
+ 5/43 Test #156: i2c.adapter-access ...............   Passed    0.07 sec
+      Start 157: i2c.adapter-stretch-cancel
+ 6/43 Test #154: i2c.adapter-cancel ...............   Passed    0.26 sec
+      Start 158: i2c.adapter-pause
+ 7/43 Test #157: i2c.adapter-stretch-cancel .......   Passed    0.07 sec
+      Start 159: i2c.adapter-incomplete
+ 8/43 Test #155: i2c.adapter-reset ................   Passed    0.26 sec
+      Start 160: i2c.adapter-bounds
+ 9/43 Test #159: i2c.adapter-incomplete ...........   Passed    0.07 sec
+      Start 161: i2c.detect-edge
+10/43 Test #158: i2c.adapter-pause ................   Passed    0.08 sec
+      Start 162: i2c.detect-high
+11/43 Test #161: i2c.detect-edge ..................   Passed    0.03 sec
+      Start 163: i2c.detect-stretch
+12/43 Test #162: i2c.detect-high ..................   Passed    0.02 sec
+      Start 164: i2c.detect-premature
+13/43 Test #160: i2c.adapter-bounds ...............   Passed    0.08 sec
+      Start 165: i2c.adapter-contention
+14/43 Test #163: i2c.detect-stretch ...............   Passed    0.02 sec
+      Start 166: i2c.detect-device
+15/43 Test #164: i2c.detect-premature .............   Passed    0.02 sec
+      Start 167: i2c.public-boundary
+16/43 Test #166: i2c.detect-device ................   Passed    0.03 sec
+      Start 168: i2c.single
+17/43 Test #165: i2c.adapter-contention ...........   Passed    0.13 sec
+      Start 169: i2c.gdb
+18/43 Test #167: i2c.public-boundary ..............   Passed    0.65 sec
+      Start 170: i2c.lifecycle
+19/43 Test #168: i2c.single .......................   Passed   23.84 sec
+      Start 171: i2c.startup
+20/43 Test #171: i2c.startup ......................   Passed    0.11 sec
+      Start 172: i2c.production-corrupt
+21/43 Test #169: i2c.gdb ..........................   Passed   24.85 sec
+      Start 173: i2c.build-provenance
+22/43 Test #173: i2c.build-provenance .............   Passed    0.07 sec
+      Start 174: i2c.vhdl-native
+23/43 Test #174: i2c.vhdl-native ..................   Passed    0.96 sec
+      Start 175: i2c.vhdl-edge
+24/43 Test #175: i2c.vhdl-edge ....................   Passed    1.51 sec
+      Start 176: i2c.vhdl-high
+25/43 Test #176: i2c.vhdl-high ....................   Passed    1.35 sec
+      Start 177: i2c.vhdl-stretch
+26/43 Test #177: i2c.vhdl-stretch .................   Passed    1.42 sec
+      Start 178: i2c.vhdl-premature
+27/43 Test #178: i2c.vhdl-premature ...............   Passed    1.34 sec
+      Start 179: launch.preflight
+28/43 Test #179: launch.preflight .................   Passed    0.44 sec
+      Start 180: launch.lifecycle
+29/43 Test #180: launch.lifecycle .................   Passed    1.00 sec
+      Start 181: launch.supervisor-loss
+30/43 Test #181: launch.supervisor-loss ...........   Passed    0.54 sec
+      Start 182: launch.peer-loss
+31/43 Test #182: launch.peer-loss .................   Passed    1.68 sec
+      Start 183: launch.ownership
+32/43 Test #172: i2c.production-corrupt ...........   Passed   11.61 sec
+      Start 184: launch.cancel
+33/43 Test #184: launch.cancel ....................   Passed    0.37 sec
+      Start 185: launch.partial-start
+34/43 Test #183: launch.ownership .................   Passed    0.76 sec
+      Start 186: launch.parent-death
+35/43 Test #185: launch.partial-start .............   Passed    0.46 sec
+      Start 187: launch.logs
+36/43 Test #186: launch.parent-death ..............   Passed    0.47 sec
+      Start 188: launch.report-identity
+37/43 Test #187: launch.logs ......................   Passed    0.11 sec
+      Start 189: launch.command-timeout
+38/43 Test #188: launch.report-identity ...........   Passed    0.28 sec
+      Start 190: launch.display-diagnostics
+39/43 Test #190: launch.display-diagnostics .......   Passed    0.04 sec
+      Start 191: launch.spawn-rollback
+40/43 Test #189: launch.command-timeout ...........   Passed    0.34 sec
+      Start 192: launch.report-io
+41/43 Test #191: launch.spawn-rollback ............   Passed    0.04 sec
+42/43 Test #192: launch.report-io .................   Passed    1.60 sec
+43/43 Test #170: i2c.lifecycle ....................   Passed  101.81 sec
+
+100% tests passed, 0 tests failed out of 43
+
+Total Test time (real) = 103.00 sec

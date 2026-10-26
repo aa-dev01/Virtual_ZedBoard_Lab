@@ -1,0 +1,103 @@
+{
+  "command_count": 4,
+  "commands_dropped": 0,
+  "guest_failures": [],
+  "schema": 1,
+  "run_id": "439d84df33f5",
+  "profile": "pl",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan",
+  "launcher_pid": 120426,
+  "launcher_start": "974385",
+  "runtime": "/tmp/vzlab-launch-inrsdsmc",
+  "socket": "/tmp/vzlab-launch-inrsdsmc/control",
+  "phase": "failed",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "supervisor",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-inrsdsmc/control",
+        "serve"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-inrsdsmc/control",
+        "status"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-inrsdsmc/control",
+        "resume"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-inrsdsmc/control",
+        "stop"
+      ]
+    }
+  ],
+  "children": {
+    "supervisor": {
+      "pid": 120454,
+      "pgid": 120454,
+      "exit_code": 0
+    }
+  },
+  "cleanup": {
+    "complete": true,
+    "errors": [],
+    "runtime_removed": true
+  },
+  "snapshot": {
+    "generation": 10170334572437824517,
+    "reply_status": 0,
+    "boundary": 1,
+    "state": 1,
+    "time_ps": 0,
+    "worker_pid": 120456,
+    "qemu_pid": 0,
+    "mode": 0,
+    "cpus": 0,
+    "uart_endpoint": "",
+    "diagnostic": ""
+  },
+  "initial_resume_outcome": "generation=10170334572437824517 request=1 command=2 status=0 time_ps=0 boundary=1 extra=0\nsnapshot state=2 time_ps=0 pid=120456 mode=0 cpus=0 qemu_pid=0 telemetry=0 dropped=1\nuart availability=0 epoch=0 endpoint= input_accepted=0 input_forwarded=0 input_pending=0 input_discarded=0 output_observed=0 output_forwarded=0 output_pending=0 output_dropped=0\nsignal=0 bits=0 x=0 z=0\nsignal=1 bits=0 x=0 z=0\nsignal=2 bits=7 x=0 z=0\nsignal=3 bits=0 x=0 z=0\nsignal=4 bits=0 x=0 z=0\nsignal=5 bits=0 x=0 z=0\nsignal=6 bits=1 x=0 z=0\nsignal=7 bits=0 x=0 z=0\nsignal=8 bits=162 x=0 z=0\nsignal=9 bits=0 x=0 z=0\nsignal=10 bits=0 x=0 z=0\nsignal=11 bits=0 x=0 z=0\nsignal=12 bits=1 x=0 z=0\nsignal=13 bits=0 x=0 z=0\nsignal=14 bits=0 x=0 z=1\nsignal=15 bits=0 x=0 z=0\nsignal=16 bits=0 x=0 z=0\nsignal=17 bits=0 x=0 z=0\nsignal=18 bits=0 x=0 z=0\nsignal=19 bits=63 x=0 z=0\nsignal=20 bits=63 x=0 z=0\n",
+  "reason": "fresh fixture report I/O failure",
+  "display_after_window": {
+    "platform": "Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "wsl": true,
+    "environment": {
+      "DISPLAY": ":0",
+      "WAYLAND_DISPLAY": "wayland-0",
+      "XDG_RUNTIME_DIR": "/run/user/1000",
+      "WSL_DISTRO_NAME": "FedoraLinux-44",
+      "WSL2_GUI_APPS_ENABLED": "1"
+    },
+    "visibility": "unconfirmed",
+    "wslg_versions": "WSLg: 1.0.79\nArchitecture: x86_64\nBuilt: 2026-06-25T17:27:16Z\nOS: Microsoft Azure Linux 3.0\n\nwslg:            6942bb534b537302a7a22617261d9274db3cfa37\nDirectX-Headers: v1.608.0\nFreeRDP:         c4030980b29322a9cb2190711a5fadeeeb8b6a33\nmesa:            23.1.0\npulseaudio:      c33051f2296af748ac5cd13e51abfac4d129e4c7\nweston:          a7e35fdab455dce5774b43b8aff682f748307e31\n",
+    "weston_relevant_lines": [],
+    "shared_allocation_failure_observed": false,
+    "note": "Warning-title enabled is not evidence of an allocation failure. COPY MODE concerns WSLg transport; changing the GL renderer is not a guaranteed fix. No global changes made."
+  },
+  "exit_code": 1,
+  "diagnostic_errors": [
+    "retaining report: fresh fixture report I/O failure"
+  ],
+  "log_tails": {
+    "supervisor": "worker_spawned pid=120456 generation=10170334572437824517\nworker_started pid=120456 generation=10170334572437824517\n\n        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\nworker_reaped pid=120456 wait_status=0 graceful=1\n"
+  }
+}

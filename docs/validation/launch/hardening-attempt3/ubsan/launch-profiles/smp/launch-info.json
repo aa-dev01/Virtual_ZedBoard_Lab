@@ -1,0 +1,401 @@
+{
+  "schema": 1,
+  "source": "/home/abdullah/projects/Virtual_ZedBoard_Lab",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan",
+  "bench": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-bench",
+  "profiles": {
+    "pl": {
+      "args": [],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_bench_native.so"
+        }
+      ]
+    },
+    "bare": {
+      "args": [
+        "--arm"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/arm_generated/firmware.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/arm_generated/hardware.dtb"
+        }
+      ]
+    },
+    "linux": {
+      "args": [
+        "--linux"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/boot.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/hardware.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/Image"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/guest.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/initramfs.cpio.gz"
+        }
+      ]
+    },
+    "dma": {
+      "args": [
+        "--dma"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/boot.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/dma_generated/linux/hardware.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51/install/Image"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/dma_generated/linux/guest.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/dma_generated/linux/initramfs.cpio.gz"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_dma_native.so"
+        }
+      ]
+    },
+    "smp": {
+      "args": [
+        "--smp"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/boot.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/hardware.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/Image"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/guest.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/initramfs.cpio.gz"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_dma_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/boot.elf"
+        }
+      ]
+    },
+    "spi": {
+      "args": [
+        "--spi"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/boot.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/hardware.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/Image"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/spi_generated/linux/single.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/spi_generated/linux/initramfs.cpio.gz"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_spi_native.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_spi_device_native.so"
+        }
+      ]
+    },
+    "i2c": {
+      "args": [
+        "--i2c"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/boot.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/hardware.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/Image"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/i2c_generated/linux/single.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/i2c_generated/linux/initramfs.cpio.gz"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_i2c_native.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_i2c_device_native.so"
+        }
+      ]
+    }
+  },
+  "checked_files": [
+    {
+      "kind": "executable",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim"
+    },
+    {
+      "kind": "library",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so"
+    },
+    {
+      "kind": "library",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so"
+    },
+    {
+      "kind": "executable",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+    },
+    {
+      "kind": "library",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_arm_native.so"
+    },
+    {
+      "kind": "file",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/boot.elf"
+    },
+    {
+      "kind": "file",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/hardware.dtb"
+    },
+    {
+      "kind": "file",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/Image"
+    },
+    {
+      "kind": "file",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/guest.dtb"
+    },
+    {
+      "kind": "file",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/initramfs.cpio.gz"
+    },
+    {
+      "kind": "library",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_dma_native.so"
+    },
+    {
+      "kind": "file",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/boot.elf"
+    },
+    {
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "kind": "executable"
+    },
+    {
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-bench",
+      "kind": "executable"
+    }
+  ],
+  "artifact_sha256": {
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-plsim": "1f63e0ea78ac2f2bfc4965320c3ea940453e818e729add01e15a5823b5c32767",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_rom.so": "63e6b1751cf06b3c0ed87636ef236ff0730f5139247641bcf4580765a51f4543",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_device_open_drain.so": "a034e9644a18c55427bc9fbd86710191c1edac3b4cd6a0c2803f6dad0d40678f",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64": "64cfb0b80e9a05906097be1e6dfe1ec5bebf990f96a8f7535984732527dfd0ef",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_arm_native.so": "c0a912b3d6f7ad9141cb83732d02708f02c3c8d1055866e71b17a15270c36f70",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/linux_generated/boot.elf": "5d27696ddc0a7b9a571f8339dcc9b6c774ee0c960d3993a87b81763654045024",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/hardware.dtb": "25b0dfc4c8cb69617d7f7df12705f9ea07d0c2ae582b49cea0c2c893d648283c",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/Image": "5f4daa1a1a1177bb7cbda09db2a4e57054823617a82700e98e343d5d181a4e2e",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/guest.dtb": "2289b8328014427630f740e2f9246b638ac2d3a97987ab5454bc5b0fac69582f",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/initramfs.cpio.gz": "9cc9c7e3f16fd264f8aa3ba9a445aad23f6a5bad3dc09be08f68f2117b096198",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab_dma_native.so": "abc6455d924408ceb7685d1a45eada335fbc97b53e1fce384e2a4550e64a6bbc",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/smp_generated/boot.elf": "5d27696ddc0a7b9a571f8339dcc9b6c774ee0c960d3993a87b81763654045024",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl": "319a80df3f075347829f3f2b9e4e982c0f675326a65e7a72a43d03be081e4d1c",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-bench": "3a9571c095cd67c9a00b105d82a4927414b5ab7e210f677834bd0eb1a2278d0c"
+  }
+}

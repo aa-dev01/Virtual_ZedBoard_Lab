@@ -276,3 +276,30 @@ policy and launch/GDB commands. `python3 scripts/validate_i2c.py --output <fresh
 runs new and retained236 full-suite checks, separate97-name PL-only baseline,
 and live I2C/SPI/UART/SMP/DMA/display/direct-GDB gates. The new PR stays draft
 until those gates pass and remains unmerged for independent review.
+
+PR11 merged exact approved c39a08be6250f6f3d5517721affb5dd6a4dc69ec as
+588f1994746fcd8d246ff4af300426ab3f3277fd with an exact-head guard, identical
+merged tree and all272 implementation hashes. Independent focused audit remains
+separate from author full execution. No tests rerun merely to merge. Phase3D
+uses `feat/lab-launch-workflow`; see [PHASE3D.md](docs/PHASE3D.md).
+
+Phase3D uses the existing pinned builds without automatic configuration or
+downloads. See [manual launch](docs/MANUAL_QUICKSTART.md),
+[desktop diagnosis](docs/DESKTOP_DIAGNOSTICS.md) and the explicitly unverified
+[native Fedora guide](docs/NATIVE_FEDORA.md). Its fresh validation entry is:
+
+```bash
+python3 scripts/validate_launch.py --output build/new-launch-evidence --jobs 4
+```
+
+The default entry runs all full profiles, live launch/failure/display/direct-GDB
+checks, separate PL-only and optional UP/headless I2C. `--focused` or
+`--skip-gui` are development runs and cannot establish milestone completion.
+Use a fresh output directory for every attempt; preserve prior failures.
+
+Phase3D author results are in [PHASE3D_RESULTS.md](docs/PHASE3D_RESULTS.md):
+281/281 per full profile (all267 previous names),111/111 separate PL-only
+(all97),43/43 selected optional UP/headless I2C (all29), with required live
+launch/failure/display/GDB gates. PR12 stays unmerged for independent review;
+279 implementation inputs bind checkpoint `a610254ef7ac9ab46c2d4b2ab479d48453c00567`.
+Manual PL/X11 preview confirmation is separate from author automated evidence.

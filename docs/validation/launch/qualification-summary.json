@@ -1,0 +1,227 @@
+{
+  "attribution": "Author execution, separate from independent Phase3C audit and direct human PL preview observation.",
+  "attempt": "full-attempt4",
+  "source_checkpoint": "a610254ef7ac9ab46c2d4b2ab479d48453c00567",
+  "source_count": 279,
+  "baseline": "588f1994746fcd8d246ff4af300426ab3f3277fd",
+  "baseline_tag": "9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52",
+  "full": {
+    "debug": {
+      "tests": 281,
+      "failures": 0,
+      "preserved_previous_names": 267,
+      "new_launcher_tests": 14,
+      "live_launch_profiles": 7,
+      "live_failure_workflows": 6,
+      "rendering_probes": 3,
+      "gdb_contexts": 2,
+      "ctest_wall_seconds": 378.40045067699975
+    },
+    "release": {
+      "tests": 281,
+      "failures": 0,
+      "preserved_previous_names": 267,
+      "new_launcher_tests": 14,
+      "live_launch_profiles": 7,
+      "live_failure_workflows": 6,
+      "rendering_probes": 3,
+      "gdb_contexts": 2,
+      "ctest_wall_seconds": 297.46751933999985
+    },
+    "ubsan": {
+      "tests": 281,
+      "failures": 0,
+      "preserved_previous_names": 267,
+      "new_launcher_tests": 14,
+      "live_launch_profiles": 7,
+      "live_failure_workflows": 6,
+      "rendering_probes": 3,
+      "gdb_contexts": 2,
+      "ctest_wall_seconds": 899.0030807200001
+    }
+  },
+  "pl_only": {
+    "tests": 111,
+    "failures": 0,
+    "dependencies": "SystemC/Verilator prefix only; DMA/ARM/Linux/VHDL/desktop OFF"
+  },
+  "up_headless": {
+    "tests": 43,
+    "failures": 0,
+    "preserved_i2c": 29
+  },
+  "commands": 44,
+  "original_full_seal": {
+    "entries": 5984,
+    "mismatches": []
+  },
+  "gui": {
+    "attribution": "Fresh author execution. GL readback/SDL workflows are separate from manual desktop visibility.",
+    "attempt": "full-attempt4",
+    "records": [
+      {
+        "path": "debug/gui-i2c/results.json",
+        "pause_ms": 32.203115,
+        "frames": 2498,
+        "max_frame_gap_ms": 30.551001,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 8
+      },
+      {
+        "path": "debug/gui-smp/results.json",
+        "pause_ms": 32.28482,
+        "frames": 2240,
+        "max_frame_gap_ms": 34.133689,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 7
+      },
+      {
+        "path": "debug/gui-spi/results.json",
+        "pause_ms": 32.302412,
+        "frames": 2542,
+        "max_frame_gap_ms": 32.296371,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 8
+      },
+      {
+        "path": "release/gui-arm/results.json",
+        "pause_ms": 32.176856,
+        "frames": 59,
+        "max_frame_gap_ms": 33.327514,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 6
+      },
+      {
+        "path": "release/gui-dma/results.json",
+        "pause_ms": 32.193648,
+        "frames": 1315,
+        "max_frame_gap_ms": 33.89461,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 7
+      },
+      {
+        "path": "release/gui-i2c/results.json",
+        "pause_ms": 32.22189,
+        "frames": 1907,
+        "max_frame_gap_ms": 33.609925,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 8
+      },
+      {
+        "path": "release/gui-linux/results.json",
+        "pause_ms": 32.227431,
+        "frames": 724,
+        "max_frame_gap_ms": 33.642712,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 8
+      },
+      {
+        "path": "release/gui-pl/results.json",
+        "pause_ms": 32.233134,
+        "frames": 63,
+        "max_frame_gap_ms": 28.989764,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 8
+      },
+      {
+        "path": "release/gui-smp/results.json",
+        "pause_ms": 32.455399,
+        "frames": 1490,
+        "max_frame_gap_ms": 36.816523,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 7
+      },
+      {
+        "path": "release/gui-spi/results.json",
+        "pause_ms": 32.19875,
+        "frames": 2019,
+        "max_frame_gap_ms": 30.116864,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 8
+      },
+      {
+        "path": "ubsan/gui-i2c/results.json",
+        "pause_ms": 32.086713,
+        "frames": 5059,
+        "max_frame_gap_ms": 36.291447,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 8
+      },
+      {
+        "path": "ubsan/gui-smp/results.json",
+        "pause_ms": 32.160864,
+        "frames": 5640,
+        "max_frame_gap_ms": 34.466887,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 7
+      },
+      {
+        "path": "ubsan/gui-spi/results.json",
+        "pause_ms": 31.883266,
+        "frames": 5037,
+        "max_frame_gap_ms": 35.295564,
+        "backend": [
+          "SDL driver=x11",
+          "OpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)",
+          "OpenGL version=4.6 (Core Profile) Mesa 26.2.5"
+        ],
+        "screenshots": 8
+      }
+    ],
+    "pause_ms_range": [
+      31.883266,
+      32.455399
+    ],
+    "max_frame_gap_ms": 36.816523,
+    "screenshots": 98,
+    "limits": "Observed wall durations, not hard control or physical timing bounds; intentional stopped-GUI tests are separate."
+  }
+}

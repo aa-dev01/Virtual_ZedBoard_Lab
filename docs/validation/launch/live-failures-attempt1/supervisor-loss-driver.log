@@ -1,0 +1,32 @@
+Virtual ZedBoard Lab / bare / build /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug
+Session report: /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/live-failures-attempt1/supervisor-loss/session.json
+First frame rendered; desktop visibility UNCONFIRMED. If visible, click Window visible / F2. COPY MODE is a WSLg transport diagnostic, not a GPU success check.
+Owned session connected. Closing this window or Ctrl+C stops only this run.
+Inspect: /usr/sbin/python3 /home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py status /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/live-failures-attempt1/supervisor-loss/session.json
+Control: /home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug/vzlabctl --socket /tmp/vzlab-launch-18aqo6wk/control status|pause|resume|restart|shutdown
+Launch failed: Supervisor exited; owned peers will be terminated/reaped. qemu_started pid=41698 generation=12144949412975764273 gdb="/tmp/vzarm-ANti0e/gdb"
+worker_spawned pid=41702 generation=12144949412975764273
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=41702 generation=12144949412975764273
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792953774, "microseconds": 516156}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+
+Session ended: Supervisor exited; owned peers will be terminated/reaped. qemu_started pid=41698 generation=12144949412975764273 gdb="/tmp/vzarm-ANti0e/gdb"
+worker_spawned pid=41702 generation=12144949412975764273
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+worker_started pid=41702 generation=12144949412975764273
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=2
+qmp_response {"timestamp": {"seconds": 1792953774, "microseconds": 516156}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 2}
+; cleanup complete; report /home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/live-failures-attempt1/supervisor-loss/session.json
