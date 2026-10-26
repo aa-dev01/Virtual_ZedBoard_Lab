@@ -50,19 +50,21 @@ def pidfd_open(pid):
 class Owned:
  def __init__(self,role,command,env):
   self.role=role;self.command=list(map(str,command));self.process=subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'_exec',str(os.getpid()),*self.command],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=env,start_new_session=True)
-  self.pid=self.process.pid;self.reaped=False
+  self.pid=self.process.pid;self.reaped=False;self.pidfd=None
   try:self.pidfd=pidfd_open(self.pid)
   except Exception:
    try:os.killpg(self.pid,signal.SIGKILL)
    except ProcessLookupError:pass
    self.process.wait(timeout=2);self.reaped=True;self.process.stdout.close();reap_group(self.pid,time.monotonic()+2)
    raise
- def exited(self):return bool(select.select([self.pidfd],[],[],0)[0])
+ def exited(self):return self.process.poll()is not None if self.pidfd is None else bool(select.select([self.pidfd],[],[],0)[0])
  def group_signal(self,sig):
   if self.reaped:raise Failure('refusing signal after owned group anchor reaped')
   try:os.killpg(self.pid,sig)
   except ProcessLookupError:pass
- def close(self):os.close(self.pidfd)
+ def close(self):
+  if self.pidfd is not None:
+   fd=self.pidfd;self.pidfd=None;os.close(fd)
 def reap_group(pgid,deadline):
  while time.monotonic()<deadline:
   try:pid,_=os.waitpid(-pgid,os.WNOHANG)
@@ -310,9 +312,11 @@ class Run:
     child.group_signal(signal.SIGTERM);child.group_signal(signal.SIGCONT);end=time.monotonic()+.7
     while not child.exited()and time.monotonic()<end:drain(.02)
     # Kill remaining owned descendants, including orphans after supervisor loss.
-    child.group_signal(signal.SIGKILL);child.process.wait(timeout=2);child.reaped=True;self.data['children'][child.role]['exit_code']=child.process.returncode;reap_group(child.pid,time.monotonic()+2);child.close();drain(0)
+    child.group_signal(signal.SIGKILL);child.process.wait(timeout=2);child.reaped=True;self.data['children'][child.role]['exit_code']=child.process.returncode;reap_group(child.pid,time.monotonic()+2);drain(0)
    except Exception as e:self.cleanup_errors.append(child.role+': '+str(e))
    finally:
+    try:child.close()
+    except OSError as e:self.cleanup_errors.append(child.role+': pidfd close: '+str(e))
     stream=child.process.stdout
     if stream and not stream.closed:
      try:self.selector.unregister(stream)

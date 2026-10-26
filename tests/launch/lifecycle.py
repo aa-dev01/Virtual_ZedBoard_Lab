@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fresh launcher boundary fixtures. Live cases use the production PL supervisor."""
-import argparse,dataclasses,json,os,signal,subprocess,sys,tempfile,time
+import argparse,dataclasses,errno,json,os,signal,subprocess,sys,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'scripts'));import lab
 
@@ -116,6 +116,26 @@ def main():
     else:raise AssertionError('missing pidfd accepted')
    finally:lab.pidfd_open=original
    assert set(Path('/proc/self/task/'+str(os.getpid())+'/children').read_text().split())==before,'partial Owned constructor leaked a child'
+  elif a.case=='pidfd-cleanup':
+   args=argparse.Namespace(build=b,output=out/'pidfd',profile='pl',backend='auto',software=False,headless=True,frame_timeout=1,control_timeout=1,startup_timeout=5,duration=0,paused=False,capture=False)
+   run=lab.Run(args);child=run.spawn('gui',[sys.executable,'-c','import time;time.sleep(.05)']);fd=child.pidfd
+   assert fd is not None,'owned child must have a pidfd'
+   original=lab.reap_group
+   def fail_reap(*unused):raise lab.Failure('fresh fixture reap failure')
+   lab.reap_group=fail_reap
+   try:run.cleanup()
+   finally:lab.reap_group=original
+   assert run.cleanup_errors and 'fresh fixture reap failure' in run.cleanup_errors[0]
+   assert child.reaped and not Path('/proc/'+str(child.pid)).exists(),'failure fixture must reap the child before simulating descendant-reap failure'
+   assert child.pidfd is None,'pidfd ownership must be cleared on every cleanup path'
+   try:os.fstat(fd)
+   except OSError as e:assert e.errno==errno.EBADF,'owned pidfd must be closed after cleanup failure'
+   else:raise AssertionError('pidfd leaked when descendant reaping raised')
+   for path in run.runtime.iterdir():path.unlink()
+   run.runtime.rmdir();run.log.close()
+   for log in run.logs.values():log.close()
+   run.selector.close()
+   for sig,handler in run.original_handlers.items():signal.signal(sig,handler)
   elif a.case=='report-io':
    args=argparse.Namespace(build=b,output=out/'run',profile='pl',backend='auto',software=False,headless=True,frame_timeout=1,control_timeout=1,startup_timeout=5,duration=.1,paused=False,capture=False)
    run=lab.Run(args);original=run.save
