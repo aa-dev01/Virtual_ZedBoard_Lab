@@ -1,0 +1,48 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-oatkc1hu/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/release/gui-linux/sessions",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-bench",
+      "--socket",
+      "/tmp/vzlinux-oatkc1hu/control",
+      "--linux-smoke",
+      "/tmp/vzlinux-oatkc1hu/images"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/release/gui-linux/debugger/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/vmlinux"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-oatkc1hu/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.2481820014945697
+    }
+  ],
+  "success": true
+}

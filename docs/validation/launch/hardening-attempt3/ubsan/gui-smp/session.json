@@ -1,0 +1,89 @@
+{
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-4kt35uua/control",
+      "--linux",
+      "--arm-evidence",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt3/ubsan/gui-smp/sessions",
+      "--smp",
+      "--uart-pty",
+      "--uart-pty",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-4kt35uua/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlab-bench",
+      "--socket",
+      "/tmp/vzlinux-4kt35uua/control",
+      "--smp-smoke",
+      "/tmp/vzlinux-4kt35uua/images"
+    ],
+    [
+      "/usr/libexec/gdb",
+      "-q",
+      "--nx",
+      "--batch",
+      "-iex",
+      "set debuginfod enabled off",
+      "-x",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt3/ubsan/gui-smp/debugger/probe.gdb",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/vmlinux"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-4kt35uua/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-4kt35uua/control",
+      "status"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-ubsan/vzlabctl",
+      "--socket",
+      "/tmp/vzlinux-4kt35uua/control",
+      "stop"
+    ]
+  ],
+  "measurements": [
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.0513020001308178
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.8185510000184877
+    },
+    {
+      "command": [
+        "status"
+      ],
+      "returncode": 0,
+      "wall_ms": 2.4179499996535014
+    },
+    {
+      "command": [
+        "stop"
+      ],
+      "returncode": 0,
+      "wall_ms": 3.1829919998926925
+    }
+  ],
+  "success": true
+}

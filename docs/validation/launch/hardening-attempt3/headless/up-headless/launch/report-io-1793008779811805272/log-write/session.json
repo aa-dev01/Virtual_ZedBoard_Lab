@@ -1,0 +1,32 @@
+{
+  "command_count": 1,
+  "commands_dropped": 0,
+  "guest_failures": [],
+  "schema": 1,
+  "run_id": "0944d6e8b843",
+  "profile": "pl",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless",
+  "launcher_pid": 36730,
+  "launcher_start": "259951",
+  "runtime": "/tmp/vzlab-launch-bphaiqgu",
+  "socket": "/tmp/vzlab-launch-bphaiqgu/control",
+  "phase": "preflight",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "gui",
+      "argv": [
+        "/home/abdullah/.local/bin/python3.11",
+        "-c",
+        "import time;print(\"diagnostic\",flush=True);time.sleep(30)"
+      ]
+    }
+  ],
+  "children": {
+    "gui": {
+      "pid": 36766,
+      "pgid": 36766
+    }
+  },
+  "cleanup": {}
+}

@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "case": "ordering",
+  "commands": [
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-71gy0rxk/control",
+      "--arm",
+      "--worker",
+      "/tmp/vzco-71gy0rxk/worker",
+      "--qemu",
+      "/tmp/vzco-71gy0rxk/qemu",
+      "serve"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-arm-controls",
+      "/tmp/vzco-71gy0rxk/control",
+      "ordering"
+    ],
+    [
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl",
+      "--socket",
+      "/tmp/vzco-71gy0rxk/control",
+      "stop"
+    ]
+  ],
+  "observations": []
+}

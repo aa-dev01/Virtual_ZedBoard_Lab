@@ -1,0 +1,378 @@
+{
+  "passed": true,
+  "author_execution": true,
+  "part": "profiles",
+  "records": [
+    {
+      "profile": "pl",
+      "commands": [
+        "/usr/sbin/python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+        "--profile",
+        "pl",
+        "--backend",
+        "x11",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/launch-profiles/pl"
+      ],
+      "snapshot": {
+        "generation": 7494841015312858047,
+        "reply_status": 0,
+        "boundary": 3250,
+        "state": 2,
+        "time_ps": 1039680000,
+        "worker_pid": 225710,
+        "qemu_pid": 0,
+        "mode": 0,
+        "cpus": 0,
+        "uart_endpoint": "",
+        "diagnostic": ""
+      },
+      "gui": {
+        "schema": 1,
+        "pid": 225633,
+        "frames": 85,
+        "visibility_confirmed": false,
+        "phase": "closed",
+        "kind": "lab-window",
+        "title": "Virtual ZedBoard Lab / pl / 9e9431ba8b39",
+        "driver": "x11",
+        "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+        "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+        "close_reason": "SDL quit event",
+        "width": 1160,
+        "height": 800,
+        "x": 706,
+        "y": 427,
+        "window_flags": 1570
+      },
+      "visibility": "unconfirmed",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      }
+    },
+    {
+      "profile": "bare",
+      "commands": [
+        "/usr/sbin/python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+        "--profile",
+        "bare",
+        "--backend",
+        "x11",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/launch-profiles/bare",
+        "--capture"
+      ],
+      "snapshot": {
+        "generation": 18132514935138463842,
+        "reply_status": 0,
+        "boundary": 817,
+        "state": 2,
+        "time_ps": 162703000,
+        "worker_pid": 225853,
+        "qemu_pid": 225849,
+        "mode": 1,
+        "cpus": 1,
+        "uart_endpoint": "/tmp/vzarm-f9NWPj/uart",
+        "diagnostic": "VZLAB PASS ARM-RP-AXIL-RTL GPIO COUNTER IRQ compute poll WFI\\x0a"
+      },
+      "gui": {
+        "schema": 1,
+        "pid": 225815,
+        "frames": 23,
+        "visibility_confirmed": false,
+        "phase": "closed",
+        "kind": "lab-window",
+        "title": "Virtual ZedBoard Lab / bare / b8b5a0525ffc",
+        "driver": "x11",
+        "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+        "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+        "close_reason": "SDL quit event",
+        "width": 1160,
+        "height": 800,
+        "x": 668,
+        "y": 368,
+        "window_flags": 1570
+      },
+      "visibility": "unconfirmed",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      }
+    },
+    {
+      "profile": "linux",
+      "commands": [
+        "/usr/sbin/python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+        "--profile",
+        "linux",
+        "--backend",
+        "x11",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/launch-profiles/linux",
+        "--capture"
+      ],
+      "snapshot": {
+        "generation": 1251615634398488878,
+        "reply_status": 0,
+        "boundary": 80285,
+        "state": 2,
+        "time_ps": 23887810000,
+        "worker_pid": 225978,
+        "qemu_pid": 225974,
+        "mode": 1,
+        "cpus": 1,
+        "uart_endpoint": "/tmp/vzarm-Ti994m/uart",
+        "diagnostic": "VZLAB PASS LINUX-UIO {\"result\":\"PASS\",\"id\":1448758322,\"version\":131073,\"irqs\":8,\"inputs\":0}"
+      },
+      "gui": {
+        "schema": 1,
+        "pid": 225899,
+        "frames": 462,
+        "visibility_confirmed": false,
+        "phase": "closed",
+        "kind": "lab-window",
+        "title": "Virtual ZedBoard Lab / linux / faa202f543b6",
+        "driver": "x11",
+        "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+        "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+        "close_reason": "SDL quit event",
+        "width": 1160,
+        "height": 800,
+        "x": 706,
+        "y": 427,
+        "window_flags": 1570
+      },
+      "visibility": "unconfirmed",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      }
+    },
+    {
+      "profile": "dma",
+      "commands": [
+        "/usr/sbin/python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+        "--profile",
+        "dma",
+        "--backend",
+        "x11",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/launch-profiles/dma",
+        "--capture"
+      ],
+      "snapshot": {
+        "generation": 9995587829852591624,
+        "reply_status": 0,
+        "boundary": 90943,
+        "state": 2,
+        "time_ps": 28560570000,
+        "worker_pid": 226234,
+        "qemu_pid": 226204,
+        "mode": 2,
+        "cpus": 1,
+        "uart_endpoint": "/tmp/vzarm-axOPdE/uart",
+        "diagnostic": "VZLAB PASS LINUX-UIO {\"result\":\"PASS\",\"id\":1448758322,\"version\":131073,\"irqs\":8,\"inputs\":0}"
+      },
+      "gui": {
+        "schema": 1,
+        "pid": 226132,
+        "frames": 836,
+        "visibility_confirmed": false,
+        "phase": "closed",
+        "kind": "lab-window",
+        "title": "Virtual ZedBoard Lab / dma / e6e11c1faaef",
+        "driver": "x11",
+        "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+        "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+        "close_reason": "SDL quit event",
+        "width": 1160,
+        "height": 800,
+        "x": 706,
+        "y": 427,
+        "window_flags": 1570
+      },
+      "visibility": "unconfirmed",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      }
+    },
+    {
+      "profile": "smp",
+      "commands": [
+        "/usr/sbin/python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+        "--profile",
+        "smp",
+        "--backend",
+        "x11",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/launch-profiles/smp",
+        "--capture"
+      ],
+      "snapshot": {
+        "generation": 15596067767879099238,
+        "reply_status": 0,
+        "boundary": 99494,
+        "state": 2,
+        "time_ps": 31527982000,
+        "worker_pid": 226482,
+        "qemu_pid": 226478,
+        "mode": 3,
+        "cpus": 2,
+        "uart_endpoint": "/tmp/vzarm-UThLIo/uart",
+        "diagnostic": "VZLAB PASS LINUX-UIO {\"result\":\"PASS\",\"id\":1448758322,\"version\":131073,\"irqs\":8,\"inputs\":0}"
+      },
+      "gui": {
+        "schema": 1,
+        "pid": 226468,
+        "frames": 879,
+        "visibility_confirmed": false,
+        "phase": "first-frame",
+        "kind": "lab-window",
+        "title": "Virtual ZedBoard Lab / smp / 4b4b54de0c05",
+        "driver": "x11",
+        "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+        "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+        "close_reason": "",
+        "width": 1160,
+        "height": 800,
+        "x": 668,
+        "y": 368,
+        "window_flags": 1570
+      },
+      "visibility": "unconfirmed",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      }
+    },
+    {
+      "profile": "spi",
+      "commands": [
+        "/usr/sbin/python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+        "--profile",
+        "spi",
+        "--backend",
+        "x11",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/launch-profiles/spi",
+        "--capture"
+      ],
+      "snapshot": {
+        "generation": 4561880941501636692,
+        "reply_status": 0,
+        "boundary": 123721,
+        "state": 2,
+        "time_ps": 24700860000,
+        "worker_pid": 226810,
+        "qemu_pid": 226785,
+        "mode": 1,
+        "cpus": 1,
+        "uart_endpoint": "/tmp/vzarm-BUcofg/uart",
+        "diagnostic": "VZLAB PASS LINUX-UIO {\"result\":\"PASS\",\"spi\":1,\"memory_bytes\":256,\"write_frames\":4}"
+      },
+      "gui": {
+        "schema": 1,
+        "pid": 226731,
+        "frames": 1247,
+        "visibility_confirmed": false,
+        "phase": "closed",
+        "kind": "lab-window",
+        "title": "Virtual ZedBoard Lab / spi / a879c012646b",
+        "driver": "x11",
+        "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+        "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+        "close_reason": "SDL quit event",
+        "width": 1160,
+        "height": 800,
+        "x": 706,
+        "y": 427,
+        "window_flags": 1570
+      },
+      "visibility": "unconfirmed",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      }
+    },
+    {
+      "profile": "i2c",
+      "commands": [
+        "/usr/sbin/python3",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/scripts/lab.py",
+        "--build",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-debug",
+        "--profile",
+        "i2c",
+        "--backend",
+        "x11",
+        "--output",
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/docs/validation/launch/hardening-attempt2/debug/launch-profiles/i2c",
+        "--capture"
+      ],
+      "snapshot": {
+        "generation": 16822042163134190653,
+        "reply_status": 0,
+        "boundary": 129681,
+        "state": 2,
+        "time_ps": 24835710000,
+        "worker_pid": 227409,
+        "qemu_pid": 227405,
+        "mode": 1,
+        "cpus": 1,
+        "uart_endpoint": "/tmp/vzarm-AtuZ5h/uart",
+        "diagnostic": "VZLAB PASS LINUX-UIO {\"result\":\"PASS\",\"i2c\":1,\"registers\":32,\"write_frames\":3,\"address\":82}"
+      },
+      "gui": {
+        "schema": 1,
+        "pid": 227097,
+        "frames": 1293,
+        "visibility_confirmed": false,
+        "phase": "closed",
+        "kind": "lab-window",
+        "title": "Virtual ZedBoard Lab / i2c / 85ff8b689c8a",
+        "driver": "x11",
+        "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+        "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+        "close_reason": "SDL quit event",
+        "width": 1160,
+        "height": 800,
+        "x": 706,
+        "y": 427,
+        "window_flags": 1570
+      },
+      "visibility": "unconfirmed",
+      "cleanup": {
+        "complete": true,
+        "errors": [],
+        "runtime_removed": true
+      }
+    }
+  ],
+  "visibility_scope": "Actual SDL/GL rendering, X11 mapping/close and real supervisor/guest controls. No automated Windows desktop visibility or manual usability claim; no synthetic F2 confirmations."
+}

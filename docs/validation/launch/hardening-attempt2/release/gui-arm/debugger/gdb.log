@@ -1,0 +1,7 @@
+0x00100610 in firmware_main () at /vzlab-source/firmware/phase2a/main.c:68
+warning: 68	/vzlab-source/firmware/phase2a/main.c: No such file or directory
+pc             0x100610            0x100610 <firmware_main+568>
+cpsr           0x60000153          1610613075
+=> 0x100610 <firmware_main+568>:	b	0x10060c <firmware_main+564>
+VZLAB_LINUX_GDB_HALTED {"nonce": "7df2ca6524dd4305a62fb8bbaa969d54", "stopped": true, "connection": "remote", "pc": 1050128, "cpsr": 1610613075, "instruction": {"addr": 1050128, "asm": "b\t0x10060c <firmware_main+564>", "length": 4}, "thread": 1, "cpu_count": 1, "contexts": [{"thread": 1, "ptid": [1, 1, 0], "name": null, "pc": 1050128, "cpsr": 1610613075, "instruction": {"addr": 1050128, "asm": "b\t0x10060c <firmware_main+564>", "length": 4}, "stopped": true}]}
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

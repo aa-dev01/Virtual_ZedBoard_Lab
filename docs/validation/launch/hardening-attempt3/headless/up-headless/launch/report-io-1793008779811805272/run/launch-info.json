@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "source": "/home/abdullah/projects/Virtual_ZedBoard_Lab",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless",
+  "bench": null,
+  "profiles": {
+    "pl": {
+      "args": [],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_bench_native.so"
+        }
+      ]
+    },
+    "bare": {
+      "args": [
+        "--arm"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/arm_generated/firmware.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/arm_generated/hardware.dtb"
+        }
+      ]
+    },
+    "linux": {
+      "args": [
+        "--linux"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/linux_generated/boot.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/linux_generated/hardware.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/Image"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/linux_generated/guest.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/linux_generated/initramfs.cpio.gz"
+        }
+      ]
+    },
+    "i2c": {
+      "args": [
+        "--i2c"
+      ],
+      "files": [
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab-plsim"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_rom.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_open_drain.so"
+        },
+        {
+          "kind": "executable",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_arm_native.so"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/linux_generated/boot.elf"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/linux_generated/hardware.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/Image"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/i2c_generated/linux/single.dtb"
+        },
+        {
+          "kind": "file",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/i2c_generated/linux/initramfs.cpio.gz"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_i2c_native.so"
+        },
+        {
+          "kind": "library",
+          "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_i2c_device_native.so"
+        }
+      ]
+    }
+  },
+  "checked_files": [
+    {
+      "kind": "executable",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab-plsim"
+    },
+    {
+      "kind": "library",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_rom.so"
+    },
+    {
+      "kind": "library",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_open_drain.so"
+    },
+    {
+      "kind": "library",
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_bench_native.so"
+    },
+    {
+      "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl",
+      "kind": "executable"
+    }
+  ],
+  "artifact_sha256": {
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab-plsim": "fd251d41502ace0cf7e8b6d4089c5083fe873db1e3ef9689e9124c351c72c3d0",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_rom.so": "d4d421183c5046cd8835da1e7348a032b3ab2757433f7dc516dd7da9471dc268",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_device_open_drain.so": "8c2c6f3d4a8e56087c30dce25315a40e2609a848a72e98552dfb4e0a50549665",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlab_bench_native.so": "0f42763125b80cbcf9d9f2f63e98c835bb79ca96f2595db20f58aeefd18f50eb",
+    "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-up-headless/vzlabctl": "7afc81a33844edc5f9361952809713692f717a8e3181553a5bc7ff68f54658e7"
+  }
+}

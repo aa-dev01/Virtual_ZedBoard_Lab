@@ -113,3 +113,23 @@ and 43/43 selected optional UP/headless I2C, all preserved names and required li
 launch/failure/display/GDB gates. The separate direct user PL/X11 preview
 visibility acknowledgement is retained with its own artifact identities. Native
 Fedora remains unverified. PR12 stays unmerged for independent review.
+
+## PR #12 hardening follow-up
+
+The Phase 3D launch changes received a hardening pass on the same branch, still
+against `588f1994746fcd8d246ff4af300426ab3f3277fd` and still unmerged. It fixes
+null SDL C strings in JSON reporting and closes owned pidfds even when descendant
+reaping reports an error. New focused regressions cover both findings. The
+original 281-test report above is retained as historical qualification; the
+current implementation adds two full-suite checks.
+
+The updated author qualification passed **283/283** in Debug, Release and UBSan,
+preserving all 267 previous full-suite names. Separate PL-only passed **112/112**
+(97 previous names preserved); optional UP/headless I2C passed **44/44** (29
+previous I2C names preserved). Live profile, failure/restart, display and direct
+GDB checks passed in all three build profiles. Exact attempts, output hashes,
+command records and sanitizer limits are in
+[`hardening-attempt3/final-qualification.json`](validation/launch/hardening-attempt3/final-qualification.json)
+and [attempt attribution](validation/launch/ATTEMPTS.md). These are author runs;
+they are not an independent re-review. The PR remains unmerged and requires
+independent review of its new head.

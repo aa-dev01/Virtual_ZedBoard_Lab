@@ -1,0 +1,109 @@
+{
+  "command_count": 3,
+  "commands_dropped": 0,
+  "guest_failures": [],
+  "schema": 1,
+  "run_id": "95492807fb67",
+  "profile": "bare",
+  "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release",
+  "launcher_pid": 247315,
+  "launcher_start": "2458056",
+  "runtime": "/tmp/vzlab-launch-1r8agw09",
+  "socket": "/tmp/vzlab-launch-1r8agw09/control",
+  "phase": "failed",
+  "visibility": "unconfirmed",
+  "commands": [
+    {
+      "role": "gui",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlab-bench",
+        "--socket",
+        "/tmp/vzlab-launch-1r8agw09/control",
+        "--launch-report",
+        "/tmp/vzlab-launch-1r8agw09/window.json",
+        "--profile-label",
+        "bare / 95492807fb67"
+      ]
+    },
+    {
+      "role": "supervisor",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-1r8agw09/control",
+        "--arm",
+        "--worker",
+        "/nonexistent/vzlab-worker",
+        "--uart-pty",
+        "serve"
+      ]
+    },
+    {
+      "role": "control",
+      "argv": [
+        "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/launch-release/vzlabctl",
+        "--socket",
+        "/tmp/vzlab-launch-1r8agw09/control",
+        "status"
+      ]
+    }
+  ],
+  "children": {
+    "gui": {
+      "pid": 247353,
+      "pgid": 247353,
+      "exit_code": 0
+    },
+    "supervisor": {
+      "pid": 247403,
+      "pgid": 247403,
+      "exit_code": 1
+    }
+  },
+  "cleanup": {
+    "complete": true,
+    "errors": [],
+    "runtime_removed": true
+  },
+  "gui": {
+    "schema": 1,
+    "pid": 247353,
+    "frames": 1,
+    "visibility_confirmed": false,
+    "phase": "first-frame",
+    "kind": "lab-window",
+    "title": "Virtual ZedBoard Lab / bare / 95492807fb67",
+    "driver": "x11",
+    "renderer": "D3D12 (AMD Radeon(TM) Graphics)",
+    "opengl": "4.6 (Core Profile) Mesa 26.2.5",
+    "close_reason": "",
+    "width": 1160,
+    "height": 800,
+    "x": 706,
+    "y": 427,
+    "window_flags": 546
+  },
+  "reason": "Supervisor exited during startup; qemu_started pid=247405 generation=7127638921718818299 gdb=\"/tmp/vzarm-wjeVZL/gdb\"\nqemu_reaped pid=247405 wait_status=15\nvzlabctl: cannot spawn simulation worker: 2\n",
+  "display_after_window": {
+    "platform": "Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "wsl": true,
+    "environment": {
+      "DISPLAY": ":0",
+      "WAYLAND_DISPLAY": "wayland-0",
+      "XDG_RUNTIME_DIR": "/run/user/1000",
+      "WSL_DISTRO_NAME": "FedoraLinux-44",
+      "WSL2_GUI_APPS_ENABLED": "1"
+    },
+    "visibility": "unconfirmed",
+    "wslg_versions": "WSLg: 1.0.79\nArchitecture: x86_64\nBuilt: 2026-06-25T17:27:16Z\nOS: Microsoft Azure Linux 3.0\n\nwslg:            6942bb534b537302a7a22617261d9274db3cfa37\nDirectX-Headers: v1.608.0\nFreeRDP:         c4030980b29322a9cb2190711a5fadeeeb8b6a33\nmesa:            23.1.0\npulseaudio:      c33051f2296af748ac5cd13e51abfac4d129e4c7\nweston:          a7e35fdab455dce5774b43b8aff682f748307e31\n",
+    "weston_relevant_lines": [],
+    "shared_allocation_failure_observed": false,
+    "note": "Warning-title enabled is not evidence of an allocation failure. COPY MODE concerns WSLg transport; changing the GL renderer is not a guaranteed fix. No global changes made."
+  },
+  "exit_code": 1,
+  "diagnostic_errors": [],
+  "log_tails": {
+    "gui": "Dropped Escape call with ulEscapeCode : 0x03007703\nSDL driver=x11\nOpenGL renderer=D3D12 (AMD Radeon(TM) Graphics)\nOpenGL version=4.6 (Core Profile) Mesa 26.2.5\n",
+    "supervisor": "qemu_started pid=247405 generation=7127638921718818299 gdb=\"/tmp/vzarm-wjeVZL/gdb\"\nqemu_reaped pid=247405 wait_status=15\nvzlabctl: cannot spawn simulation worker: 2\n"
+  }
+}

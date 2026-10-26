@@ -58,3 +58,13 @@ ImGui code in the UBSan profile. Installed SystemC/QEMU/SDL 3, graphics stack,
 guest kernel/programs and toolchain remain ordinary builds. Python launcher and
 harness execution is not sanitizer instrumentation. Existing focused ASan control
 fixtures remain separately identified; this is not a full ASan/TSan qualification.
+
+For the PR #12 null-SDL-string and pidfd-cleanup hardening, the original complete
+Phase 3D evidence remains in `full-attempt4`. New author evidence is in
+`hardening-attempt1` through `hardening-attempt3`: the old-code sensitivity
+reproductions, Debug/Release full runs, the completed UBSan suite and live
+workflows, plus fresh PL-only and optional UP/headless I2C runs. The combined
+status and source inventory are in `hardening-attempt3/final-qualification.json`.
+`hardening-attempt2/results.json` is intentionally marked interrupted because
+its runner stopped before UBSan/live/headless steps; its completed Debug/Release
+results are preserved there. Do not infer a completed gate from that file alone.

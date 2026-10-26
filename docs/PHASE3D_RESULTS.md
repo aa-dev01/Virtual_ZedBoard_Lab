@@ -170,3 +170,37 @@ turn that into a recoverable live session. A stale GUI frame counter warns and
 keeps control independent; it does not prove a hang or force-kill an occluded GUI.
 Timing measurements are observed wall durations, not physical or hard latency
 bounds. No later milestone is included.
+
+## PR #12 hardening follow-up — current author results
+
+The reviewed PR #12 head `58a19528947f3bd69bb704ccacdcc62cc0d03b65` exposed two
+issues. F1 was undefined behavior when SDL returned a null C string for a driver
+or window name passed to JSON quoting. F2 leaked an owned pidfd when cleanup
+threw after waiting for a child. The corrections add a null-safe C-string
+overload and scoped, checked report-file handling, make pidfd close idempotent,
+and close every owned child's descriptor in cleanup's `finally` path.
+
+Both fixes have focused regressions, and both regressions were run against the
+frozen reviewed implementation: UBSan rejected the null-pointer-to-string-view
+call, and the pidfd test failed specifically because ownership remained open.
+The corrected focused Debug and UBSan checks passed 4/4 each. See
+[`hardening-attempt1/sensitivity.json`](validation/launch/hardening-attempt1/sensitivity.json)
+and its frozen reviewed-code fixtures for the before-fix evidence.
+
+Fresh full suites passed **283/283** in Debug, Release and UBSan; all 267 names
+from the prior full-suite inventory remain. Separate PL-only passed **112/112**,
+including the previous 97 names. Optional UP/headless I2C passed **44/44**,
+including the previous 29 I2C names. Debug, Release and UBSan live profile,
+failure/restart and display runs passed; this includes real guest execution and
+the direct GDB gate. Release's additional DMA, Linux, bare-metal and PL display
+workflows passed. The separate PL/UP configurations and actual command records
+are in [`hardening-attempt3`](validation/launch/hardening-attempt3/).
+
+Attribution remains author execution. UBSan instruments project C/C++, generated
+Verilator models, and locally compiled Remote-Port/ImGui sources. Installed
+SystemC, QEMU, SDL3, the graphics stack, guest kernel/programs, Python launcher
+and tests, and host toolchain are not UBSan-instrumented. Focused ASan fixtures
+are separate; no full ASan/TSan claim is made. WSL X11 D3D12 display workflows
+ran, but this does not constitute a new user confirmation that every corrected
+profile is visible and usable on the desktop. Native Fedora remains unverified.
+PR #12 remains open, ready for independent re-review, and unmerged.

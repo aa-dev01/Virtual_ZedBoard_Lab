@@ -1,0 +1,19 @@
+qemu_started pid=217866 generation=4073214655555088705 gdb="/tmp/vzarm-kvzjwm/gdb"
+worker_spawned pid=217870 generation=4073214655555088705
+qmp_request qmp_capabilities id=1
+qmp_response {"return": {}, "id": 1}
+qmp_request query-cpus-fast id=2
+qmp_response {"return": [{"thread-id": 217869, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[0]", "cpu-index": 0, "target": "aarch64"}, {"thread-id": 217869, "qom-type": "cortex-a9-arm-cpu", "qom-path": "/machine/hwdtb-auto<cpu-cluster[cortex-a9-arm-cpu]>/cpu[1]", "cpu-index": 1, "target": "aarch64"}], "id": 2}
+worker_started pid=217870 generation=4073214655555088705
+
+        SystemC 3.0.2-Accellera --- Oct 21 2026 15:14:51
+        Copyright (c) 1996-2025 by all Contributors,
+        ALL RIGHTS RESERVED
+qmp_request cont id=3
+qmp_response {"timestamp": {"seconds": 1792971912, "microseconds": 623263}, "event": "RESUME"}
+qmp_response {"return": {}, "id": 3}
+I2C error=1 at 20027900000 ps scl=0 sda=1
+I2C error=1 at 20032640000 ps scl=0 sda=1
+I2C error=1 at 20042100000 ps scl=0 sda=1
+worker_exit pid=217870 wait_status=0
+qemu_reaped pid=217866 wait_status=0
