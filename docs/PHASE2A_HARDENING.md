@@ -2,7 +2,7 @@
 
 The independent review of `79ee54702abc71ce9d503057a0382a8902e00a32`
 requested three P2 corrections on PR #4; see the preserved
-[review](reviews/Phase2A_79ee547_Review.txt). The previous Phase 2A author evidence
+[review](archive/reviews/Phase2A_79ee547_Review.txt). The previous Phase 2A author evidence
 under `docs/validation/arm-pl/final-current/` is unchanged. It did not cover these
 failure/order cases and is not approval of the new implementation.
 

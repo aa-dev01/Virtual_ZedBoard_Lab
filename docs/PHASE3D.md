@@ -106,30 +106,10 @@ pipes cannot interrupt supervisor peer cleanup. SIGKILL can leave an empty runti
 and stale record; it cannot run launcher filesystem cleanup. Status detects stale
 launcher PID/start identity and never adopts it.
 
-## Completed author qualification
+## Completed author qualification & PR #12 merge
 
-See [results](PHASE3D_RESULTS.md): fresh281/281 per full profile,111/111 PL-only
-and 43/43 selected optional UP/headless I2C, all preserved names and required live
-launch/failure/display/GDB gates. The separate direct user PL/X11 preview
-visibility acknowledgement is retained with its own artifact identities. Native
-Fedora remains unverified. PR12 stays unmerged for independent review.
+The initial qualification passed 281/281 per full profile, 111/111 PL-only, and 43/43 selected optional UP/headless I2C, binding checkpoint `a610254ef7ac9ab46c2d4b2ab479d48453c00567` (279 inputs). The separate direct user PL/X11 preview visibility acknowledgement was confirmed.
 
-## PR #12 hardening follow-up
+Following independent review of head `58a19528947f3bd69bb704ccacdcc62cc0d03b65`, the Phase 3D launch implementation received a hardening pass (`6452c7e6275c2cc5043a465e87628028f2366e02`, 280 inputs) fixing null SDL C strings in JSON reporting and closing owned pidfds during error cleanup. Focused regressions covered both fixes.
 
-The Phase 3D launch changes received a hardening pass on the same branch, still
-against `588f1994746fcd8d246ff4af300426ab3f3277fd` and still unmerged. It fixes
-null SDL C strings in JSON reporting and closes owned pidfds even when descendant
-reaping reports an error. New focused regressions cover both findings. The
-original 281-test report above is retained as historical qualification; the
-current implementation adds two full-suite checks.
-
-The updated author qualification passed **283/283** in Debug, Release and UBSan,
-preserving all 267 previous full-suite names. Separate PL-only passed **112/112**
-(97 previous names preserved); optional UP/headless I2C passed **44/44** (29
-previous I2C names preserved). Live profile, failure/restart, display and direct
-GDB checks passed in all three build profiles. Exact attempts, output hashes,
-command records and sanitizer limits are in
-[`hardening-attempt3/final-qualification.json`](validation/launch/hardening-attempt3/final-qualification.json)
-and [attempt attribution](validation/launch/ATTEMPTS.md). These are author runs;
-they are not an independent re-review. The PR remains unmerged and requires
-independent review of its new head.
+The hardened implementation passed **283/283** across Debug, Release, and UBSan full profiles, **112/112** PL-only, and **44/44** UP/headless I2C. PR #12 was approved at head `d485d9fa77db17e0def94e61b5bc059aed8aaebc` and merged into `stable` as `89da920509f16d22fd43db0ae709687989c7d3c3` with an exact head-SHA guard. Exact records remain sealed in [`hardening-attempt3/final-qualification.json`](validation/launch/hardening-attempt3/final-qualification.json) and [attempt attribution](validation/launch/ATTEMPTS.md).

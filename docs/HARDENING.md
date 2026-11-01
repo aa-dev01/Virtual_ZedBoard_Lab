@@ -1,6 +1,6 @@
 # Qualification hardening — 22 October 2026
 
-This patch addresses the three findings in `Virtual_ZedBoard_edd3c32_Review.md`
+This patch addresses the three findings in [`Virtual_ZedBoard_edd3c32_Review.md`](archive/reviews/Virtual_ZedBoard_edd3c32_Review.md)
 against parent commit `edd3c32`. The Phase-1A tag `phase-1a-baseline` remains at
 `9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52`. The original Phase-1A and VHDL evidence,
 HDL fixtures, simulation scheduler, C++ wrapper/runner and historical handoff

@@ -1,6 +1,6 @@
 # PR #2 timer-retirement follow-up
 
-The [review](reviews/Virtual_ZedBoard_PR2_8a56021_Review.txt) applies to
+The [review](archive/reviews/Virtual_ZedBoard_PR2_8a56021_Review.txt) applies to
 `8a5602127c26611c589498c89725e3f482695da4`. It reported a medium-priority defect
 beyond the 86 existing passing tests. This follow-up changes retirement in
 `Host::stop`; it does not change the public ABI, scheduler or timer transaction API.

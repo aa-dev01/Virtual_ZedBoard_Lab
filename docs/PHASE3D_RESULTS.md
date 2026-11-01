@@ -1,12 +1,14 @@
 # Phase 3D — author execution and manual-use results
 
 Fresh author qualification **passed** in
-[`full-attempt4`](validation/launch/full-attempt4/results.json). Debug, Release and
-UBSan each passed **281/281**, preserving all 267 previous names. Separate PL-only
-passed **111/111** (all 97 previous); optional UP/headless I2C passed **43/43 selected**
-(all 29 previous I2C names plus14 launcher checks). All required live launch,
-failure, direct-GDB and display gates passed. PR12 is left unmerged for
-independent review; no later milestone has started.
+[`hardening-attempt3`](validation/launch/hardening-attempt3/final-qualification.json). Debug, Release and
+UBSan each passed **283/283**, preserving all 267 previous names. Separate PL-only
+passed **112/112** (all 97 previous); optional UP/headless I2C passed **44/44 selected**
+(all 29 previous I2C names plus 15 launcher checks). All required live launch,
+failure, direct-GDB and display gates passed. PR #12 approved head `d485d9fa77db17e0def94e61b5bc059aed8aaebc`
+was merged into `stable` as `89da920509f16d22fd43db0ae709687989c7d3c3` with an exact head-SHA guard.
+The pre-hardening qualification at checkpoint `a610254e` (281/281) and reviewed head `58a19528` are preserved
+in [`full-attempt4`](validation/launch/full-attempt4/results.json) and [`hardening-attempt1/sensitivity.json`](validation/launch/hardening-attempt1/sensitivity.json).
 
 ## Baseline and scope
 
@@ -17,10 +19,11 @@ hashes match. The Phase 1A tag stays 9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52.
 These are source/merge checks, not runtime test reruns. Independent focused
 Phase 3C audit remains separate from retained author full execution.
 
-Phase 3D is on `feat/lab-launch-workflow` in
-[PR12](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/12), left unmerged.
-The implementation checkpoint a610254ef7ac9ab46c2d4b2ab479d48453c00567 binds 279
-inputs. Later documentation/evidence commits must leave those inputs identical.
+The initial Phase 3D milestone was qualified on `feat/lab-launch-workflow` in
+[PR12](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/12) (checkpoint
+`a610254ef7ac9ab46c2d4b2ab479d48453c00567` binding 279 inputs) before its
+hardening follow-up and final approved merge into `stable` (`89da920509f1`).
+Later documentation/evidence commits must leave those inputs identical.
 New runtime checks below are author execution, not an independent review.
 
 Dependencies retain the existing [core](../dependencies.lock.json),
@@ -203,4 +206,6 @@ and tests, and host toolchain are not UBSan-instrumented. Focused ASan fixtures
 are separate; no full ASan/TSan claim is made. WSL X11 D3D12 display workflows
 ran, but this does not constitute a new user confirmation that every corrected
 profile is visible and usable on the desktop. Native Fedora remains unverified.
-PR #12 remains open, ready for independent re-review, and unmerged.
+PR #12 was approved at head `d485d9fa77db17e0def94e61b5bc059aed8aaebc` and merged into
+`stable` as `89da920509f16d22fd43db0ae709687989c7d3c3` (280 bound source inputs at
+`6452c7e6275c2cc5043a465e87628028f2366e02`).
