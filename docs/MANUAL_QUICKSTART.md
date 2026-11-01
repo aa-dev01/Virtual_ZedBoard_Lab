@@ -59,6 +59,17 @@ requires no desktop target. `--duration 5` deliberately stops after five seconds
 of active launch monitoring; it is useful for a bounded smoke run, not a guest
 PASS or desktop visibility gate.
 
+### Hybrid GPU Selection on WSL 3 (`MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`)
+
+On dual-GPU systems (e.g. integrated graphics + discrete NVIDIA RTX GPU), Mesa D3D12
+under WSL 3 may bind to the integrated adapter by default. To explicitly select the
+NVIDIA adapter for desktop rendering:
+
+```bash
+export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
+python3 scripts/lab.py --build build/launch-release --profile pl
+```
+
 Every launch prints a private run report path and exact status/control commands:
 
 ```bash

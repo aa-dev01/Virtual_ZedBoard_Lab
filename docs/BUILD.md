@@ -1,4 +1,4 @@
-# Build and run Phase 1A
+# Build and Setup Guide
 
 Work in the Fedora 44 WSL2 project directory:
 
@@ -23,13 +23,20 @@ sudo dnf install -y autoconf flex bison help2man perl-FindBin perl-Pod-Usage per
 python3 scripts/bootstrap.py --jobs 4
 ```
 
-The bootstrap is explicit and idempotent, checks the locked archive hashes, and
-builds pinned sources locally. CMake does not fetch dependencies. Full dependency
-build logs are `.deps/logs/systemc.log` and `.deps/logs/verilator.log`;
-`.deps/toolchain.json` records the observed build tools. Verilator's upstream
-Linux install builds both optimized and debug translator binaries. Phase 1A does
-not require GHDL; the current bootstrap also installs the pinned Phase-1B GHDL
-binary. No UI dependency is installed.
+The core bootstrap is explicit and idempotent, checks locked archive hashes, and
+builds pinned sources locally under `.deps/`. CMake does not fetch dependencies.
+Full dependency build logs are `.deps/logs/systemc.log` and `.deps/logs/verilator.log`;
+`.deps/toolchain.json` records the observed build tools.
+
+### Bootstrap Script Directory
+Optional features use dedicated bootstrap scripts:
+- `python3 scripts/bootstrap.py --jobs 4`: Core SystemC, Verilator, GHDL toolchains.
+- `python3 scripts/bootstrap_desktop.py --jobs 4`: Desktop ImGui/SDL3 dependencies (`VZLAB_BENCH=ON`).
+- `python3 scripts/bootstrap_arm.py --jobs 4`: Pinned QEMU Remote-Port & Cortex-A9 toolchain (`VZLAB_ARM=ON`).
+- `python3 scripts/bootstrap_linux.py --jobs 6`: Minimal Linux kernel, device trees, and musl initramfs (`VZLAB_LINUX=ON`).
+- `python3 scripts/bootstrap_dma.py --jobs 8`: Coherent DMA kernel drivers & overlays (`VZLAB_DMA=ON`).
+- `python3 scripts/bootstrap_smp.py --jobs 8`: Dual-core SMP kernel & PSCI configuration (`VZLAB_SMP=ON`).
+Phase 3 features (`VZLAB_UART`, `VZLAB_SPI`, `VZLAB_I2C`) reuse existing ARM/Linux dependencies without new bootstrap steps.
 
 The first source archives were retrieved by immutable commit from the official
 repositories. Their hashes are locally recorded download identities, not an
@@ -123,9 +130,8 @@ Metrics report source rising edges per wall second and simulated seconds per wal
 second. The measured interval includes simulation, trace collection/canonicalizing
 when enabled, and final console reporting. It excludes dependency setup, process
 startup/elaboration and writing CSV to disk. This small semantic design has more
-cross-boundary activity than a bare counter; it is not yet the Phase-1 counter/debounce
-lab benchmark. Neither a 100 MHz configured clock nor a fast future GUI implies
-100 million simulated cycles per wall second.
+cross-boundary activity than a bare counter. Neither a 100 MHz configured clock nor a
+fast GUI implies 100 million simulated cycles per wall second.
 
 ## Primary build references
 
@@ -142,6 +148,12 @@ the CLI or bench. `--spi --smp` preserves the two-core profile. The controller
 and external EEPROM are compiled from project VHDL and public C11 sources;
 [PHASE3B.md](PHASE3B.md) documents the finite protocol, setup and exact gates.
 Keep VZLAB_SPI=OFF for independent PL-only builds; fresh caches default OFF.
+
+## Optional I2C peripheral fixture
+
+`VZLAB_I2C=ON` requires ARM/Linux dependencies. It integrates a synthesizable
+I2C master with open-drain SCL/SDA pin resolution and the public C11 register device.
+Launch with `--i2c` in `scripts/lab.py` or `vzlabctl`. See [PHASE3C.md](PHASE3C.md).
 
 
 ## Foreground lab launch

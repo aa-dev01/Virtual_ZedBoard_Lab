@@ -93,3 +93,15 @@ component. This does not establish the cause of the earlier invisible-window
 symptom or a universal repair. No global workaround was applied. The Windows
 inspection helper was unavailable because its tool rejected the WSL cwd URI;
 that failed tool attempt is retained, not counted as a desktop observation.
+
+## Hybrid GPU Selection on WSL 3 (`MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`)
+
+On hybrid graphics systems (such as integrated graphics alongside a discrete NVIDIA RTX GPU),
+Mesa D3D12 under WSL 3 may default to the integrated GPU. To direct Mesa to initialize on
+the discrete NVIDIA adapter:
+
+```bash
+export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
+```
+
+Confirm adapter selection in `gui.log` or the generated launch diagnostics report.
