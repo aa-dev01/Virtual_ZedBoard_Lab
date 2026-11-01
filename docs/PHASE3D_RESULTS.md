@@ -19,10 +19,11 @@ hashes match. The Phase 1A tag stays 9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52.
 These are source/merge checks, not runtime test reruns. Independent focused
 Phase 3C audit remains separate from retained author full execution.
 
-Phase 3D is on `feat/lab-launch-workflow` in
-[PR12](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/12), left unmerged.
-The implementation checkpoint a610254ef7ac9ab46c2d4b2ab479d48453c00567 binds 279
-inputs. Later documentation/evidence commits must leave those inputs identical.
+The initial Phase 3D milestone was qualified on `feat/lab-launch-workflow` in
+[PR12](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/pull/12) (checkpoint
+`a610254ef7ac9ab46c2d4b2ab479d48453c00567` binding 279 inputs) before its
+hardening follow-up and final approved merge into `stable` (`89da920509f1`).
+Later documentation/evidence commits must leave those inputs identical.
 New runtime checks below are author execution, not an independent review.
 
 Dependencies retain the existing [core](../dependencies.lock.json),

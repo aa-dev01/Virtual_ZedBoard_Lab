@@ -33,11 +33,15 @@ This document records the binding architectural invariants established in the ac
 
 ### Invariant 5: Reset-Patched AXI-Lite & Bounded Non-Posted DMA
 - Upstream Remote-Port bridges are patched to cleanly abort in-flight transfers during fabric reset.
-- PL-initiated DMA operations are strictly bounded to the allocated DDR buffer aperture. Posted writes bypassing memory barriers are forbidden.
+- PL-initiated DMA operations are strictly bounded to the exact managed DDR buffer aperture `[0, 0x08000000)` (128 MiB). Transfers targeting OCM, MMIO, or ACP are rejected by the trusted adapter. Posted writes bypassing memory barriers are forbidden.
 
 ### Invariant 6: Bulk Shared-Memory Leases
 - Cross-process event streams, framebuffers, and traces use reference-counted, explicit memory leases.
 - Consumers acquire bounded-lifetime read leases; crash recovery automatically reclaims abandoned lease slots without stalling the emulation pipeline.
+
+### Invariant 7: Raw Ordered Event Capture & In-Process `libsigrokdecode` Ban
+- **Raw Event Ordering:** Triggers, protocol decoders, and analyzers MUST consume raw ordered `(time_ps, local_delta, sequence)` event tuples directly from the capture engine, never lossy rendering or drawing summaries.
+- **In-Process `libsigrokdecode` Ban:** Linking `libsigrokdecode` in-process is prohibited due to GPL-3.0 licensing constraints, `glib` runtime threading assumptions, and `GPrivate` destruction hazards in C++20 shared libraries. High-level protocol decoding is deferred to optional future out-of-process services with an explicit resampling policy.
 
 ---
 
@@ -47,6 +51,7 @@ The Processing System connects to PL peripherals via the Zynq-7000 `M_AXI_GP0` p
 
 | Peripheral Base | Aperture | Target Module | Function / Details | IRQ Line |
 | :--- | :--- | :--- | :--- | :--- |
+| `0x00000000` | 128 MB | DDR Memory | Managed DDR Buffer Aperture `[0, 0x08000000)` (OCM/MMIO/ACP rejected) | — |
 | `0x43C00000` | 64 KB | `lab_axil` | GPIO, LEDs, 8-bit Slide Switches, Pushbuttons | `IRQF2P[0]` (GIC 61) |
 | `0x43C10000` | 64 KB | `lab_dma` | Coherent Scatter-Gather / Bounded Buffer DMA | `IRQF2P[1]` (GIC 62) |
 | `0x43C20000` | 64 KB | `lab_spi` | SPI Controller & External EEPROM Peripheral | — |
@@ -65,6 +70,7 @@ The Processing System connects to PL peripherals via the Zynq-7000 `M_AXI_GP0` p
 ```
 
 ### Explicit Deferrals & Non-Claims
+- **In-Process Protocol Decoders:** `libsigrokdecode` is banned in-process; protocol analysis is deferred to out-of-process integration.
 - **Metastability:** Analog setup/hold violation and metastability physics are not simulated. Edge-coincident events follow deterministic digital ordering.
 - **Instruction Replay:** Cross-domain replay between asynchronous QEMU execution and PL clock cycles is not claimed; deterministic replay applies to PL input vectors under recorded stimulus.
 - **Host PTY Scope:** UART terminal relay operates over WSL/Linux pseudoterminals (`/dev/pts/*`); Windows COM port forwarding is not included.
