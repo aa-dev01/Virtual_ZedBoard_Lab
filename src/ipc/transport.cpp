@@ -188,7 +188,9 @@ bool latest_analyzer_status(Region& r, uint64_t gen, AnalyzerStatus& out) {
         if(claim(slot.ownership, ready, reading)) {
             const auto value = slot.value;
             store(slot.ownership, free_slot);
-            if(!found || (value.config_epoch + value.written_events >= out.config_epoch + out.written_events)) {
+            if(!found || value.status_seq > out.status_seq ||
+               (value.status_seq == out.status_seq &&
+                (value.config_epoch + value.written_events > out.config_epoch + out.written_events))) {
                 out = value;
                 found = true;
             }

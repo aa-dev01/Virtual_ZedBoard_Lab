@@ -43,6 +43,17 @@ public:
     const std::vector<ipc::EventSlot>& internal_events() const { return internal_ring_; }
     void clear_internal_events();
 
+    void set_fault_state(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask = 0xFFFFFFFFFFFFFFFFULL);
+    void clear_fault_state(uint32_t net_id = 0xFFFFFFFFu);
+    uint32_t active_fault_mask() const noexcept { return status_.active_fault_mask; }
+    uint32_t fault_generation() const noexcept { return status_.fault_generation; }
+    ipc::FaultKind net_fault_kind(uint32_t net_id) const noexcept {
+        return (net_id < 32) ? static_cast<ipc::FaultKind>(status_.net_fault_kind[net_id]) : ipc::FaultKind::none;
+    }
+    uint64_t net_fault_mask(uint32_t net_id) const noexcept {
+        return (net_id < 32) ? status_.net_fault_mask[net_id] : 0xFFFFFFFFFFFFFFFFULL;
+    }
+
 private:
     void publish_status();
     void record_event(ipc::EventSlot slot);

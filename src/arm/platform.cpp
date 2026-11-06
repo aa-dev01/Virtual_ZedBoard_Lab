@@ -1,5 +1,6 @@
 #include "trace/bounded_log.hpp"
 #include "arm/platform.hpp"
+#include "sim/net.hpp"
 #include <dlfcn.h>
 #include <sys/socket.h>
 #include <cerrno>
@@ -133,18 +134,56 @@ void Platform::evaluate() {
     pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;irq=bool(values.irq);
     if(capture_) {
         const uint64_t t = sc_time_stamp().value();
-        const bool cur_irq = bool(values.irq);
-        const uint32_t cur_gpio = values.gpio & 0xFFu;
+        Logic cur_irq = Logic::known(values.irq ? 1 : 0, 1);
+        Logic cur_gpio = Logic::known(values.gpio & 0xFFu, 8);
+        if (faults_[18].kind != ipc::FaultKind::none) {
+            const uint64_t mask = faults_[18].bit_mask & 0xFFu;
+            switch (faults_[18].kind) {
+            case ipc::FaultKind::stuck_0:
+                cur_gpio.bits &= ~mask; cur_gpio.x &= ~mask; cur_gpio.z &= ~mask; break;
+            case ipc::FaultKind::stuck_1:
+                cur_gpio.bits |= mask; cur_gpio.x &= ~mask; cur_gpio.z &= ~mask; break;
+            case ipc::FaultKind::force_x:
+                cur_gpio.bits &= ~mask; cur_gpio.z &= ~mask; cur_gpio.x |= mask; break;
+            case ipc::FaultKind::open_z:
+                cur_gpio.bits &= ~mask; cur_gpio.x &= ~mask; cur_gpio.z |= mask; break;
+            case ipc::FaultKind::invert: {
+                uint64_t known = ~(cur_gpio.x | cur_gpio.z) & mask;
+                cur_gpio.bits ^= known;
+                break;
+            }
+            default: break;
+            }
+        }
+        if (faults_[12].kind != ipc::FaultKind::none) {
+            const uint64_t mask = faults_[12].bit_mask & 1u;
+            switch (faults_[12].kind) {
+            case ipc::FaultKind::stuck_0:
+                cur_irq.bits &= ~mask; cur_irq.x &= ~mask; cur_irq.z &= ~mask; break;
+            case ipc::FaultKind::stuck_1:
+                cur_irq.bits |= mask; cur_irq.x &= ~mask; cur_irq.z &= ~mask; break;
+            case ipc::FaultKind::force_x:
+                cur_irq.bits &= ~mask; cur_irq.z &= ~mask; cur_irq.x |= mask; break;
+            case ipc::FaultKind::open_z:
+                cur_irq.bits &= ~mask; cur_irq.x &= ~mask; cur_irq.z |= mask; break;
+            case ipc::FaultKind::invert: {
+                uint64_t known = ~(cur_irq.x | cur_irq.z) & mask;
+                cur_irq.bits ^= known;
+                break;
+            }
+            default: break;
+            }
+        }
         if(!init_tracked_ || reset_n != prev_fabric_reset_) {
             capture_->record(t, 0, 1, "fabric_reset", Logic::known(reset_n ? 1 : 0, 1));
             prev_fabric_reset_ = reset_n;
         }
         if(!init_tracked_ || cur_irq != prev_irq_) {
-            capture_->record(t, 0, 12, "irq", Logic::known(cur_irq ? 1 : 0, 1));
+            capture_->record(t, 0, 12, "irq", cur_irq);
             prev_irq_ = cur_irq;
         }
         if(!init_tracked_ || cur_gpio != prev_gpio_) {
-            capture_->record(t, 0, 18, "gpio", Logic::known(cur_gpio, 8));
+            capture_->record(t, 0, 18, "gpio", cur_gpio);
             prev_gpio_ = cur_gpio;
         }
         init_tracked_ = true;
@@ -152,5 +191,71 @@ void Platform::evaluate() {
 }
 void Platform::observe_irq() {
     trace::bounded_log(&log_,[&](auto& row){row<<"IRQ ps="<<sc_time_stamp().value()<<" level="<<irq.read()<<" rtl_ticks="<<values.ticks<<'\n';});
+}
+bool Platform::inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask) {
+    if (net_id >= 32) return false;
+    faults_[net_id] = {net_id, kind, bit_mask};
+#ifdef VZLAB_SPI_ENABLED
+    if (spi && net_id >= 21 && net_id <= 25) {
+        return spi->inject_fault(net_id, kind, bit_mask);
+    }
+#endif
+#ifdef VZLAB_I2C_ENABLED
+    if (i2c && (net_id == 10 || net_id == 11 || net_id == 26)) {
+        return i2c->inject_fault(net_id, kind, bit_mask);
+    }
+#endif
+    if (sw_net_ && net_id == 16) {
+        sw_net_->set_fault(kind, bit_mask);
+        return true;
+    }
+    if (btn_net_ && net_id == 17) {
+        btn_net_->set_fault(kind, bit_mask);
+        return true;
+    }
+    if (net_id == 12 || net_id == 18) {
+        return true;
+    }
+    return false;
+}
+bool Platform::clear_fault(uint32_t net_id) {
+    if (net_id == 0xFFFFFFFFu) {
+        faults_.fill({});
+#ifdef VZLAB_SPI_ENABLED
+        if (spi) spi->clear_fault();
+#endif
+#ifdef VZLAB_I2C_ENABLED
+        if (i2c) i2c->clear_fault();
+#endif
+        if (sw_net_) sw_net_->clear_fault();
+        if (btn_net_) btn_net_->clear_fault();
+        return true;
+    }
+    if (net_id >= 32) return false;
+    faults_[net_id] = {};
+#ifdef VZLAB_SPI_ENABLED
+    if (spi && net_id >= 21 && net_id <= 25) {
+        spi->clear_fault(net_id);
+        return true;
+    }
+#endif
+#ifdef VZLAB_I2C_ENABLED
+    if (i2c && (net_id == 10 || net_id == 11 || net_id == 26)) {
+        i2c->clear_fault(net_id);
+        return true;
+    }
+#endif
+    if (sw_net_ && net_id == 16) {
+        sw_net_->clear_fault();
+        return true;
+    }
+    if (btn_net_ && net_id == 17) {
+        btn_net_->clear_fault();
+        return true;
+    }
+    if (net_id == 12 || net_id == 18) {
+        return true;
+    }
+    return false;
 }
 }

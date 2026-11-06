@@ -22,6 +22,10 @@ public:
         if(bit>=8 || !append(ipc::Op::inputs,switches^(1u<<bit),buttons,buttons)) return false;
         switches^=1u<<bit; return true;
     }
+    bool inputs(uint32_t sw,uint32_t btn) {
+        if(!append(ipc::Op::inputs,sw,btn,btn)) return false;
+        switches=sw; buttons=btn; return true;
+    }
     bool command(ipc::Op op,uint64_t value=0) { return append(op,value,0,buttons); }
     bool command(const ipc::Message& msg) {
         if(queue.size()+1+std::popcount(buttons)>capacity) { ++rejected; return false; }

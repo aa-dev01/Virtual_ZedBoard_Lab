@@ -11,6 +11,7 @@ using namespace sc_dt;
 #include "remote-port-tlm-wires.h"
 #include "arm/axi_signals.hpp"
 #include "arm/model_abi.h"
+#include "ipc/protocol.hpp"
 #include "trace/capture.hpp"
 #include <filesystem>
 #include <fstream>
@@ -26,6 +27,8 @@ using namespace sc_dt;
 #include "dma/engine.hpp"
 #include "remote-port-tlm-memory-slave.h"
 #endif
+
+namespace vzlab { class Net; }
 
 namespace vzlab::arm {
 class Endpoint : public remoteport_tlm {
@@ -86,14 +89,20 @@ public:
     SC_HAS_PROCESS(Platform);
     Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1,const std::filesystem::path& dma_model={},const std::filesystem::path& spi_model={},const std::filesystem::path& spi_device={},const std::filesystem::path& i2c_model={},const std::filesystem::path& i2c_device={},Capture* external_capture=nullptr);
     ~Platform();
+    bool inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask = ~0ULL);
+    bool clear_fault(uint32_t net_id = 0xFFFFFFFFu);
+    void register_input_nets(Net* sw, Net* btn) { sw_net_ = sw; btn_net_ = btn; }
 private:
     void evaluate();
     void observe_irq();
     Capture* capture_{nullptr};
     bool prev_fabric_reset_{};
-    bool prev_irq_{};
-    uint32_t prev_gpio_{};
+    Logic prev_irq_{};
+    Logic prev_gpio_{};
     bool init_tracked_{false};
+    std::array<ipc::FaultConfig, 32> faults_{};
+    Net* sw_net_{nullptr};
+    Net* btn_net_{nullptr};
     void* library_{}; void* model_{}; const vzlab_arm_api* api_{};
     std::ofstream log_;
 };

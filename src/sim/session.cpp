@@ -307,6 +307,22 @@ Snapshot Session::step_edge() {
     return run_until(sources_->next_edge());
 }
 uint64_t Session::eval_count() const { return adapter_->evaluations(); }
+bool Session::inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask) {
+    check_live();
+    if (net_id >= net_count) return false;
+    nets_[net_id]->set_fault(kind, bit_mask);
+    return true;
+}
+bool Session::clear_fault(uint32_t net_id) {
+    check_live();
+    if (net_id == 0xFFFFFFFFu) {
+        for (auto& n : nets_) n->clear_fault();
+        return true;
+    }
+    if (net_id >= net_count) return false;
+    nets_[net_id]->clear_fault();
+    return true;
+}
 void Session::seed_analyzer(trace::Analyzer& analyzer) {
     for (unsigned id = 0; id < net_count; ++id) {
         analyzer.seed_net(id, nets_[id]->read());

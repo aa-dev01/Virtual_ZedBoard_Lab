@@ -74,6 +74,18 @@ void Net::release(DriverHandle h, ActorId owner) {
     d.active = false; ++d.generation; d.staged = Logic::released(width_);
     request_update();
 }
+void Net::set_fault(ipc::FaultKind kind, uint64_t bit_mask) {
+    guard_.check_owner();
+    fault_kind_ = kind;
+    fault_mask_ = bit_mask;
+    request_update();
+}
+void Net::clear_fault() {
+    guard_.check_owner();
+    fault_kind_ = ipc::FaultKind::none;
+    fault_mask_ = 0xFFFFFFFFFFFFFFFFULL;
+    request_update();
+}
 uint64_t Net::binary() const {
     if (resolved_.x || resolved_.z)
         throw Error("binary RTL input " + label_ + " received " + resolved_.str() + " at " +
@@ -85,6 +97,32 @@ void Net::update() {
     first_update_ = false;
     for (size_t i = 0; i < drivers_.size(); ++i) scratch_[i] = drivers_[i].staged;
     auto result = resolve(width_, pull_, scratch_);
+    if (fault_kind_ != ipc::FaultKind::none) {
+        const uint64_t width_mask = (width_ >= 64) ? ~0ULL : ((1ULL << width_) - 1ULL);
+        const uint64_t mask = fault_mask_ & width_mask;
+        auto& next = result.value;
+        switch (fault_kind_) {
+        case ipc::FaultKind::stuck_0:
+            next.bits &= ~mask; next.x &= ~mask; next.z &= ~mask;
+            break;
+        case ipc::FaultKind::stuck_1:
+            next.bits |= mask; next.x &= ~mask; next.z &= ~mask;
+            break;
+        case ipc::FaultKind::force_x:
+            next.bits &= ~mask; next.z &= ~mask; next.x |= mask; ++result.contention;
+            break;
+        case ipc::FaultKind::open_z:
+            next.bits &= ~mask; next.x &= ~mask; next.z |= mask;
+            break;
+        case ipc::FaultKind::invert: {
+            uint64_t known = ~(next.x | next.z) & mask;
+            next.bits ^= known;
+            break;
+        }
+        case ipc::FaultKind::none:
+            break;
+        }
+    }
     if (result.contention && result.contention != contention_)
         diagnostics_.push_back("contention on " + label_ + " at " + std::to_string(now_ps()) + " ps");
     contention_ = result.contention;

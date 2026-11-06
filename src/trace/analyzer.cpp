@@ -92,12 +92,46 @@ std::optional<uint32_t> parse_analyzer_net(std::string_view text) {
 
 Analyzer::Analyzer() {
     status_.state = ipc::AnalyzerState::disarmed;
+    status_.net_fault_mask.fill(0);
+}
+
+void Analyzer::set_fault_state(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask) {
+    if (net_id < 32) {
+        if (kind == ipc::FaultKind::none) {
+            status_.active_fault_mask &= ~(1u << net_id);
+            status_.net_fault_kind[net_id] = 0;
+            status_.net_fault_mask[net_id] = 0;
+        } else {
+            status_.active_fault_mask |= (1u << net_id);
+            status_.net_fault_kind[net_id] = static_cast<uint8_t>(kind);
+            status_.net_fault_mask[net_id] = bit_mask;
+        }
+        status_.fault_generation++;
+        publish_status();
+    }
+}
+
+void Analyzer::clear_fault_state(uint32_t net_id) {
+    if (net_id == 0xFFFFFFFFu) {
+        status_.active_fault_mask = 0;
+        status_.net_fault_kind.fill(0);
+        status_.net_fault_mask.fill(0);
+        status_.fault_generation++;
+        publish_status();
+    } else if (net_id < 32) {
+        status_.active_fault_mask &= ~(1u << net_id);
+        status_.net_fault_kind[net_id] = 0;
+        status_.net_fault_mask[net_id] = 0;
+        status_.fault_generation++;
+        publish_status();
+    }
 }
 
 void Analyzer::bind_region(ipc::Region* region, EventSink event_sink, StatusSink status_sink) {
     region_ = region;
     event_sink_ = event_sink;
     status_sink_ = status_sink;
+    publish_status();
 }
 
 void Analyzer::seed_net(uint32_t net_id, const Logic& value) {
@@ -182,6 +216,7 @@ void Analyzer::clear_internal_events() {
 
 void Analyzer::publish_status() {
     status_.active_config = config_;
+    ++status_.status_seq;
     if (region_ && status_sink_) {
         status_sink_(*region_, status_);
     }

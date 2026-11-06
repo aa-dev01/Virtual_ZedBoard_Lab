@@ -91,6 +91,30 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         }
                         break;
                     }
+                    case ipc::Op::fault_inject: {
+                        const auto cfg = ipc::unpack_fault_inject(command);
+                        if (!session.inject_fault(cfg.net_id, cfg.kind, cfg.bit_mask)) {
+                            ack.status = ipc::Status::invalid;
+                            break;
+                        }
+                        analyzer.set_fault_state(cfg.net_id, cfg.kind, cfg.bit_mask);
+                        if (now_ps() != UINT64_MAX) {
+                            boundary = session.run_until(now_ps() + 1);
+                        }
+                        break;
+                    }
+                    case ipc::Op::fault_clear: {
+                        const auto net_id = ipc::unpack_fault_clear(command);
+                        if (!session.clear_fault(net_id)) {
+                            ack.status = ipc::Status::invalid;
+                            break;
+                        }
+                        analyzer.clear_fault_state(net_id);
+                        if (now_ps() != UINT64_MAX) {
+                            boundary = session.run_until(now_ps() + 1);
+                        }
+                        break;
+                    }
                     default: ack.status=ipc::Status::invalid; break;
                 }
             } catch(const std::exception& e) {

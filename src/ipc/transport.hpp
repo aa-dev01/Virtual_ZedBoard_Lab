@@ -45,6 +45,9 @@ inline AnalyzerStatus latest_analyzer_status(Region& r) {
     latest_analyzer_status(r, r.header.generation, st);
     return st;
 }
+inline bool latest_analyzer_status(Region& r, AnalyzerStatus& out) {
+    return latest_analyzer_status(r, r.header.generation, out);
+}
 void append_analyzer_event(Region&, const EventSlot&);
 size_t read_analyzer_events(Region&, std::vector<EventSlot>& out, size_t max_count = analyzer_capacity);
 } // namespace vzlab::ipc

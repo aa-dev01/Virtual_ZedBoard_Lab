@@ -28,6 +28,26 @@ public:
    reset.rebind_capture(*external_capture, 26);
   }
  }
+ bool inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask = ~0ULL) {
+  switch (net_id) {
+  case 10: scl.set_fault(kind, bit_mask); return true;
+  case 11: sda.set_fault(kind, bit_mask); return true;
+  case 26: reset.set_fault(kind, bit_mask); return true;
+  default: return false;
+  }
+ }
+ void clear_fault(uint32_t net_id = 0xFFFFFFFFu) {
+  if (net_id == 0xFFFFFFFFu) {
+   scl.clear_fault(); sda.clear_fault(); reset.clear_fault();
+  } else {
+   switch (net_id) {
+   case 10: scl.clear_fault(); break;
+   case 11: sda.clear_fault(); break;
+   case 26: reset.clear_fault(); break;
+   default: break;
+   }
+  }
+ }
 private:
  void evaluate();void observe();
  DriverHandle scl_driver_,sda_driver_,reset_driver_;
