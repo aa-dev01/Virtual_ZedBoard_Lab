@@ -11,6 +11,7 @@ using namespace sc_dt;
 #include "remote-port-tlm-wires.h"
 #include "arm/axi_signals.hpp"
 #include "arm/model_abi.h"
+#include "trace/capture.hpp"
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -83,11 +84,16 @@ public:
     bool reset_observed{},release_observed{};
     uint64_t evaluations{};
     SC_HAS_PROCESS(Platform);
-    Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1,const std::filesystem::path& dma_model={},const std::filesystem::path& spi_model={},const std::filesystem::path& spi_device={},const std::filesystem::path& i2c_model={},const std::filesystem::path& i2c_device={});
+    Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1,const std::filesystem::path& dma_model={},const std::filesystem::path& spi_model={},const std::filesystem::path& spi_device={},const std::filesystem::path& i2c_model={},const std::filesystem::path& i2c_device={},Capture* external_capture=nullptr);
     ~Platform();
 private:
     void evaluate();
     void observe_irq();
+    Capture* capture_{nullptr};
+    bool prev_fabric_reset_{};
+    bool prev_irq_{};
+    uint32_t prev_gpio_{};
+    bool init_tracked_{false};
     void* library_{}; void* model_{}; const vzlab_arm_api* api_{};
     std::ofstream log_;
 };

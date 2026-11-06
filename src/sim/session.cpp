@@ -1,4 +1,5 @@
 #include "sim/session.hpp"
+#include "trace/analyzer.hpp"
 #include "plugin/host.hpp"
 #include <algorithm>
 #include <limits>
@@ -306,4 +307,9 @@ Snapshot Session::step_edge() {
     return run_until(sources_->next_edge());
 }
 uint64_t Session::eval_count() const { return adapter_->evaluations(); }
+void Session::seed_analyzer(trace::Analyzer& analyzer) {
+    for (unsigned id = 0; id < net_count; ++id) {
+        analyzer.seed_net(id, nets_[id]->read());
+    }
+}
 } // namespace vzlab

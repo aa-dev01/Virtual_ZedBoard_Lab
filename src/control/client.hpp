@@ -15,6 +15,7 @@ public:
     std::vector<ipc::Message> receive();
     bool snapshot(ipc::Snapshot&);
     ipc::Message command(ipc::Op,uint64_t value=0,uint64_t extra=0,int timeout_ms=3000);
+    ipc::Message command(ipc::Message request,int timeout_ms=3000);
 private:
     ipc::Fd socket_;
     ipc::Shared shared_;

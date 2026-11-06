@@ -36,7 +36,8 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 | **3A** | Host PTY Linux UART Endpoint | [`PHASE3A.md`](PHASE3A.md) | [`PHASE3A_RESULTS.md`](PHASE3A_RESULTS.md) | PR #9 (`2e961a81`) | 209 / 209 |
 | **3B** | SPI Controller & EEPROM Plugin | [`PHASE3B.md`](PHASE3B.md) | [`PHASE3B_RESULTS.md`](PHASE3B_RESULTS.md), [`PHASE3B_R1.md`](PHASE3B_R1.md) | PR #10 (`fca5cef9`) | 233 / 233 |
 | **3C** | I2C Controller & Register Device | [`PHASE3C.md`](PHASE3C.md) | [`PHASE3C_RESULTS.md`](PHASE3C_RESULTS.md) | PR #11 (`588f1994`) | 236 / 236 |
-| **3D** | Unified Lab Launch CLI (`lab.py`)| [`PHASE3D.md`](PHASE3D.md) | [`PHASE3D_RESULTS.md`](PHASE3D_RESULTS.md) | PR #12 (`89da9205`) | **283 / 283** |
+| **3D** | Unified Lab Launch CLI (`lab.py`)| [`PHASE3D.md`](PHASE3D.md) | [`PHASE3D_RESULTS.md`](PHASE3D_RESULTS.md) | PR #12 (`89da9205`) | 283 / 283 |
+| **4A** | SHM Raw-Event Capture & Triggers | [`PHASE4A.md`](PHASE4A.md) | [`PHASE4A.md`](PHASE4A.md) | Branch `feat/raw-event-analyzer` (PR #14) | **290 / 290** |
 
 ---
 

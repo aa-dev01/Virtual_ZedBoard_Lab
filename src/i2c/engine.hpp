@@ -21,6 +21,13 @@ public:
  SC_HAS_PROCESS(Engine);
  Engine(sc_module_name,const std::filesystem::path&,const std::filesystem::path&,std::ofstream* log=nullptr,unsigned mode=1,unsigned seed=1);
  ~Engine();void cold_start(){devices.cold_start();}
+ void attach_capture(Capture* external_capture) {
+  if(external_capture) {
+   scl.rebind_capture(*external_capture, 10);
+   sda.rebind_capture(*external_capture, 11);
+   reset.rebind_capture(*external_capture, 26);
+  }
+ }
 private:
  void evaluate();void observe();
  DriverHandle scl_driver_,sda_driver_,reset_driver_;

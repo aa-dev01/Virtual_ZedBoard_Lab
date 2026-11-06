@@ -1,5 +1,6 @@
 #include "arm/worker.hpp"
 #include "arm/platform.hpp"
+#include "trace/analyzer.hpp"
 #include "sim/net.hpp"
 #include "ipc/transport.hpp"
 #include <cstdlib>
@@ -40,8 +41,12 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     const char* dma_model=std::getenv("VZLAB_DMA_MODEL");
     const char* spi_model=std::getenv("VZLAB_SPI_MODEL");const char* spi_device=std::getenv("VZLAB_SPI_DEVICE");
     const char* i2c_model=std::getenv("VZLAB_I2C_MODEL");const char* i2c_device=std::getenv("VZLAB_I2C_DEVICE");
-    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"",spi_model?spi_model:"",spi_device?spi_device:"",i2c_model?i2c_model:"",i2c_device?i2c_device:"");
-    Capture capture(false);ActivityGuard guard(4096);
+    Capture capture(false);
+    trace::Analyzer analyzer;
+    analyzer.bind_region(&region, &ipc::append_analyzer_event, &ipc::publish_analyzer_status);
+    capture.attach_analyzer(&analyzer);
+    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"",spi_model?spi_model:"",spi_device?spi_device:"",i2c_model?i2c_model:"",i2c_device?i2c_device:"",&capture);
+    ActivityGuard guard(4096);
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
     const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
@@ -59,7 +64,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     if(cpus && std::string(cpus)=="2"){if(snapshot.mode!=2)throw ipc::Error("SMP requires managed DMA profile");snapshot.mode=3;}
     uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
     auto publish=[&]{
-        guard.check_owner();settle(&platform);snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
+        guard.check_owner();settle(&platform);capture.commit();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
         snapshot.delta=sc_delta_count_at_current_time();snapshot.state=running?ipc::running:ipc::paused;
         snapshot.cycles=snapshot.time_ps/10000;snapshot.wall_ns=ipc::monotonic_ns()-start;
         auto signal=[&](unsigned n,uint64_t value,unsigned width){snapshot.signals[n]={value,0,0,width,0};};
@@ -101,6 +106,26 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
                     do{sc_start(target-sc_time_stamp());settle(&platform);}while(sc_time_stamp()<target);
                     switches.drive(sw,1,Logic::known(command.value,8));buttons.drive(btn,1,Logic::known(command.extra,5));settle(&platform);}
                     break;
+                case ipc::Op::analyzer_configure: {
+                    const auto cfg=ipc::unpack_analyzer_configure(command);
+                    if(cfg.pause_on_trigger!=0){
+                        ack.status=ipc::Status::invalid;
+                        std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"pause_on_trigger is not supported in ARM asynchronous mode");
+                        break;
+                    }
+                    analyzer.configure(cfg);
+                    break;
+                }
+                case ipc::Op::analyzer_control: {
+                    const auto [subop,ch_mask]=ipc::unpack_analyzer_control(command);
+                    if(subop==ipc::AnalyzerSubop::clear){
+                        analyzer.control(subop,ch_mask);
+                        ipc::clear_analyzer_events(region);
+                    } else {
+                        analyzer.control(subop,ch_mask);
+                    }
+                    break;
+                }
                 default:ack.status=ipc::invalid;std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"ARM/PL supports pause/resume and cold restart; PL-only step/advance/SDA controls are unavailable");break;
             }
             publish();ack.value=snapshot.serial;ack.time_ps=snapshot.time_ps;ack.boundary=snapshot.boundary;

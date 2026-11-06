@@ -16,7 +16,11 @@ std::vector<ipc::Message> Client::receive() {
 }
 bool Client::snapshot(ipc::Snapshot& out) { ipc::drain(event()); return ipc::latest(region(),generation(),out); }
 ipc::Message Client::command(ipc::Op op,uint64_t value,uint64_t extra,int timeout_ms) {
-    ipc::Message request; request.op=op; request.value=value; request.extra=extra; request.request_id=next_request_++;
+    ipc::Message request; request.op=op; request.value=value; request.extra=extra;
+    return command(request,timeout_ms);
+}
+ipc::Message Client::command(ipc::Message request,int timeout_ms) {
+    if(!request.request_id) request.request_id=next_request_++;
     if(!send(request)) { request.kind=ipc::Kind::completed; request.status=ipc::again; return request; }
     const auto end=ipc::monotonic_ns()+uint64_t(timeout_ms)*1000000;
     for(;;) {

@@ -63,8 +63,8 @@ void Router::transport(tlm::tlm_generic_payload& tr,sc_time& delay) {
             <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';
     }) && log && log->is_open())++trace_dropped;
 }
-Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model,const std::filesystem::path& spi_model,const std::filesystem::path& spi_device,const std::filesystem::path& i2c_model,const std::filesystem::path& i2c_device)
-    :sc_module(name),rp("remote_port",socket),irq_wires("irqf2p",dma_model.empty()?1:2,0) {
+Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model,const std::filesystem::path& spi_model,const std::filesystem::path& spi_device,const std::filesystem::path& i2c_model,const std::filesystem::path& i2c_device,Capture* external_capture)
+    :sc_module(name),rp("remote_port",socket),irq_wires("irqf2p",dma_model.empty()?1:2,0),capture_(external_capture) {
     library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);
     if(!library_) throw std::runtime_error(dlerror());
     auto entry=reinterpret_cast<const vzlab_arm_api*(*)()>(dlsym(library_,"vzlab_arm_model_entry_v1"));
@@ -74,6 +74,7 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
     #ifdef VZLAB_I2C_ENABLED
     if(!i2c_model.empty()){
         i2c=std::make_unique<i2c::Engine>("i2c",i2c_model,i2c_device,&log_,mode,seed);
+        if(capture_) i2c->attach_capture(capture_);
         i2c->clk(fclk0);i2c->reset_n(fabric_reset[0]);router.i2c_enabled=true;router.i2c_base=I2C_BASE;router.i2c_span=I2C_SPAN;
         router.i2c_initiator.bind(i2c->bridge.tgt_socket);
     }
@@ -83,6 +84,7 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
     #ifdef VZLAB_SPI_ENABLED
     if(!spi_model.empty()){
         spi=std::make_unique<spi::Engine>("spi",spi_model,spi_device,&log_,mode,seed);
+        if(capture_) spi->attach_capture(capture_);
         spi->clk(fclk0);spi->reset_n(fabric_reset[0]);router.spi_enabled=true;router.spi_base=SPI_BASE;router.spi_span=SPI_SPAN;
         router.spi_initiator.bind(spi->bridge.tgt_socket);
     }
@@ -129,6 +131,24 @@ void Platform::evaluate() {
     ++evaluations;
     pins.awready=bool(values.awready);pins.wready=bool(values.wready);pins.bvalid=bool(values.bvalid);pins.bresp=values.bresp;
     pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;irq=bool(values.irq);
+    if(capture_) {
+        const uint64_t t = sc_time_stamp().value();
+        const bool cur_irq = bool(values.irq);
+        const uint32_t cur_gpio = values.gpio & 0xFFu;
+        if(!init_tracked_ || reset_n != prev_fabric_reset_) {
+            capture_->record(t, 0, 1, "fabric_reset", Logic::known(reset_n ? 1 : 0, 1));
+            prev_fabric_reset_ = reset_n;
+        }
+        if(!init_tracked_ || cur_irq != prev_irq_) {
+            capture_->record(t, 0, 12, "irq", Logic::known(cur_irq ? 1 : 0, 1));
+            prev_irq_ = cur_irq;
+        }
+        if(!init_tracked_ || cur_gpio != prev_gpio_) {
+            capture_->record(t, 0, 18, "gpio", Logic::known(cur_gpio, 8));
+            prev_gpio_ = cur_gpio;
+        }
+        init_tracked_ = true;
+    }
 }
 void Platform::observe_irq() {
     trace::bounded_log(&log_,[&](auto& row){row<<"IRQ ps="<<sc_time_stamp().value()<<" level="<<irq.read()<<" rtl_ticks="<<values.ticks<<'\n';});

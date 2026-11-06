@@ -78,7 +78,7 @@ void malformed() {
     const auto bad=[&] { rejects([&]{validate(r,original.generation,1);},"malformed header rejected"); r.header=original; };
     r.header.magic_value=0; bad(); r.header.layout_version++; bad(); r.header.header_bytes--; bad();
     r.header.region_bytes++; bad(); r.header.generation++; bad(); r.header.commands_offset++; bad();
-    r.header.acks_offset++; bad(); r.header.slots_offset++; bad(); r.header.slot_bytes++; bad();
+    r.header.acks_offset++; bad(); r.header.slots_offset++; bad(); r.header.analyzer_offset++; bad(); r.header.slot_bytes++; bad();
     r.header.slot_count++; bad(); r.header.capacity++; bad(); r.header.role++; bad();
     rejects([&]{validate(r,0,1);},"zero generation rejected");
     store(r.commands.head,99); Message msg; rejects([&]{push(r.commands,msg);},"corrupt counters rejected");

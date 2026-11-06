@@ -1,21 +1,21 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Post-PR #12 Merge)
+## 1. Current Baseline (Phase 4A / PR #14 Preparation)
 
 - **Integration Baseline:** `stable` at commit `89da920509f16d22fd43db0ae709687989c7d3c3`.
-- **Approved Head:** `d485d9fa77db17e0def94e61b5bc059aed8aaebc` (PR #12), bound to hardened code `6452c7e6275c2cc5043a465e87628028f2366e02` with 280 tracked source inputs.
+- **Active Feature Branch:** `feat/raw-event-analyzer` prepared for PR #14.
 - **Verification Coverage:**
-  - **283 / 283** full CTests passing across Debug, Release, and UBSan presets.
-  - **112 / 112** PL-only tests passing (zero ARM/QEMU dependency).
-  - **44 / 44** selected uniprocessor-headless I2C tests passing.
+  - **290 / 290** full CTests passing across Debug and Release presets (including 7 new `analyzer.*` suites and all 8 build-provenance seals).
+  - **140 / 140** PL-only tests passing (zero ARM/QEMU dependency).
+  - **48 / 48** UBSan tests passing (0 runtime diagnostics).
 - **Environment & Qualification Evidence:**
   - Qualified on Fedora 44 WSL 3.0.3.0 (kernel 6.18.54.1, GCC 16.2.1, Ninja 1.13.2).
-  - Validated via composite `attempt2` + `attempt3` author qualification runs, off-GitHub independent re-review, and RTX 5070 dGPU hardware probe.
+  - Live desktop X11 probe validated on `D3D12 (NVIDIA GeForce RTX 5070 Laptop GPU)` (`OpenGL 4.6 Core Profile`).
 - **Immutable Roots:** Tag `phase-1a-baseline` (`9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52`) and frozen branch `main` (`eaa59d1e8deadf3c87472f0b75520dc30209f7dc`) remain preserved.
 
 ---
 
-## 2. Chronological Milestone Ledger (Phases 1A – 3D)
+## 2. Chronological Milestone Ledger (Phases 1A – 4A)
 
 ### Phase 1A: Headless C++20 / SystemC Core & Verilator Fast Path
 - **Commit:** Merged via PR #1 (`7629b16766941c55e89aaab6cc56760a8d909fdc`) from approved head `65cf590c`. Tagged `phase-1a-baseline` (`9abeea37`).
@@ -72,15 +72,29 @@
 
 ### Phase 3D: Unified Lab Launch Workflow (`lab.py`) & Profile Hardening
 - **Commit:** PR #12 merge `89da920509f16d22fd43db0ae709687989c7d3c3` (approved head `d485d9fa77db17e0def94e61b5bc059aed8aaebc`).
-- **Test Results:** **283 / 283** full CTests; **112 / 112** PL-only tests; **44 / 44** UP-headless I2C tests.
+- **Test Results:** 283 / 283 full CTests; 112 / 112 PL-only tests; 44 / 44 UP-headless I2C tests.
 - **Deliverables:** Unified foreground CLI launcher (`scripts/lab.py`), automatic display/headless diagnosis, preflight sanity checks, WSL 3 D3D12/X11 rendering verification, and 280 bound inputs.
+
+### Phase 4A: Bounded Shared-Memory Raw-Event Capture Ring & Trigger Engine
+- **Commit / Branch:** `feat/raw-event-analyzer` prepared for PR #14.
+- **Test Results:** **290 / 290** full CTests (100%, including 7 new `analyzer.*` suites and 8 build-provenance seals); **140 / 140** PL-only tests; **48 / 48** UBSan tests; live X11 probe rendered 3 frames on `D3D12 (NVIDIA GeForce RTX 5070 Laptop GPU)` (`OpenGL 4.6 Core Profile`).
+- **Deliverables:**
+  - 1 MiB zero-copy shared-memory seqlock raw-event capture ring (`AnalyzerRegion` in IPC layout v9, 8,192 x 128B `EventSlot`, `sizeof(Header) == 80`, `analyzer_offset`).
+  - Canonical 32-channel net registry (`0..20` PL nets, `21..26` PS/MIO SPI0 and I2C0) with invariant `Net::capture_id_`.
+  - Deterministic four-state trigger engine (`rising_edge` 0->1 only, `falling_edge` 1->0 only, `any_edge`, `value_eq`, `has_unknown_x`, `has_high_z`) on canonically ordered batches.
+  - Cross-net level qualifiers with same-delta pre-update resolution, post-trigger acquisition window freeze, and buffer overflow drop accounting.
+  - Settled delta boundary `pause_on_trigger` for PL workers (explicitly rejected with `Status::invalid` in ARM worker while capture freeze remains active).
+  - CLI control subcommands: `vzlabctl analyzer status|arm|freerun|disarm|clear|dump`.
+  - Dear ImGui **Logic Analyzer** bench panel with color-coded status badges, trigger hit readout, event counters, controls, and scrolling event table.
+  - New source/test files: `src/trace/analyzer.hpp`, `src/trace/analyzer.cpp`, `tests/analyzer_tests.cpp`, [`docs/PHASE4A.md`](PHASE4A.md).
 
 ---
 
-## 3. Next Milestone: Phase 4A
+## 3. Next Milestone: Phase 4B
 
-- **Scope:** Bounded Shared-Memory Raw-Event Capture & Trigger Engine.
+- **Scope:** Clean-Room C++20 `0/1/X/Z` Protocol Decoders & Multi-Resolution `ImDrawList` Waveforms.
 - **Key Objectives:**
-  1. Low-overhead circular ring buffer in shared memory with lease-based consumer locking.
-  2. Programmable event trigger conditions (edge transitions, MMIO address matches, DMA completion, IRQ assertions).
-  3. Real-time trace publishing directly to the ImGui supervisor waveform panel.
+  1. Zero-allocation, clean-room C++20 protocol decoders (SPI Mode-0/3, I2C 7-bit addressing, UART 8N1) translating raw 4-state transitions into decoded packet spans.
+  2. Multi-resolution waveform rendering using Dear ImGui `ImDrawList` primitives with zoom/pan and timestamp cursors.
+  3. Interactive protocol packet inspector table linked synchronously to waveform navigation cursors.
+

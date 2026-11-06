@@ -1,6 +1,7 @@
 #include "bench/controls.hpp"
 #include "bench/launch_report.hpp"
 #include "control/client.hpp"
+#include "trace/analyzer.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 #include "imgui.h"
@@ -19,6 +20,7 @@
 namespace {
 using namespace vzlab;
 using namespace vzlab::ipc;
+using vzlab::ipc::Error;
 class Bench {
 public:
     Bench(std::filesystem::path socket,std::filesystem::path smoke,bool arm_smoke=false,bool linux_smoke=false,bool dma_smoke=false):socket_(std::move(socket)),smoke_(std::move(smoke)),arm_smoke_(arm_smoke),linux_smoke_(linux_smoke),dma_smoke_(dma_smoke) {
@@ -60,6 +62,10 @@ public:
                     action.sent=client_->send(action.message);
                     if(!action.sent) retry_send_=now+10000000;
                 }
+            }
+            if(client_ && has_snapshot_) {
+                analyzer_status_ = latest_analyzer_status(client_->region());
+                read_analyzer_events(client_->region(), analyzer_events_, 64);
             }
         } catch(const std::exception& e) {
             controls_.lost+=controls_.queue.size(); controls_.reset(); keyboard_=mouse_=0;
@@ -212,6 +218,99 @@ public:
         if(!arm) ImGui::Text("C11 publications: %llu",static_cast<unsigned long long>(snapshot_.telemetry));
         ImGui::Text("Snapshot skips: %llu",static_cast<unsigned long long>(snapshot_.dropped));
         ImGui::TextWrapped("%s",arm?"Waveform capture off; optional CLI bus/UART evidence is bounded.":"Capture: off (bounded IPC only)");
+        ImGui::SeparatorText("Logic analyzer");
+        {
+            const char* st_badge = "DISARMED";
+            ImVec4 st_col{0.6f, 0.6f, 0.6f, 1.0f};
+            switch (analyzer_status_.state) {
+            case AnalyzerState::disarmed: st_badge = "DISARMED"; st_col = {0.6f, 0.6f, 0.6f, 1.0f}; break;
+            case AnalyzerState::freerun: st_badge = "FREE-RUN"; st_col = {0.3f, 0.7f, 1.0f, 1.0f}; break;
+            case AnalyzerState::armed: st_badge = "ARMED"; st_col = {1.0f, 0.85f, 0.2f, 1.0f}; break;
+            case AnalyzerState::triggered: st_badge = "TRIGGERED"; st_col = {1.0f, 0.5f, 0.1f, 1.0f}; break;
+            case AnalyzerState::captured: st_badge = "CAPTURED"; st_col = {0.3f, 0.9f, 0.4f, 1.0f}; break;
+            }
+            ImGui::TextColored(st_col, "[%s]", st_badge);
+            if (analyzer_status_.trigger_hit) {
+                ImGui::SameLine();
+                const auto tname = vzlab::trace::analyzer_net_name(analyzer_status_.trigger_net_id);
+                ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "HIT %.*s(%u) @ %llups",
+                    static_cast<int>(tname.size()), tname.data(),
+                    analyzer_status_.trigger_net_id,
+                    static_cast<unsigned long long>(analyzer_status_.trigger_time_ps));
+            }
+            ImGui::Text("Events: %llu wr / %llu drop",
+                static_cast<unsigned long long>(analyzer_status_.written_events),
+                static_cast<unsigned long long>(analyzer_status_.dropped_after_freeze));
+            ImGui::BeginDisabled(!live());
+            static const char* net_items[] = {
+                "0: clk", "1: reset_n", "2: rom_data", "3: external_ff", "4: stimulus",
+                "5: pull_low", "6: sda", "7: addr", "8: comb", "9: captured",
+                "10: scl", "11: sda", "12: irq", "13: sync_count", "14: skew_clk",
+                "15: loop", "16: switches", "17: buttons", "18: leds", "19: seg_lo",
+                "20: seg_hi", "21: spi_sclk", "22: spi_cs_n", "23: spi_mosi",
+                "24: spi_miso", "25: spi_reset_n", "26: i2c_reset_n"
+            };
+            ImGui::SetNextItemWidth(120.f);
+            ImGui::Combo("Net", &selected_net_, net_items, IM_ARRAYSIZE(net_items));
+            ImGui::SameLine();
+            static const char* kind_items[] = {
+                "none", "rising_edge", "falling_edge", "any_edge", "value_eq", "has_x", "has_z"
+            };
+            ImGui::SetNextItemWidth(110.f);
+            ImGui::Combo("Kind", &selected_kind_, kind_items, IM_ARRAYSIZE(kind_items));
+            ImGui::Checkbox("Pause on trig", &pause_on_trigger_);
+            if (ImGui::Button("Arm")) {
+                TriggerConfig cfg{};
+                cfg.kind = static_cast<TriggerKind>(selected_kind_);
+                cfg.net_id = static_cast<uint32_t>(selected_net_);
+                cfg.mask = 1;
+                cfg.expected = 1;
+                cfg.channel_mask = 0x07FFFFFFu;
+                cfg.post_trigger_limit = 4096;
+                cfg.pause_on_trigger = pause_on_trigger_ ? 1 : 0;
+                Message msg{};
+                pack_analyzer_configure(msg, cfg);
+                controls_.command(msg);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Free-Run")) {
+                controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, 0x07FFFFFFu));
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Disarm")) {
+                controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Clear")) {
+                controls_.command(pack_analyzer_control(AnalyzerSubop::clear));
+            }
+            ImGui::EndDisabled();
+
+            if (ImGui::BeginTable("AnalyzerEvents", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, 140))) {
+                ImGui::TableSetupColumn("Time(ps)", ImGuiTableColumnFlags_WidthFixed, 75.f);
+                ImGui::TableSetupColumn("Net", ImGuiTableColumnFlags_WidthFixed, 80.f);
+                ImGui::TableSetupColumn("Val", ImGuiTableColumnFlags_WidthFixed, 50.f);
+                ImGui::TableSetupColumn("Flags", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableHeadersRow();
+                const size_t show_count = std::min<size_t>(analyzer_events_.size(), 32);
+                for (size_t i = 0; i < show_count; ++i) {
+                    const auto& ev = analyzer_events_[show_count - 1 - i];
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%llu", static_cast<unsigned long long>(ev.time_ps));
+                    ImGui::TableNextColumn();
+                    const auto nname = vzlab::trace::analyzer_net_name(ev.net_id);
+                    ImGui::Text("%.*s", static_cast<int>(nname.size()), nname.data());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("0x%llx", static_cast<unsigned long long>(ev.value.bits));
+                    ImGui::TableNextColumn();
+                    if (ev.flags & event_flag_trigger_hit) {
+                        ImGui::TextColored({1.0f, 0.3f, 0.3f, 1.0f}, "TRIG");
+                    }
+                }
+                ImGui::EndTable();
+            }
+        }
         ImGui::SeparatorText("Signal meanings");
         ImGui::TextWrapped("Green: 1   Dark: 0\nAmber: X   Blue: Z\nIndicators show worker snapshots. Requested controls remain pending until acknowledged.");
         ImGui::Spacing(); ImGui::TextWrapped("%s",linux_guest?"Cold restart recreates Linux, RAM and PL together. All guest state is lost; old pending actions are never replayed.":arm?"Cold restart reboots QEMU and PL together. Firmware, RAM and PL state are lost; old pending actions are never replayed.":"Paused input commits at the next ps. Cold restart creates a fresh worker; no pending actions are replayed.");
@@ -357,9 +456,15 @@ private:
     uint64_t retry_{},retry_send_{},next_id_{1},frames_{},max_gap_{},last_frame_{monotonic_ns()},smoke_start_{monotonic_ns()},pause_start_{},previous_time_{},old_generation_{};
     uint32_t keyboard_{},mouse_{}; bool has_snapshot_{},arm_smoke_{},linux_smoke_{},dma_smoke_{}; double throughput_{}; unsigned stage_{},frame_wait_{};
     std::string message_{"Connecting to supervisor"},screenshot_; std::map<std::string,ImVec2> hits_; std::ofstream observations_;
+    AnalyzerStatus analyzer_status_{};
+    std::vector<EventSlot> analyzer_events_{};
+    int selected_net_{13};
+    int selected_kind_{1};
+    bool pause_on_trigger_{false};
 };
 }
 int main(int argc,char** argv) {
+    using vzlab::ipc::Error;
     try {
         std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke; bool arm_smoke=false,linux_smoke=false,dma_smoke=false,smp_smoke=false;
         std::filesystem::path launch_report;std::string profile_label;bool display_probe=false;

@@ -36,16 +36,18 @@ public:
     const sc_core::sc_event& changed_event() const { return changed_; }
     uint64_t contention() const { return contention_; }
     const std::vector<std::string>& diagnostics() const { return diagnostics_; }
+    void rebind_capture(Capture& capture, uint32_t capture_id) { capture_ = &capture; capture_id_ = capture_id; }
 private:
     struct Driver { ActorId owner; DriveMode mode; Logic staged; uint32_t generation{1}; bool active{true}; };
     Driver& validate(DriverHandle handle, ActorId owner);
     void validate_value(DriveMode mode, Logic value) const;
     void update() override;
     uint16_t id_;
+    uint32_t capture_id_{};
     unsigned width_;
     Pull pull_;
     ActivityGuard& guard_;
-    Capture& capture_;
+    Capture* capture_;
     std::string label_;
     Logic resolved_;
     uint64_t contention_{};

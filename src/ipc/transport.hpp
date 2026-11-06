@@ -38,4 +38,13 @@ Fd connect(const std::filesystem::path&);
 Fd listen(const std::filesystem::path&);
 uint64_t generation();
 uint64_t monotonic_ns();
+void publish_analyzer_status(Region&, const AnalyzerStatus&);
+bool latest_analyzer_status(Region&, uint64_t generation, AnalyzerStatus&);
+inline AnalyzerStatus latest_analyzer_status(Region& r) {
+    AnalyzerStatus st{};
+    latest_analyzer_status(r, r.header.generation, st);
+    return st;
+}
+void append_analyzer_event(Region&, const EventSlot&);
+size_t read_analyzer_events(Region&, std::vector<EventSlot>& out, size_t max_count = analyzer_capacity);
 } // namespace vzlab::ipc

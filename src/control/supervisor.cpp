@@ -144,7 +144,19 @@ private:
         if(pid_<0) store(peer.shared.region().alive,0);
         Message hello; hello.kind=Kind::hello; hello.generation=generation_; hello.value=pid_>0?pid_:0;
         if(!ipc::send(peer.socket.value,hello,{peer.shared.memory.value,peer.shared.notify.value})) return;
-        publish(peer.shared.region(),snapshot_); notify(peer.shared.notify.value); peers_[index]=std::move(peer);
+        publish(peer.shared.region(),snapshot_);
+        if(pid_>0 && shared_.memory) {
+            AnalyzerStatus ast{};
+            if(latest_analyzer_status(shared_.region(),generation_,ast)) {
+                publish_analyzer_status(peer.shared.region(),ast);
+            }
+            const uint64_t w_cursor = load(shared_.region().analyzer.write_cursor);
+            const uint64_t start = w_cursor > analyzer_capacity ? (w_cursor - analyzer_capacity) : 0;
+            for(uint64_t ord = start; ord < w_cursor; ++ord) {
+                append_analyzer_event(peer.shared.region(), shared_.region().analyzer.events[ord % analyzer_capacity]);
+            }
+        }
+        notify(peer.shared.notify.value); peers_[index]=std::move(peer);
     }
     void close_peer(size_t n) {
         if(peers_[n]) store(peers_[n]->shared.region().alive,0);
@@ -238,6 +250,25 @@ private:
             }
             serial_=snapshot_.serial;
             for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
+        }
+        AnalyzerStatus ast{};
+        if(latest_analyzer_status(shared_.region(),generation_,ast)) {
+            for(auto& peer:peers_) if(peer) {
+                publish_analyzer_status(peer->shared.region(),ast);
+                notify(peer->shared.notify.value);
+            }
+        }
+        const uint64_t w_cursor = load(shared_.region().analyzer.write_cursor);
+        for(auto& peer:peers_) if(peer) {
+            const uint64_t p_cursor = load(peer->shared.region().analyzer.write_cursor);
+            if(w_cursor < p_cursor) {
+                clear_analyzer_events(peer->shared.region());
+            } else if(w_cursor > p_cursor) {
+                uint64_t start = (w_cursor - p_cursor > analyzer_capacity) ? (w_cursor - analyzer_capacity) : p_cursor;
+                for(uint64_t ord = start; ord < w_cursor; ++ord) {
+                    append_analyzer_event(peer->shared.region(), shared_.region().analyzer.events[ord % analyzer_capacity]);
+                }
+            }
         }
     }
     void invalidate_clients() {

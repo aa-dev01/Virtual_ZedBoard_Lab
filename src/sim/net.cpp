@@ -27,7 +27,7 @@ void ActivityGuard::changed(std::string_view net) {
     }
 }
 Net::Net(const char* name, uint16_t id, unsigned width, Pull pull, ActivityGuard& guard, Capture& capture)
-    : sc_prim_channel(name), id_(id), width_(width), pull_(pull), guard_(guard), capture_(capture),
+    : sc_prim_channel(name), id_(id), capture_id_(id), width_(width), pull_(pull), guard_(guard), capture_(&capture),
       label_(name), resolved_(Logic::released(width)) {}
 void Net::validate_value(DriveMode mode, Logic value) const {
     value.validate();
@@ -91,7 +91,7 @@ void Net::update() {
     if (result.value == resolved_) return;
     guard_.changed(label_); // Passive: never schedules work of its own.
     resolved_ = result.value;
-    capture_.record(now_ps(), delta, id_, label_, resolved_);
+    capture_->record(now_ps(), delta, capture_id_, label_, resolved_);
     changed_.notify(sc_core::SC_ZERO_TIME);
 }
 } // namespace vzlab

@@ -1,4 +1,5 @@
 #include "worker/worker.hpp"
+#include "trace/analyzer.hpp"
 #include "ipc/transport.hpp"
 #include "plugin/host.hpp"
 #include <cstdio>
@@ -22,9 +23,14 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     };
     config.initialization=ModelInitialization{initialization("VZLAB_INIT_MODE",1),initialization("VZLAB_INIT_SEED",1)};
     Session session(model,config);
+    trace::Analyzer analyzer;
+    analyzer.bind_region(&region, &ipc::append_analyzer_event, &ipc::publish_analyzer_status);
+    session.capture().attach_analyzer(&analyzer);
     session.devices().add(rom,"",{{"addr",NetId::addr,VZLAB_READ|VZLAB_SUBSCRIBE},{"reset_n",NetId::reset_n,VZLAB_READ},{"rom_data",NetId::rom_data,VZLAB_DRIVE}});
     session.devices().add(od,"",{{"sda",NetId::sda,VZLAB_READ|VZLAB_SUBSCRIBE|VZLAB_DRIVE,VZLAB_OPEN_DRAIN}});
-    auto boundary=session.initialize(); bool running=false; uint64_t serial=0; const auto start=ipc::monotonic_ns();
+    auto boundary=session.initialize();
+    session.seed_analyzer(analyzer);
+    bool running=false; uint64_t serial=0; const auto start=ipc::monotonic_ns();
     ipc::Snapshot snapshot; snapshot.generation=hello.generation; snapshot.worker_pid=getpid();
     auto publish=[&] {
         snapshot.serial=++serial; snapshot.time_ps=boundary.stamp.time_ps; snapshot.delta=boundary.stamp.local_delta;
@@ -68,6 +74,23 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                     case ipc::Op::advance:
                         if(!command.value || command.value>256 || now_ps()>UINT64_MAX-command.value*10000) { ack.status=ipc::Status::invalid; break; }
                         running=false; boundary=session.run_until(now_ps()+command.value*10000); break;
+                    case ipc::Op::analyzer_configure: {
+                        const auto cfg = ipc::unpack_analyzer_configure(command);
+                        session.seed_analyzer(analyzer);
+                        analyzer.configure(cfg);
+                        break;
+                    }
+                    case ipc::Op::analyzer_control: {
+                        const auto [subop, ch_mask] = ipc::unpack_analyzer_control(command);
+                        session.seed_analyzer(analyzer);
+                        if(subop == ipc::AnalyzerSubop::clear) {
+                            analyzer.control(subop, ch_mask);
+                            ipc::clear_analyzer_events(region);
+                        } else {
+                            analyzer.control(subop, ch_mask);
+                        }
+                        break;
+                    }
                     default: ack.status=ipc::Status::invalid; break;
                 }
             } catch(const std::exception& e) {
@@ -86,9 +109,18 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         if(fds[0].revents) return 2; // Confirmed control-channel loss, not a heartbeat timeout.
         if(fds[1].revents) { ipc::drain(shared.notify.value); continue; }
         if(running) {
-            try { boundary=session.run_until(now_ps()+320000); }
-            catch(const std::exception& e) { session.fail(e.what()); running=false; }
-            publish();
+            if(analyzer.pause_on_trigger_armed()) {
+                try { boundary=session.step_edge(); }
+                catch(const std::exception& e) { session.fail(e.what()); running=false; }
+                if(analyzer.consume_pause_trigger()) {
+                    running=false;
+                }
+                publish();
+            } else {
+                try { boundary=session.run_until(now_ps()+320000); }
+                catch(const std::exception& e) { session.fail(e.what()); running=false; }
+                publish();
+            }
         }
     }
 }

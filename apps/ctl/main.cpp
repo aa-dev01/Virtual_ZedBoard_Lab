@@ -1,15 +1,37 @@
 #include "control/client.hpp"
+#include "trace/analyzer.hpp"
 #include "launch_info.hpp"
 #include <charconv>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <unistd.h>
 
 namespace {
 uint64_t number(const std::string& text) {
+    if (text.starts_with("0x") || text.starts_with("0X")) {
+        uint64_t n{}; const auto r=std::from_chars(text.data()+2,text.data()+text.size(),n,16);
+        if(r.ec!=std::errc{} || r.ptr!=text.data()+text.size()) throw vzlab::ipc::Error("invalid hex unsigned integer");
+        return n;
+    }
     uint64_t n{}; const auto r=std::from_chars(text.data(),text.data()+text.size(),n);
     if(r.ec!=std::errc{} || r.ptr!=text.data()+text.size()) throw vzlab::ipc::Error("invalid unsigned integer");
     return n;
+}
+
+uint32_t parse_net_argument(const std::string& text) {
+    if (auto opt = vzlab::trace::parse_analyzer_net(text)) return *opt;
+    return static_cast<uint32_t>(number(text));
+}
+
+vzlab::ipc::TriggerKind parse_trigger_kind(const std::string& text) {
+    if (text == "rising_edge" || text == "rising") return vzlab::ipc::TriggerKind::rising_edge;
+    if (text == "falling_edge" || text == "falling") return vzlab::ipc::TriggerKind::falling_edge;
+    if (text == "any_edge" || text == "any") return vzlab::ipc::TriggerKind::any_edge;
+    if (text == "value_eq" || text == "value") return vzlab::ipc::TriggerKind::value_eq;
+    if (text == "has_unknown_x" || text == "unknown_x" || text == "x") return vzlab::ipc::TriggerKind::has_unknown_x;
+    if (text == "has_high_z" || text == "high_z" || text == "z") return vzlab::ipc::TriggerKind::has_high_z;
+    return static_cast<vzlab::ipc::TriggerKind>(number(text));
 }
 }
 int main(int argc,char** argv) {
@@ -60,7 +82,7 @@ int main(int argc,char** argv) {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
                 "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve [--uart-pty]\n"
                 "vzlabctl [--socket PATH] --linux|--dma|--smp|--spi|--i2c [--arm-evidence DIR] serve\n"
-                "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|restart|shutdown|stop\n"; return 0;
+                "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|analyzer status|arm|freerun|disarm|clear|dump|restart|shutdown|stop\n"; return 0;
         }
         if((!arm.i2c_model.empty() || !arm.i2c_device.empty()) && !arm.i2c_profile)throw vzlab::ipc::Error("I2C overrides require --i2c");
         if(arm.i2c_profile && arm.spi_profile)throw vzlab::ipc::Error("select one finite guest peripheral demo per session");
@@ -158,6 +180,140 @@ int main(int argc,char** argv) {
 #endif
             }
             return vzlab::control::supervise(socket,worker,model,arm);
+        }
+        if(arguments[0]=="analyzer") {
+            if(arguments.size()<2) throw vzlab::ipc::Error("missing analyzer subcommand (status|arm|freerun|disarm|clear|dump)");
+            vzlab::control::Client client(socket);
+            const std::string& sub = arguments[1];
+            if(sub=="status") {
+                auto st = vzlab::ipc::latest_analyzer_status(client.region());
+                const char* st_name = "unknown";
+                switch(st.state) {
+                case vzlab::ipc::AnalyzerState::disarmed: st_name = "disarmed"; break;
+                case vzlab::ipc::AnalyzerState::freerun: st_name = "freerun"; break;
+                case vzlab::ipc::AnalyzerState::armed: st_name = "armed"; break;
+                case vzlab::ipc::AnalyzerState::triggered: st_name = "triggered"; break;
+                case vzlab::ipc::AnalyzerState::captured: st_name = "captured"; break;
+                }
+                std::cout<<"analyzer state="<<st_name
+                    <<" total_events="<<st.total_events
+                    <<" written_events="<<st.written_events
+                    <<" overwritten_events="<<st.overwritten_events
+                    <<" dropped="<<st.dropped_after_freeze
+                    <<" trigger_hit="<<st.trigger_hit
+                    <<" trigger_seq="<<st.trigger_sequence
+                    <<" trigger_time_ps="<<st.trigger_time_ps
+                    <<" trigger_delta="<<st.trigger_delta
+                    <<" trigger_net="<<vzlab::trace::analyzer_net_name(st.trigger_net_id)<<"("<<st.trigger_net_id<<")"
+                    <<" pause_triggered="<<st.pause_triggered<<'\n';
+                return 0;
+            }
+            if(sub=="arm") {
+                uint32_t net=13;
+                auto kind=vzlab::ipc::TriggerKind::rising_edge;
+                uint64_t mask=1, expected=1;
+                bool has_qual=false;
+                uint32_t qual_net=0;
+                uint64_t qual_mask=1, qual_expected=1;
+                uint32_t post=32, channels=0x07FFFFFFu;
+                bool pause=false;
+                for(size_t i=2;i<arguments.size();++i) {
+                    const std::string& opt=arguments[i];
+                    if(opt=="--net" && i+1<arguments.size()) { net=parse_net_argument(arguments[++i]); }
+                    else if(opt=="--kind" && i+1<arguments.size()) { kind=parse_trigger_kind(arguments[++i]); }
+                    else if(opt=="--mask" && i+1<arguments.size()) { mask=number(arguments[++i]); }
+                    else if((opt=="--value" || opt=="--expected") && i+1<arguments.size()) { expected=number(arguments[++i]); }
+                    else if(opt=="--qual-net" && i+1<arguments.size()) { has_qual=true; qual_net=parse_net_argument(arguments[++i]); }
+                    else if(opt=="--qual-mask" && i+1<arguments.size()) { qual_mask=number(arguments[++i]); }
+                    else if((opt=="--qual-value" || opt=="--qual-expected") && i+1<arguments.size()) { qual_expected=number(arguments[++i]); }
+                    else if(opt=="--post" && i+1<arguments.size()) { post=static_cast<uint32_t>(number(arguments[++i])); }
+                    else if(opt=="--channels" && i+1<arguments.size()) { channels=static_cast<uint32_t>(number(arguments[++i])); }
+                    else if(opt=="--pause") { pause=true; }
+                    else throw vzlab::ipc::Error("unknown or incomplete arm option: "+opt);
+                }
+                vzlab::ipc::TriggerConfig cfg{};
+                cfg.kind=kind; cfg.net_id=net; cfg.mask=mask; cfg.expected=expected;
+                cfg.qual_enabled=has_qual?1:0; cfg.qual_net_id=qual_net; cfg.qual_mask=qual_mask; cfg.qual_expected=qual_expected;
+                cfg.post_trigger_limit=post; cfg.channel_mask=channels; cfg.pause_on_trigger=pause?1:0;
+                vzlab::ipc::Message msg{};
+                vzlab::ipc::pack_analyzer_configure(msg, cfg);
+                auto reply=client.command(msg);
+                std::cout<<"generation="<<reply.generation<<" request="<<reply.request_id<<" command="<<reply.command_id
+                    <<" status="<<reply.status<<" time_ps="<<reply.time_ps<<" boundary="<<reply.boundary
+                    <<" extra="<<reply.extra<<'\n';
+                if(*reply.diagnostic) std::cerr<<reply.diagnostic<<'\n';
+                return reply.status?1:0;
+            }
+            if(sub=="freerun") {
+                uint32_t channels=0x07FFFFFFu;
+                for(size_t i=2;i<arguments.size();++i) {
+                    if(arguments[i]=="--channels" && i+1<arguments.size()) { channels=static_cast<uint32_t>(number(arguments[++i])); }
+                    else throw vzlab::ipc::Error("unknown freerun option: "+arguments[i]);
+                }
+                auto msg=vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::freerun, channels);
+                auto reply=client.command(msg);
+                std::cout<<"generation="<<reply.generation<<" request="<<reply.request_id<<" command="<<reply.command_id
+                    <<" status="<<reply.status<<" time_ps="<<reply.time_ps<<" boundary="<<reply.boundary
+                    <<" extra="<<reply.extra<<'\n';
+                if(*reply.diagnostic) std::cerr<<reply.diagnostic<<'\n';
+                return reply.status?1:0;
+            }
+            if(sub=="disarm") {
+                auto msg=vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::disarm);
+                auto reply=client.command(msg);
+                std::cout<<"generation="<<reply.generation<<" request="<<reply.request_id<<" command="<<reply.command_id
+                    <<" status="<<reply.status<<" time_ps="<<reply.time_ps<<" boundary="<<reply.boundary
+                    <<" extra="<<reply.extra<<'\n';
+                if(*reply.diagnostic) std::cerr<<reply.diagnostic<<'\n';
+                return reply.status?1:0;
+            }
+            if(sub=="clear") {
+                auto msg=vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::clear);
+                auto reply=client.command(msg);
+                std::cout<<"generation="<<reply.generation<<" request="<<reply.request_id<<" command="<<reply.command_id
+                    <<" status="<<reply.status<<" time_ps="<<reply.time_ps<<" boundary="<<reply.boundary
+                    <<" extra="<<reply.extra<<'\n';
+                if(*reply.diagnostic) std::cerr<<reply.diagnostic<<'\n';
+                return reply.status?1:0;
+            }
+            if(sub=="dump") {
+                size_t limit=vzlab::ipc::analyzer_capacity;
+                std::string csv_path;
+                for(size_t i=2;i<arguments.size();++i) {
+                    if(arguments[i]=="--limit" && i+1<arguments.size()) { limit=number(arguments[++i]); }
+                    else if(arguments[i]=="--csv" && i+1<arguments.size()) { csv_path=arguments[++i]; }
+                    else throw vzlab::ipc::Error("unknown dump option: "+arguments[i]);
+                }
+                std::vector<vzlab::ipc::EventSlot> events;
+                const size_t count=vzlab::ipc::read_analyzer_events(client.region(), events, limit);
+                if(!csv_path.empty()) {
+                    std::ofstream out(csv_path);
+                    if(!out.is_open()) throw vzlab::ipc::Error("failed to open csv file for writing");
+                    out<<"index,sequence,time_ps,delta,net_id,net_name,flags,bits,x,z\n";
+                    for(size_t i=0;i<count;++i) {
+                        const auto& e=events[i];
+                        out<<i<<','<<e.sequence<<','<<e.time_ps<<','<<e.local_delta<<','
+                           <<e.net_id<<','<<vzlab::trace::analyzer_net_name(e.net_id)<<','
+                           <<e.flags<<','<<e.value.bits<<','<<e.value.x<<','<<e.value.z<<'\n';
+                    }
+                    std::cout<<"dumped "<<count<<" events to "<<csv_path<<'\n';
+                } else {
+                    std::cout<<"read "<<count<<" analyzer events:\n";
+                    for(size_t i=0;i<count;++i) {
+                        const auto& e=events[i];
+                        std::cout<<"["<<i<<"] seq="<<e.sequence<<" time="<<e.time_ps<<"ps delta="<<e.local_delta
+                                  <<" net="<<vzlab::trace::analyzer_net_name(e.net_id)<<"("<<e.net_id<<")"
+                                  <<" bits=0x"<<std::hex<<e.value.bits;
+                        if(e.value.x) std::cout<<" x=0x"<<e.value.x;
+                        if(e.value.z) std::cout<<" z=0x"<<e.value.z;
+                        std::cout<<std::dec;
+                        if(e.flags & vzlab::ipc::event_flag_trigger_hit) std::cout<<" [TRIG]";
+                        std::cout<<'\n';
+                    }
+                }
+                return 0;
+            }
+            throw vzlab::ipc::Error("unknown analyzer subcommand: "+sub);
         }
         const std::map<std::string,vzlab::ipc::Op> operations{{"status",vzlab::ipc::Op::status},{"inputs",vzlab::ipc::Op::inputs},
             {"pause",vzlab::ipc::Op::pause},{"resume",vzlab::ipc::Op::resume},{"step",vzlab::ipc::Op::step},
