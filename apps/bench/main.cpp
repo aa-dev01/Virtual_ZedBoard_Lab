@@ -1,6 +1,7 @@
 #include "bench/controls.hpp"
 #include "bench/launch_report.hpp"
 #include "bench/waveform.hpp"
+#include "bench/workspace.hpp"
 #include "control/client.hpp"
 #include "trace/analyzer.hpp"
 #include "trace/decoder.hpp"
@@ -45,6 +46,38 @@ public:
                     throughput_=double(next.cycles-snapshot_.cycles)*1e9/double(next.wall_ns-snapshot_.wall_ns);
                 snapshot_=next; has_snapshot_=true;
                 if(controls_.queue.empty()) { controls_.switches=next.signals[16].bits; controls_.buttons=next.signals[17].bits; }
+                if(!workspace_preload_path.empty() && !workspace_preloaded_) {
+                    workspace_preloaded_ = true;
+                    bench::WorkspaceConfig cfg{};
+                    std::string err;
+                    if(bench::load_workspace_file(workspace_preload_path, cfg, err)) {
+                        controls_.inputs(cfg.switches, cfg.buttons);
+                        controls_.command(pack_fault_clear(0xFFFFFFFFu));
+                        for(const auto& f : cfg.faults) {
+                            controls_.command(pack_fault_inject({f.net_id, f.kind, f.bit_mask}));
+                        }
+                        if(cfg.trigger.kind != TriggerKind::none) {
+                            Message msg{};
+                            pack_analyzer_configure(msg, cfg.trigger);
+                            controls_.command(msg);
+                        }
+                        if(cfg.analyzer_freerun) {
+                            controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, cfg.channel_mask));
+                        } else if(cfg.analyzer_armed) {
+                            controls_.command(pack_analyzer_control(AnalyzerSubop::arm, cfg.channel_mask));
+                        } else {
+                            controls_.command(pack_analyzer_control(AnalyzerSubop::disarm, cfg.channel_mask));
+                        }
+                        view_start_ps_ = cfg.view_start_ps;
+                        view_end_ps_ = cfg.view_end_ps;
+                        pyramid_lod_ = static_cast<int>(cfg.pyramid_lod);
+                        protocol_decoder_ = static_cast<int>(cfg.active_decoder);
+                        workspace_cfg_ = cfg;
+                        workspace_status_ = "Preloaded workspace from " + workspace_preload_path;
+                    } else {
+                        workspace_status_ = "Failed to preload workspace: " + err;
+                    }
+                }
             }
             for(const auto& reply:client_->receive()) {
                 if(reply.kind==Kind::session_lost) throw Error("worker session lost; pending commands will not be replayed");
@@ -95,6 +128,7 @@ public:
     }
     unsigned expected_dma_mode=2;
     std::string launch_label; bool visibility_confirmed{};
+    std::string workspace_preload_path;
     void draw() {
         const bool arm=snapshot_.mode!=0;
         const std::string diagnostic=snapshot_.diagnostic;
@@ -288,6 +322,127 @@ public:
             }
             ImGui::EndDisabled();
 
+            ImGui::SeparatorText("Pin / Protocol Fault Injection");
+            {
+                ImGui::BeginDisabled(!live());
+                static const char* fault_net_items[] = {
+                    "0: clk", "1: reset_n", "2: rom_data", "3: external_ff", "4: stimulus",
+                    "5: pull_low", "6: sda", "7: addr", "8: comb", "9: captured",
+                    "10: scl", "11: sda", "12: irq", "13: sync_count", "14: skew_clk",
+                    "15: loop", "16: switches", "17: buttons", "18: leds", "19: seg_lo",
+                    "20: seg_hi", "21: spi_sclk", "22: spi_cs_n", "23: spi_mosi",
+                    "24: spi_miso", "25: spi_reset_n", "26: i2c_reset_n"
+                };
+                ImGui::SetNextItemWidth(120.f);
+                ImGui::Combo("Fault Net", &fault_net_, fault_net_items, IM_ARRAYSIZE(fault_net_items));
+                ImGui::SameLine();
+                static const char* fault_kind_items[] = {
+                    "none", "stuck_0", "stuck_1", "force_x", "open_z", "invert"
+                };
+                ImGui::SetNextItemWidth(100.f);
+                ImGui::Combo("Fault Kind", &fault_kind_, fault_kind_items, IM_ARRAYSIZE(fault_kind_items));
+                ImGui::SameLine();
+                if (ImGui::Button("Inject Fault")) {
+                    controls_.command(pack_fault_inject({static_cast<uint32_t>(fault_net_), static_cast<FaultKind>(fault_kind_), 0xFFFFFFFFFFFFFFFFULL}));
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Clear Net")) {
+                    controls_.command(pack_fault_clear(static_cast<uint32_t>(fault_net_)));
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Clear All Faults")) {
+                    controls_.command(pack_fault_clear(0xFFFFFFFFu));
+                }
+                ImGui::EndDisabled();
+
+                if (analyzer_status_.active_fault_mask != 0) {
+                    ImGui::TextColored({1.0f, 0.4f, 0.2f, 1.0f}, "Active Faults (gen %u):", analyzer_status_.fault_generation);
+                    for (uint32_t i = 0; i < 32; ++i) {
+                        if (analyzer_status_.active_fault_mask & (1u << i)) {
+                            const auto k = static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]);
+                            const auto nname = vzlab::trace::analyzer_net_name(i);
+                            ImGui::BulletText("Net %u (%.*s): %s", i, static_cast<int>(nname.size()), nname.data(), fault_kind_name(k).data());
+                        }
+                    }
+                } else {
+                    ImGui::TextDisabled("No pin/protocol faults active");
+                }
+            }
+
+            ImGui::SeparatorText("Workspace Presets");
+            {
+                ImGui::SetNextItemWidth(200.f);
+                ImGui::InputText("Workspace JSON", workspace_path_buf_, sizeof(workspace_path_buf_));
+                ImGui::SameLine();
+                ImGui::BeginDisabled(!live());
+                if (ImGui::Button("Save Workspace")) {
+                    bench::WorkspaceConfig cfg{};
+                    cfg.schema_version = 1;
+                    cfg.profile = (snapshot_.mode == 0) ? "pl" : ((snapshot_.mode == 1) ? "arm" : "linux");
+                    cfg.switches = static_cast<uint8_t>(snapshot_.signals[16].bits);
+                    cfg.buttons = static_cast<uint8_t>(snapshot_.signals[17].bits);
+                    cfg.trigger = analyzer_status_.active_config;
+                    cfg.analyzer_armed = (analyzer_status_.state == AnalyzerState::armed || analyzer_status_.state == AnalyzerState::triggered);
+                    cfg.analyzer_freerun = (analyzer_status_.state == AnalyzerState::freerun);
+                    cfg.channel_mask = analyzer_status_.active_config.channel_mask;
+                    cfg.view_start_ps = view_start_ps_;
+                    cfg.view_end_ps = view_end_ps_;
+                    cfg.pyramid_lod = static_cast<uint32_t>(pyramid_lod_);
+                    cfg.active_decoder = static_cast<uint32_t>(protocol_decoder_);
+                    cfg.uart_baud = workspace_cfg_.uart_baud;
+                    cfg.uart_rx_net = workspace_cfg_.uart_rx_net;
+                    cfg.peripherals = workspace_cfg_.peripherals;
+                    for (uint32_t i = 0; i < 32; ++i) {
+                        if (analyzer_status_.active_fault_mask & (1u << i)) {
+                            uint64_t mask = analyzer_status_.net_fault_mask[i] ? analyzer_status_.net_fault_mask[i] : 0xFFFFFFFFFFFFFFFFULL;
+                            cfg.faults.push_back({i, static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]), mask});
+                        }
+                    }
+                    std::string err;
+                    if (bench::save_workspace_file(workspace_path_buf_, cfg, err)) {
+                        workspace_status_ = "Saved to " + std::string(workspace_path_buf_);
+                    } else {
+                        workspace_status_ = "Save failed: " + err;
+                    }
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Load Workspace")) {
+                    bench::WorkspaceConfig cfg{};
+                    std::string err;
+                    if (bench::load_workspace_file(workspace_path_buf_, cfg, err)) {
+                        controls_.inputs(cfg.switches, cfg.buttons);
+                        controls_.command(pack_fault_clear(0xFFFFFFFFu));
+                        for (const auto& f : cfg.faults) {
+                            controls_.command(pack_fault_inject({f.net_id, f.kind, f.bit_mask}));
+                        }
+                        if (cfg.trigger.kind != TriggerKind::none) {
+                            Message msg{};
+                            pack_analyzer_configure(msg, cfg.trigger);
+                            controls_.command(msg);
+                        }
+                        if (cfg.analyzer_freerun) {
+                            controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, cfg.channel_mask));
+                        } else if (cfg.analyzer_armed) {
+                            controls_.command(pack_analyzer_control(AnalyzerSubop::arm, cfg.channel_mask));
+                        } else {
+                            controls_.command(pack_analyzer_control(AnalyzerSubop::disarm, cfg.channel_mask));
+                        }
+                        view_start_ps_ = cfg.view_start_ps;
+                        view_end_ps_ = cfg.view_end_ps;
+                        pyramid_lod_ = static_cast<int>(cfg.pyramid_lod);
+                        protocol_decoder_ = static_cast<int>(cfg.active_decoder);
+                        workspace_cfg_ = cfg;
+                        workspace_status_ = "Loaded from " + std::string(workspace_path_buf_);
+                    } else {
+                        workspace_status_ = "Load failed: " + err;
+                    }
+                }
+                ImGui::EndDisabled();
+                if (!workspace_status_.empty()) {
+                    ImGui::TextDisabled("%s", workspace_status_.c_str());
+                }
+            }
+
             ImGui::SeparatorText("Digital Waveforms & Protocol Decoder");
             {
                 uint64_t current_span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 100'000ULL;
@@ -451,7 +606,8 @@ public:
                 } else if (protocol_decoder_ == 1) {
                     annotations = vzlab::trace::decode_i2c(analyzer_events_);
                 } else {
-                    annotations = vzlab::trace::decode_uart(analyzer_events_);
+                    const uint64_t bit_period_ps = 1'000'000'000'000ULL / std::max<uint64_t>(1, workspace_cfg_.uart_baud);
+                    annotations = vzlab::trace::decode_uart(analyzer_events_, vzlab::trace::UartDecodeConfig{workspace_cfg_.uart_rx_net, bit_period_ps, 0});
                 }
 
                 const uint64_t total_span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 1;
@@ -680,19 +836,28 @@ private:
     uint64_t view_end_ps_{100'000'000ULL};
     int pyramid_lod_{0};
     int protocol_decoder_{0};
+    bool workspace_preloaded_{false};
+    char workspace_path_buf_[256]{"workspace.json"};
+    std::string workspace_status_;
+    bench::WorkspaceConfig workspace_cfg_{};
+    int fault_net_{0};
+    int fault_kind_{1};
 };
 }
 int main(int argc,char** argv) {
     using vzlab::ipc::Error;
     try {
-        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke; bool arm_smoke=false,linux_smoke=false,dma_smoke=false,smp_smoke=false;
+        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",smoke,workspace_preload; bool arm_smoke=false,linux_smoke=false,dma_smoke=false,smp_smoke=false;
         std::filesystem::path launch_report;std::string profile_label;bool display_probe=false;
         for(int n=1;n<argc;++n) {
             const std::string arg=argv[n];
+            if(arg=="--workspace" && n+1<argc) {
+                workspace_preload=argv[++n]; continue;
+            }
             if((arg=="--launch-report" || arg=="--display-probe" || arg=="--profile-label") && n+1<argc){
                 if(arg=="--profile-label")profile_label=argv[++n];else{launch_report=argv[++n];display_probe=arg=="--display-probe";}continue;
             } if((arg=="--socket" || arg=="--smoke" || arg=="--arm-smoke" || arg=="--linux-smoke" || arg=="--dma-smoke" || arg=="--smp-smoke") && n+1<argc) { (arg=="--socket"?socket:smoke)=argv[++n]; if(arg=="--arm-smoke")arm_smoke=true;if(arg=="--linux-smoke")linux_smoke=true;if(arg=="--dma-smoke" || arg=="--smp-smoke")dma_smoke=true;if(arg=="--smp-smoke")smp_smoke=true; }
-            else throw Error("usage: vzlab-bench [--socket PATH] [--smoke OUTPUT]");
+            else throw Error("usage: vzlab-bench [--socket PATH] [--smoke OUTPUT] [--workspace PATH]");
         }
         if(profile_label.size()>128)throw Error("profile label too long");
         if(!SDL_Init(SDL_INIT_VIDEO)) throw Error(SDL_GetError());
@@ -715,6 +880,7 @@ int main(int argc,char** argv) {
         bench.log(std::string("OpenGL renderer=")+reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
         bench.log(std::string("OpenGL version=")+reinterpret_cast<const char*>(glGetString(GL_VERSION)));
         bench.launch_label=profile_label;
+        bench.workspace_preload_path = workspace_preload.string();
         bool done=false,reported_confirmed=false;uint64_t rendered=0,last_report_ns=0;std::string close_reason;
         while(!done) {
             const auto frame_start=SDL_GetTicksNS(); SDL_Event event;

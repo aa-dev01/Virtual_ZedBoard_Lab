@@ -1,6 +1,7 @@
 #include "control/client.hpp"
 #include "trace/analyzer.hpp"
 #include "trace/decoder.hpp"
+#include "bench/workspace.hpp"
 #include "launch_info.hpp"
 #include <charconv>
 #include <fstream>
@@ -83,8 +84,13 @@ int main(int argc,char** argv) {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
                 "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve [--uart-pty]\n"
                 "vzlabctl [--socket PATH] --linux|--dma|--smp|--spi|--i2c [--arm-evidence DIR] serve\n"
-                "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|analyzer status|arm|freerun|disarm|clear|dump|decode|restart|shutdown|stop\n"
-                "vzlabctl analyzer decode <spi|i2c|uart> [--limit N] [--baud B] [--rx-net NET] [--csv]\n"; return 0;
+                "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|analyzer status|arm|freerun|disarm|clear|dump|decode|fault status|inject|clear|workspace save|load|restart|shutdown|stop\n"
+                "vzlabctl analyzer decode <spi|i2c|uart> [--limit N] [--baud B] [--rx-net NET] [--csv]\n"
+                "vzlabctl fault status\n"
+                "vzlabctl fault inject <net> <stuck0|stuck1|x|z|invert> [--mask <val>]\n"
+                "vzlabctl fault clear [<net>|all]\n"
+                "vzlabctl workspace save <path.json>\n"
+                "vzlabctl workspace load <path.json>\n"; return 0;
         }
         if((!arm.i2c_model.empty() || !arm.i2c_device.empty()) && !arm.i2c_profile)throw vzlab::ipc::Error("I2C overrides require --i2c");
         if(arm.i2c_profile && arm.spi_profile)throw vzlab::ipc::Error("select one finite guest peripheral demo per session");
@@ -389,6 +395,133 @@ int main(int argc,char** argv) {
                 return 0;
             }
             throw vzlab::ipc::Error("unknown analyzer subcommand: "+sub);
+        }
+        if(arguments[0] == "fault") {
+            if(arguments.size() < 2) throw vzlab::ipc::Error("usage: vzlabctl fault status|inject|clear");
+            const std::string& sub = arguments[1];
+            vzlab::control::Client client(socket);
+            if(sub == "status") {
+                vzlab::ipc::AnalyzerStatus st{};
+                if(!vzlab::ipc::latest_analyzer_status(client.region(), st)) {
+                    std::cout << "active_fault_mask=0x0 fault_generation=0\nno active faults\n";
+                    return 0;
+                }
+                char hexbuf[32];
+                std::snprintf(hexbuf, sizeof(hexbuf), "0x%08X", st.active_fault_mask);
+                std::cout << "active_fault_mask=" << hexbuf << " fault_generation=" << st.fault_generation << '\n';
+                if(st.active_fault_mask == 0) {
+                    std::cout << "no active faults\n";
+                } else {
+                    for(uint32_t i = 0; i < 32; ++i) {
+                        if(st.active_fault_mask & (1u << i)) {
+                            const auto k = static_cast<vzlab::ipc::FaultKind>(st.net_fault_kind[i]);
+                            std::cout << "net " << i << " (" << vzlab::trace::analyzer_net_name(i) << "): "
+                                      << vzlab::ipc::fault_kind_name(k) << '\n';
+                        }
+                    }
+                }
+                return 0;
+            }
+            if(sub == "inject") {
+                if(arguments.size() < 4) throw vzlab::ipc::Error("usage: vzlabctl fault inject <net> <kind> [--mask <val>]");
+                uint32_t net = parse_net_argument(arguments[2]);
+                auto kind_opt = vzlab::bench::parse_fault_kind_str(arguments[3]);
+                if(!kind_opt) throw vzlab::ipc::Error("unknown fault kind: " + arguments[3]);
+                uint64_t mask = 0xFFFFFFFFFFFFFFFFULL;
+                for(size_t i = 4; i < arguments.size(); ++i) {
+                    if(arguments[i] == "--mask" && i + 1 < arguments.size()) {
+                        mask = number(arguments[++i]);
+                    } else throw vzlab::ipc::Error("unknown fault inject option: " + arguments[i]);
+                }
+                vzlab::ipc::FaultConfig cfg{net, *kind_opt, mask};
+                auto reply = client.command(vzlab::ipc::pack_fault_inject(cfg));
+                std::cout << "generation=" << reply.generation << " request=" << reply.request_id
+                          << " status=" << reply.status << " net=" << net
+                          << " kind=" << vzlab::ipc::fault_kind_name(*kind_opt) << '\n';
+                if(*reply.diagnostic) std::cerr << reply.diagnostic << '\n';
+                return reply.status ? 1 : 0;
+            }
+            if(sub == "clear") {
+                uint32_t net = 0xFFFFFFFFu;
+                if(arguments.size() >= 3 && arguments[2] != "all") {
+                    net = parse_net_argument(arguments[2]);
+                }
+                auto reply = client.command(vzlab::ipc::pack_fault_clear(net));
+                std::cout << "generation=" << reply.generation << " request=" << reply.request_id
+                          << " status=" << reply.status << " cleared_net=" << (net == 0xFFFFFFFFu ? "all" : std::to_string(net)) << '\n';
+                if(*reply.diagnostic) std::cerr << reply.diagnostic << '\n';
+                return reply.status ? 1 : 0;
+            }
+            throw vzlab::ipc::Error("unknown fault subcommand: " + sub);
+        }
+        if(arguments[0] == "workspace") {
+            if(arguments.size() < 3) throw vzlab::ipc::Error("usage: vzlabctl workspace save|load <path.json>");
+            const std::string& sub = arguments[1];
+            const std::string& path = arguments[2];
+            vzlab::control::Client client(socket);
+            if(sub == "save") {
+                vzlab::ipc::Snapshot sn{};
+                if(!client.snapshot(sn)) throw vzlab::ipc::Error("failed to read snapshot from simulation");
+                vzlab::ipc::AnalyzerStatus st{};
+                vzlab::ipc::latest_analyzer_status(client.region(), st);
+                vzlab::bench::WorkspaceConfig cfg{};
+                cfg.schema_version = 1;
+                cfg.profile = (sn.mode == 0) ? "pl" : ((sn.mode == 1) ? "arm" : "linux");
+                cfg.switches = static_cast<uint8_t>(sn.signals[16].bits);
+                cfg.buttons = static_cast<uint8_t>(sn.signals[17].bits);
+                cfg.trigger = st.active_config;
+                cfg.analyzer_armed = (st.state == vzlab::ipc::AnalyzerState::armed || st.state == vzlab::ipc::AnalyzerState::triggered);
+                cfg.analyzer_freerun = (st.state == vzlab::ipc::AnalyzerState::freerun);
+                cfg.channel_mask = st.active_config.channel_mask;
+                for(uint32_t i = 0; i < 32; ++i) {
+                    if(st.active_fault_mask & (1u << i)) {
+                        vzlab::bench::FaultPresetEntry fe;
+                        fe.net_id = i;
+                        fe.kind = static_cast<vzlab::ipc::FaultKind>(st.net_fault_kind[i]);
+                        fe.bit_mask = st.net_fault_mask[i] ? st.net_fault_mask[i] : 0xFFFFFFFFFFFFFFFFULL;
+                        cfg.faults.push_back(fe);
+                    }
+                }
+                std::string err;
+                if(!vzlab::bench::save_workspace_file(path, cfg, err)) {
+                    throw vzlab::ipc::Error("workspace save failed: " + err);
+                }
+                std::cout << "workspace saved: " << path << '\n';
+                return 0;
+            }
+            if(sub == "load") {
+                vzlab::bench::WorkspaceConfig cfg{};
+                std::string err;
+                if(!vzlab::bench::load_workspace_file(path, cfg, err)) {
+                    throw vzlab::ipc::Error("workspace load failed: " + err);
+                }
+                auto check_reply = [](const vzlab::ipc::Message& reply, const char* context) {
+                    if(reply.status != vzlab::ipc::Status::ok) {
+                        std::string diag = *reply.diagnostic ? reply.diagnostic : "command failed";
+                        throw vzlab::ipc::Error(std::string("workspace load ") + context + " failed: " + diag);
+                    }
+                };
+                check_reply(client.command(vzlab::ipc::Op::inputs, cfg.switches, cfg.buttons), "inputs");
+                check_reply(client.command(vzlab::ipc::pack_fault_clear(0xFFFFFFFFu)), "fault_clear");
+                for(const auto& f : cfg.faults) {
+                    check_reply(client.command(vzlab::ipc::pack_fault_inject({f.net_id, f.kind, f.bit_mask})), "fault_inject");
+                }
+                if(cfg.trigger.kind != vzlab::ipc::TriggerKind::none) {
+                    vzlab::ipc::Message msg{};
+                    vzlab::ipc::pack_analyzer_configure(msg, cfg.trigger);
+                    check_reply(client.command(msg), "analyzer_configure");
+                }
+                if(cfg.analyzer_freerun) {
+                    check_reply(client.command(vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::freerun, cfg.channel_mask)), "analyzer_freerun");
+                } else if(cfg.analyzer_armed) {
+                    check_reply(client.command(vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::arm, cfg.channel_mask)), "analyzer_arm");
+                } else {
+                    check_reply(client.command(vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::disarm, cfg.channel_mask)), "analyzer_disarm");
+                }
+                std::cout << "workspace loaded: " << path << " (" << cfg.faults.size() << " faults, profile=" << cfg.profile << ")\n";
+                return 0;
+            }
+            throw vzlab::ipc::Error("unknown workspace subcommand: " + sub);
         }
         const std::map<std::string,vzlab::ipc::Op> operations{{"status",vzlab::ipc::Op::status},{"inputs",vzlab::ipc::Op::inputs},
             {"pause",vzlab::ipc::Op::pause},{"resume",vzlab::ipc::Op::resume},{"step",vzlab::ipc::Op::step},

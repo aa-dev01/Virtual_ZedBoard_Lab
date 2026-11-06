@@ -95,13 +95,16 @@ inline ChannelWaveformSummary build_channel_waveform(
         cs.first_state = current_state;
         cs.state_mask = static_cast<uint8_t>(1u << static_cast<uint8_t>(current_state));
 
+        const bool is_last_col = (col + 1 == width_px);
         if (trigger_time_ps.has_value()) {
-            if (*trigger_time_ps >= col_start_time && *trigger_time_ps < col_end_time) {
+            if (*trigger_time_ps >= col_start_time &&
+                (is_last_col ? *trigger_time_ps <= col_end_time : *trigger_time_ps < col_end_time)) {
                 cs.contains_trigger = true;
             }
         }
 
-        while (ev_idx < net_events.size() && net_events[ev_idx].time_ps < col_end_time) {
+        while (ev_idx < net_events.size() &&
+               (is_last_col ? net_events[ev_idx].time_ps <= col_end_time : net_events[ev_idx].time_ps < col_end_time)) {
             const auto& ev = net_events[ev_idx];
             if (ev.time_ps >= col_start_time) {
                 if (ev.state != current_state) {

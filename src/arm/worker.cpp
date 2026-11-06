@@ -50,6 +50,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
     const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
+    platform.register_input_nets(&switches, &buttons);
     platform.endpoint_reset=true;sc_start(1,SC_PS);
 #ifdef VZLAB_SPI_ENABLED
     if(platform.spi){settle(&platform);platform.spi->cold_start();settle(&platform);}
@@ -69,8 +70,53 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
         snapshot.cycles=snapshot.time_ps/10000;snapshot.wall_ns=ipc::monotonic_ns()-start;
         auto signal=[&](unsigned n,uint64_t value,unsigned width){snapshot.signals[n]={value,0,0,width,0};};
         signal(0,platform.fclk0.read(),1);signal(1,platform.fabric_reset[0].read(),1);
-        signal(7,platform.values.ticks,32);signal(13,platform.values.count,32);signal(12,platform.values.irq,1);
-        signal(16,switches.binary(),8);signal(17,buttons.binary(),5);signal(18,platform.values.gpio&255,8);
+        signal(7,platform.values.ticks,32);signal(13,platform.values.count,32);
+        Logic irq_logic = Logic::known(platform.values.irq ? 1 : 0, 1);
+        if (analyzer.net_fault_kind(12) != ipc::FaultKind::none) {
+            const uint64_t mask = analyzer.net_fault_mask(12) & 1u;
+            switch (analyzer.net_fault_kind(12)) {
+            case ipc::FaultKind::stuck_0:
+                irq_logic.bits &= ~mask; irq_logic.x &= ~mask; irq_logic.z &= ~mask; break;
+            case ipc::FaultKind::stuck_1:
+                irq_logic.bits |= mask; irq_logic.x &= ~mask; irq_logic.z &= ~mask; break;
+            case ipc::FaultKind::force_x:
+                irq_logic.bits &= ~mask; irq_logic.z &= ~mask; irq_logic.x |= mask; break;
+            case ipc::FaultKind::open_z:
+                irq_logic.bits &= ~mask; irq_logic.x &= ~mask; irq_logic.z |= mask; break;
+            case ipc::FaultKind::invert: {
+                uint64_t known = ~(irq_logic.x | irq_logic.z) & mask;
+                irq_logic.bits ^= known;
+                break;
+            }
+            default: break;
+            }
+        }
+        snapshot.signals[12] = {irq_logic.bits, irq_logic.x, irq_logic.z, 1, 0};
+        const auto sw_val = switches.read();
+        snapshot.signals[16] = {sw_val.bits, sw_val.x, sw_val.z, 8, 0};
+        const auto btn_val = buttons.read();
+        snapshot.signals[17] = {btn_val.bits, btn_val.x, btn_val.z, 5, 0};
+        Logic gpio_logic = Logic::known(platform.values.gpio & 255, 8);
+        if (analyzer.net_fault_kind(18) != ipc::FaultKind::none) {
+            const uint64_t mask = analyzer.net_fault_mask(18) & 0xFFu;
+            switch (analyzer.net_fault_kind(18)) {
+            case ipc::FaultKind::stuck_0:
+                gpio_logic.bits &= ~mask; gpio_logic.x &= ~mask; gpio_logic.z &= ~mask; break;
+            case ipc::FaultKind::stuck_1:
+                gpio_logic.bits |= mask; gpio_logic.x &= ~mask; gpio_logic.z &= ~mask; break;
+            case ipc::FaultKind::force_x:
+                gpio_logic.bits &= ~mask; gpio_logic.z &= ~mask; gpio_logic.x |= mask; break;
+            case ipc::FaultKind::open_z:
+                gpio_logic.bits &= ~mask; gpio_logic.x &= ~mask; gpio_logic.z |= mask; break;
+            case ipc::FaultKind::invert: {
+                uint64_t known = ~(gpio_logic.x | gpio_logic.z) & mask;
+                gpio_logic.bits ^= known;
+                break;
+            }
+            default: break;
+            }
+        }
+        snapshot.signals[18] = {gpio_logic.bits, gpio_logic.x, gpio_logic.z, 8, 0};
         #ifdef VZLAB_DMA_ENABLED
         if(platform.dma){signal(19,platform.dma->values.status|(platform.dma->active()?16:0)|(platform.dma->irq.read()?32:0),32);
             signal(20,platform.dma->values.bytes,32);}
@@ -124,6 +170,26 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
                     } else {
                         analyzer.control(subop,ch_mask);
                     }
+                    break;
+                }
+                case ipc::Op::fault_inject: {
+                    const auto cfg=ipc::unpack_fault_inject(command);
+                    if(!platform.inject_fault(cfg.net_id,cfg.kind,cfg.bit_mask)){
+                        ack.status=ipc::invalid;
+                        break;
+                    }
+                    analyzer.set_fault_state(cfg.net_id,cfg.kind,cfg.bit_mask);
+                    settle(&platform);
+                    break;
+                }
+                case ipc::Op::fault_clear: {
+                    const auto net_id=ipc::unpack_fault_clear(command);
+                    if(!platform.clear_fault(net_id)){
+                        ack.status=ipc::invalid;
+                        break;
+                    }
+                    analyzer.clear_fault_state(net_id);
+                    settle(&platform);
                     break;
                 }
                 default:ack.status=ipc::invalid;std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"ARM/PL supports pause/resume and cold restart; PL-only step/advance/SDA controls are unavailable");break;

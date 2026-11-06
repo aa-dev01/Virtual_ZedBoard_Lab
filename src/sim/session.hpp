@@ -54,6 +54,8 @@ public:
     Snapshot snapshot() const;
     Net& net(NetId id) { return *nets_.at(static_cast<unsigned>(id)); }
     const Net& net(NetId id) const { return *nets_.at(static_cast<unsigned>(id)); }
+    bool inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask = 0xFFFFFFFFFFFFFFFFULL);
+    bool clear_fault(uint32_t net_id = 0xFFFFFFFFu);
     Capture& capture() { return capture_; }
     void seed_analyzer(trace::Analyzer& analyzer);
     uint64_t max_activity() const { return guard_.max_activity(); }

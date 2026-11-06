@@ -38,9 +38,10 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 | **3C** | I2C Controller & Register Device | [`PHASE3C.md`](PHASE3C.md) | [`PHASE3C_RESULTS.md`](PHASE3C_RESULTS.md) | PR #11 (`588f1994`) | 236 / 236 |
 | **3D** | Unified Lab Launch CLI (`lab.py`)| [`PHASE3D.md`](PHASE3D.md) | [`PHASE3D_RESULTS.md`](PHASE3D_RESULTS.md) | PR #12 (`89da9205`) | 283 / 283 |
 | **4A** | SHM Raw-Event Capture & Triggers | [`PHASE4A.md`](PHASE4A.md) | [`PHASE4A.md`](PHASE4A.md) | PR #14 (`4b2c41c9`) | 290 / 290 |
-| **4B** | Clean-Room C++20 Decoders & Waveforms | [`PHASE4B.md`](PHASE4B.md) | [`PHASE4B.md`](PHASE4B.md) | Branch `feat/protocol-decoders-and-waveforms` | **295 / 295** |
+| **4B** | Clean-Room C++20 Decoders & Waveforms | [`PHASE4B.md`](PHASE4B.md) | [`PHASE4B.md`](PHASE4B.md) | Branch `feat/protocol-decoders-and-waveforms` | 295 / 295 |
+| **4C** | Composable Workspaces & Fault Injection | [`PHASE4C.md`](PHASE4C.md) | [`PHASE4C.md`](PHASE4C.md) | Branch `feat/composable-workspace-and-faults` | **300 / 300** |
 
-> **Next Milestone (Phase 4C):** Composable Workspace, Fault Injection & Enhanced Signal Routing (`feat/composable-workspace-and-faults`).
+> **Phase 4 Suite Complete (Phases 4A, 4B, 4C):** Full 300 / 300 CTest baseline established across headless, PL-only, ARM SMP, and desktop supervisor profiles.
 
 ---
 

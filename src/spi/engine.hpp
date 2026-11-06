@@ -32,6 +32,30 @@ public:
    reset.rebind_capture(*external_capture, 25);
   }
  }
+ bool inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask = ~0ULL) {
+  switch (net_id) {
+  case 21: sclk.set_fault(kind, bit_mask); return true;
+  case 22: cs.set_fault(kind, bit_mask); return true;
+  case 23: mosi.set_fault(kind, bit_mask); return true;
+  case 24: miso.set_fault(kind, bit_mask); return true;
+  case 25: reset.set_fault(kind, bit_mask); return true;
+  default: return false;
+  }
+ }
+ void clear_fault(uint32_t net_id = 0xFFFFFFFFu) {
+  if (net_id == 0xFFFFFFFFu) {
+   sclk.clear_fault(); cs.clear_fault(); mosi.clear_fault(); miso.clear_fault(); reset.clear_fault();
+  } else {
+   switch (net_id) {
+   case 21: sclk.clear_fault(); break;
+   case 22: cs.clear_fault(); break;
+   case 23: mosi.clear_fault(); break;
+   case 24: miso.clear_fault(); break;
+   case 25: reset.clear_fault(); break;
+   default: break;
+   }
+  }
+ }
 private:
  void evaluate();
  DriverHandle clock_driver_,reset_driver_,cs_driver_,mosi_driver_;

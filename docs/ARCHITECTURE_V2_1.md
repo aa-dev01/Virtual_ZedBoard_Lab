@@ -26,6 +26,7 @@ This document records the binding architectural invariants established in the ac
   - `pin_oe`: Output enable (`0` = released/high-impedance, `1` = active drive).
 - **Open-Drain Protocol:** Devices drive `pin_o = 0` with `pin_oe = 1` to pull low, or `pin_oe = 0` to release to pull-up resistors.
 - Automatic synthesis-based top-level inout extraction (`--pins-inout-enables`) is quarantined. An explicit four-state central resolver resolves pull-ups, bus contention, and floating lines.
+- **Pin & Protocol Fault Injection (Phase 4C):** The central resolver dynamically enforces four-state fault overrides (`stuck_0`, `stuck_1`, `force_x` with contention increment, `open_z`, and `invert`) across all 27 canonical signal channels (`0..20` PL nets, `21..25` SPI0 nets, and `10, 11, 26` I2C0 nets) with strict cold-restart isolation.
 
 ### Invariant 4: C11 Plugin ABI & Retired Dynamic Timers
 - Plugins conform to the strict C11 ABI defined in [`include/vzlab/plugin_v1.h`](../include/vzlab/plugin_v1.h).
@@ -41,7 +42,8 @@ This document records the binding architectural invariants established in the ac
 
 ### Invariant 7: Raw Ordered Event Capture & In-Process `libsigrokdecode` Ban
 - **Raw Event Ordering:** Triggers, protocol decoders, and analyzers MUST consume raw ordered `(time_ps, local_delta, sequence)` event tuples directly from the capture engine, never lossy rendering or drawing summaries.
-- **In-Process `libsigrokdecode` Ban:** Linking `libsigrokdecode` in-process is prohibited due to GPL-3.0 licensing constraints, `glib` runtime threading assumptions, and `GPrivate` destruction hazards in C++20 shared libraries. High-level protocol decoding is deferred to optional future out-of-process services with an explicit resampling policy.
+- **In-Process `libsigrokdecode` Ban:** Linking `libsigrokdecode` in-process is prohibited due to GPL-3.0 licensing constraints, `glib` runtime threading assumptions, and `GPrivate` destruction hazards in C++20 shared libraries.
+- **Clean-Room In-Process Protocol Decoders (Phase 4B):** Protocol decoding for SPI Mode 0, I2C 7-bit, and UART 8N1 is implemented via clean-room, zero-dependency C++20 state machines with explicit IEEE 1164 0/1/X/Z taint propagation, open-drain pull-up modeling, and zero dynamic memory allocation during stream processing.
 
 ---
 
@@ -62,15 +64,15 @@ The Processing System connects to PL peripherals via the Zynq-7000 `M_AXI_GP0` p
 ## 4. Architectural Roadmap & Current State
 
 ```
-[Phase 1A..1C] Complete     [Phase 2A..2D] Complete     [Phase 3A..3D] Complete      [Phase 4A..4C] Next
+[Phase 1A..1C] Complete     [Phase 2A..2D] Complete     [Phase 3A..3D] Complete      [Phase 4A..4C] Complete
 - Headless C++20 / SystemC   - ARM Cortex-A9 Boot        - Host PTY Linux UART        - SHM Event Capture Engine
-- VHDL / GHDL Ingestion      - Linux UIO Integration     - SPI Device Plugins (EEPROM)- Telemetry & Profiling
-- Native ImGui / Supervisor  - Coherent Buffer DMA       - I2C Device Plugins         - Protocol Waveform Stream
-                             - Dual-Core SMP Bringup     - Unified Lab Launch CLI
+- VHDL / GHDL Ingestion      - Linux UIO Integration     - SPI Device Plugins (EEPROM)- Protocol Decoders & LOD
+- Native ImGui / Supervisor  - Coherent Buffer DMA       - I2C Device Plugins         - Composable Workspaces
+                             - Dual-Core SMP Bringup     - Unified Lab Launch CLI     - General Fault Injection
 ```
 
 ### Explicit Deferrals & Non-Claims
-- **In-Process Protocol Decoders:** `libsigrokdecode` is banned in-process; protocol analysis is deferred to out-of-process integration.
+- **In-Process Protocol Decoders:** External `libsigrokdecode` linkage is banned in-process; clean-room zero-dependency C++20 protocol decoders are implemented natively with four-state support.
 - **Metastability:** Analog setup/hold violation and metastability physics are not simulated. Edge-coincident events follow deterministic digital ordering.
 - **Instruction Replay:** Cross-domain replay between asynchronous QEMU execution and PL clock cycles is not claimed; deterministic replay applies to PL input vectors under recorded stimulus.
 - **Host PTY Scope:** UART terminal relay operates over WSL/Linux pseudoterminals (`/dev/pts/*`); Windows COM port forwarding is not included.

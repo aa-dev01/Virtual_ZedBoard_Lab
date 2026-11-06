@@ -11,12 +11,36 @@
 namespace vzlab::ipc {
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
 constexpr uint64_t magic = 0x565a4c4142495043ULL;
-constexpr uint32_t version = 9; // Phase 4A bounded SHM raw-event capture ring & trigger engine
+constexpr uint32_t version = 10; // Phase 4C composable session manifests & pin/protocol fault injection
 constexpr size_t queue_size = 32, signal_count = 21, snapshot_slots = 3;
 enum class Kind : uint32_t { hello=1, request, accepted, completed, session_lost };
-enum class Op : uint32_t { status, inputs, pause, resume, step, advance, shutdown, restart, server_stop, sda_drive, analyzer_configure, analyzer_control };
+enum class Op : uint32_t { status, inputs, pause, resume, step, advance, shutdown, restart, server_stop, sda_drive, analyzer_configure, analyzer_control, fault_inject, fault_clear };
 enum Status : int32_t { ok=0, again=-11, invalid=-22, stale=-116, lost=-32, fault=-5 };
 enum State : uint32_t { paused=1, running=2, faulted=3, exited=4 };
+enum class FaultKind : uint32_t {
+    none = 0,
+    stuck_0 = 1,
+    stuck_1 = 2,
+    force_x = 3,
+    open_z = 4,
+    invert = 5
+};
+struct FaultConfig {
+    uint32_t net_id{};
+    FaultKind kind{FaultKind::none};
+    uint64_t bit_mask{0xFFFFFFFFFFFFFFFFULL};
+};
+inline constexpr std::string_view fault_kind_name(FaultKind k) noexcept {
+    switch (k) {
+    case FaultKind::none: return "none";
+    case FaultKind::stuck_0: return "stuck_0";
+    case FaultKind::stuck_1: return "stuck_1";
+    case FaultKind::force_x: return "force_x";
+    case FaultKind::open_z: return "open_z";
+    case FaultKind::invert: return "invert";
+    }
+    return "unknown";
+}
 struct Message {
     uint64_t magic_value{magic};
     uint32_t layout_version{version};
@@ -74,6 +98,7 @@ static_assert(sizeof(TriggerConfig) == 64);
 struct AnalyzerStatus {
     AnalyzerState state{AnalyzerState::disarmed};
     uint32_t pause_triggered{};
+    uint64_t status_seq{};
     uint64_t config_epoch{};
     uint64_t total_events{};
     uint64_t written_events{};
@@ -85,8 +110,12 @@ struct AnalyzerStatus {
     uint32_t trigger_net_id{};
     uint32_t trigger_hit{};
     TriggerConfig active_config{};
+    uint32_t active_fault_mask{};
+    uint32_t fault_generation{};
+    std::array<uint8_t, 32> net_fault_kind{};
+    std::array<uint64_t, 32> net_fault_mask{};
 };
-static_assert(sizeof(AnalyzerStatus) == 144);
+static_assert(sizeof(AnalyzerStatus) == 448);
 
 struct alignas(64) EventSlot {
     uint64_t write_seq{};
@@ -132,7 +161,7 @@ struct alignas(64) AnalyzerStatusSlot {
     Atomic ownership;
     AnalyzerStatus value{};
 };
-static_assert(sizeof(AnalyzerStatusSlot) == 256 && alignof(AnalyzerStatusSlot) == 64);
+static_assert(sizeof(AnalyzerStatusSlot) == 512 && alignof(AnalyzerStatusSlot) == 64);
 
 struct alignas(64) AnalyzerRegion {
     Atomic write_cursor;
@@ -193,6 +222,36 @@ inline void clear_analyzer_events(Region& r) {
     for (auto& slot : r.analyzer.events) {
         __atomic_store_n(&slot.write_seq, 0, __ATOMIC_RELEASE);
     }
+}
+inline void pack_fault_inject(Message& msg, const FaultConfig& cfg) {
+    msg.op = Op::fault_inject;
+    msg.value = static_cast<uint64_t>(cfg.kind) | (static_cast<uint64_t>(cfg.net_id) << 32);
+    msg.extra = cfg.bit_mask;
+    std::memcpy(msg.diagnostic, &cfg, sizeof(FaultConfig));
+}
+inline Message pack_fault_inject(const FaultConfig& cfg) {
+    Message msg{};
+    pack_fault_inject(msg, cfg);
+    return msg;
+}
+inline FaultConfig unpack_fault_inject(const Message& msg) {
+    FaultConfig cfg{};
+    cfg.net_id = static_cast<uint32_t>(msg.value >> 32);
+    cfg.kind = static_cast<FaultKind>(static_cast<uint32_t>(msg.value));
+    cfg.bit_mask = msg.extra;
+    return cfg;
+}
+inline void pack_fault_clear(Message& msg, uint32_t net_id = 0xFFFFFFFFu) {
+    msg.op = Op::fault_clear;
+    msg.value = net_id;
+}
+inline Message pack_fault_clear(uint32_t net_id = 0xFFFFFFFFu) {
+    Message msg{};
+    pack_fault_clear(msg, net_id);
+    return msg;
+}
+inline uint32_t unpack_fault_clear(const Message& msg) {
+    return static_cast<uint32_t>(msg.value);
 }
 
 static_assert(std::endian::native==std::endian::little);

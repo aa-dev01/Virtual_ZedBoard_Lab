@@ -1,13 +1,13 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Phase 4B Implementation)
+## 1. Current Baseline (Phase 4C Implementation)
 
 - **Integration Baseline:** `stable` at commit `4b2c41c922c2e4a0bd5438c0ef9f2786b07d4cd5`.
-- **Active Feature Branch:** `feat/protocol-decoders-and-waveforms`.
+- **Active Feature Branch:** `feat/composable-workspace-and-faults`.
 - **Verification Coverage:**
-  - **295 / 295** full CTests passing across presets (including 5 new Phase 4B tests: 4 `decoder.*` suites and `bench.waveform-pyramid`, plus all 10 build-provenance seals).
-  - **140 / 140** PL-only tests passing (zero ARM/QEMU dependency).
-  - **48 / 48** UBSan tests passing (0 runtime diagnostics).
+  - **300 / 300** full CTests passing across presets (including 5 new Phase 4C tests: 3 `fault.*` suites and 2 `workspace.*` suites, plus all 10 build-provenance seals).
+  - **140 / 140** PL-only tests passing (zero ARM/QEMU dependency; 7/7 targeted fault & workspace suites passing).
+  - **38 / 38** UBSan tests passing across analyzer, decoders, faults, workspace, IPC, and bench targets (0 runtime diagnostics).
 - **Environment & Qualification Evidence:**
   - Qualified on Fedora 44 WSL 3.0.3.0 (kernel 6.18.54.1, GCC 16.2.1, Ninja 1.13.2).
   - Live desktop X11 probe validated on `D3D12 (NVIDIA GeForce RTX 5070 Laptop GPU)` (`OpenGL 4.6 Core Profile`).
@@ -15,7 +15,7 @@
 
 ---
 
-## 2. Chronological Milestone Ledger (Phases 1A – 4B)
+## 2. Chronological Milestone Ledger (Phases 1A – 4C)
 
 ### Phase 1A: Headless C++20 / SystemC Core & Verilator Fast Path
 - **Commit:** Merged via PR #1 (`7629b16766941c55e89aaab6cc56760a8d909fdc`) from approved head `65cf590c`. Tagged `phase-1a-baseline` (`9abeea37`).
@@ -107,13 +107,25 @@
   - Comprehensive unit test suites in `tests/decoder_tests.cpp` and `tests/bench_controls.cpp`.
   - Full specification and qualification report: [`docs/PHASE4B.md`](PHASE4B.md).
 
+### Phase 4C: Composable Multi-Peripheral Session Manifests, Saved Workspace Presets & General Pin/Protocol Fault Injection
+- **Commit / Branch:** `feat/composable-workspace-and-faults`.
+- **Test Results:** **300 / 300** full CTests passing (100%, including 5 new `fault.*` / `workspace.*` suites and all 10 build-provenance seals); 7 / 7 PL-only targeted tests; 38 / 38 UBSan targeted tests; live X11 probe rendered 3 frames on `D3D12 (NVIDIA GeForce RTX 5070 Laptop GPU)` (`OpenGL 4.6 Core Profile`).
+- **Deliverables:**
+  - IPC layout version 10 with general pin/protocol fault injection commands (`Op::fault_inject`, `Op::fault_clear`), four-state fault kinds (`stuck_0`, `stuck_1`, `force_x`, `open_z`, `invert`), and live reflection in `AnalyzerStatus` (`status_seq`, `net_fault_mask[32]`, `sizeof(AnalyzerStatus) == 448`, `sizeof(AnalyzerStatusSlot) == 512`).
+  - Simulation netlist integration across all 27 canonical signal channels (`0..20` PL nets, `21..25` SPI0 nets, and `10, 11, 26` I2C0 nets) with contention counter increment and diagnostic event reporting.
+  - Zero-dependency recursive descent workspace JSON serializer and strict validator parser (`WorkspaceConfig`, `schema_version = 1`, `PeripheralAttachment`, `FaultPresetEntry`) with atomic temporary-file-and-rename persistence (`save_workspace_file` / `load_workspace_file`).
+  - CLI commands in `vzlabctl`: `fault status|inject|clear` and `workspace save|load <path.json>`.
+  - Desktop supervisor integration in `vzlab-bench`: `--workspace <path.json>` startup preloading, **Pin / Protocol Fault Injection** panel with live fault status badge, and **Workspace Presets** panel for runtime manifest save and restore.
+  - Comprehensive unit test suites in `tests/phase4c_tests.cpp`.
+  - Full specification and qualification report: [`docs/PHASE4C.md`](PHASE4C.md).
+
 ---
 
-## 3. Next Milestone: Phase 4C
+## 3. Phase 4 Milestone Suite Completion
 
-- **Branch / Topic:** `feat/composable-workspace-and-faults`
-- **Scope & Objectives:**
-  1. Composable multi-window desktop engineering workspace (dockable analyzer, bus inspector, register watch, and schematic viewports).
-  2. Four-state logic fault injection engine (stuck-at-0, stuck-at-1, high-Z disconnect, and cross-line short-circuit contention `X`).
-  3. Programmable stimulus and glitch injection across external peripheral interfaces.
+With Phase 4C implemented and verified, the full Phase 4 hardware debugging suite is complete:
+- **Phase 4A:** 1 MiB zero-copy shared-memory seqlock raw-event capture ring (`AnalyzerRegion`, IPC layout v9) and deterministic 4-state trigger engine with cross-net qualifiers.
+- **Phase 4B:** Clean-room zero-dependency C++20 protocol decoders (SPI Mode 0, I2C 7-bit, UART 8N1) and multi-resolution `ImDrawList` digital waveforms.
+- **Phase 4C:** IPC v10 general pin/protocol fault injection, saved workspace presets, and composable multi-peripheral manifests.
+- **Baseline Established:** **300 / 300** passing CTests with zero regressions across headless, PL-only, and ARM SMP profiles.
 

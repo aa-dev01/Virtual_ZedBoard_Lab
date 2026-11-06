@@ -1,6 +1,7 @@
 #include "control/client.hpp"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <csignal>
 #include <cstdio>
 #include <deque>
@@ -136,6 +137,26 @@ private:
         if(!peers_[n]) return;
         peers_[n]->output.push_back(reply); flush(*peers_[n]);
     }
+    bool read_analyzer_slot(uint64_t ord, EventSlot& out_slot) const {
+        auto& slot = shared_.region().analyzer.events[ord % analyzer_capacity];
+        std::atomic_ref<uint64_t> seq(const_cast<uint64_t&>(slot.write_seq));
+        const uint64_t seq1 = seq.load(std::memory_order_acquire);
+        if (seq1 % 2 != 0) return false;
+        EventSlot copy;
+        copy.write_seq = seq1;
+        copy.time_ps = slot.time_ps;
+        copy.local_delta = slot.local_delta;
+        copy.sequence = slot.sequence;
+        copy.net_id = slot.net_id;
+        copy.flags = slot.flags;
+        copy.value = slot.value;
+        const uint64_t seq2 = seq.load(std::memory_order_acquire);
+        if (seq1 == seq2 && seq1 == 2 * (ord + 1)) {
+            out_slot = copy;
+            return true;
+        }
+        return false;
+    }
     void accept_peer() {
         Fd socket(accept4(listener_.value,nullptr,nullptr,SOCK_CLOEXEC|SOCK_NONBLOCK)); if(!socket) return;
         size_t index=0; while(index<peers_.size() && peers_[index]) ++index;
@@ -148,12 +169,19 @@ private:
         if(pid_>0 && shared_.memory) {
             AnalyzerStatus ast{};
             if(latest_analyzer_status(shared_.region(),generation_,ast)) {
-                publish_analyzer_status(peer.shared.region(),ast);
+                analyzer_status_ = ast;
+                has_analyzer_status_ = true;
+            }
+            if(has_analyzer_status_) {
+                publish_analyzer_status(peer.shared.region(),analyzer_status_);
             }
             const uint64_t w_cursor = load(shared_.region().analyzer.write_cursor);
             const uint64_t start = w_cursor > analyzer_capacity ? (w_cursor - analyzer_capacity) : 0;
             for(uint64_t ord = start; ord < w_cursor; ++ord) {
-                append_analyzer_event(peer.shared.region(), shared_.region().analyzer.events[ord % analyzer_capacity]);
+                EventSlot copy;
+                if(read_analyzer_slot(ord, copy)) {
+                    append_analyzer_event(peer.shared.region(), copy);
+                }
             }
         }
         notify(peer.shared.notify.value); peers_[index]=std::move(peer);
@@ -253,6 +281,8 @@ private:
         }
         AnalyzerStatus ast{};
         if(latest_analyzer_status(shared_.region(),generation_,ast)) {
+            analyzer_status_ = ast;
+            has_analyzer_status_ = true;
             for(auto& peer:peers_) if(peer) {
                 publish_analyzer_status(peer->shared.region(),ast);
                 notify(peer->shared.notify.value);
@@ -266,7 +296,10 @@ private:
             } else if(w_cursor > p_cursor) {
                 uint64_t start = (w_cursor - p_cursor > analyzer_capacity) ? (w_cursor - analyzer_capacity) : p_cursor;
                 for(uint64_t ord = start; ord < w_cursor; ++ord) {
-                    append_analyzer_event(peer->shared.region(), shared_.region().analyzer.events[ord % analyzer_capacity]);
+                    EventSlot copy;
+                    if(read_analyzer_slot(ord, copy)) {
+                        append_analyzer_event(peer->shared.region(), copy);
+                    }
                 }
             }
         }
@@ -333,6 +366,7 @@ private:
             store(shared_.region().alive,0); Message discarded; while(pop(shared_.region().acks,discarded)) {}
         }
         pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
+        analyzer_status_ = AnalyzerStatus{}; has_analyzer_status_ = false;
         if(arm_){arm_->stop();snapshot_.uart=arm_->terminal_status();}
     }
     void collect_log() {
@@ -352,6 +386,7 @@ private:
     std::filesystem::path path_,worker_,model_;
     Fd listener_,signals_,pidfd_,parent_,log_; std::string log_tail_; size_t log_forwarded_{}; sigset_t old_mask_{}; pid_t pid_{-1};
     Shared shared_; uint64_t generation_{},next_id_{1},serial_{}; Snapshot snapshot_;
+    AnalyzerStatus analyzer_status_{}; bool has_analyzer_status_{false};
     std::unique_ptr<ArmPair> arm_;
     std::array<std::optional<Peer>,8> peers_;
     std::array<std::optional<Pending>,queue_size> pending_;

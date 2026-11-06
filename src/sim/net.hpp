@@ -1,5 +1,6 @@
 #pragma once
 #include "common/logic.hpp"
+#include "ipc/protocol.hpp"
 #include "trace/capture.hpp"
 #include <systemc>
 #include <array>
@@ -37,6 +38,10 @@ public:
     uint64_t contention() const { return contention_; }
     const std::vector<std::string>& diagnostics() const { return diagnostics_; }
     void rebind_capture(Capture& capture, uint32_t capture_id) { capture_ = &capture; capture_id_ = capture_id; }
+    void set_fault(ipc::FaultKind kind, uint64_t bit_mask = 0xFFFFFFFFFFFFFFFFULL);
+    void clear_fault();
+    ipc::FaultKind fault_kind() const noexcept { return fault_kind_; }
+    uint64_t fault_mask() const noexcept { return fault_mask_; }
 private:
     struct Driver { ActorId owner; DriveMode mode; Logic staged; uint32_t generation{1}; bool active{true}; };
     Driver& validate(DriverHandle handle, ActorId owner);
@@ -52,6 +57,8 @@ private:
     Logic resolved_;
     uint64_t contention_{};
     bool first_update_{true};
+    ipc::FaultKind fault_kind_{ipc::FaultKind::none};
+    uint64_t fault_mask_{0xFFFFFFFFFFFFFFFFULL};
     sc_core::sc_event changed_;
     std::vector<Driver> drivers_;
     std::vector<Logic> scratch_;
