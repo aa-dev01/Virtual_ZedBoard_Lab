@@ -2,8 +2,11 @@ option(VZLAB_BENCH "Build the native SDL3/ImGui/OpenGL bench (explicit local dep
 if(BUILD_TESTING)
   add_executable(vzlab-bench-controls tests/bench_controls.cpp)
   vzlab_library(vzlab-bench-controls)
-  add_test(NAME bench.input-backpressure COMMAND vzlab-bench-controls)
+  target_link_libraries(vzlab-bench-controls PRIVATE vzlab_trace vzlab_ipc)
+  add_test(NAME bench.input-backpressure COMMAND vzlab-bench-controls input-backpressure)
   set_tests_properties(bench.input-backpressure PROPERTIES TIMEOUT 10)
+  add_test(NAME bench.waveform-pyramid COMMAND vzlab-bench-controls waveform-pyramid)
+  set_tests_properties(bench.waveform-pyramid PROPERTIES TIMEOUT 10)
 endif()
 if(VZLAB_BENCH)
   execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/bootstrap_desktop.py" --verify-only
