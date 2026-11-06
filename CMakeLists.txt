@@ -44,7 +44,7 @@ endfunction()
 
 add_library(vzlab_common STATIC src/common/logic.cpp)
 vzlab_library(vzlab_common)
-add_library(vzlab_trace STATIC src/trace/capture.cpp src/trace/analyzer.cpp)
+add_library(vzlab_trace STATIC src/trace/capture.cpp src/trace/analyzer.cpp src/trace/decoder.cpp)
 vzlab_library(vzlab_trace)
 target_link_libraries(vzlab_trace PUBLIC vzlab_common)
 add_library(vzlab_model_adapter STATIC src/model/loader.cpp)

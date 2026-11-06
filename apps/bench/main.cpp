@@ -1,7 +1,9 @@
 #include "bench/controls.hpp"
 #include "bench/launch_report.hpp"
+#include "bench/waveform.hpp"
 #include "control/client.hpp"
 #include "trace/analyzer.hpp"
+#include "trace/decoder.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 #include "imgui.h"
@@ -65,7 +67,7 @@ public:
             }
             if(client_ && has_snapshot_) {
                 analyzer_status_ = latest_analyzer_status(client_->region());
-                read_analyzer_events(client_->region(), analyzer_events_, 64);
+                read_analyzer_events(client_->region(), analyzer_events_, 2048);
             }
         } catch(const std::exception& e) {
             controls_.lost+=controls_.queue.size(); controls_.reset(); keyboard_=mouse_=0;
@@ -286,29 +288,242 @@ public:
             }
             ImGui::EndDisabled();
 
-            if (ImGui::BeginTable("AnalyzerEvents", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, 140))) {
-                ImGui::TableSetupColumn("Time(ps)", ImGuiTableColumnFlags_WidthFixed, 75.f);
-                ImGui::TableSetupColumn("Net", ImGuiTableColumnFlags_WidthFixed, 80.f);
-                ImGui::TableSetupColumn("Val", ImGuiTableColumnFlags_WidthFixed, 50.f);
-                ImGui::TableSetupColumn("Flags", ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableHeadersRow();
-                const size_t show_count = std::min<size_t>(analyzer_events_.size(), 32);
-                for (size_t i = 0; i < show_count; ++i) {
-                    const auto& ev = analyzer_events_[show_count - 1 - i];
-                    ImGui::TableNextRow();
-                    ImGui::TableNextColumn();
-                    ImGui::Text("%llu", static_cast<unsigned long long>(ev.time_ps));
-                    ImGui::TableNextColumn();
-                    const auto nname = vzlab::trace::analyzer_net_name(ev.net_id);
-                    ImGui::Text("%.*s", static_cast<int>(nname.size()), nname.data());
-                    ImGui::TableNextColumn();
-                    ImGui::Text("0x%llx", static_cast<unsigned long long>(ev.value.bits));
-                    ImGui::TableNextColumn();
-                    if (ev.flags & event_flag_trigger_hit) {
-                        ImGui::TextColored({1.0f, 0.3f, 0.3f, 1.0f}, "TRIG");
+            ImGui::SeparatorText("Digital Waveforms & Protocol Decoder");
+            {
+                uint64_t current_span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 100'000ULL;
+                const uint64_t mid_pt = view_start_ps_ + current_span / 2;
+
+                if (ImGui::Button("Auto-Fit")) {
+                    if (!analyzer_events_.empty()) {
+                        uint64_t min_t = analyzer_events_.front().time_ps;
+                        uint64_t max_t = analyzer_events_.back().time_ps;
+                        for (const auto& ev : analyzer_events_) {
+                            if (ev.time_ps < min_t) min_t = ev.time_ps;
+                            if (ev.time_ps > max_t) max_t = ev.time_ps;
+                        }
+                        if (max_t <= min_t) max_t = min_t + 100'000ULL;
+                        view_start_ps_ = min_t;
+                        view_end_ps_ = max_t;
                     }
                 }
-                ImGui::EndTable();
+                ImGui::SameLine();
+                if (ImGui::Button("Zoom In")) {
+                    current_span = std::max<uint64_t>(1000ULL, current_span / 2);
+                    view_start_ps_ = (mid_pt > current_span / 2) ? (mid_pt - current_span / 2) : 0;
+                    view_end_ps_ = view_start_ps_ + current_span;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Zoom Out")) {
+                    current_span = current_span * 2;
+                    view_start_ps_ = (mid_pt > current_span / 2) ? (mid_pt - current_span / 2) : 0;
+                    view_end_ps_ = view_start_ps_ + current_span;
+                }
+                ImGui::SameLine();
+                static const char* lod_names[] = {"Auto", "L0", "L1", "L2"};
+                ImGui::SetNextItemWidth(80.f);
+                ImGui::Combo("LOD", &pyramid_lod_, lod_names, IM_ARRAYSIZE(lod_names));
+                ImGui::SameLine();
+                static const char* proto_names[] = {"SPI", "I2C", "UART"};
+                ImGui::SetNextItemWidth(80.f);
+                ImGui::Combo("Decoder", &protocol_decoder_, proto_names, IM_ARRAYSIZE(proto_names));
+
+                ImGui::Text("Span: [%llu .. %llu] ps (%llu ps)",
+                    static_cast<unsigned long long>(view_start_ps_),
+                    static_cast<unsigned long long>(view_end_ps_),
+                    static_cast<unsigned long long>(view_end_ps_ > view_start_ps_ ? view_end_ps_ - view_start_ps_ : 0));
+
+                struct ChannelInfo {
+                    uint32_t net_id;
+                    const char* name;
+                };
+                static const ChannelInfo plot_channels[] = {
+                    {0, "clk"},
+                    {22, "spi_cs_n"},
+                    {21, "spi_sclk"},
+                    {23, "spi_mosi"},
+                    {24, "spi_miso"},
+                    {10, "i2c_scl"},
+                    {11, "i2c_sda"}
+                };
+                constexpr size_t num_channels = sizeof(plot_channels) / sizeof(plot_channels[0]);
+                constexpr float row_h = 22.0f;
+                constexpr float ribbon_h = 24.0f;
+                constexpr float label_w = 75.0f;
+                const float canvas_w = std::max(200.0f, ImGui::GetContentRegionAvail().x);
+                const float canvas_h = num_channels * row_h + ribbon_h + 8.0f;
+                const float wave_w = canvas_w - label_w;
+
+                const ImVec2 canvas_p0 = ImGui::GetCursorScreenPos();
+                ImDrawList* draw = ImGui::GetWindowDrawList();
+
+                draw->AddRectFilled(canvas_p0, ImVec2(canvas_p0.x + canvas_w, canvas_p0.y + canvas_h),
+                                    IM_COL32(20, 24, 30, 255), 4.0f);
+                draw->AddRect(canvas_p0, ImVec2(canvas_p0.x + canvas_w, canvas_p0.y + canvas_h),
+                              IM_COL32(50, 60, 75, 255), 4.0f);
+
+                const uint32_t cols = static_cast<uint32_t>(std::max(10.0f, wave_w));
+                const std::optional<uint64_t> trig_ps = analyzer_status_.trigger_hit ?
+                    std::make_optional(analyzer_status_.trigger_time_ps) : std::nullopt;
+
+                for (size_t ch = 0; ch < num_channels; ++ch) {
+                    const float y_top = canvas_p0.y + ch * row_h + 3.0f;
+                    const float y_bot = y_top + row_h - 4.0f;
+                    const float y_mid = (y_top + y_bot) * 0.5f;
+                    const float y_hi = y_top + 2.0f;
+                    const float y_lo = y_bot - 2.0f;
+
+                    draw->AddText(ImVec2(canvas_p0.x + 4.0f, y_mid - 6.0f),
+                                  IM_COL32(180, 195, 210, 255), plot_channels[ch].name);
+
+                    draw->AddLine(ImVec2(canvas_p0.x + label_w, y_bot + 2.0f),
+                                  ImVec2(canvas_p0.x + canvas_w, y_bot + 2.0f),
+                                  IM_COL32(35, 42, 52, 255));
+
+                    auto base_w = vzlab::bench::build_channel_waveform(
+                        analyzer_events_, plot_channels[ch].net_id, 0,
+                        view_start_ps_, view_end_ps_, cols, trig_ps);
+                    auto pyramid = vzlab::bench::build_waveform_pyramid(base_w, 3);
+                    size_t selected_level = 0;
+                    if (pyramid_lod_ == 0) {
+                        const uint64_t span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 0;
+                        selected_level = (span > 1'000'000ULL) ? 2 : ((span > 100'000ULL) ? 1 : 0);
+                        if (selected_level >= pyramid.size()) {
+                            selected_level = pyramid.empty() ? 0 : pyramid.size() - 1;
+                        }
+                    } else if (pyramid_lod_ > 0 && static_cast<size_t>(pyramid_lod_ - 1) < pyramid.size()) {
+                        selected_level = static_cast<size_t>(pyramid_lod_ - 1);
+                    }
+                    const auto& wave = pyramid[selected_level];
+
+                    const size_t n_cols = wave.columns.size();
+                    const float col_w = (n_cols > 0) ? (wave_w / static_cast<float>(n_cols)) : wave_w;
+                    const float x_start = canvas_p0.x + label_w;
+
+                    for (size_t k = 0; k < n_cols; ++k) {
+                        const auto& col = wave.columns[k];
+                        const float x0 = x_start + k * col_w;
+                        const float x1 = x_start + (k + 1) * col_w;
+
+                        if (col.contains_trigger) {
+                            draw->AddLine(ImVec2(x0, canvas_p0.y),
+                                          ImVec2(x0, canvas_p0.y + canvas_h),
+                                          IM_COL32(255, 50, 50, 220), 1.5f);
+                        }
+
+                        if (col.transition_count > 1) {
+                            draw->AddRectFilled(ImVec2(x0, y_hi), ImVec2(x1, y_lo),
+                                                IM_COL32(40, 90, 150, 140));
+                            draw->AddLine(ImVec2(x0, y_hi), ImVec2(x1, y_hi),
+                                          IM_COL32(80, 170, 240, 255));
+                            draw->AddLine(ImVec2(x0, y_lo), ImVec2(x1, y_lo),
+                                          IM_COL32(80, 170, 240, 255));
+                        } else if (col.state_mask & 0x04) {
+                            draw->AddRectFilled(ImVec2(x0, y_hi), ImVec2(x1, y_lo),
+                                                IM_COL32(200, 30, 30, 180));
+                            draw->AddLine(ImVec2(x0, y_hi), ImVec2(x1, y_lo),
+                                          IM_COL32(255, 100, 100, 255));
+                        } else if ((col.state_mask & 0x08) || col.first_state == vzlab::trace::BitState::z) {
+                            draw->AddLine(ImVec2(x0, y_mid), ImVec2(x1, y_mid),
+                                          IM_COL32(255, 150, 30, 255), 1.5f);
+                        } else if (col.transition_count == 0) {
+                            const float y_val = (col.first_state == vzlab::trace::BitState::one) ? y_hi : y_lo;
+                            draw->AddLine(ImVec2(x0, y_val), ImVec2(x1, y_val),
+                                          IM_COL32(50, 210, 90, 255), 1.5f);
+                        } else {
+                            const float y0 = (col.first_state == vzlab::trace::BitState::one) ? y_hi : y_lo;
+                            const float y1 = (col.last_state == vzlab::trace::BitState::one) ? y_hi : y_lo;
+                            const float xm = (x0 + x1) * 0.5f;
+                            draw->AddLine(ImVec2(x0, y0), ImVec2(xm, y0), IM_COL32(50, 210, 90, 255), 1.5f);
+                            draw->AddLine(ImVec2(xm, y0), ImVec2(xm, y1), IM_COL32(50, 210, 90, 255), 1.5f);
+                            draw->AddLine(ImVec2(xm, y1), ImVec2(x1, y1), IM_COL32(50, 210, 90, 255), 1.5f);
+                        }
+                    }
+                }
+
+                const float rib_y_top = canvas_p0.y + num_channels * row_h + 4.0f;
+                const float rib_y_bot = rib_y_top + ribbon_h - 4.0f;
+                draw->AddText(ImVec2(canvas_p0.x + 4.0f, rib_y_top + 2.0f),
+                              IM_COL32(200, 210, 220, 255), proto_names[protocol_decoder_]);
+
+                std::vector<vzlab::trace::DecodeAnnotation> annotations;
+                if (protocol_decoder_ == 0) {
+                    annotations = vzlab::trace::decode_spi(analyzer_events_);
+                } else if (protocol_decoder_ == 1) {
+                    annotations = vzlab::trace::decode_i2c(analyzer_events_);
+                } else {
+                    annotations = vzlab::trace::decode_uart(analyzer_events_);
+                }
+
+                const uint64_t total_span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 1;
+                const float x_start = canvas_p0.x + label_w;
+
+                for (const auto& ann : annotations) {
+                    if (ann.end_time_ps < view_start_ps_ || ann.start_time_ps > view_end_ps_) {
+                        continue;
+                    }
+                    const uint64_t rel_s = (ann.start_time_ps > view_start_ps_) ? (ann.start_time_ps - view_start_ps_) : 0;
+                    const uint64_t rel_e = (ann.end_time_ps > view_start_ps_) ? std::min(ann.end_time_ps - view_start_ps_, total_span) : 0;
+                    float xs = x_start + (static_cast<float>(rel_s) / static_cast<float>(total_span)) * wave_w;
+                    float xe = x_start + (static_cast<float>(rel_e) / static_cast<float>(total_span)) * wave_w;
+                    xs = std::clamp(xs, x_start, canvas_p0.x + canvas_w);
+                    xe = std::clamp(std::max(xs + 6.0f, xe), x_start, canvas_p0.x + canvas_w);
+
+                    ImU32 fill = IM_COL32(35, 90, 130, 210);
+                    ImU32 border = IM_COL32(70, 150, 210, 255);
+                    if (ann.has_unknown_x || ann.kind == vzlab::trace::DecodeEventKind::spi_error ||
+                        ann.kind == vzlab::trace::DecodeEventKind::i2c_error ||
+                        ann.kind == vzlab::trace::DecodeEventKind::uart_framing_error ||
+                        ann.kind == vzlab::trace::DecodeEventKind::uart_unknown_error) {
+                        fill = IM_COL32(170, 35, 35, 210);
+                        border = IM_COL32(245, 75, 75, 255);
+                    } else if (ann.has_high_z) {
+                        fill = IM_COL32(170, 110, 25, 210);
+                        border = IM_COL32(245, 170, 50, 255);
+                    }
+
+                    draw->AddRectFilled(ImVec2(xs, rib_y_top), ImVec2(xe, rib_y_bot), fill, 3.0f);
+                    draw->AddRect(ImVec2(xs, rib_y_top), ImVec2(xe, rib_y_bot), border, 3.0f);
+                    if (xe - xs > 18.0f) {
+                        const ImVec4 clip(xs + 2.0f, rib_y_top, xe - 2.0f, rib_y_bot);
+                        draw->AddText(nullptr, 0.0f, ImVec2(xs + 3.0f, rib_y_top + 1.0f),
+                                      IM_COL32(255, 255, 255, 255), ann.label.c_str(), nullptr, 0.0f, &clip);
+                    }
+                }
+
+                ImGui::Dummy(ImVec2(canvas_w, canvas_h));
+
+                ImGui::Text("Decoded Protocol Frames (%zu total):", annotations.size());
+                if (ImGui::BeginTable("DecodedFrames", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, 130))) {
+                    ImGui::TableSetupColumn("Time(ps)", ImGuiTableColumnFlags_WidthFixed, 80.f);
+                    ImGui::TableSetupColumn("Proto", ImGuiTableColumnFlags_WidthFixed, 45.f);
+                    ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthFixed, 105.f);
+                    ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthStretch);
+                    ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthFixed, 50.f);
+                    ImGui::TableHeadersRow();
+                    const size_t total = annotations.size();
+                    const size_t show_n = std::min<size_t>(total, 64);
+                    for (size_t i = 0; i < show_n; ++i) {
+                        const auto& ann = annotations[total - 1 - i];
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%llu", static_cast<unsigned long long>(ann.start_time_ps));
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%s", vzlab::trace::protocol_kind_name(ann.protocol));
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%s", vzlab::trace::decode_event_kind_name(ann.kind));
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%s", ann.label.c_str());
+                        ImGui::TableNextColumn();
+                        if (ann.has_unknown_x) {
+                            ImGui::TextColored({1.0f, 0.3f, 0.3f, 1.0f}, "X");
+                            if (ann.has_high_z) ImGui::SameLine();
+                        }
+                        if (ann.has_high_z) {
+                            ImGui::TextColored({1.0f, 0.7f, 0.2f, 1.0f}, "Z");
+                        }
+                    }
+                    ImGui::EndTable();
+                }
             }
         }
         ImGui::SeparatorText("Signal meanings");
@@ -461,6 +676,10 @@ private:
     int selected_net_{13};
     int selected_kind_{1};
     bool pause_on_trigger_{false};
+    uint64_t view_start_ps_{0};
+    uint64_t view_end_ps_{100'000'000ULL};
+    int pyramid_lod_{0};
+    int protocol_decoder_{0};
 };
 }
 int main(int argc,char** argv) {

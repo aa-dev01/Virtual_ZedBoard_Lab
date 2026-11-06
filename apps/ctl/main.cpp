@@ -1,5 +1,6 @@
 #include "control/client.hpp"
 #include "trace/analyzer.hpp"
+#include "trace/decoder.hpp"
 #include "launch_info.hpp"
 #include <charconv>
 #include <fstream>
@@ -82,7 +83,8 @@ int main(int argc,char** argv) {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
                 "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve [--uart-pty]\n"
                 "vzlabctl [--socket PATH] --linux|--dma|--smp|--spi|--i2c [--arm-evidence DIR] serve\n"
-                "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|analyzer status|arm|freerun|disarm|clear|dump|restart|shutdown|stop\n"; return 0;
+                "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|analyzer status|arm|freerun|disarm|clear|dump|decode|restart|shutdown|stop\n"
+                "vzlabctl analyzer decode <spi|i2c|uart> [--limit N] [--baud B] [--rx-net NET] [--csv]\n"; return 0;
         }
         if((!arm.i2c_model.empty() || !arm.i2c_device.empty()) && !arm.i2c_profile)throw vzlab::ipc::Error("I2C overrides require --i2c");
         if(arm.i2c_profile && arm.spi_profile)throw vzlab::ipc::Error("select one finite guest peripheral demo per session");
@@ -182,7 +184,7 @@ int main(int argc,char** argv) {
             return vzlab::control::supervise(socket,worker,model,arm);
         }
         if(arguments[0]=="analyzer") {
-            if(arguments.size()<2) throw vzlab::ipc::Error("missing analyzer subcommand (status|arm|freerun|disarm|clear|dump)");
+            if(arguments.size()<2) throw vzlab::ipc::Error("missing analyzer subcommand (status|arm|freerun|disarm|clear|dump|decode)");
             vzlab::control::Client client(socket);
             const std::string& sub = arguments[1];
             if(sub=="status") {
@@ -309,6 +311,79 @@ int main(int argc,char** argv) {
                         std::cout<<std::dec;
                         if(e.flags & vzlab::ipc::event_flag_trigger_hit) std::cout<<" [TRIG]";
                         std::cout<<'\n';
+                    }
+                }
+                return 0;
+            }
+            if(sub=="decode") {
+                if(arguments.size()<3) throw vzlab::ipc::Error("missing protocol (spi|i2c|uart) for analyzer decode");
+                const std::string& proto = arguments[2];
+                size_t limit = 8192;
+                uint64_t baud = 115200;
+                uint32_t rx_net = 4;
+                bool csv_out = false;
+                for(size_t i = 3; i < arguments.size(); ++i) {
+                    if(arguments[i] == "--limit" && i + 1 < arguments.size()) { limit = number(arguments[++i]); }
+                    else if(arguments[i] == "--baud" && i + 1 < arguments.size()) { baud = number(arguments[++i]); }
+                    else if(arguments[i] == "--rx-net" && i + 1 < arguments.size()) { rx_net = parse_net_argument(arguments[++i]); }
+                    else if(arguments[i] == "--csv") { csv_out = true; }
+                    else throw vzlab::ipc::Error("unknown decode option: " + arguments[i]);
+                }
+                std::vector<vzlab::ipc::EventSlot> events;
+                vzlab::ipc::read_analyzer_events(client.region(), events, limit);
+                std::vector<vzlab::trace::DecodeAnnotation> annotations;
+                if(proto == "spi") {
+                    vzlab::trace::SpiDecodeConfig cfg;
+                    annotations = vzlab::trace::decode_spi(events, cfg);
+                } else if(proto == "i2c") {
+                    vzlab::trace::I2cDecodeConfig cfg;
+                    annotations = vzlab::trace::decode_i2c(events, cfg);
+                } else if(proto == "uart") {
+                    vzlab::trace::UartDecodeConfig cfg;
+                    cfg.rx_net = rx_net;
+                    if(baud > 0) {
+                        cfg.bit_period_ps = 1'000'000'000'000ULL / baud;
+                    }
+                    annotations = vzlab::trace::decode_uart(events, cfg);
+                } else {
+                    throw vzlab::ipc::Error("unknown decode protocol: " + proto + " (expected spi|i2c|uart)");
+                }
+                if(csv_out) {
+                    std::cout << "protocol,kind,start_ps,end_ps,start_seq,end_seq,primary_hex,secondary_hex,x,z,label\n";
+                    for(const auto& ann : annotations) {
+                        char phex[8], shex[8];
+                        std::snprintf(phex, sizeof(phex), "0x%02X", ann.primary_byte);
+                        std::snprintf(shex, sizeof(shex), "0x%02X", ann.secondary_byte);
+                        std::string escaped_label;
+                        escaped_label.reserve(ann.label.size());
+                        for (char c : ann.label) {
+                            if (c == '"') escaped_label += "\"\"";
+                            else escaped_label += c;
+                        }
+                        std::cout << vzlab::trace::protocol_kind_name(ann.protocol) << ','
+                                  << vzlab::trace::decode_event_kind_name(ann.kind) << ','
+                                  << ann.start_time_ps << ','
+                                  << ann.end_time_ps << ','
+                                  << ann.start_sequence << ','
+                                  << ann.end_sequence << ','
+                                  << phex << ','
+                                  << shex << ','
+                                  << (ann.has_unknown_x ? 1 : 0) << ','
+                                  << (ann.has_high_z ? 1 : 0) << ','
+                                  << '"' << escaped_label << "\"\n";
+                    }
+                } else {
+                    std::cout << "decoded " << annotations.size() << " " << proto << " annotations:\n";
+                    for(size_t i = 0; i < annotations.size(); ++i) {
+                        const auto& ann = annotations[i];
+                        std::cout << "[" << i << "] [" << vzlab::trace::protocol_kind_name(ann.protocol) << "] "
+                                  << vzlab::trace::decode_event_kind_name(ann.kind)
+                                  << " @" << ann.start_time_ps << "ps.." << ann.end_time_ps << "ps"
+                                  << " (seq " << ann.start_sequence << ".." << ann.end_sequence << ") "
+                                  << ann.label;
+                        if(ann.has_unknown_x) std::cout << " [X]";
+                        if(ann.has_high_z) std::cout << " [Z]";
+                        std::cout << '\n';
                     }
                 }
                 return 0;

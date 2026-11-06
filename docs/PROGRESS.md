@@ -1,11 +1,11 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Phase 4A / PR #14 Preparation)
+## 1. Current Baseline (Phase 4B Implementation)
 
-- **Integration Baseline:** `stable` at commit `89da920509f16d22fd43db0ae709687989c7d3c3`.
-- **Active Feature Branch:** `feat/raw-event-analyzer` prepared for PR #14.
+- **Integration Baseline:** `stable` at commit `4b2c41c922c2e4a0bd5438c0ef9f2786b07d4cd5`.
+- **Active Feature Branch:** `feat/protocol-decoders-and-waveforms`.
 - **Verification Coverage:**
-  - **290 / 290** full CTests passing across Debug and Release presets (including 7 new `analyzer.*` suites and all 8 build-provenance seals).
+  - **295 / 295** full CTests passing across presets (including 5 new Phase 4B tests: 4 `decoder.*` suites and `bench.waveform-pyramid`, plus all 10 build-provenance seals).
   - **140 / 140** PL-only tests passing (zero ARM/QEMU dependency).
   - **48 / 48** UBSan tests passing (0 runtime diagnostics).
 - **Environment & Qualification Evidence:**
@@ -15,7 +15,7 @@
 
 ---
 
-## 2. Chronological Milestone Ledger (Phases 1A – 4A)
+## 2. Chronological Milestone Ledger (Phases 1A – 4B)
 
 ### Phase 1A: Headless C++20 / SystemC Core & Verilator Fast Path
 - **Commit:** Merged via PR #1 (`7629b16766941c55e89aaab6cc56760a8d909fdc`) from approved head `65cf590c`. Tagged `phase-1a-baseline` (`9abeea37`).
@@ -88,13 +88,32 @@
   - Dear ImGui **Logic Analyzer** bench panel with color-coded status badges, trigger hit readout, event counters, controls, and scrolling event table.
   - New source/test files: `src/trace/analyzer.hpp`, `src/trace/analyzer.cpp`, `tests/analyzer_tests.cpp`, [`docs/PHASE4A.md`](PHASE4A.md).
 
+### Phase 4B: Clean-Room C++20 0/1/X/Z Protocol Decoders & Multi-Resolution ImDrawList Digital Waveforms
+- **Commit / Branch:** `feat/protocol-decoders-and-waveforms`.
+- **Test Results:** **295 / 295** full CTests passing (100%, including 4 `decoder.*` suites, `bench.waveform-pyramid`, and all 10 build-provenance seals); 31 / 31 PL-only targeted tests; 32 / 32 UBSan targeted tests.
+- **Deliverables:**
+  - Zero-allocation C++20 four-state protocol decoders in `src/trace/decoder.hpp` and `src/trace/decoder.cpp`:
+    - SPI Mode 0/cpol/cpha decoder with CS# frame boundaries, partial-byte detection, and SCLK/CS#/MOSI/MISO X/Z hazard flagging.
+    - I2C 7-bit addressing decoder with open-drain pull-up mapping (`treat_z_as_high`), START/REPEATED_START/STOP detection, 9th-clock ACK/NACK verification, bus X contention detection, and mid-byte unexpected STOP detection.
+    - UART 8N1 piecewise-constant timeline decoder with falling-edge start-bit qualification, mid-bit sample centering, stop-bit framing error verification, and X/Z hazard tracking.
+  - Multi-resolution waveform pyramid engine in `src/bench/waveform.hpp`:
+    - Linear-time column summarizer with 0/1/X/Z state bitmasks, transition envelope counts, and trigger marker flags.
+    - $O(W)$ pairwise LOD pyramid merging across mipmap levels.
+  - Interactive Dear ImGui desktop bench integration in `apps/bench/main.cpp`:
+    - Multi-channel `ImDrawList` digital waveform canvas rendering low/high rails, orange mid-rail Z lines, red hatched X hazard boxes, transition envelope blocks, and vertical trigger lines.
+    - Zoom/span controls, LOD level selector, protocol decoder ribbon, and interactive `Decoded Protocol Frames` table.
+  - CLI decoder integration in `apps/ctl/main.cpp`:
+    - `vzlabctl analyzer decode <spi|i2c|uart> [--limit N] [--baud B] [--rx-net NET] [--csv]`.
+  - Comprehensive unit test suites in `tests/decoder_tests.cpp` and `tests/bench_controls.cpp`.
+  - Full specification and qualification report: [`docs/PHASE4B.md`](PHASE4B.md).
+
 ---
 
-## 3. Next Milestone: Phase 4B
+## 3. Next Milestone: Phase 4C
 
-- **Scope:** Clean-Room C++20 `0/1/X/Z` Protocol Decoders & Multi-Resolution `ImDrawList` Waveforms.
-- **Key Objectives:**
-  1. Zero-allocation, clean-room C++20 protocol decoders (SPI Mode-0/3, I2C 7-bit addressing, UART 8N1) translating raw 4-state transitions into decoded packet spans.
-  2. Multi-resolution waveform rendering using Dear ImGui `ImDrawList` primitives with zoom/pan and timestamp cursors.
-  3. Interactive protocol packet inspector table linked synchronously to waveform navigation cursors.
+- **Branch / Topic:** `feat/composable-workspace-and-faults`
+- **Scope & Objectives:**
+  1. Composable multi-window desktop engineering workspace (dockable analyzer, bus inspector, register watch, and schematic viewports).
+  2. Four-state logic fault injection engine (stuck-at-0, stuck-at-1, high-Z disconnect, and cross-line short-circuit contention `X`).
+  3. Programmable stimulus and glitch injection across external peripheral interfaces.
 

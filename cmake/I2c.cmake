@@ -117,4 +117,12 @@ if(BUILD_TESTING)
   add_test(NAME analyzer.arm-spi-i2c-pin-capture COMMAND vzlab-analyzer-tests arm-spi-i2c-pin-capture "${CMAKE_BINARY_DIR}")
   set_tests_properties(analyzer.arm-spi-i2c-pin-capture PROPERTIES TIMEOUT 20)
  endif()
+ if(VZLAB_SPI AND TARGET vzlab-decoder-tests)
+  target_link_libraries(vzlab-decoder-tests PRIVATE vzlab_arm_platform)
+  target_include_directories(vzlab-decoder-tests PRIVATE "${CMAKE_BINARY_DIR}/spi_generated/native" "${CMAKE_BINARY_DIR}/i2c_generated/native")
+  target_compile_definitions(vzlab-decoder-tests PRIVATE VZLAB_SPI_ENABLED=1 VZLAB_I2C_ENABLED=1
+    VZLAB_SPI_MODEL="$<TARGET_FILE:vzlab_spi_native>" VZLAB_SPI_DEVICE="$<TARGET_FILE:vzlab_spi_device_native>"
+    VZLAB_I2C_MODEL="$<TARGET_FILE:vzlab_i2c_native>" VZLAB_I2C_DEVICE="$<TARGET_FILE:vzlab_i2c_device_native>")
+  add_dependencies(vzlab-decoder-tests vzlab_spi_native vzlab_spi_device_native vzlab_i2c_native vzlab_i2c_device_native)
+ endif()
 endif()
