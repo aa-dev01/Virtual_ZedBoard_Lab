@@ -1,0 +1,70 @@
+#pragma once
+#include "common/logic.hpp"
+#include "ipc/protocol.hpp"
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+namespace vzlab::trace {
+
+std::string_view analyzer_net_name(uint32_t net_id, bool arm_mode = false);
+std::optional<uint32_t> parse_analyzer_net(std::string_view text);
+
+struct RawEvent {
+    uint64_t time_ps{};
+    uint64_t local_delta{};
+    uint32_t net_id{};
+    Logic value;
+};
+
+class Analyzer {
+public:
+    using EventSink = void(*)(ipc::Region&, const ipc::EventSlot&);
+    using StatusSink = void(*)(ipc::Region&, const ipc::AnalyzerStatus&);
+
+    Analyzer();
+    ~Analyzer() = default;
+
+    void bind_region(ipc::Region* region, EventSink event_sink = nullptr, StatusSink status_sink = nullptr);
+    void seed_net(uint32_t net_id, const Logic& value);
+    void configure(const ipc::TriggerConfig& cfg);
+    void configure_trigger(const ipc::TriggerConfig& cfg) { configure(cfg); }
+    void control(ipc::AnalyzerSubop subop, uint32_t channel_mask = 0xFFFFFFFFu);
+    void configure_control(ipc::AnalyzerSubop subop, uint32_t channel_mask = 0xFFFFFFFFu) { control(subop, channel_mask); }
+
+    void ingest_batch(const std::vector<RawEvent>& batch);
+
+    bool pause_on_trigger_armed() const;
+    bool consume_pause_trigger();
+
+    const ipc::AnalyzerStatus& status() const { return status_; }
+    const std::vector<ipc::EventSlot>& internal_events() const { return internal_ring_; }
+    void clear_internal_events();
+
+private:
+    void publish_status();
+    void record_event(ipc::EventSlot slot);
+    bool evaluate_trigger(uint32_t net_id, const Logic& prev, bool had_prev,
+                          const Logic& curr, const Logic& qual_val, bool qual_valid);
+
+    ipc::Region* region_{nullptr};
+    EventSink event_sink_{nullptr};
+    StatusSink status_sink_{nullptr};
+
+    ipc::TriggerConfig config_{};
+    ipc::AnalyzerStatus status_{};
+
+    std::array<Logic, 32> known_{};
+    std::array<bool, 32> valid_{};
+
+    uint64_t sequence_{0};
+    uint64_t events_recorded_{0};
+    uint64_t post_trigger_remaining_{0};
+    bool pause_trigger_fired_{false};
+
+    std::vector<ipc::EventSlot> internal_ring_{};
+};
+
+} // namespace vzlab::trace

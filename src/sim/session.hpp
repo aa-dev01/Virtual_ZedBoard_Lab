@@ -7,6 +7,7 @@
 
 namespace vzlab {
 namespace plugin { class Host; }
+namespace trace { class Analyzer; }
 enum class NetId : unsigned {
     clk, reset_n, rom_data, external_ff, stimulus, pull_low, sda,
     addr, comb, captured, cross_capture, stim_capture, sda_read, sync_count, skew_clk, loop,
@@ -54,6 +55,7 @@ public:
     Net& net(NetId id) { return *nets_.at(static_cast<unsigned>(id)); }
     const Net& net(NetId id) const { return *nets_.at(static_cast<unsigned>(id)); }
     Capture& capture() { return capture_; }
+    void seed_analyzer(trace::Analyzer& analyzer);
     uint64_t max_activity() const { return guard_.max_activity(); }
     uint64_t eval_count() const;
     bool faulted() const { return faulted_; }

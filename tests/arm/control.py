@@ -41,7 +41,7 @@ def main():
             for fd in Path(f'/proc/{supervisor.pid}/fd').iterdir():
                 try:
                     if 'memfd:vzlab-ipc-v3' not in fd.readlink().as_posix():continue
-                    held=os.open(fd,os.O_RDONLY);header=struct.unpack('<QIIQQQQQIIII',os.pread(held,72,0))
+                    held=os.open(fd,os.O_RDONLY);header=struct.unpack('<QIIQQQQQQIIII',os.pread(held,80,0))
                     if header[-1]==1:result.append((header[4],held))
                     else:os.close(held)
                 except FileNotFoundError:continue

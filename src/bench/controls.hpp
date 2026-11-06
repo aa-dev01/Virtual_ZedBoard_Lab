@@ -23,6 +23,11 @@ public:
         switches^=1u<<bit; return true;
     }
     bool command(ipc::Op op,uint64_t value=0) { return append(op,value,0,buttons); }
+    bool command(const ipc::Message& msg) {
+        if(queue.size()+1+std::popcount(buttons)>capacity) { ++rejected; return false; }
+        Action action; action.message=msg;
+        queue.push_back(action); return true;
+    }
     void release() { for(unsigned n=0;n<5;++n) if(buttons&(1u<<n)) button(n,false); }
     void reset(uint32_t sw=0,uint32_t btn=0) { queue.clear(); switches=sw; buttons=btn; }
     uint32_t switches{},buttons{};

@@ -1,5 +1,6 @@
 #include "ipc/transport.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
@@ -46,7 +47,9 @@ void validate(const Region& r,uint64_t gen,uint32_t role) {
     const auto& h=r.header;
     if(h.magic_value!=magic || h.layout_version!=version || h.header_bytes!=sizeof(Header) ||
        h.region_bytes!=sizeof(Region) || !gen || h.generation!=gen || h.commands_offset!=offsetof(Region,commands) ||
-       h.acks_offset!=offsetof(Region,acks) || h.slots_offset!=offsetof(Region,slots) || h.slot_bytes!=sizeof(Slot) ||
+       h.acks_offset!=offsetof(Region,acks) || h.slots_offset!=offsetof(Region,slots) ||
+       h.analyzer_offset!=offsetof(Region,analyzer) ||
+       h.slot_bytes!=sizeof(Slot) ||
        h.slot_count!=snapshot_slots || h.capacity!=queue_size || h.role!=role) throw Error("invalid IPC layout or stale generation");
 }
 Shared create_shared(uint64_t gen,uint32_t role) {
@@ -56,7 +59,8 @@ Shared create_shared(uint64_t gen,uint32_t role) {
     s.mapping=Mapping(s.memory.value); auto& r=*new(&s.region()) Region{};
     r.header.region_bytes=sizeof(Region); r.header.generation=gen; r.header.role=role;
     r.header.commands_offset=offsetof(Region,commands); r.header.acks_offset=offsetof(Region,acks);
-    r.header.slots_offset=offsetof(Region,slots); r.header.slot_bytes=sizeof(Slot); store(r.alive,1);
+    r.header.slots_offset=offsetof(Region,slots); r.header.analyzer_offset=offsetof(Region,analyzer);
+    r.header.slot_bytes=sizeof(Slot); store(r.alive,1);
     s.notify=Fd(eventfd(0,EFD_NONBLOCK|EFD_CLOEXEC)); s.response=Fd(eventfd(0,EFD_NONBLOCK|EFD_CLOEXEC));
     if(!s.notify || !s.response) failed("eventfd");
     validate(r,gen,role); return s;
@@ -164,4 +168,74 @@ Fd listen(const std::filesystem::path& path) {
 }
 uint64_t generation() { uint64_t gen=0; while(!gen) if(getrandom(&gen,sizeof(gen),0)!=sizeof(gen)) failed("getrandom generation"); return gen; }
 uint64_t monotonic_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+void publish_analyzer_status(Region& r, const AnalyzerStatus& status) {
+    for(auto& slot : r.analyzer.status_slots) {
+        bool owned = claim(slot.ownership, free_slot, writing);
+        if(!owned && claim(slot.ownership, ready, writing)) owned = true;
+        if(owned) {
+            slot.value = status;
+            store(slot.ownership, ready);
+            return;
+        }
+    }
+}
+
+bool latest_analyzer_status(Region& r, uint64_t gen, AnalyzerStatus& out) {
+    validate(r, gen, r.header.role);
+    bool found = false;
+    for(auto& slot : r.analyzer.status_slots) {
+        if(claim(slot.ownership, ready, reading)) {
+            const auto value = slot.value;
+            store(slot.ownership, free_slot);
+            if(!found || (value.config_epoch + value.written_events >= out.config_epoch + out.written_events)) {
+                out = value;
+                found = true;
+            }
+        }
+    }
+    return found;
+}
+
+void append_analyzer_event(Region& r, const EventSlot& slot) {
+    const uint64_t ord = load(r.analyzer.write_cursor);
+    auto& target = r.analyzer.events[ord % analyzer_capacity];
+    std::atomic_ref<uint64_t> seq(target.write_seq);
+    seq.store(2 * ord + 1, std::memory_order_release);
+    target.time_ps = slot.time_ps;
+    target.local_delta = slot.local_delta;
+    target.sequence = slot.sequence;
+    target.net_id = slot.net_id;
+    target.flags = slot.flags;
+    target.value = slot.value;
+    seq.store(2 * (ord + 1), std::memory_order_release);
+    store(r.analyzer.write_cursor, ord + 1);
+}
+
+size_t read_analyzer_events(Region& r, std::vector<EventSlot>& out, size_t max_count) {
+    out.clear();
+    const uint64_t cursor = load(r.analyzer.write_cursor);
+    const uint64_t ring_start = cursor > analyzer_capacity ? (cursor - analyzer_capacity) : 0;
+    uint64_t start = ring_start;
+    if(cursor - start > max_count) start = cursor - max_count;
+    out.reserve(cursor - start);
+    for(uint64_t ord = start; ord < cursor; ++ord) {
+        auto& slot = r.analyzer.events[ord % analyzer_capacity];
+        std::atomic_ref<uint64_t> seq(const_cast<uint64_t&>(slot.write_seq));
+        const uint64_t seq1 = seq.load(std::memory_order_acquire);
+        EventSlot copy;
+        copy.write_seq = seq1;
+        copy.time_ps = slot.time_ps;
+        copy.local_delta = slot.local_delta;
+        copy.sequence = slot.sequence;
+        copy.net_id = slot.net_id;
+        copy.flags = slot.flags;
+        copy.value = slot.value;
+        const uint64_t seq2 = seq.load(std::memory_order_acquire);
+        if(seq1 == seq2 && seq1 == 2 * (ord + 1)) {
+            out.push_back(copy);
+        }
+    }
+    return out.size();
+}
 } // namespace vzlab::ipc

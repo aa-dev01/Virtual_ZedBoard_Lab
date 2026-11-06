@@ -23,6 +23,15 @@ public:
  Engine(sc_core::sc_module_name,const std::filesystem::path& model,const std::filesystem::path& device,std::ofstream* log=nullptr,unsigned mode=1,unsigned seed=1);
  ~Engine();
  void cold_start(){devices.cold_start();}
+ void attach_capture(Capture* external_capture) {
+  if(external_capture) {
+   sclk.rebind_capture(*external_capture, 21);
+   cs.rebind_capture(*external_capture, 22);
+   mosi.rebind_capture(*external_capture, 23);
+   miso.rebind_capture(*external_capture, 24);
+   reset.rebind_capture(*external_capture, 25);
+  }
+ }
 private:
  void evaluate();
  DriverHandle clock_driver_,reset_driver_,cs_driver_,mosi_driver_;
