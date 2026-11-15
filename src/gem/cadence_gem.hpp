@@ -2,11 +2,17 @@
 
 #include <systemc>
 #include <tlm>
+#include <tlm_utils/simple_initiator_socket.h>
 #include <tlm_utils/simple_target_socket.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <functional>
+#include <vector>
 
+#include "gem/gem_dma.hpp"
 #include "gem/gem_regs.hpp"
 #include "gem/phy_88e1512.hpp"
 
@@ -21,8 +27,15 @@ struct GemConfig {
 class CadenceGem : public sc_core::sc_module {
 public:
     using Config = GemConfig;
+    using TxFrameSink = std::function<void(const std::vector<uint8_t>&)>;
+
+    static constexpr std::size_t kMaxRxFifo = 64u;
+    static constexpr std::size_t kMaxTxBdsPerStart = 1024u;
+    static constexpr std::size_t kMaxTxFragsPerFrame = 64u;
+    static constexpr std::size_t kMaxTxFrameBytes = 16384u;
 
     tlm_utils::simple_target_socket<CadenceGem> target{"target"};
+    tlm_utils::simple_initiator_socket_optional<CadenceGem> dma{"dma"};
     sc_core::sc_in<bool> reset_n{"reset_n"};
     sc_core::sc_out<bool> irq{"irq"};
 
@@ -35,6 +48,9 @@ public:
     [[nodiscard]] Phy88E1512& phy() noexcept { return phy_; }
     [[nodiscard]] const Phy88E1512& phy() const noexcept { return phy_; }
 
+    void set_tx_sink(TxFrameSink sink);
+    bool enqueue_rx_frame(std::vector<uint8_t> frame);
+
     [[nodiscard]] uint32_t read_reg(uint32_t offset) const noexcept;
     void write_reg(uint32_t offset, uint32_t value) noexcept;
 
@@ -46,12 +62,29 @@ private:
     void b_transport(tlm::tlm_generic_payload& trans, sc_core::sc_time& delay);
     void on_reset();
     void drive_irq();
+    void dma_thread();
+    void process_tx();
+    void process_rx();
+    [[nodiscard]] bool reset_released() const noexcept;
+    [[nodiscard]] bool rx_accepts_frame(
+        const std::vector<uint8_t>& frame,
+        bool& is_bcast,
+        bool& is_mcast) const noexcept;
     void reset_registers() noexcept;
     void update_irq() noexcept;
 
     Config cfg_{};
     Phy88E1512 phy_{0u};
     sc_core::sc_event irq_event_{"irq_event"};
+    sc_core::sc_event dma_event_{"dma_event"};
+    sc_core::sc_process_handle dma_thread_handle_{};
+
+    TxFrameSink tx_sink_{};
+    std::deque<std::vector<uint8_t>> rx_fifo_{};
+    bool tx_pending_{false};
+    bool sa1_enabled_{false};
+    uint32_t current_rx_bd_ptr_{0u};
+    uint32_t current_tx_bd_ptr_{0u};
 
     uint32_t nwctrl_{rst::NWCTRL};
     uint32_t nwcfg_{rst::NWCFG};
