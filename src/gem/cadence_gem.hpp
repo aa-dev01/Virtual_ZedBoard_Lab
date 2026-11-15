@@ -55,7 +55,9 @@ public:
     void attach_tap_bridge(std::unique_ptr<TapBridge> bridge);
     [[nodiscard]] TapBridge* tap_bridge() const noexcept { return tap_bridge_.get(); }
     [[nodiscard]] int host_fd() const noexcept { return tap_bridge_ ? tap_bridge_->host_fd() : -1; }
+    [[nodiscard]] bool rx_enabled() const noexcept { return reset_released() && (nwctrl_ & nwctrl::RXEN) != 0u; }
     std::size_t poll_host_rx(std::size_t max_frames = 16u);
+    void kick_pending();
 
     [[nodiscard]] uint32_t read_reg(uint32_t offset) const noexcept;
     void write_reg(uint32_t offset, uint32_t value) noexcept;

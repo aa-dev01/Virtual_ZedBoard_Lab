@@ -38,6 +38,9 @@ inline int describe(){
 #ifdef VZLAB_I2C_ENABLED
  linux_profile("i2c","--i2c",VZLAB_LINUX_HARDWARE,VZLAB_LINUX_IMAGE,VZLAB_I2C_SINGLE_DTB,VZLAB_I2C_INITRAMFS,{{"library",VZLAB_I2C_MODEL},{"library",VZLAB_I2C_DEVICE}});
 #endif
+#ifdef VZLAB_GEM_LINUX_ENABLED
+ linux_profile("gem","--gem",VZLAB_GEM_HARDWARE,VZLAB_GEM_IMAGE,VZLAB_GEM_GUEST_DTB,VZLAB_GEM_INITRAMFS);
+#endif
 #endif
  std::cout<<"}}\n";return 0;
 }

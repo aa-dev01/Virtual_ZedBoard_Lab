@@ -41,11 +41,17 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     const char* dma_model=std::getenv("VZLAB_DMA_MODEL");
     const char* spi_model=std::getenv("VZLAB_SPI_MODEL");const char* spi_device=std::getenv("VZLAB_SPI_DEVICE");
     const char* i2c_model=std::getenv("VZLAB_I2C_MODEL");const char* i2c_device=std::getenv("VZLAB_I2C_DEVICE");
+    const char* gem_enable_env=std::getenv("VZLAB_GEM_ENABLE");
+    const char* gem_mode_env=std::getenv("VZLAB_GEM_MODE");
+    const char* gem_echo_env=std::getenv("VZLAB_GEM_ECHO");
+    const bool gem_enabled=gem_enable_env && std::string(gem_enable_env)=="1";
+    const std::string gem_mode=(gem_mode_env && *gem_mode_env)?gem_mode_env:"auto";
+    const bool gem_echo=gem_echo_env && std::string(gem_echo_env)=="1";
     Capture capture(false);
     trace::Analyzer analyzer;
     analyzer.bind_region(&region, &ipc::append_analyzer_event, &ipc::publish_analyzer_status);
     capture.attach_analyzer(&analyzer);
-    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"",spi_model?spi_model:"",spi_device?spi_device:"",i2c_model?i2c_model:"",i2c_device?i2c_device:"",&capture);
+    Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"",spi_model?spi_model:"",spi_device?spi_device:"",i2c_model?i2c_model:"",i2c_device?i2c_device:"",&capture,gem_enabled,gem_mode,gem_echo);
     ActivityGuard guard(4096);
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
@@ -200,13 +206,40 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
             if(shutdown)return 0;
         }
         const bool can_run=running && !ipc::full(region.acks);
+        int gem0_fd=-1,gem1_fd=-1,echo_fd=-1;
+#ifdef VZLAB_GEM_ENABLED
+        if(can_run){
+            if(platform.gem0 && platform.gem0->rx_enabled())gem0_fd=platform.gem0->host_fd();
+            if(platform.gem1 && platform.gem1->rx_enabled())gem1_fd=platform.gem1->host_fd();
+            if(platform.gem_echo)echo_fd=platform.gem_echo->peer_fd();
+        }
+#endif
         pollfd fds[]{{parent.value,POLLIN,0},{shared.notify.value,POLLIN,0},
-            {can_run && platform.rp.waiting?remote:-1,platform.rp.poll_events(),0}};
-        int rc;do{rc=poll(fds,3,can_run && !platform.rp.waiting?0:-1);}while(rc<0 && errno==EINTR);
+            {can_run && platform.rp.waiting?remote:-1,platform.rp.poll_events(),0},
+            {gem0_fd,POLLIN,0},{gem1_fd,POLLIN,0},{echo_fd,POLLIN,0}};
+        int rc;do{rc=poll(fds,6,can_run && !platform.rp.waiting?0:-1);}while(rc<0 && errno==EINTR);
         if(rc<0)throw ipc::Error("ARM owner poll failed");
         if(fds[0].revents)return 2;
         if(fds[1].revents){ipc::drain(shared.notify.value);continue;}
-        if(can_run){if(platform.rp.waiting){if(!fds[2].revents)continue;platform.rp.ready.notify(SC_ZERO_TIME);}sc_start(320,SC_NS);publish();}
+        if(can_run){
+            [[maybe_unused]] bool gem_activity=false;
+#ifdef VZLAB_GEM_ENABLED
+            if(fds[5].revents && platform.gem_echo && platform.gem_echo->poll()>0)gem_activity=true;
+            if(fds[3].revents && platform.gem0 && platform.gem0->poll_host_rx()>0)gem_activity=true;
+            if(fds[4].revents && platform.gem1 && platform.gem1->poll_host_rx()>0)gem_activity=true;
+#endif
+            if(platform.rp.waiting){
+                if(!fds[2].revents && !gem_activity)continue;
+                if(fds[2].revents)platform.rp.ready.notify(SC_ZERO_TIME);
+            }
+            sc_start(320,SC_NS);
+#ifdef VZLAB_GEM_ENABLED
+            if(platform.gem_echo)(void)platform.gem_echo->poll();
+            if(platform.gem0 && platform.gem0->rx_enabled())(void)platform.gem0->poll_host_rx();
+            if(platform.gem1 && platform.gem1->rx_enabled())(void)platform.gem1->poll_host_rx();
+#endif
+            publish();
+        }
     }
 }
 }

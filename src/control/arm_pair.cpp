@@ -153,7 +153,9 @@ void ArmPair::console_bytes(const char* bytes,size_t count){
     // Consume before display-tail eviction. A bounded suffix recognizes markers
     // across read/collect boundaries, even within an unterminated long line.
     // Latch the first failure, then retain its bounded first-line diagnostic.
-    constexpr std::string_view pass="VZLAB PASS LINUX-UIO",fail="VZLAB FAIL LINUX-UIO",panic="Kernel panic";
+    constexpr std::string_view pass_uio="VZLAB PASS LINUX-UIO",fail_uio="VZLAB FAIL LINUX-UIO";
+    constexpr std::string_view pass_gem="VZLAB PASS GEM-LINUX",fail_gem="VZLAB FAIL GEM-LINUX";
+    constexpr std::string_view panic="Kernel panic";
     constexpr size_t diagnostic_limit=170;
     for(size_t n=0;n<count;++n){
         const auto c=static_cast<unsigned char>(bytes[n]);
@@ -163,12 +165,15 @@ void ArmPair::console_bytes(const char* bytes,size_t count){
             if(verdict_.size()==diagnostic_limit)verdict_open_=false;
         }
         console_scan_+=char(c);
-        if(console_scan_.size()>fail.size())console_scan_.erase(0,console_scan_.size()-fail.size());
-        if(!verdict_failed_ && (console_scan_.ends_with(fail) || console_scan_.ends_with(panic))){
-            verdict_=console_scan_.ends_with(fail)?std::string(fail):"VZLAB FAIL LINUX-UIO: "+std::string(panic);
+        if(console_scan_.size()>fail_uio.size())console_scan_.erase(0,console_scan_.size()-fail_uio.size());
+        if(!verdict_failed_ && (console_scan_.ends_with(fail_uio) || console_scan_.ends_with(fail_gem) || console_scan_.ends_with(panic))){
+            if(console_scan_.ends_with(fail_uio))verdict_=std::string(fail_uio);
+            else if(console_scan_.ends_with(fail_gem))verdict_=std::string(fail_gem);
+            else verdict_="VZLAB FAIL LINUX-UIO: "+std::string(panic);
             verdict_failed_=true;verdict_open_=true;
-        }else if(!verdict_failed_ && console_scan_.ends_with(pass)){
-            verdict_=pass;verdict_open_=true;
+        }else if(!verdict_failed_ && (console_scan_.ends_with(pass_uio) || console_scan_.ends_with(pass_gem))){
+            verdict_=console_scan_.ends_with(pass_gem)?std::string(pass_gem):std::string(pass_uio);
+            verdict_open_=true;
         }
     }
 }

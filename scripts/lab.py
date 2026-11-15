@@ -3,7 +3,7 @@
 import argparse,ctypes,errno,hashlib,json,math,os,platform,re,secrets,select,selectors,shlex,signal,stat,subprocess,sys,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-PROFILES=('pl','bare','linux','dma','smp','spi','i2c')
+PROFILES=('pl','bare','linux','dma','smp','spi','i2c','gem')
 LIMIT=1048576
 NOTICE=b'\nLAUNCH_LOG_TRUNCATED byte_limit=1048576; last4096 bytes remain in session.json\n'
 class Failure(RuntimeError):pass

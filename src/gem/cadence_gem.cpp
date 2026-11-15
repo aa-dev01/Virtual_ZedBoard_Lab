@@ -72,8 +72,10 @@ void CadenceGem::drive_irq() {
 }
 
 void CadenceGem::update_irq() noexcept {
-    if (sc_core::sc_is_running()) {
+    if (sc_core::sc_get_status() == sc_core::SC_RUNNING) {
         irq_event_.notify();
+    } else if (sc_core::sc_is_running()) {
+        irq_event_.notify(sc_core::SC_ZERO_TIME);
     }
 }
 
@@ -94,6 +96,20 @@ std::size_t CadenceGem::poll_host_rx(std::size_t max_frames) {
     });
 }
 
+void CadenceGem::kick_pending() {
+    if (!reset_released()) {
+        return;
+    }
+    if ((tx_pending_ && (nwctrl_ & nwctrl::TXEN) != 0u) ||
+        (!rx_fifo_.empty() && (nwctrl_ & nwctrl::RXEN) != 0u)) {
+        if (sc_core::sc_is_running() &&
+            sc_core::sc_get_current_process_handle() != dma_thread_handle_) {
+            dma_event_.notify(sc_core::SC_ZERO_TIME);
+        }
+    }
+    update_irq();
+}
+
 bool CadenceGem::enqueue_rx_frame(std::vector<uint8_t> frame) {
     if (rx_fifo_.size() >= kMaxRxFifo) {
         if ((nwctrl_ & nwctrl::RXEN) != 0u) {
@@ -106,7 +122,11 @@ bool CadenceGem::enqueue_rx_frame(std::vector<uint8_t> frame) {
     if ((nwctrl_ & nwctrl::RXEN) != 0u &&
         sc_core::sc_is_running() &&
         sc_core::sc_get_current_process_handle() != dma_thread_handle_) {
-        dma_event_.notify();
+        if (sc_core::sc_get_status() == sc_core::SC_RUNNING) {
+            dma_event_.notify();
+        } else {
+            dma_event_.notify(sc_core::SC_ZERO_TIME);
+        }
     }
     return true;
 }
@@ -448,7 +468,11 @@ void CadenceGem::write_reg(uint32_t offset, uint32_t value) noexcept {
             trigger_dma = true;
         }
         if (trigger_dma && sc_core::sc_is_running()) {
-            dma_event_.notify();
+            if (sc_core::sc_get_status() == sc_core::SC_RUNNING) {
+                dma_event_.notify();
+            } else {
+                dma_event_.notify(sc_core::SC_ZERO_TIME);
+            }
         }
         break;
     }

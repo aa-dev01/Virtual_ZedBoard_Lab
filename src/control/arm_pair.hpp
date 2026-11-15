@@ -11,7 +11,9 @@ struct ArmConfig {
     bool linux_profile{};
     bool dma_profile{};
     bool smp_profile{};
-    bool uart_pty{},spi_profile{},i2c_profile{};
+    bool uart_pty{},spi_profile{},i2c_profile{},gem_profile{};
+    std::string gem_mode{"auto"};
+    bool gem_echo{};
     std::filesystem::path dma_model,spi_model,spi_device,i2c_model,i2c_device;
     std::filesystem::path kernel,guest_dtb,initramfs;
 };
@@ -43,6 +45,9 @@ public:
     unsigned cpus()const{return config_.smp_profile?2:1;}
     unsigned mode()const{return config_.smp_profile?3:config_.dma_profile?2:1;}
     bool linux_profile()const{return config_.linux_profile;}
+    bool gem_profile()const{return config_.gem_profile;}
+    const std::string& gem_mode()const{return config_.gem_mode;}
+    bool gem_echo()const{return config_.gem_echo;}
     const std::string& uart()const{return uart_tail_;}
     static std::string display_bytes(const std::string& bytes){
         std::string out;const char hex[]="0123456789abcdef";
