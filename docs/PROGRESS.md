@@ -1,11 +1,12 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Phase 4C Implementation)
+## 1. Current Baseline (Subagent Model Upgrade & Phase 5 Roadmap)
 
-- **Integration Baseline:** `stable` at commit `4b2c41c922c2e4a0bd5438c0ef9f2786b07d4cd5`.
-- **Active Feature Branch:** `feat/composable-workspace-and-faults`.
+- **Integration Baseline:** `stable` at commit `19f4c63ee7f59ad7201b15b927d753444d698af4`.
+- **Active Feature Branch:** `feat/gemini4-hydrogen-and-roadmap`.
+- **Subagent Configuration:** Upgraded all subagent configurations (`AGENTS.md`, `.agents/agents/*.md`) to `gemini 4 Hydrogen`.
 - **Verification Coverage:**
-  - **300 / 300** full CTests passing across presets (including 5 new Phase 4C tests: 3 `fault.*` suites and 2 `workspace.*` suites, plus all 10 build-provenance seals).
+  - **300 / 300** full CTests passing across presets (including Phase 4B protocol decoders/waveforms, Phase 4C fault injection and workspace presets, and all 10 build-provenance seals).
   - **140 / 140** PL-only tests passing (zero ARM/QEMU dependency; 7/7 targeted fault & workspace suites passing).
   - **38 / 38** UBSan tests passing across analyzer, decoders, faults, workspace, IPC, and bench targets (0 runtime diagnostics).
 - **Environment & Qualification Evidence:**
@@ -89,7 +90,7 @@
   - New source/test files: `src/trace/analyzer.hpp`, `src/trace/analyzer.cpp`, `tests/analyzer_tests.cpp`, [`docs/PHASE4A.md`](PHASE4A.md).
 
 ### Phase 4B: Clean-Room C++20 0/1/X/Z Protocol Decoders & Multi-Resolution ImDrawList Digital Waveforms
-- **Commit / Branch:** `feat/protocol-decoders-and-waveforms`.
+- **Commit:** Merged via PR #15 (`e5d193eb0c96c4a5c531a7f453aeb30d47d4db51` / `e5d193eb`) from approved head `e4d5dfb8`.
 - **Test Results:** **295 / 295** full CTests passing (100%, including 4 `decoder.*` suites, `bench.waveform-pyramid`, and all 10 build-provenance seals); 31 / 31 PL-only targeted tests; 32 / 32 UBSan targeted tests.
 - **Deliverables:**
   - Zero-allocation C++20 four-state protocol decoders in `src/trace/decoder.hpp` and `src/trace/decoder.cpp`:
@@ -108,7 +109,7 @@
   - Full specification and qualification report: [`docs/PHASE4B.md`](PHASE4B.md).
 
 ### Phase 4C: Composable Multi-Peripheral Session Manifests, Saved Workspace Presets & General Pin/Protocol Fault Injection
-- **Commit / Branch:** `feat/composable-workspace-and-faults`.
+- **Commit:** Merged via PR #16 (`19f4c63ee7f59ad7201b15b927d753444d698af4`) from approved head `a722fcef`.
 - **Test Results:** **300 / 300** full CTests passing (100%, including 5 new `fault.*` / `workspace.*` suites and all 10 build-provenance seals); 7 / 7 PL-only targeted tests; 38 / 38 UBSan targeted tests; live X11 probe rendered 3 frames on `D3D12 (NVIDIA GeForce RTX 5070 Laptop GPU)` (`OpenGL 4.6 Core Profile`).
 - **Deliverables:**
   - IPC layout version 10 with general pin/protocol fault injection commands (`Op::fault_inject`, `Op::fault_clear`), four-state fault kinds (`stuck_0`, `stuck_1`, `force_x`, `open_z`, `invert`), and live reflection in `AnalyzerStatus` (`status_seq`, `net_fault_mask[32]`, `sizeof(AnalyzerStatus) == 448`, `sizeof(AnalyzerStatusSlot) == 512`).
@@ -125,7 +126,26 @@
 
 With Phase 4C implemented and verified, the full Phase 4 hardware debugging suite is complete:
 - **Phase 4A:** 1 MiB zero-copy shared-memory seqlock raw-event capture ring (`AnalyzerRegion`, IPC layout v9) and deterministic 4-state trigger engine with cross-net qualifiers.
-- **Phase 4B:** Clean-room zero-dependency C++20 protocol decoders (SPI Mode 0, I2C 7-bit, UART 8N1) and multi-resolution `ImDrawList` digital waveforms.
-- **Phase 4C:** IPC v10 general pin/protocol fault injection, saved workspace presets, and composable multi-peripheral manifests.
+- **Phase 4B:** Clean-room zero-dependency C++20 protocol decoders (SPI Mode 0, I2C 7-bit, UART 8N1) and multi-resolution `ImDrawList` digital waveforms. Merged via PR #15 (`e5d193eb`).
+- **Phase 4C:** IPC v10 general pin/protocol fault injection, saved workspace presets, and composable multi-peripheral manifests. Merged via PR #16 (`19f4c63ee7f59ad7201b15b927d753444d698af4`).
 - **Baseline Established:** **300 / 300** passing CTests with zero regressions across headless, PL-only, and ARM SMP profiles.
+
+---
+
+## 4. Current Work: Subagent Upgrade & Phase 5 Architectural Roadmap
+
+### Subagent Model Upgrade (`gemini 4 Hydrogen`)
+- Orchestrator rules and subagent configuration files updated to mandate `gemini 4 Hydrogen`:
+  - `AGENTS.md`: Updated delegation model and subagent invocation parameters to `Model='gemini 4 Hydrogen'`.
+  - `.agents/agents/codebase-scout.md`: Model set to `gemini 4 Hydrogen`.
+  - `.agents/agents/flash-worker.md`: Model set to `gemini 4 Hydrogen`.
+  - `.agents/agents/repo-cleaner.md`: Model set to `gemini 4 Hydrogen`.
+- Active topic branch established: `feat/gemini4-hydrogen-and-roadmap` based on `origin/stable` (`19f4c63e`).
+
+### Phase 5 Architectural Roadmap (`docs/PHASE5.md`)
+- Detailed design and implementation specifications established for:
+  - **Phase 5A:** Zynq Gigabit Ethernet Controller (GEM0/GEM1) TLM-2.0 emulation, DMA descriptor rings, Linux `macb` network interface binding, and host Linux TAP/TUN device network bridging.
+  - **Phase 5B:** Pmod header multiplexer (JA/JB/JC/JD), Digilent Pmod OLED (SPI) & Pmod ACL (I2C/SPI) C11 plugins.
+  - **Phase 5C:** Phase 4 Retained Qualification Artifacts & Provenance sealing.
+
 

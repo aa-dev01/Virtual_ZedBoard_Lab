@@ -1,0 +1,72 @@
+# ==========================================
+# 1. CMake & Verilator Build Artifacts
+# ==========================================
+build/
+out/
+.deps/
+obj_dir/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+.ninja_deps
+.ninja_log
+build.ninja
+
+# ==========================================
+# 2. Compiled Binaries & Libraries
+# ==========================================
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.elf
+*.bin
+*.hex
+*.bit
+*.xsa
+
+# ==========================================
+# 3. Simulation Waveforms & Logs
+# ==========================================
+*.vcd
+*.fst
+*.fst.hier
+*.ghw
+*.wdb
+*.log
+*.jou
+*.str
+sim_output/
+traces/
+logs/
+
+# ==========================================
+# 4. Vendored Submodules & Third-Party Trees
+# ==========================================
+third_party/
+submodules/
+external/
+libsystemctlm-soc/
+qemu/
+verilator/
+systemc/
+googletest/
+
+# ==========================================
+# 5. IDE, OS & Cache Directories
+# ==========================================
+.git/
+.vscode/
+.idea/
+.clangd/
+.cache/
+__pycache__/
+*.pyc
+
+# ==========================================
+# 6. Preserved Validation Unignore Rules
+# ==========================================
+!docs/validation/**

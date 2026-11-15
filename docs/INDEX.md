@@ -18,7 +18,8 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 
 - **[Master Architecture v2.1 Reference](ARCHITECTURE_V2_1.md)**: Binding architectural invariants, SystemC single-thread ownership, four-state pin resolution, C11 plugin ABI, and GP0 peripheral memory/IRQ map.
 - **[Contributing & Workflow Guide](../CONTRIBUTING.md)**: Branching policy (`stable` vs frozen `main`), exact head-SHA merge guards, hygiene rules, and full PR ledger (#1–#12).
-- **[Milestone & Handoff Ledger](PROGRESS.md)**: Historical changelog, test coverage milestones, and active Phase 4 roadmap.
+- **[Milestone & Handoff Ledger](PROGRESS.md)**: Historical changelog, test coverage milestones, subagent model configuration, and Phase 5 roadmap.
+- **[Phase 5 Architecture & Roadmap](PHASE5.md)**: Zynq Gigabit Ethernet Controller (GEM0/GEM1) TAP/TUN emulation, Pmod header multiplexer (JA/JB/JC/JD), Digilent Pmod OLED & ACL C11 plugins, and retained qualification seals.
 
 ---
 
@@ -38,10 +39,12 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 | **3C** | I2C Controller & Register Device | [`PHASE3C.md`](PHASE3C.md) | [`PHASE3C_RESULTS.md`](PHASE3C_RESULTS.md) | PR #11 (`588f1994`) | 236 / 236 |
 | **3D** | Unified Lab Launch CLI (`lab.py`)| [`PHASE3D.md`](PHASE3D.md) | [`PHASE3D_RESULTS.md`](PHASE3D_RESULTS.md) | PR #12 (`89da9205`) | 283 / 283 |
 | **4A** | SHM Raw-Event Capture & Triggers | [`PHASE4A.md`](PHASE4A.md) | [`PHASE4A.md`](PHASE4A.md) | PR #14 (`4b2c41c9`) | 290 / 290 |
-| **4B** | Clean-Room C++20 Decoders & Waveforms | [`PHASE4B.md`](PHASE4B.md) | [`PHASE4B.md`](PHASE4B.md) | Branch `feat/protocol-decoders-and-waveforms` | 295 / 295 |
-| **4C** | Composable Workspaces & Fault Injection | [`PHASE4C.md`](PHASE4C.md) | [`PHASE4C.md`](PHASE4C.md) | Branch `feat/composable-workspace-and-faults` | **300 / 300** |
+| **4B** | Clean-Room C++20 Decoders & Waveforms | [`PHASE4B.md`](PHASE4B.md) | [`PHASE4B.md`](PHASE4B.md) | PR #15 (`e5d193eb`) | 295 / 295 |
+| **4C** | Composable Workspaces & Fault Injection | [`PHASE4C.md`](PHASE4C.md) | [`PHASE4C.md`](PHASE4C.md) | PR #16 (`19f4c63ee7f59ad7201b15b927d753444d698af4`) | **300 / 300** |
+| **5** | Zynq GEM TAP/TUN & Pmod Extensions | [`PHASE5.md`](PHASE5.md) | Architectural Specification | Topic Branch (`feat/gemini4-hydrogen-and-roadmap`) | Planned (330+) |
 
 > **Phase 4 Suite Complete (Phases 4A, 4B, 4C):** Full 300 / 300 CTest baseline established across headless, PL-only, ARM SMP, and desktop supervisor profiles.
+> **Phase 5 Architectural Roadmap:** Detailed specification and subsystem designs documented in [`PHASE5.md`](PHASE5.md).
 
 ---
 
