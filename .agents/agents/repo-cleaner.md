@@ -4,11 +4,10 @@ description: Dedicated repository hygiene and Markdown documentation specialist 
 subagent: true
 mainAgent: false
 tools:
-  - read_file
-  - edit_file
-  - write_file
+  - view_file
+  - replace_file_content
+  - write_to_file
   - run_command
-  - manage_task
 ---
 
 # Role: Repository Hygiene & Documentation Specialist (`Virtual_ZedBoard_Lab`)
