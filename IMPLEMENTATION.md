@@ -6,7 +6,7 @@ Welcome to `Virtual_ZedBoard_Lab`. This document serves as the primary technical
 
 ## 1. System Status & Verification Baseline
 
-- **Integration Baseline:** `stable` branch at commit `4b2c41c922c2e4a0bd5438c0ef9f2786b07d4cd5`; active feature branch `feat/composable-workspace-and-faults`.
+- **Integration Baseline:** `stable` branch at commit `19f4c63ee7f59ad7201b15b927d753444d698af4`; active topic branch `feat/gemini4-hydrogen-and-roadmap`.
 - **Test Coverage:** **300 / 300** full CTests passing across Release/Debug profiles (100%, including 5 new Phase 4C tests, 4 `decoder.*` suites, `bench.waveform-pyramid`, and all 10 build-provenance seals); **140 / 140** PL-only tests passing; **38 / 38** UBSan tests passing (0 runtime errors).
 - **Documentation Hub:** Consult [`docs/INDEX.md`](docs/INDEX.md) for complete documentation indexing, [`docs/PROGRESS.md`](docs/PROGRESS.md) for the milestone progress ledger, and [`docs/PHASE4C.md`](docs/PHASE4C.md) for the Phase 4C specification.
 - **Architectural Rules:** The authoritative Master Architecture v2.1 invariants and memory map are defined in [`docs/ARCHITECTURE_V2_1.md`](docs/ARCHITECTURE_V2_1.md).
@@ -59,10 +59,12 @@ The codebase is organized into modular layers connecting the software Processing
 | **3C** | I2C Controller & Register Device Plugin | PR #11 (`588f1994`) | 236 / 236 |
 | **3D** | Unified Lab Launch CLI (`lab.py`) & Profile Hardening | PR #12 (`89da9205`) | 283 / 283 |
 | **4A** | Bounded SHM Raw-Event Capture Ring & Trigger Engine | PR #14 (`4b2c41c9`) | 290 / 290 |
-| **4B** | Clean-Room C++20 Protocol Decoders & Multi-Resolution Waveforms | Branch `feat/protocol-decoders-and-waveforms` | 295 / 295 |
-| **4C** | Composable Workspaces, Manifests & Fault Injection | Branch `feat/composable-workspace-and-faults` | **300 / 300** |
+| **4B** | Clean-Room C++20 Protocol Decoders & Multi-Resolution Waveforms | PR #15 (`e5d193eb`) | 295 / 295 |
+| **4C** | Composable Workspaces, Manifests & Fault Injection | PR #16 (`19f4c63ee7f59ad7201b15b927d753444d698af4`) | **300 / 300** |
+| **5** | Phase 5: Zynq GEM TAP/TUN Network Emulation & Pmod Hardware Extensions | Architecture & Roadmap ([`docs/PHASE5.md`](docs/PHASE5.md)) | Target 330+ / 330+ |
 
 > **Phase 4 Suite Complete (Phases 4A, 4B, 4C):** Full 300 / 300 CTest baseline established across headless, PL-only, ARM SMP, and desktop supervisor profiles.
+> **Phase 5 in Progress:** Specification and architectural roadmap authored in [`docs/PHASE5.md`](docs/PHASE5.md).
 
 ---
 
