@@ -10,11 +10,13 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include "gem/gem_dma.hpp"
 #include "gem/gem_regs.hpp"
 #include "gem/phy_88e1512.hpp"
+#include "gem/tap_bridge.hpp"
 
 namespace vzlab::gem {
 
@@ -50,6 +52,10 @@ public:
 
     void set_tx_sink(TxFrameSink sink);
     bool enqueue_rx_frame(std::vector<uint8_t> frame);
+    void attach_tap_bridge(std::unique_ptr<TapBridge> bridge);
+    [[nodiscard]] TapBridge* tap_bridge() const noexcept { return tap_bridge_.get(); }
+    [[nodiscard]] int host_fd() const noexcept { return tap_bridge_ ? tap_bridge_->host_fd() : -1; }
+    std::size_t poll_host_rx(std::size_t max_frames = 16u);
 
     [[nodiscard]] uint32_t read_reg(uint32_t offset) const noexcept;
     void write_reg(uint32_t offset, uint32_t value) noexcept;
@@ -80,6 +86,7 @@ private:
     sc_core::sc_process_handle dma_thread_handle_{};
 
     TxFrameSink tx_sink_{};
+    std::unique_ptr<TapBridge> tap_bridge_{};
     std::deque<std::vector<uint8_t>> rx_fifo_{};
     bool tx_pending_{false};
     bool sa1_enabled_{false};

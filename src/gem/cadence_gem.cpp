@@ -81,6 +81,19 @@ void CadenceGem::set_tx_sink(TxFrameSink sink) {
     tx_sink_ = std::move(sink);
 }
 
+void CadenceGem::attach_tap_bridge(std::unique_ptr<TapBridge> bridge) {
+    tap_bridge_ = std::move(bridge);
+}
+
+std::size_t CadenceGem::poll_host_rx(std::size_t max_frames) {
+    if (!tap_bridge_ || !reset_released() || (nwctrl_ & nwctrl::RXEN) == 0u) {
+        return 0u;
+    }
+    return tap_bridge_->drain_rx(max_frames, [this](std::vector<uint8_t> frame) {
+        return enqueue_rx_frame(std::move(frame));
+    });
+}
+
 bool CadenceGem::enqueue_rx_frame(std::vector<uint8_t> frame) {
     if (rx_fifo_.size() >= kMaxRxFifo) {
         if ((nwctrl_ & nwctrl::RXEN) != 0u) {
@@ -241,6 +254,9 @@ void CadenceGem::process_tx() {
             return;
         }
 
+        if (tap_bridge_) {
+            (void)tap_bridge_->send_frame(frame);
+        }
         if (tx_sink_) {
             tx_sink_(frame);
         }
