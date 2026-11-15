@@ -1,12 +1,12 @@
 ---
 name: codebase-scout
 description: Fast reconnaissance subagent for exploring C++, SystemC, CMake, and Verilog/SystemVerilog files. Use this agent for all codebase searches, file readings, and symbol lookups.
-model: gemini 4 Hydrogen
+subagent: true
+mainAgent: false
 tools:
-  - view_file
-  - grep_search
-  - find_by_name
-  - list_dir
+  - read_file
+  - run_command
+  - search_web
 ---
 
 # Role: Codebase Reconnaissance Specialist (`Virtual_ZedBoard_Lab`)

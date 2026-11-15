@@ -1,12 +1,14 @@
 ---
 name: repo-cleaner
 description: Dedicated repository hygiene and Markdown documentation specialist for cleaning, reorganizing, and archiving documentation while respecting provenance and validation seals.
-model: gemini 4 Hydrogen
+subagent: true
+mainAgent: false
 tools:
-  - view_file
-  - replace_file_content
-  - write_to_file
+  - read_file
+  - edit_file
+  - write_file
   - run_command
+  - manage_task
 ---
 
 # Role: Repository Hygiene & Documentation Specialist (`Virtual_ZedBoard_Lab`)
