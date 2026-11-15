@@ -18,6 +18,7 @@ option(VZLAB_UART "Build optional Phase3A real UART qualification fixtures" OFF)
 option(VZLAB_SMP "Build optional qualified Phase2D dual-A9 Linux" OFF)
 option(VZLAB_DMA "Build optional Phase 2C managed DDR DMA" OFF)
 option(VZLAB_LINUX "Build optional pinned Phase 2B Linux guest" OFF)
+option(VZLAB_GEM "Enable Cadence GEM0/GEM1 SystemC peripheral & tests" ON)
 if(VZLAB_UBSAN)
   add_compile_options(-fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   add_link_options(-fsanitize=undefined -fno-sanitize-recover=all)
@@ -146,6 +147,10 @@ endif()
 
 if(VZLAB_I2C)
  include(cmake/I2c.cmake)
+endif()
+
+if(VZLAB_GEM)
+  include(cmake/Gem.cmake)
 endif()
 
 include(cmake/Launch.cmake)
