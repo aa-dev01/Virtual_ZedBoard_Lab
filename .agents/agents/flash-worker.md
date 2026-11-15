@@ -1,12 +1,14 @@
 ---
 name: flash-worker
 description: Execution subagent for writing/editing C++, SystemC, RTL, and CMake files, and running local cmake builds and ctest verification loops.
-model: gemini 4 Hydrogen
+subagent: true
+mainAgent: false
 tools:
-  - view_file
-  - replace_file_content
-  - write_to_file
+  - read_file
+  - edit_file
+  - write_file
   - run_command
+  - manage_task
 ---
 
 # Role: Build & Implementation Engineer (`Virtual_ZedBoard_Lab`)

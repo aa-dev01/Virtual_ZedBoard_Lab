@@ -134,13 +134,11 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
 
 ## 4. Current Work: Subagent Upgrade & Phase 5 Architectural Roadmap
 
-### Subagent Model Upgrade (`gemini 4 Hydrogen`)
-- Orchestrator rules and subagent configuration files updated to mandate `gemini 4 Hydrogen`:
-  - `AGENTS.md`: Updated delegation model and subagent invocation parameters to `Model='gemini 4 Hydrogen'`.
-  - `.agents/agents/codebase-scout.md`: Model set to `gemini 4 Hydrogen`.
-  - `.agents/agents/flash-worker.md`: Model set to `gemini 4 Hydrogen`.
-  - `.agents/agents/repo-cleaner.md`: Model set to `gemini 4 Hydrogen`.
-- Active topic branch established: `feat/gemini4-hydrogen-and-roadmap` based on `origin/stable` (`19f4c63e`).
+### Subagent Model Upgrade (`Gemini 4 Hydrogen`)
+- Orchestrator rules and subagent configuration files updated to target **Gemini 4 Hydrogen** with schema-valid Antigravity fields and tool names:
+  - `AGENTS.md`: Updated delegation rules to pass `Model='inherit'` for `invoke_subagent` (inheriting Gemini 4 Hydrogen when selected) and `model='gemini-4-hydrogen-high'` for `swarm` workers.
+  - `.agents/agents/codebase-scout.md`, `.agents/agents/flash-worker.md`, `.agents/agents/repo-cleaner.md`: Removed invalid `model:` frontmatter key, added `subagent: true` / `mainAgent: false`, and updated `tools:` to native Antigravity tool identifiers (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`).
+- Merged PR #17 (`26335556`) into `stable`; cloud/frontmatter hotfix applied on `fix/cloud-agent-frontmatter`.
 
 ### Phase 5 Architectural Roadmap (`docs/PHASE5.md`)
 - Detailed design and implementation specifications established for:
