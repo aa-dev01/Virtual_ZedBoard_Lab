@@ -8,8 +8,8 @@
 - **Verification Coverage:**
   - **Qualified `stable` Baseline (Phase 4C):** **300 / 300** full CTests passing across presets (including Phase 4B protocol decoders/waveforms, Phase 4C fault injection and workspace presets, and all 10 build-provenance seals); **140 / 140** PL-only tests passing; **38 / 38** UBSan tests passing (0 runtime diagnostics).
   - **Phase 5A Native Fedora 44 Qualification (`feat/phase5a-gem-tap`):**
-    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **320 / 320** CTests passing (0 C/C++ warnings), including **20 / 20** `gem.*` tests (`gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
-    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **165 / 165** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **17 / 17** `gem.*` tests and **18 / 18** `vhdl.*` tests.
+    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **322 / 322** CTests passing (100% on first `-j4` run, 0 C/C++ warnings on GCC 16.2.1), including **22 / 22** `gem.*` tests (`gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`, `gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
+    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **167 / 167** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **19 / 19** `gem.*` tests and **18 / 18** `vhdl.*` tests.
   - **Phase 5A Cloud VM Verification (Historical, `feat/phase5a-gem-tap`):** **17 / 17** GEM SystemC/TLM CTests passing in both `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`), Valgrind leak/FD clean, `cppcheck` clean, plus Python/C11/C++20 syntax checks.
 - **Environment & Qualification Evidence:**
   - Native Fedora 44 (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present); all 7 `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
@@ -159,13 +159,17 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
   - Added `ctl` `--gem`, `--gem-mode <auto|tap|socketpair|switch>`, and `--gem-echo` flags across `apps/ctl/main.cpp`, `apps/ctl/launch_info.hpp`, `src/control/arm_pair.{hpp,cpp}`, `src/control/supervisor.cpp`, and `scripts/lab.py`.
 - **Device Trees, Guest Firmware, Build & Provenance (`boards/`, `guest/`, `cmake/`, `tools/`, `scripts/`):**
   - Added `boards/zedboard/phase5a/{hardware,guest}.dts`, `guest/gem/{kernel.config,init.c}`, `scripts/bootstrap_gem.py`, `tools/gem_{image,provenance}.py`, `cmake/Gem.cmake`, `CMakeLists.txt` wiring, and `tests/gem/{CMakeLists.txt,integration.py,test_gem_*.cpp}`.
-- **Qualification Fixes (`feat/phase5a-gem-tap`):**
+- **Qualification & PR #19 CodeRabbit Hardening Fixes (`feat/phase5a-gem-tap`):**
   - `guest/gem/init.c`: Added `poll(NULL, 0, timeout)`-based `sleep_ms()` helper and 5 s monotonic `eth0` carrier deadline (fixing `ENOSYS` from `nanosleep`/`usleep` on `allnoconfig` kernel without `CONFIG_COMPAT_32BIT_TIME`).
   - `src/gem/cadence_gem.cpp` & `tests/gem/test_gem_regs.cpp`: Gated `CadenceGem::raise_irq_bits()` on `~imr_` (matching UG585 / QEMU `gem_set_isr()` to fix Linux `macb_interrupt()` hard-IRQ spin on masked `ISR.MFD`), added `NWCTRL.TXEN` `1 -> 0` TX BD pointer reset, and added a `macb_interrupt()` MDIO-masked regression test.
+  - `src/arm/worker.cpp` & `src/gem/cadence_gem.hpp`: Added `has_pending_work()` liveness guard so admitted RX frames and pending GEM DMA never stall in `poll(..., -1)` while `rp.waiting == true`.
+  - `src/gem/cadence_gem.{hpp,cpp}`: Added monotonic `reset_gen_` / `tx_gen_` / `rx_gen_` / `tx_start_gen_` abort checks after every blocking DMA call (aborting in-flight DMA cleanly across reset pulses, `TXEN` clear, and `RXEN` clear/re-enable without clobbering post-reset state or a re-armed `TXSTART`), plus UG585 `THALT` post-frame halt semantics and `reset_released()` gating on `has_pending_work()`.
+  - `src/gem/gem_regs.hpp` & `src/gem/cadence_gem.cpp`: Implemented `DMACFG.DRBS` + `NWCFG.RBOF` multi-descriptor RX DMA splitting with atomic `BUFFNA` drop on insufficient free BDs.
+  - `cmake/Gem.cmake` & `tests/gem/test_gem_dma.cpp`: Added 2 registered GEM DMA regression CTests (`gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`).
 - **Exact Verification Boundary:**
   - **Native Fedora 44 Qualification** (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present; all 7 `scripts/bootstrap*.py` installers completed and verified via `--verify-only`):
-    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **320 / 320** CTests passing (0 C/C++ warnings), including **20 / 20** `gem.*` tests (`gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
-    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **165 / 165** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **17 / 17** `gem.*` tests and **18 / 18** `vhdl.*` tests.
+    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **322 / 322** CTests passing (100% on first `-j4` run, 0 C/C++ warnings on GCC 16.2.1), including **22 / 22** `gem.*` tests (`gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`, `gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
+    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **167 / 167** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **19 / 19** `gem.*` tests and **18 / 18** `vhdl.*` tests.
   - **Verified in Cloud VM (Historical)** (CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`):
     - **17 / 17** GEM SystemC/TLM CTests passing in both `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`: `gem.regs-*`, `gem.mdio-*`, `gem.dma-*`, `gem.irq-assertion-clear`, `gem.tap-*`, `gem.platform-mmio-irq`).
     - Valgrind leak/FD clean and `cppcheck` clean.

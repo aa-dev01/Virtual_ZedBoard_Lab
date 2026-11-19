@@ -9,7 +9,7 @@ Welcome to `Virtual_ZedBoard_Lab`. This document serves as the primary technical
 - **Integration Baseline:** `stable` branch at commit `17cfd2f76f960818c8743d5e8afe301c6c7b9c1e` (PR #18); active topic branch `feat/phase5a-gem-tap`.
 - **Test Coverage:**
   - **Qualified `stable` Baseline (Phase 4C):** **300 / 300** full CTests passing across Release/Debug profiles (100%, including 5 Phase 4C tests, 4 `decoder.*` suites, `bench.waveform-pyramid`, and all 10 build-provenance seals); **140 / 140** PL-only tests passing; **38 / 38** UBSan tests passing (0 runtime errors).
-  - **Phase 5A Native Fedora 44 Qualification (`feat/phase5a-gem-tap`):** **320 / 320** full CTests passing in `build/full-release` (all `VZLAB_*=ON`, 0 C/C++ warnings, including **20 / 20** `gem.*` tests with Linux `macb` boot/ping `eth0`/`eth1` up, `rtt_us=69`, and `gem.build-provenance`) and **165 / 165** CTests passing in `build/vhdl-ubsan` (0 warnings, 0 UBSan runtime errors, including **17 / 17** `gem.*` and **18 / 18** `vhdl.*`); earlier Cloud VM verification passed **17 / 17** GEM SystemC/TLM CTests with Valgrind leak/FD clean and `cppcheck` clean.
+  - **Phase 5A Native Fedora 44 Qualification (`feat/phase5a-gem-tap`):** **322 / 322** full CTests passing in `build/full-release` (all `VZLAB_*=ON`, 100% on first `-j4` run, 0 C/C++ warnings on GCC 16.2.1, including **22 / 22** `gem.*` tests with `gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`, Linux `macb` boot/ping `eth0`/`eth1` up, `rtt_us=69`, and `gem.build-provenance`) and **167 / 167** CTests passing in `build/vhdl-ubsan` (0 C/C++ warnings, 0 UBSan runtime errors, including **19 / 19** `gem.*` and **18 / 18** `vhdl.*`); earlier Cloud VM verification passed **17 / 17** GEM SystemC/TLM CTests with Valgrind leak/FD clean and `cppcheck` clean.
 - **Documentation Hub:** Consult [`docs/INDEX.md`](docs/INDEX.md) for complete documentation indexing, [`docs/PROGRESS.md`](docs/PROGRESS.md) for the milestone progress ledger, [`docs/PHASE4C.md`](docs/PHASE4C.md) for the Phase 4C specification, and [`docs/PHASE5.md`](docs/PHASE5.md) for the Phase 5 specification.
 - **Architectural Rules:** The authoritative Master Architecture v2.1 invariants and memory map are defined in [`docs/ARCHITECTURE_V2_1.md`](docs/ARCHITECTURE_V2_1.md).
 - **Contributing & Hygiene:** Contributor policies, git hygiene, and review procedures are maintained in [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -64,11 +64,11 @@ The codebase is organized into modular layers connecting the software Processing
 | **4A** | Bounded SHM Raw-Event Capture Ring & Trigger Engine | PR #14 (`4b2c41c9`) | 290 / 290 |
 | **4B** | Clean-Room C++20 Protocol Decoders & Multi-Resolution Waveforms | PR #15 (`e5d193eb`) | 295 / 295 |
 | **4C** | Composable Workspaces, Manifests & Fault Injection | PR #16 (`19f4c63ee7f59ad7201b15b927d753444d698af4`) | **300 / 300** |
-| **5A** | Zynq GEM0/GEM1 TLM-2.0 Controllers & Host TAP/Socketpair Bridge | `feat/phase5a-gem-tap` (Qualified) | **320 / 320** (`full-release`); **165 / 165** (`vhdl-ubsan`) |
+| **5A** | Zynq GEM0/GEM1 TLM-2.0 Controllers & Host TAP/Socketpair Bridge | `feat/phase5a-gem-tap` (Qualified) | **322 / 322** (`full-release`); **167 / 167** (`vhdl-ubsan`) |
 | **5B–5C** | Pmod Multiplexer, OLED/ACL Plugins & Retained Provenance | Roadmap ([`docs/PHASE5.md`](docs/PHASE5.md)) | Planned |
 
 > **Phase 4 Suite Complete (Phases 4A, 4B, 4C):** Full 300 / 300 CTest baseline established across headless, PL-only, ARM SMP, and desktop supervisor profiles.
-> **Phase 5A Qualified (`feat/phase5a-gem-tap`):** Full-stack Native Fedora 44 qualification complete — **320 / 320** CTests passing in `build/full-release` (**20 / 20** `gem.*` including Linux `macb` boot/ping and `gem.build-provenance`, 0 warnings) and **165 / 165** in `build/vhdl-ubsan` (0 warnings / 0 UBSan errors).
+> **Phase 5A Qualified (`feat/phase5a-gem-tap`):** Full-stack Native Fedora 44 qualification complete — **322 / 322** CTests passing in `build/full-release` (100% on first `-j4` run, **22 / 22** `gem.*` including `gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`, Linux `macb` boot/ping, and `gem.build-provenance`, 0 warnings on GCC 16.2.1) and **167 / 167** in `build/vhdl-ubsan` (**19 / 19** `gem.*`, **18 / 18** `vhdl.*`, 0 warnings / 0 UBSan errors).
 
 ---
 
@@ -87,12 +87,17 @@ Phase 5A adds dual Cadence Gigabit Ethernet MAC controllers (`GEM0` at `0xE000B0
 | **TAP / L2 Switch** | `src/gem/tap_bridge.{hpp,cpp}` | `/dev/net/tun` (`tap-vz0`) + `epoll`, `AF_UNIX` `socketpair` fallback, `LoopbackSwitch` |
 | **ARM & Control** | `src/arm/{platform.{hpp,cpp},worker.cpp}`, `src/control/{arm_pair.{hpp,cpp},supervisor.cpp}`, `apps/ctl/{main.cpp,launch_info.hpp}`, `scripts/lab.py` | Remote-Port RP 12/13/14 wiring, `poll()` integration, `--gem` / `--gem-mode` / `--gem-echo` |
 | **Guest & DT** | `boards/zedboard/phase5a/{hardware,guest}.dts`, `guest/gem/{kernel.config,init.c}` | QEMU hardware DT, Linux `cdns,zynq-gem` guest DT, `CONFIG_MACB` + `MARVELL_PHY` kernel & init harness |
-| **Build & Tests** | `cmake/Gem.cmake`, `CMakeLists.txt`, `scripts/bootstrap_gem.py`, `tools/gem_{image,provenance}.py`, `tests/gem/{CMakeLists.txt,integration.py,test_gem_*.cpp}` | Standalone/full CMake targets, deterministic kernel/initramfs/provenance tools, 17 unit/TLM tests + Linux `macb` suite |
+| **Build & Tests** | `cmake/Gem.cmake`, `CMakeLists.txt`, `scripts/bootstrap_gem.py`, `tools/gem_{image,provenance}.py`, `tests/gem/{CMakeLists.txt,integration.py,test_gem_*.cpp}` | Standalone/full CMake targets, deterministic kernel/initramfs/provenance tools, 19 unit/TLM tests + Linux `macb` suite |
 
+- **Qualification & PR #19 CodeRabbit Hardening Fixes:**
+  - `src/arm/worker.cpp` & `src/gem/cadence_gem.hpp`: `has_pending_work()` liveness guard preventing `poll(..., -1)` stalls on admitted RX frames or pending GEM DMA while `rp.waiting == true`.
+  - `src/gem/cadence_gem.{hpp,cpp}`: monotonic `reset_gen_` / `tx_gen_` / `rx_gen_` / `tx_start_gen_` abort checks after every blocking DMA call across reset pulses, `TXEN` clear, and `RXEN` clear/re-enable without clobbering post-reset state or a re-armed `TXSTART`, plus UG585 `THALT` post-frame halt semantics and `reset_released()` gating on `has_pending_work()`.
+  - `src/gem/gem_regs.hpp` & `src/gem/cadence_gem.cpp`: `DMACFG.DRBS` + `NWCFG.RBOF` multi-descriptor RX DMA splitting with atomic `BUFFNA` drop on insufficient free BDs.
+  - `cmake/Gem.cmake` & `tests/gem/test_gem_dma.cpp`: +2 registered GEM DMA regression CTests (`gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`), complementing earlier Phase 5A qualification fixes (`guest/gem/init.c` `poll()` sleep/carrier wait and `ISR` `~imr_` masking + `TXEN` pointer reset).
 - **Verification Boundary:**
   - **Native Fedora 44 Qualification** (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present; all 7 `scripts/bootstrap*.py` installers completed and verified with `--verify-only`):
-    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **320 / 320** CTests passing (0 C/C++ warnings), including **20 / 20** `gem.*` tests (`gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
-    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **165 / 165** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **17 / 17** `gem.*` tests and **18 / 18** `vhdl.*` tests.
+    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **322 / 322** CTests passing (100% on first `-j4` run, 0 C/C++ warnings on GCC 16.2.1), including **22 / 22** `gem.*` tests (`gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`, `gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
+    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **167 / 167** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **19 / 19** `gem.*` tests and **18 / 18** `vhdl.*` tests.
   - **Cloud VM Verification (Historical, CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`):** **17 / 17** GEM SystemC/TLM CTests passing in `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`), Valgrind leak/FD clean, `cppcheck` clean, plus Python/C11/C++20 syntax checks.
 
 ---
