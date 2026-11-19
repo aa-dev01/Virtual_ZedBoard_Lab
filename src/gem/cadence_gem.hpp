@@ -59,7 +59,8 @@ public:
     [[nodiscard]] bool rx_enabled() const noexcept { return reset_released() && (nwctrl_ & nwctrl::RXEN) != 0u; }
     [[nodiscard]] bool has_pending_work() const noexcept {
         return reset_released() &&
-               (tx_pending_ || ((nwctrl_ & nwctrl::RXEN) != 0u && !rx_fifo_.empty()));
+               (tx_pending_ || rx_in_flight_ ||
+                ((nwctrl_ & nwctrl::RXEN) != 0u && !rx_error_halt_ && !rx_fifo_.empty()));
     }
     std::size_t poll_host_rx(std::size_t max_frames = 16u);
     void kick_pending();
@@ -107,6 +108,8 @@ private:
     bool tx_pending_{false};
     bool tx_in_flight_{false};
     bool tx_halt_requested_{false};
+    bool rx_in_flight_{false};
+    bool rx_error_halt_{false};
     bool sa1_enabled_{false};
     uint32_t current_rx_bd_ptr_{0u};
     uint32_t current_tx_bd_ptr_{0u};

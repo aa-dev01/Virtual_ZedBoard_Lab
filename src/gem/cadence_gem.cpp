@@ -53,6 +53,8 @@ void CadenceGem::reset_registers() noexcept {
     tx_pending_ = false;
     tx_in_flight_ = false;
     tx_halt_requested_ = false;
+    rx_in_flight_ = false;
+    rx_error_halt_ = false;
     current_rx_bd_ptr_ = 0u;
     current_tx_bd_ptr_ = 0u;
     rx_fifo_.clear();
@@ -107,7 +109,7 @@ void CadenceGem::kick_pending() {
         return;
     }
     if ((tx_pending_ && (nwctrl_ & nwctrl::TXEN) != 0u) ||
-        (!rx_fifo_.empty() && (nwctrl_ & nwctrl::RXEN) != 0u)) {
+        (!rx_fifo_.empty() && (nwctrl_ & nwctrl::RXEN) != 0u && !rx_error_halt_)) {
         if (sc_core::sc_is_running() &&
             sc_core::sc_get_current_process_handle() != dma_thread_handle_) {
             dma_event_.notify(sc_core::SC_ZERO_TIME);
@@ -125,7 +127,7 @@ bool CadenceGem::enqueue_rx_frame(std::vector<uint8_t> frame) {
         return false;
     }
     rx_fifo_.push_back(std::move(frame));
-    if ((nwctrl_ & nwctrl::RXEN) != 0u &&
+    if ((nwctrl_ & nwctrl::RXEN) != 0u && !rx_error_halt_ &&
         sc_core::sc_is_running() &&
         sc_core::sc_get_current_process_handle() != dma_thread_handle_) {
         if (sc_core::sc_get_status() == sc_core::SC_RUNNING) {
@@ -296,6 +298,19 @@ void CadenceGem::process_tx() {
         if (tx_aborted(rgen, tgen)) {
             return;
         }
+        current_tx_bd_ptr_ = bd_ptr;
+
+        if (tap_bridge_) {
+            (void)tap_bridge_->send_frame(frame);
+        }
+        if (tx_sink_) {
+            tx_sink_(frame);
+        }
+        if ((nwctrl_ & (nwctrl::LB | nwctrl::LBL)) != 0u) {
+            enqueue_rx_frame(frame);
+        }
+        ++frames_sent;
+
         const bool ok_used = tlm_write_u32(
             dma,
             static_cast<uint64_t>(first_bd_ptr) + 4ULL,
@@ -310,18 +325,7 @@ void CadenceGem::process_tx() {
             raise_irq_bits(isr::TXERR | isr::HRESP);
             break;
         }
-        current_tx_bd_ptr_ = bd_ptr;
 
-        if (tap_bridge_) {
-            (void)tap_bridge_->send_frame(frame);
-        }
-        if (tx_sink_) {
-            tx_sink_(frame);
-        }
-        if ((nwctrl_ & (nwctrl::LB | nwctrl::LBL)) != 0u) {
-            enqueue_rx_frame(frame);
-        }
-        ++frames_sent;
         txsr_ |= txsr::COMP;
         raise_irq_bits(isr::TCOMP);
         if (tx_halt_requested_) {
@@ -340,9 +344,18 @@ void CadenceGem::process_tx() {
 void CadenceGem::process_rx() {
     const uint64_t rgen = reset_gen_;
     const uint64_t rxgen = rx_gen_;
-    while (!rx_aborted(rgen, rxgen) && !rx_fifo_.empty()) {
+    struct RxInFlightGuard {
+        bool& flag;
+        explicit RxInFlightGuard(bool& f) noexcept : flag(f) { flag = true; }
+        ~RxInFlightGuard() noexcept { flag = false; }
+        RxInFlightGuard(const RxInFlightGuard&) = delete;
+        RxInFlightGuard& operator=(const RxInFlightGuard&) = delete;
+    };
+
+    while (!rx_aborted(rgen, rxgen) && !rx_error_halt_ && !rx_fifo_.empty()) {
         std::vector<uint8_t> frame = std::move(rx_fifo_.front());
         rx_fifo_.pop_front();
+        const RxInFlightGuard in_flight_guard(rx_in_flight_);
 
         if (frame.empty()) {
             continue;
@@ -482,6 +495,7 @@ void CadenceGem::process_rx() {
         }
 
         bool used_ok = true;
+        std::size_t committed_used = 0u;
         for (const auto& seg : segs) {
             const bool ok = tlm_write_u32(
                 dma, static_cast<uint64_t>(seg.bd_ptr), seg.word0 | rx_bd::USED, 0ULL, cfg_.ddr_end);
@@ -489,15 +503,19 @@ void CadenceGem::process_rx() {
                 return;
             }
             if (!ok) {
+                if (committed_used > 0u) {
+                    rx_error_halt_ = true;
+                }
                 rxsr_ |= rxsr::HNO;
                 raise_irq_bits(isr::HRESP);
                 used_ok = false;
                 break;
             }
+            ++committed_used;
             current_rx_bd_ptr_ = seg.next_ptr;
         }
         if (!used_ok) {
-            continue;
+            break;
         }
 
         rxsr_ |= rxsr::REC;
@@ -508,11 +526,11 @@ void CadenceGem::process_rx() {
 void CadenceGem::dma_thread() {
     while (true) {
         while ((tx_pending_ && (nwctrl_ & nwctrl::TXEN) != 0u && reset_released()) ||
-               (!rx_fifo_.empty() && (nwctrl_ & nwctrl::RXEN) != 0u && reset_released())) {
+               (!rx_fifo_.empty() && (nwctrl_ & nwctrl::RXEN) != 0u && !rx_error_halt_ && reset_released())) {
             if (tx_pending_ && (nwctrl_ & nwctrl::TXEN) != 0u && reset_released()) {
                 process_tx();
             }
-            if (!rx_fifo_.empty() && (nwctrl_ & nwctrl::RXEN) != 0u && reset_released()) {
+            if (!rx_fifo_.empty() && (nwctrl_ & nwctrl::RXEN) != 0u && !rx_error_halt_ && reset_released()) {
                 process_rx();
             }
         }
@@ -603,8 +621,13 @@ void CadenceGem::write_reg(uint32_t offset, uint32_t value) noexcept {
             current_tx_bd_ptr_ = tbqp_;
             ++tx_gen_;
         }
-        if (was_rxen && (nwctrl_ & nwctrl::RXEN) == 0u) {
-            ++rx_gen_;
+        if ((nwctrl_ & nwctrl::RXEN) == 0u) {
+            rx_error_halt_ = false;
+            if (was_rxen) {
+                ++rx_gen_;
+            }
+        } else if (!was_rxen) {
+            rx_error_halt_ = false;
         }
         bool trigger_dma = false;
         if (!thalt_set && (value & nwctrl::TXSTART) != 0u && (nwctrl_ & nwctrl::TXEN) != 0u) {
@@ -614,7 +637,7 @@ void CadenceGem::write_reg(uint32_t offset, uint32_t value) noexcept {
             ++tx_start_gen_;
             trigger_dma = true;
         }
-        if ((nwctrl_ & nwctrl::RXEN) != 0u && !rx_fifo_.empty()) {
+        if ((nwctrl_ & nwctrl::RXEN) != 0u && !rx_error_halt_ && !rx_fifo_.empty()) {
             trigger_dma = true;
         }
         if (trigger_dma && sc_core::sc_is_running()) {
@@ -638,12 +661,24 @@ void CadenceGem::write_reg(uint32_t offset, uint32_t value) noexcept {
     case reg::TXSR:
         txsr_ &= ~(value & txsr::W1C_MASK);
         break;
-    case reg::RBQP:
+    case reg::RBQP: {
+        const bool was_rx_halted = rx_error_halt_;
         rbqp_ = value;
+        rx_error_halt_ = false;
         if ((nwctrl_ & nwctrl::RXEN) == 0u || current_rx_bd_ptr_ == 0u) {
             current_rx_bd_ptr_ = rbqp_;
         }
+        if (was_rx_halted && (nwctrl_ & nwctrl::RXEN) != 0u && !rx_fifo_.empty() &&
+            sc_core::sc_is_running() &&
+            sc_core::sc_get_current_process_handle() != dma_thread_handle_) {
+            if (sc_core::sc_get_status() == sc_core::SC_RUNNING) {
+                dma_event_.notify();
+            } else {
+                dma_event_.notify(sc_core::SC_ZERO_TIME);
+            }
+        }
         break;
+    }
     case reg::TBQP:
         tbqp_ = value;
         if ((nwctrl_ & nwctrl::TXEN) == 0u || current_tx_bd_ptr_ == 0u) {
@@ -652,6 +687,19 @@ void CadenceGem::write_reg(uint32_t offset, uint32_t value) noexcept {
         break;
     case reg::RXSR:
         rxsr_ &= ~(value & rxsr::W1C_MASK);
+        if ((value & rxsr::HNO) != 0u) {
+            const bool was_rx_halted = rx_error_halt_;
+            rx_error_halt_ = false;
+            if (was_rx_halted && (nwctrl_ & nwctrl::RXEN) != 0u && !rx_fifo_.empty() &&
+                sc_core::sc_is_running() &&
+                sc_core::sc_get_current_process_handle() != dma_thread_handle_) {
+                if (sc_core::sc_get_status() == sc_core::SC_RUNNING) {
+                    dma_event_.notify();
+                } else {
+                    dma_event_.notify(sc_core::SC_ZERO_TIME);
+                }
+            }
+        }
         break;
     case reg::ISR:
         isr_ &= ~(value & isr::IMR_MASK);
