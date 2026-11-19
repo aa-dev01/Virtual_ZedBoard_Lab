@@ -161,5 +161,6 @@ endif()
 if(VZLAB_PMOD)
   include(cmake/Pmod.cmake)
 endif()
+include(cmake/Phase4Provenance.cmake)
 
 include(cmake/Launch.cmake)

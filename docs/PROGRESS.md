@@ -1,24 +1,25 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Phase 5B: Pmod Header Multiplexing, C11 Hardware Plugins & Bench Widgets)
+## 1. Current Baseline (Project Complete — Phases 1A–5C Qualified (`stable` + `feat/phase5c-provenance-sealing`))
 
-- **Integration Baseline:** `stable` at commit `20c6d4db1ff5950e40247fd11bd52c924821af35` (PR #19, incorporating Phase 5A Zynq GEM0/GEM1 + TAP/socketpair + Gemini 4 Neon/CodeRabbit workflow; **322 / 322** `full-release`, **167 / 167** `vhdl-ubsan`).
-- **Active Feature Branch:** `feat/phase5b-pmod-plugins` (carrying Slices 5B.1–5B.4: 64-net IPC v11 expansion & `PmodMux`, pure-C11 Digilent Pmod OLED & Pmod ACL plugins, and SystemC-free desktop bench widgets).
-- **Subagent & Review Configuration:** Delegating via `AGENTS.md` to **Gemini 4 Neon (High)** (`Model='inherit'` for `invoke_subagent`, `model='gemini-4-neon-high'` for `swarm` workers) with converter-supported YAML frontmatter tool names in `.agents/agents/*.md` (`model:` key omitted; `subagent: true`, `mainAgent: false`), plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification in Phase 5.
+- **Integration Baseline:** `stable` at commit `33105740e952f2ace2f086be9154e8cbdd368c2d` (PR #20, Phase 5B head `fbe57fb1`: **337 / 337** `full-release`, **182 / 182** `vhdl-ubsan`).
+- **Active Qualification Branch:** `feat/phase5c-provenance-sealing` (Phase 5C: Phase 4A–4C, Phase 5A, and Phase 5B source integrity & retained qualification provenance sealing).
+- **Subagent & Review Configuration:** Multi-model delegation via `AGENTS.md` — **Gemini 4 Neon** (`Model='inherit'` / `model='gemini-4-neon-high'`) for architectural thinking, planning, design specs, and `codebase-scout` guidance; **Gemini 4 Hydrogen** (`Model='flash'` / `model='gemini-4-hydrogen-high'`) for repetitive `flash-worker`/`repo-cleaner` build/test loops, log capture, and documentation synchronization — plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification in Phase 5.
 - **Verification Coverage:**
-  - **Qualified `stable` Baseline (Phase 5A, PR #19 `20c6d4db`):** **322 / 322** `build/full-release` CTests passing (**22 / 22** `gem.*`, 0 warnings on GCC 16.2.1); **167 / 167** `build/vhdl-ubsan` CTests passing (0 warnings, 0 UBSan runtime errors).
-  - **Phase 5B Native Fedora 44 Qualification (`feat/phase5b-pmod-plugins`):**
-    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **337 / 337** CTests passing (0 C/C++ warnings on GCC 16.2.1), including **14 / 14** `pmod.*` tests (`pmod.mux-*`, `pmod.oled-*`, `pmod.acl-*`), **7 / 7** `bench.*` tests (including `bench.pmod-widgets` and `bench.process-link-boundary`), and **22 / 22** `gem.*` tests.
-    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **182 / 182** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors).
+  - **Qualified `stable` Baseline (Phase 5B, PR #20 `33105740`, head `fbe57fb1`):** **337 / 337** `build/full-release` CTests passing (0 warnings on GCC 16.2.1); **182 / 182** `build/vhdl-ubsan` CTests passing (0 warnings, 0 UBSan runtime errors).
+  - **Phase 5C Native Fedora 44 Qualification (`feat/phase5c-provenance-sealing`):**
+    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **339 / 339 passed** (82.36s, 0 C/C++ warnings on GCC 16.2.1).
+    - **`build/vhdl-release`**: **184 / 184 passed** (5.94s, 0 C/C++ warnings).
+    - **`build/vhdl-ubsan`**: **184 / 184 passed** (6.45s, 0 C/C++ warnings, 0 UBSan runtime errors).
+    - **`test_phase4_provenance`**: `phase4.source-integrity` (**50** sealed deliverables) + `phase4.retained-evidence` (**6** retained artifacts) passing cleanly.
 - **Environment & Qualification Evidence:**
-  - Native Fedora 44 (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present); all 7 `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
-  - `stable` baseline qualified on Fedora 44 WSL 3.0.3.0 (kernel 6.18.54.1, GCC 16.2.1, Ninja 1.13.2); live desktop X11 probe validated on `D3D12 (NVIDIA GeForce RTX 5070 Laptop GPU)` (`OpenGL 4.6 Core Profile`).
-  - Earlier Phase 5A unit/TLM verification executed in Antigravity Cloud VM (CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`).
-- **Immutable Roots:** Tag `phase-1a-baseline` (`9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52`) and frozen `main` history (`eaa59d1e8deadf3c87472f0b75520dc30209f7dc`) remain preserved.
+  - Native Fedora 44 (`x86_64`, kernel `7.3.3-200.fc44.x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Ninja `1.13.2`, Wayland OpenGL 4.6 Mesa 26.2.7 `AMD Radeon 860M Graphics` 1160×800, `/dev/net/tun`); all `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
+  - Retained provenance manifests, verbatim CTest logs, and Wayland display diagnostics live in [`docs/validation/phase4/`](validation/phase4/qualification-summary.md).
+- **Immutable Roots:** Tag `phase-1a-baseline` (`9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52`) and frozen `main` history (`eaa59d1e8deadf3c87472f0b75520dc30209f7dc`) remain preserved and cryptographically verified by `phase4.retained-evidence`.
 
 ---
 
-## 2. Chronological Milestone Ledger (Phases 1A – 5A)
+## 2. Chronological Milestone Ledger (Phases 1A – 5B)
 
 ### Phase 1A: Headless C++20 / SystemC Core & Verilator Fast Path
 - **Commit:** Merged via PR #1 (`7629b16766941c55e89aaab6cc56760a8d909fdc`) from approved head `65cf590c`. Tagged `phase-1a-baseline` (`9abeea37`).
@@ -132,6 +133,15 @@
   - Device trees (`boards/zedboard/phase5a/{hardware,guest}.dts`), Linux `CONFIG_MACB` + `MARVELL_PHY` guest harness (`guest/gem/{kernel.config,init.c}`), `cmake/Gem.cmake`, `scripts/bootstrap_gem.py`, `tools/gem_{image,provenance}.py`, and `tests/gem/` suites.
   - CodeRabbit qualification hardening: `poll()`-based `sleep_ms()` and carrier deadline in `guest/gem/init.c`; `ISR` `~imr_` IRQ gating and `TXEN` pointer reset; `has_pending_work()` worker liveness guard; monotonic generation counters (`reset_gen_`, `tx_gen_`, `rx_gen_`, `tx_start_gen_`) for clean in-flight DMA aborts, `rx_in_flight_` tracking, `THALT` post-frame semantics, and `DMACFG.DRBS` + `NWCFG.RBOF` multi-BD RX splitting with atomic `BUFFNA` handling.
 
+### Phase 5B: Pmod Header Multiplexing, C11 Hardware Plugins & Bench Widgets
+- **Commit:** Merged via PR #20 (`33105740e952f2ace2f086be9154e8cbdd368c2d` / `33105740`) from approved head `fbe57fb1`.
+- **Test Results:** **337 / 337** `build/full-release` CTests passing (0 C/C++ warnings on GCC 16.2.1; includes **14 / 14** `pmod.*` tests, **7 / 7** `bench.*` tests including `bench.pmod-widgets` and `bench.process-link-boundary`, and **22 / 22** `gem.*` tests); **182 / 182** `build/vhdl-ubsan` CTests passing (0 warnings, 0 UBSan runtime errors).
+- **Deliverables:**
+  - **Slice 5B.1 — 64-Net Canonical Expansion & `PmodMux` (`5cc32c9e`):** Expanded canonical net addressing and IPC layout to **IPC v11** (`analyzer_max_nets = 64`), widened `TriggerConfig::channel_mask` and `AnalyzerStatus` fault masks to 64 bits, mapped Nets `27..58` (`ja1..jd10` + OLED/ACL aliases), and added `src/sim/pmod_mux.hpp` (`PmodMux` 32-pin `0/1/X/Z` routing matrix) + `cmake/Pmod.cmake` (+4 `pmod.mux-*` CTests in `tests/pmod/test_pmod_mux.cpp`).
+  - **Slice 5B.2 — Digilent Pmod OLED Pure-C11 Plugin (`1aef786c`):** Implemented `plugins/pmod_oled/oled.c` + `include/vzlab/pmod_oled_ext_v1.h` (SSD1306 128×32 4-wire SPI, 512 B GDDRAM across Page/Horizontal/Vertical modes, `VDD#`/`VBAT#` power-sequencing checks, `-std=c11 -pedantic-errors -Wall -Wextra -Werror -fvisibility=hidden`) + 5 `pmod.oled-*` CTests (`tests/pmod/test_pmod_oled.cpp`).
+  - **Slice 5B.3 — Digilent Pmod ACL Pure-C11 Plugin (`156bfdd0`):** Implemented `plugins/pmod_acl/acl.c` + `include/vzlab/pmod_acl_ext_v1.h` (ADXL345 dual SPI Mode 3 / 7-bit open-drain I2C `0x53`/`0x1D`, registers `0x00..0x39`, 32-level FIFO, kinematic/gravity engine, tap/free-fall `INT1`/`INT2` & clear-on-read `INT_SOURCE`) + 5 `pmod.acl-*` CTests (`tests/pmod/test_pmod_acl.cpp`).
+  - **Slice 5B.4 — SystemC-Free Desktop Bench Pmod Widgets (`b4d803dd`):** Implemented `src/bench/pmod_widgets.hpp` (`OledCanvasModel` + `AclTiltModel`) and integrated the collapsible **`Pmod Peripherals (OLED & ACL)`** panel in `apps/bench/main.cpp` while preserving `bench.process-link-boundary` (+1 `bench.pmod-widgets` CTest in `tests/pmod/test_pmod_widgets.cpp`).
+
 ---
 
 ## 3. Phase 4 Milestone Suite Completion
@@ -144,30 +154,25 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
 
 ---
 
-## 4. Current Work: Phase 5B Implementation (`feat/phase5b-pmod-plugins`)
+## 4. Phase 5C Implementation: Provenance Sealing & Retained Qualification (`feat/phase5c-provenance-sealing`)
 
-### Phase 5B Implementation: Pmod Header Multiplexing, C11 Hardware Plugins & Bench Widgets
-- **Slice 5B.1 — 64-Net Canonical Expansion & `PmodMux` (`5cc32c9e`):**
-  - Expanded canonical net addressing and shared-memory IPC layout to **IPC v11** (`ipc::version = 11`, `analyzer_max_nets = 64`), widening `TriggerConfig::channel_mask` and `AnalyzerStatus` fault bitmasks to 64 bits across `src/ipc/protocol.hpp`, `src/trace/analyzer.{hpp,cpp}`, `src/bench/workspace.hpp`, `src/arm/platform.{hpp,cpp}`, and `apps/ctl/main.cpp`.
-  - Assigned canonical Nets `27..58` to the four ZedBoard Pmod headers (`ja1..ja10`, `jb1..jb10`, `jc1..jc10`, `jd1..jd10`) with peripheral aliases for Pmod OLED and Pmod ACL signals.
-  - Implemented `src/sim/pmod_mux.hpp` (`PmodMux`: 32-pin four-state `0/1/X/Z` routing matrix across JA–JD with fault injection, analyzer capture binding, and `make_plugin_graph` plugin attachment builder) and `cmake/Pmod.cmake` (+4 `pmod.mux-*` CTests in `tests/pmod/test_pmod_mux.cpp`: `pmod.mux-net-mapping`, `pmod.mux-four-state-resolution`, `pmod.mux-fault-injection`, `pmod.mux-analyzer-capture`).
-- **Slice 5B.2 — Digilent Pmod OLED Pure-C11 Plugin (`1aef786c`):**
-  - Implemented strict C11 shared-library plugin `plugins/pmod_oled/oled.c` and extension header `include/vzlab/pmod_oled_ext_v1.h`, exporting solely `vzlab_plugin_entry_v1` via `src/plugin/exports.map` (`-std=c11 -pedantic-errors -Wall -Wextra -Werror -fvisibility=hidden`).
-  - Models the SSD1306 128×32 4-wire SPI controller (`CS#`, `SDIN`, `SCLK`, `D/C#`, `RES#`, `VBAT#`, `VDD#`), 512 B GDDRAM across Page, Horizontal, and Vertical addressing modes, display state/contrast commands, and `VDD#`/`VBAT#` power-sequencing fault detection.
-  - Added +5 `pmod.oled-*` CTests in `tests/pmod/test_pmod_oled.cpp` (`pmod.oled-spi-commands`, `pmod.oled-gddram-page-mode`, `pmod.oled-gddram-horiz-vert`, `pmod.oled-power-sequence`, `pmod.oled-plugin-abi-isolation`).
-- **Slice 5B.3 — Digilent Pmod ACL Pure-C11 Plugin (`156bfdd0`):**
-  - Implemented strict C11 shared-library plugin `plugins/pmod_acl/acl.c` and extension header `include/vzlab/pmod_acl_ext_v1.h`, exporting solely `vzlab_plugin_entry_v1` via `src/plugin/exports.map`.
-  - Models the Analog Devices ADXL345 3-axis accelerometer with dual SPI Mode 3 and 7-bit open-drain I2C (`0x53`/`0x1D`) host interfaces, full register map (`0x00..0x39`), 32-level FIFO (Bypass/FIFO/Stream/Trigger modes), timer-driven kinematic/gravity engine, tap/free-fall detection, and `INT1`/`INT2` interrupt routing with clear-on-read `INT_SOURCE`.
-  - Added +5 `pmod.acl-*` CTests in `tests/pmod/test_pmod_acl.cpp` (`pmod.acl-spi-mode3-devid`, `pmod.acl-i2c-access`, `pmod.acl-kinematics-scale`, `pmod.acl-tap-freefall-irq`, `pmod.acl-fifo-modes`).
-- **Slice 5B.4 — SystemC-Free Desktop Bench Pmod Widgets (`b4d803dd`):**
-  - Implemented header-only, SystemC-free `src/bench/pmod_widgets.hpp` containing `OledCanvasModel` (128×32 OLED framebuffer projection with phosphor persistence decay) and `AclTiltModel` (3D tilt sphere, pitch/roll orientation, and kinematic acceleration preview).
-  - Integrated the collapsible **`Pmod Peripherals (OLED & ACL)`** panel into `apps/bench/main.cpp` (wired via `cmake/Desktop.cmake`) while strictly preserving the `bench.process-link-boundary` isolation invariant (zero SystemC headers or library links in `vzlab-bench`).
-  - Added +1 `bench.pmod-widgets` CTest in `tests/pmod/test_pmod_widgets.cpp`.
-- **Exact Verification Boundary (Native Fedora 44 Qualification):**
-  - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **337 / 337** CTests passing (0 C/C++ warnings on GCC 16.2.1), including **14 / 14** `pmod.*` tests, **7 / 7** `bench.*` tests (including `bench.pmod-widgets` and `bench.process-link-boundary`), and **22 / 22** `gem.*` tests.
-  - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **182 / 182** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors).
+- **Provenance Tooling & CMake / CTest Integration:**
+  - Added [`tools/phase4_provenance.py`](../tools/phase4_provenance.py) providing `seal-sources`, `seal-retained`, `verify-sources`, and `verify-retained` commands, verifying immutable `phase-1a-baseline` (`9abeea37`) and frozen `main` / `origin/main` (`eaa59d1e`) SHA anchors alongside manifest integrity.
+  - Added [`cmake/Phase4Provenance.cmake`](../cmake/Phase4Provenance.cmake) registering CTests `phase4.source-integrity` and `phase4.retained-evidence` plus custom target `test_phase4_provenance`.
+- **Retained Qualification Evidence (`docs/validation/phase4/`):**
+  - [`source-integrity.json`](validation/phase4/source-integrity.json): SHA-256 seals **50** source deliverables at base commit `33105740e952f2ace2f086be9154e8cbdd368c2d` (**17** Phase 4A–4C, **22** Phase 5A, **11** Phase 5B).
+  - [`retained-sha256.json`](validation/phase4/retained-sha256.json): SHA-256 seals **6** retained artifacts under `docs/validation/phase4/`:
+    - [`qualification-summary.md`](validation/phase4/qualification-summary.md)
+    - [`source-integrity.json`](validation/phase4/source-integrity.json)
+    - Verbatim CTest logs: [`logs/full-release-ctest.log`](validation/phase4/logs/full-release-ctest.log), [`logs/vhdl-release-ctest.log`](validation/phase4/logs/vhdl-release-ctest.log), [`logs/vhdl-ubsan-ctest.log`](validation/phase4/logs/vhdl-ubsan-ctest.log)
+    - Live Wayland OpenGL 4.6 display diagnostics (`scripts/lab.py doctor --build build/full-release --probe --backend wayland`, `driver=wayland`, `frames=3`, `1160x800`, `AMD Radeon 860M Graphics`, `Mesa 26.2.7`): [`logs/display-diagnostics.log`](validation/phase4/logs/display-diagnostics.log).
+- **Exact Post-Seal Verification Boundary (Native Fedora 44 Qualification):**
+  - **`build/full-release`**: **339 / 339 passed** (82.36s, 0 C/C++ warnings on GCC `16.2.1`)
+  - **`build/vhdl-release`**: **184 / 184 passed** (5.94s, 0 C/C++ warnings)
+  - **`build/vhdl-ubsan`**: **184 / 184 passed** (6.45s, 0 C/C++ warnings, 0 UBSan runtime errors)
+  - **`test_phase4_provenance`**: `phase4.source-integrity` (**50** sealed deliverables) + `phase4.retained-evidence` (**6** retained artifacts) passing cleanly (exit 0).
 
-### Phase 5 Remaining Roadmap (`docs/PHASE5.md`)
-- **Phase 5C (Final Remaining Sub-Phase):** Phase 4 & Phase 5 retained qualification artifacts & provenance sealing.
+### Roadmap Completion Status (`docs/PHASE5.md`)
+- **17 / 17 sub-phases complete:** Phases `1A`, `1B`, `1C`, `2A`, `2B`, `2C`, `2D`, `3A`, `3B`, `3C`, `3D`, `4A`, `4B`, `4C`, `5A`, `5B`, and `5C` are all implemented and qualified.
 
 

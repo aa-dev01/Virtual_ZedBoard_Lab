@@ -1,0 +1,372 @@
+$ ctest --preset vhdl-ubsan -j4 --output-on-failure -E "^phase4\.retained-evidence$"
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan
+        Start  39: plugin.feedback
+        Start  40: plugin.feedback.devices-first
+        Start  87: vhdl.hardening.lifecycle
+        Start 183: launch.report-io
+  1/183 Test  #40: plugin.feedback.devices-first ..............   Passed    0.03 sec
+        Start 172: launch.peer-loss
+  2/183 Test  #39: plugin.feedback ............................   Passed    0.03 sec
+        Start  88: vhdl.hardening.provenance
+  3/183 Test  #88: vhdl.hardening.provenance ..................   Passed    1.17 sec
+        Start  72: vhdl.counter-debounce
+  4/183 Test #183: launch.report-io ...........................   Passed    1.66 sec
+        Start  75: vhdl.feedback
+  5/183 Test #172: launch.peer-loss ...........................   Passed    1.68 sec
+        Start 170: launch.lifecycle
+  6/183 Test  #72: vhdl.counter-debounce ......................   Passed    1.08 sec
+        Start  81: vhdl.detect.debounce
+  7/183 Test  #75: vhdl.feedback ..............................   Passed    0.91 sec
+        Start 173: launch.ownership
+  8/183 Test #170: launch.lifecycle ...........................   Passed    1.07 sec
+        Start  78: vhdl.detect.combinational
+  9/183 Test  #81: vhdl.detect.debounce .......................   Passed    0.76 sec
+        Start  77: vhdl.detect.counter-step
+ 10/183 Test #173: launch.ownership ...........................   Passed    0.76 sec
+        Start 171: launch.supervisor-loss
+ 11/183 Test  #78: vhdl.detect.combinational ..................   Passed    0.67 sec
+        Start  73: vhdl.initialization
+ 12/183 Test  #77: vhdl.detect.counter-step ...................   Passed    0.66 sec
+        Start  74: vhdl.reset
+ 13/183 Test  #87: vhdl.hardening.lifecycle ...................   Passed    3.88 sec
+        Start  76: vhdl.open-drain
+ 14/183 Test #171: launch.supervisor-loss .....................   Passed    0.56 sec
+        Start 176: launch.parent-death
+ 15/183 Test  #73: vhdl.initialization ........................   Passed    0.50 sec
+        Start 175: launch.partial-start
+ 16/183 Test  #74: vhdl.reset .................................   Passed    0.50 sec
+        Start  82: vhdl.detect.initialization
+ 17/183 Test #176: launch.parent-death ........................   Passed    0.45 sec
+        Start  80: vhdl.detect.reset
+ 18/183 Test  #76: vhdl.open-drain ............................   Passed    0.46 sec
+        Start  79: vhdl.detect.open-drain
+ 19/183 Test #175: launch.partial-start .......................   Passed    0.46 sec
+        Start  83: vhdl.detect.reference-unknown
+ 20/183 Test  #82: vhdl.detect.initialization .................   Passed    0.47 sec
+        Start  84: vhdl.diagnostics
+ 21/183 Test  #79: vhdl.detect.open-drain .....................   Passed    0.46 sec
+        Start  93: control.asan-disconnect-resume
+ 22/183 Test  #80: vhdl.detect.reset ..........................   Passed    0.46 sec
+        Start  92: control.asan-disconnect-pause
+ 23/183 Test  #83: vhdl.detect.reference-unknown ..............   Passed    0.45 sec
+        Start 169: launch.preflight
+ 24/183 Test  #84: vhdl.diagnostics ...........................   Passed    0.42 sec
+        Start  90: control.disconnect-pause
+ 25/183 Test #169: launch.preflight ...........................   Passed    0.38 sec
+        Start  91: control.disconnect-resume
+ 26/183 Test  #92: control.asan-disconnect-pause ..............   Passed    0.51 sec
+        Start 108: bench.qualify
+ 27/183 Test  #93: control.asan-disconnect-resume .............   Passed    0.51 sec
+        Start 174: launch.cancel
+ 28/183 Test  #90: control.disconnect-pause ...................   Passed    0.50 sec
+        Start  86: vhdl.contention
+ 29/183 Test #174: launch.cancel ..............................   Passed    0.36 sec
+        Start 179: launch.command-timeout
+ 30/183 Test #108: bench.qualify ..............................   Passed    0.39 sec
+        Start 178: launch.report-identity
+ 31/183 Test  #91: control.disconnect-resume ..................   Passed    0.50 sec
+        Start 105: ipc.cycles
+ 32/183 Test #105: ipc.cycles .................................   Passed    0.12 sec
+        Start 177: launch.logs
+ 33/183 Test  #86: vhdl.contention ............................   Passed    0.36 sec
+        Start 109: bench.detect-broken
+ 34/183 Test #178: launch.report-identity .....................   Passed    0.27 sec
+        Start  98: ipc.responsive
+ 35/183 Test #177: launch.logs ................................   Passed    0.11 sec
+        Start  68: plugin.provenance
+ 36/183 Test #179: launch.command-timeout .....................   Passed    0.35 sec
+        Start  67: plugin.external-c11
+ 37/183 Test #109: bench.detect-broken ........................   Passed    0.12 sec
+        Start 133: ipc.build-provenance
+ 38/183 Test  #68: plugin.provenance ..........................   Passed    0.09 sec
+        Start  89: vhdl.hardening.timing
+ 39/183 Test  #98: ipc.responsive .............................   Passed    0.13 sec
+        Start 182: launch.pidfd-cleanup
+ 40/183 Test  #67: plugin.external-c11 ........................   Passed    0.09 sec
+        Start  66: plugin.symbols-and-order
+ 41/183 Test  #89: vhdl.hardening.timing ......................   Passed    0.07 sec
+        Start 115: analyzer.cold-restart-isolation
+ 42/183 Test #182: launch.pidfd-cleanup .......................   Passed    0.07 sec
+        Start 181: launch.spawn-rollback
+ 43/183 Test #133: ipc.build-provenance .......................   Passed    0.10 sec
+        Start 180: launch.display-diagnostics
+ 44/183 Test  #66: plugin.symbols-and-order ...................   Passed    0.07 sec
+        Start  28: integration.trace-and-construction-order
+ 45/183 Test #115: analyzer.cold-restart-isolation ............   Passed    0.06 sec
+        Start 106: ipc.disconnect
+ 46/183 Test  #28: integration.trace-and-construction-order ...   Passed    0.03 sec
+        Start  30: integration.console
+ 47/183 Test #180: launch.display-diagnostics .................   Passed    0.04 sec
+        Start  29: integration.model-symbols
+ 48/183 Test #181: launch.spawn-rollback ......................   Passed    0.05 sec
+        Start  24: safety.oscillation
+ 49/183 Test  #24: safety.oscillation .........................   Passed    0.02 sec
+        Start 166: pmod.acl-fifo-modes
+ 50/183 Test #106: ipc.disconnect .............................   Passed    0.04 sec
+        Start 122: fault.worker-ipc-and-cli
+ 51/183 Test  #29: integration.model-symbols ..................   Passed    0.03 sec
+        Start 119: decoder.live-spi-i2c-capture-and-cli
+ 52/183 Test  #30: integration.console ........................   Passed    0.03 sec
+        Start  27: safety.contention
+ 53/183 Test  #27: safety.contention ..........................   Passed    0.02 sec
+        Start 158: pmod.oled-gddram-page-mode
+ 54/183 Test #119: decoder.live-spi-i2c-capture-and-cli .......   Passed    0.03 sec
+        Start  23: sensitivity.missing-async-reset
+ 55/183 Test #122: fault.worker-ipc-and-cli ...................   Passed    0.03 sec
+        Start 124: workspace.live-session-restore
+ 56/183 Test #166: pmod.acl-fifo-modes ........................   Passed    0.04 sec
+        Start  64: plugin.detect.bad-rom
+ 57/183 Test  #23: sensitivity.missing-async-reset ............   Passed    0.02 sec
+        Start  21: sensitivity.clock-skew
+ 58/183 Test #158: pmod.oled-gddram-page-mode .................   Passed    0.03 sec
+        Start  65: plugin.detect.bad-od
+ 59/183 Test  #64: plugin.detect.bad-rom ......................   Passed    0.02 sec
+        Start  25: safety.unknown-x
+ 60/183 Test #124: workspace.live-session-restore .............   Passed    0.03 sec
+        Start  22: sensitivity.pre-edge
+ 61/183 Test  #25: safety.unknown-x ...........................   Passed    0.02 sec
+        Start  20: sensitivity.one-eval
+ 62/183 Test  #21: sensitivity.clock-skew .....................   Passed    0.03 sec
+ 63/183 Test  #65: plugin.detect.bad-od .......................   Passed    0.03 sec
+ 64/183 Test  #22: sensitivity.pre-edge .......................   Passed    0.02 sec
+        Start 107: ipc.detect-broken-ownership
+        Start  26: safety.unknown-z
+        Start  99: ipc.pressure
+ 65/183 Test  #20: sensitivity.one-eval .......................   Passed    0.02 sec
+        Start 129: uart.detect-host-corrupt
+ 66/183 Test  #26: safety.unknown-z ...........................   Passed    0.02 sec
+        Start  85: vhdl.comparator-rules
+ 67/183 Test #107: ipc.detect-broken-ownership ................   Passed    0.03 sec
+        Start 101: ipc.failure-restart
+ 68/183 Test  #99: ipc.pressure ...............................   Passed    0.03 sec
+        Start 100: ipc.slow-reader
+ 69/183 Test  #85: vhdl.comparator-rules ......................   Passed    0.02 sec
+        Start 103: ipc.startup-failure
+ 70/183 Test #129: uart.detect-host-corrupt ...................   Passed    0.02 sec
+        Start 130: uart.detect-stale-control
+ 71/183 Test #101: ipc.failure-restart ........................   Passed    0.03 sec
+        Start  97: ipc.ack-pressure
+ 72/183 Test #100: ipc.slow-reader ............................   Passed    0.03 sec
+        Start 114: analyzer.pl-worker-pause-on-trigger
+ 73/183 Test #130: uart.detect-stale-control ..................   Passed    0.02 sec
+        Start 104: ipc.supervisor-exit-order
+ 74/183 Test #103: ipc.startup-failure ........................   Passed    0.03 sec
+        Start 102: ipc.fault-cleanup
+ 75/183 Test #114: analyzer.pl-worker-pause-on-trigger ........   Passed    0.02 sec
+        Start   8: semantic.pause-before-reset
+ 76/183 Test  #97: ipc.ack-pressure ...........................   Passed    0.03 sec
+        Start   7: semantic.pause
+ 77/183 Test #104: ipc.supervisor-exit-order ..................   Passed    0.02 sec
+        Start   4: semantic.feedback
+ 78/183 Test #102: ipc.fault-cleanup ..........................   Passed    0.02 sec
+        Start  16: semantic.feedback.devices-first
+ 79/183 Test   #4: semantic.feedback ..........................   Passed    0.01 sec
+        Start  94: ipc.atomic
+ 80/183 Test  #16: semantic.feedback.devices-first ............   Passed    0.01 sec
+        Start  61: plugin.timer-retirement
+ 81/183 Test   #7: semantic.pause .............................   Passed    0.02 sec
+        Start  63: plugin.timer-retirement-full
+ 82/183 Test   #8: semantic.pause-before-reset ................   Passed    0.02 sec
+        Start  62: plugin.timer-retirement-zero
+ 83/183 Test  #94: ipc.atomic .................................   Passed    0.01 sec
+        Start 163: pmod.acl-i2c-access
+ 84/183 Test  #61: plugin.timer-retirement ....................   Passed    0.01 sec
+        Start 113: analyzer.ring-wrap-and-freeze
+ 85/183 Test  #63: plugin.timer-retirement-full ...............   Passed    0.01 sec
+        Start 164: pmod.acl-kinematics-scale
+ 86/183 Test  #62: plugin.timer-retirement-zero ...............   Passed    0.01 sec
+        Start   1: semantic.logic
+ 87/183 Test   #1: semantic.logic .............................   Passed    0.00 sec
+        Start   2: semantic.resolution
+ 88/183 Test #164: pmod.acl-kinematics-scale ..................   Passed    0.01 sec
+        Start  71: plugin.demo
+ 89/183 Test   #2: semantic.resolution ........................   Passed    0.00 sec
+ 90/183 Test #113: analyzer.ring-wrap-and-freeze ..............   Passed    0.01 sec
+        Start 159: pmod.oled-gddram-horiz-vert
+        Start 157: pmod.oled-spi-commands
+ 91/183 Test #163: pmod.acl-i2c-access ........................   Passed    0.01 sec
+        Start 152: gem.platform-mmio-irq
+ 92/183 Test  #71: plugin.demo ................................   Passed    0.01 sec
+ 93/183 Test #159: pmod.oled-gddram-horiz-vert ................   Passed    0.01 sec
+ 94/183 Test #157: pmod.oled-spi-commands .....................   Passed    0.01 sec
+        Start 151: gem.tap-nonblocking-drain
+        Start  95: ipc.ownership
+        Start 162: pmod.acl-spi-mode3-devid
+ 95/183 Test #152: gem.platform-mmio-irq ......................   Passed    0.01 sec
+        Start 165: pmod.acl-tap-freefall-irq
+ 96/183 Test #151: gem.tap-nonblocking-drain ..................   Passed    0.01 sec
+        Start  38: plugin.cold
+ 97/183 Test  #95: ipc.ownership ..............................   Passed    0.00 sec
+        Start  96: ipc.malformed
+ 98/183 Test #162: pmod.acl-spi-mode3-devid ...................   Passed    0.00 sec
+        Start  41: plugin.open-drain
+ 99/183 Test #165: pmod.acl-tap-freefall-irq ..................   Passed    0.00 sec
+        Start 150: gem.tap-virtual-switch
+100/183 Test  #96: ipc.malformed ..............................   Passed    0.00 sec
+        Start  42: plugin.pause
+101/183 Test  #38: plugin.cold ................................   Passed    0.00 sec
+        Start 148: gem.tap-socketpair-fallback
+102/183 Test  #41: plugin.open-drain ..........................   Passed    0.00 sec
+        Start  50: plugin.contention
+103/183 Test #150: gem.tap-virtual-switch .....................   Passed    0.00 sec
+        Start 149: gem.tap-tx-rx-loopback
+104/183 Test  #42: plugin.pause ...............................   Passed    0.00 sec
+        Start  18: semantic.reset.devices-first
+105/183 Test #148: gem.tap-socketpair-fallback ................   Passed    0.00 sec
+        Start  33: plugin.create-failure
+106/183 Test  #50: plugin.contention ..........................   Passed    0.00 sec
+        Start  59: plugin.dynamic-timer
+107/183 Test  #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+        Start  58: plugin.postedge
+108/183 Test #149: gem.tap-tx-rx-loopback .....................   Passed    0.00 sec
+        Start   5: semantic.coincident
+109/183 Test  #33: plugin.create-failure ......................   Passed    0.00 sec
+        Start 141: gem.dma-tx-scatter-wrap
+110/183 Test  #58: plugin.postedge ............................   Passed    0.00 sec
+111/183 Test  #59: plugin.dynamic-timer .......................   Passed    0.01 sec
+112/183 Test   #5: semantic.coincident ........................   Passed    0.00 sec
+        Start  44: plugin.dispatch-failure
+        Start  52: plugin.batch
+        Start  13: semantic.fault-sticky
+113/183 Test #141: gem.dma-tx-scatter-wrap ....................   Passed    0.01 sec
+        Start  60: plugin.dynamic-zero
+114/183 Test  #44: plugin.dispatch-failure ....................   Passed    0.00 sec
+        Start 145: gem.irq-assertion-clear
+115/183 Test  #52: plugin.batch ...............................   Passed    0.00 sec
+        Start  15: semantic.invalid-control
+116/183 Test  #13: semantic.fault-sticky ......................   Passed    0.00 sec
+        Start  51: plugin.oscillate
+117/183 Test  #60: plugin.dynamic-zero ........................   Passed    0.00 sec
+        Start  31: plugin.loader
+118/183 Test #145: gem.irq-assertion-clear ....................   Passed    0.00 sec
+        Start  47: plugin.stop-failure
+119/183 Test  #15: semantic.invalid-control ...................   Passed    0.00 sec
+        Start 125: uart.transport-binary
+120/183 Test  #51: plugin.oscillate ...........................   Passed    0.00 sec
+        Start  11: semantic.open-drain
+121/183 Test  #31: plugin.loader ..............................   Passed    0.00 sec
+        Start  35: plugin.handles
+122/183 Test #125: uart.transport-binary ......................   Passed    0.00 sec
+        Start  10: semantic.reset-postedge
+123/183 Test  #47: plugin.stop-failure ........................   Passed    0.00 sec
+        Start  46: plugin.fail-start
+124/183 Test  #11: semantic.open-drain ........................   Passed    0.00 sec
+        Start 146: gem.dma-rx-multi-bd-split
+125/183 Test  #35: plugin.handles .............................   Passed    0.00 sec
+        Start  37: plugin.owner-thread
+126/183 Test  #10: semantic.reset-postedge ....................   Passed    0.00 sec
+        Start  14: semantic.owner-thread
+127/183 Test  #46: plugin.fail-start ..........................   Passed    0.00 sec
+        Start 147: gem.dma-tx-inflight-abort
+128/183 Test #146: gem.dma-rx-multi-bd-split ..................   Passed    0.00 sec
+        Start 143: gem.dma-rx-buffna-drop
+129/183 Test  #37: plugin.owner-thread ........................   Passed    0.00 sec
+        Start  57: plugin.timers
+130/183 Test  #14: semantic.owner-thread ......................   Passed    0.00 sec
+        Start  19: semantic.open-drain.devices-first
+131/183 Test #143: gem.dma-rx-buffna-drop .....................   Passed    0.00 sec
+        Start  53: plugin.reads
+132/183 Test #147: gem.dma-tx-inflight-abort ..................   Passed    0.00 sec
+        Start  56: plugin.publication-limit
+133/183 Test  #57: plugin.timers ..............................   Passed    0.00 sec
+        Start  32: plugin.negotiation
+134/183 Test  #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+        Start  49: plugin.released
+135/183 Test  #53: plugin.reads ...............................   Passed    0.00 sec
+        Start  45: plugin.fail-reset
+136/183 Test  #56: plugin.publication-limit ...................   Passed    0.00 sec
+        Start  48: plugin.unknown
+137/183 Test  #32: plugin.negotiation .........................   Passed    0.00 sec
+        Start 140: gem.dma-tx-single
+138/183 Test  #45: plugin.fail-reset ..........................   Passed    0.00 sec
+139/183 Test  #49: plugin.released ............................   Passed    0.00 sec
+        Start  17: semantic.coincident.devices-first
+        Start 144: gem.dma-ddr-oob-hresp
+140/183 Test  #48: plugin.unknown .............................   Passed    0.00 sec
+        Start  54: plugin.capacity
+141/183 Test #140: gem.dma-tx-single ..........................   Passed    0.00 sec
+        Start  34: plugin.rollback
+142/183 Test #144: gem.dma-ddr-oob-hresp ......................   Passed    0.00 sec
+        Start 126: uart.transport-capacity
+143/183 Test  #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+        Start  36: plugin.owner
+144/183 Test  #54: plugin.capacity ............................   Passed    0.00 sec
+        Start 136: gem.regs-w1c-status
+145/183 Test  #34: plugin.rollback ............................   Passed    0.00 sec
+146/183 Test  #36: plugin.owner ...............................   Passed    0.00 sec
+147/183 Test #126: uart.transport-capacity ....................   Passed    0.00 sec
+        Start   6: semantic.endpoint
+        Start  12: semantic.quiet
+        Start 142: gem.dma-rx-single-flags
+148/183 Test #136: gem.regs-w1c-status ........................   Passed    0.00 sec
+        Start  43: plugin.stale-events
+149/183 Test   #6: semantic.endpoint ..........................   Passed    0.00 sec
+        Start   9: semantic.reset
+150/183 Test  #12: semantic.quiet .............................   Passed    0.00 sec
+        Start  55: plugin.timer-limit
+151/183 Test  #43: plugin.stale-events ........................   Passed    0.00 sec
+        Start 135: gem.regs-ier-idr-imr
+152/183 Test #142: gem.dma-rx-single-flags ....................   Passed    0.00 sec
+        Start 123: workspace.json-roundtrip-and-atomic-save
+153/183 Test   #9: semantic.reset .............................   Passed    0.00 sec
+        Start 139: gem.regs-invalid-access
+154/183 Test  #55: plugin.timer-limit .........................   Passed    0.00 sec
+        Start 137: gem.mdio-phy-id
+155/183 Test #135: gem.regs-ier-idr-imr .......................   Passed    0.00 sec
+        Start 134: gem.regs-reset-rw
+156/183 Test #123: workspace.json-roundtrip-and-atomic-save ...   Passed    0.00 sec
+        Start 138: gem.mdio-autoneg-link
+157/183 Test #139: gem.regs-invalid-access ....................   Passed    0.00 sec
+        Start   3: semantic.handles
+158/183 Test #137: gem.mdio-phy-id ............................   Passed    0.00 sec
+        Start 110: analyzer.canonical-ordering
+159/183 Test #134: gem.regs-reset-rw ..........................   Passed    0.00 sec
+        Start 111: analyzer.four-state-triggers
+160/183 Test #138: gem.mdio-autoneg-link ......................   Passed    0.00 sec
+        Start 120: fault.four-state-pin-overrides
+161/183 Test   #3: semantic.handles ...........................   Passed    0.00 sec
+        Start  69: plugin.abi-c11
+162/183 Test #110: analyzer.canonical-ordering ................   Passed    0.00 sec
+        Start 131: bench.input-backpressure
+163/183 Test #111: analyzer.four-state-triggers ...............   Passed    0.00 sec
+164/183 Test #120: fault.four-state-pin-overrides .............   Passed    0.00 sec
+165/183 Test  #69: plugin.abi-c11 .............................   Passed    0.00 sec
+        Start 116: decoder.spi-mode0-and-xz-hazards
+        Start 128: uart.transport-display
+        Start 127: uart.transport-lifecycle
+166/183 Test #131: bench.input-backpressure ...................   Passed    0.00 sec
+        Start 121: fault.protocol-decoder-hazards
+167/183 Test #116: decoder.spi-mode0-and-xz-hazards ...........   Passed    0.00 sec
+        Start 117: decoder.i2c-transactions-and-contention
+168/183 Test #127: uart.transport-lifecycle ...................   Passed    0.00 sec
+169/183 Test #128: uart.transport-display .....................   Passed    0.00 sec
+        Start 112: analyzer.qualified-protocol
+        Start 118: decoder.uart-8n1-and-framing-errors
+170/183 Test #121: fault.protocol-decoder-hazards .............   Passed    0.00 sec
+171/183 Test #117: decoder.i2c-transactions-and-contention ....   Passed    0.00 sec
+        Start 156: pmod.mux-analyzer-capture
+        Start 153: pmod.mux-net-mapping
+172/183 Test #112: analyzer.qualified-protocol ................   Passed    0.00 sec
+173/183 Test #118: decoder.uart-8n1-and-framing-errors ........   Passed    0.00 sec
+        Start 160: pmod.oled-power-sequence
+        Start 154: pmod.mux-four-state-resolution
+174/183 Test #156: pmod.mux-analyzer-capture ..................   Passed    0.00 sec
+        Start 132: bench.waveform-pyramid
+175/183 Test #153: pmod.mux-net-mapping .......................   Passed    0.00 sec
+        Start  70: plugin.abi-cxx20
+176/183 Test #154: pmod.mux-four-state-resolution .............   Passed    0.00 sec
+177/183 Test #160: pmod.oled-power-sequence ...................   Passed    0.00 sec
+178/183 Test #132: bench.waveform-pyramid .....................   Passed    0.00 sec
+        Start 167: bench.pmod-widgets
+        Start 161: pmod.oled-plugin-abi-isolation
+        Start 155: pmod.mux-fault-injection
+179/183 Test  #70: plugin.abi-cxx20 ...........................   Passed    0.00 sec
+        Start 168: phase4.source-integrity
+180/183 Test #167: bench.pmod-widgets .........................   Passed    0.00 sec
+181/183 Test #161: pmod.oled-plugin-abi-isolation .............   Passed    0.00 sec
+182/183 Test #155: pmod.mux-fault-injection ...................   Passed    0.00 sec
+183/183 Test #168: phase4.source-integrity ....................   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 183
+
+Total Test time (real) =   6.59 sec
