@@ -212,10 +212,10 @@ void test_oled_spi_commands(const std::filesystem::path& plugin_path) {
     h.send_cmd(0xAEu);          // Display OFF
     h.send_cmd(0xD5u, 0x80u);   // Clock divide
     h.send_cmd(0xA8u, 0x1Fu);   // Multiplex ratio 32
-    h.send_cmd(0xD3u, 0x00u);   // Display offset
-    h.send_cmd(0x40u);          // Start line 0
+    h.send_cmd(0xD3u, 0x02u);   // Display offset = 2
+    h.send_cmd(0x41u);          // Start line = 1
     h.send_cmd(0x8Du, 0x14u);   // Charge pump ON
-    h.send_cmd(0xA1u);          // Segment remap
+    h.send_cmd(0xA1u);          // Segment remap (logical col 0 -> physical col 127)
     h.send_cmd(0xC8u);          // COM scan dec
     h.send_cmd(0xDAu, 0x02u);   // COM pins
     h.send_cmd(0x81u, 0xCFu);   // Contrast = 0xCF
@@ -226,7 +226,7 @@ void test_oled_spi_commands(const std::filesystem::path& plugin_path) {
     h.send_cmd(0xA5u);          // Entire display ON
     h.send_cmd(0xAFu);          // Display ON
 
-    // Write marker byte to GDDRAM page 0 col 0
+    // Write marker byte to GDDRAM logical page 0 col 0 under 0xA1 segment remap
     h.send_cmd(0xB0u);
     h.send_cmd(0x00u);
     h.send_cmd(0x10u);
@@ -240,8 +240,27 @@ void test_oled_spi_commands(const std::filesystem::path& plugin_path) {
         check(st.contrast == 0xCFu, "contrast == 0xCF after 0x81 0xCF");
         check(st.inverted == 1u, "inverted == 1 after 0xA7");
         check(st.entire_on == 1u, "entire_on == 1 after 0xA5");
+        check(st.start_line == 1u, "start_line == 1 after 0x41");
+        check(st.com_scan_desc == 1u, "com_scan_desc == 1 after 0xC8");
+        check(st.display_offset == 2u, "display_offset == 2 after 0xD3 0x02");
+        check(st.seg_remap == 1u, "seg_remap == 1 after 0xA1");
         check(st.frame_seq > 0u, "frame_seq incremented on visual commands");
-        check(st.gddram[0] == 0xA5u, "GDDRAM[0] == 0xA5");
+        check(st.gddram[127] == 0xA5u, "0xA1 segment remap writes logical col 0 to GDDRAM[127]");
+        check(st.gddram[0] == 0x00u, "GDDRAM[0] untouched when 0xA1 remaps col 0 to col 127");
+        seq_before_res = st.frame_seq;
+    }
+
+    // Switching back to 0xA0 does not retroactively remap existing GDDRAM bytes
+    h.send_cmd(0xA0u);
+    h.send_cmd(0xB0u);
+    h.send_cmd(0x00u);
+    h.send_cmd(0x10u);
+    h.send_data(0x3Cu);
+    {
+        const auto st = h.read_state();
+        check(st.seg_remap == 0u, "seg_remap == 0 after 0xA0");
+        check(st.gddram[127] == 0xA5u, "existing GDDRAM[127] preserved after 0xA0");
+        check(st.gddram[0] == 0x3Cu, "0xA0 writes logical col 0 to GDDRAM[0]");
         seq_before_res = st.frame_seq;
     }
 
@@ -254,10 +273,14 @@ void test_oled_spi_commands(const std::filesystem::path& plugin_path) {
         check(st.entire_on == 0u, "RES# resets entire_on == 0");
         check(st.contrast == 0x7Fu, "RES# resets contrast == 0x7F");
         check(st.charge_pump == 0u, "RES# resets charge_pump == 0");
+        check(st.start_line == 0u, "RES# resets start_line == 0");
+        check(st.com_scan_desc == 0u, "RES# resets com_scan_desc == 0");
+        check(st.display_offset == 0u, "RES# resets display_offset == 0");
+        check(st.seg_remap == 0u, "RES# resets seg_remap == 0");
         check(st.addr_mode == 2u, "RES# resets addr_mode == 2");
         check(st.page == 0u && st.col == 0u, "RES# resets page/col to 0");
         check(st.frame_seq > seq_before_res, "RES# increments frame_seq when visual state changes");
-        check(st.gddram[0] == 0xA5u, "RES# preserves GDDRAM contents");
+        check(st.gddram[0] == 0x3Cu && st.gddram[127] == 0xA5u, "RES# preserves GDDRAM contents");
         check(st.power_seq_faults == 0u && st.fault_count == 0u, "still zero power faults");
     }
 }

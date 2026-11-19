@@ -81,6 +81,30 @@ void test_oled_gddram_and_gating() {
     require(!m.pixel_active(0u, 0u), "entire_on + inverted yields dark");
     m.entire_on = false;
     m.inverted = false;
+
+    // Row scan mapping: start_line = 1 maps RAM row 1 to display y = 0.
+    m.gddram.fill(0u);
+    m.set_pixel(10u, 1u, true);  // RAM row 1 at x=10
+    m.set_pixel(20u, 31u, true); // RAM row 31 at x=20
+    m.start_line = 1u;
+    m.com_scan_desc = 0u;
+    m.display_offset = 0u;
+    require(m.pixel_active(10u, 0u), "start_line=1 maps RAM row 1 to display y=0");
+    require(!m.pixel_active(10u, 1u), "start_line=1 shifts RAM row 1 off display y=1");
+    require(m.pixel_active(20u, 30u), "start_line=1 maps RAM row 31 to display y=30");
+
+    // COM scan direction: com_scan_desc = 1 mirrors rows vertically.
+    m.start_line = 0u;
+    m.com_scan_desc = 1u;
+    require(m.pixel_active(20u, 0u), "com_scan_desc=1 maps RAM row 31 to display y=0");
+    require(!m.pixel_active(20u, 31u), "com_scan_desc=1 moves RAM row 31 off display y=31");
+    require(m.pixel_active(10u, 30u), "com_scan_desc=1 maps RAM row 1 to display y=30");
+
+    // Display offset: display_offset = 2 shifts RAM row 1 down to display y = 3.
+    m.com_scan_desc = 0u;
+    m.display_offset = 2u;
+    require(m.pixel_active(10u, 3u), "display_offset=2 shifts RAM row 1 to display y=3");
+    m.display_offset = 0u;
 }
 
 void test_oled_phosphor_decay() {
@@ -141,15 +165,26 @@ void test_oled_apply_state_and_demo() {
     st.vbat_on = 1u;
     st.power_seq_faults = VZLAB_OLED_FAULT_VBAT_BEFORE_VDD;
     st.fault_count = 3u;
+    st.start_line = 2u;
+    st.com_scan_desc = 1u;
+    st.display_offset = 4u;
+    st.seg_remap = 1u;
     st.frame_seq = 42u;
     st.gddram[128u + 33u] = 0x55u;
 
     m.apply_state(st);
     require(m.display_on && m.vdd_on && m.vbat_on && !m.inverted && !m.entire_on, "apply_state flags");
     require(m.contrast == 0xA5u, "apply_state contrast");
+    require(m.start_line == 2u && m.com_scan_desc == 1u &&
+            m.display_offset == 4u && m.seg_remap == 1u,
+            "apply_state scan mapping fields");
     require(m.power_seq_faults == VZLAB_OLED_FAULT_VBAT_BEFORE_VDD, "apply_state power_seq_faults");
     require(m.fault_count == 3u, "apply_state fault_count");
     require(m.frame_seq == 42u, "apply_state frame_seq");
+    // Reset scan mapping to defaults before checking direct GDDRAM row coordinates
+    m.start_line = 0u;
+    m.com_scan_desc = 0u;
+    m.display_offset = 0u;
     require(m.pixel_active(33u, 8u), "apply_state gddram bit 0 set");
     require(!m.pixel_active(33u, 9u), "apply_state gddram bit 1 clear");
     require(m.pixel_active(33u, 10u), "apply_state gddram bit 2 set");

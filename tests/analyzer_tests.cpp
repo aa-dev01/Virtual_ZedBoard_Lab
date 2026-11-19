@@ -414,6 +414,54 @@ void test_ring_wrap_and_freeze() {
         }
     }
     check(trig_found, "trigger hit event flagged in ring");
+
+    // 3. Masked-out net transitions during triggered state must NOT consume post_trigger_limit
+    analyzer.configure_control(AnalyzerSubop::clear);
+    TriggerConfig masked_cfg{};
+    masked_cfg.kind = TriggerKind::rising_edge;
+    masked_cfg.net_id = 1;
+    masked_cfg.mask = 1;
+    masked_cfg.post_trigger_limit = 2;
+    masked_cfg.channel_mask = (1ULL << 0) | (1ULL << 1); // net 2 is masked out
+    analyzer.configure_trigger(masked_cfg);
+
+    analyzer.ingest_batch({{30000, 0, 1, Logic::known(0)}});
+    analyzer.ingest_batch({{30010, 0, 1, Logic::known(1)}});
+    st = latest_analyzer_status(r);
+    check(st.trigger_hit == 1 && st.state == AnalyzerState::triggered, "masked test triggered");
+
+    // 5 transitions on masked-out net 2 must not consume post_trigger_limit
+    for (size_t i = 0; i < 5; ++i) {
+        analyzer.ingest_batch({{30020 + i * 10, 0, 2, Logic::known(i & 1)}});
+    }
+    st = latest_analyzer_status(r);
+    check(st.state == AnalyzerState::triggered,
+          "masked-out events must not transition triggered -> captured");
+
+    // 1st selected post-trigger event on net 0 -> still triggered (1 remaining)
+    analyzer.ingest_batch({{30100, 0, 0, Logic::known(1)}});
+    st = latest_analyzer_status(r);
+    check(st.state == AnalyzerState::triggered,
+          "still triggered after 1 of 2 selected post-trigger events");
+
+    // Another masked-out net 2 event -> still triggered
+    analyzer.ingest_batch({{30110, 0, 2, Logic::known(0)}});
+    st = latest_analyzer_status(r);
+    check(st.state == AnalyzerState::triggered,
+          "masked-out event between selected events must not consume post_trigger_limit");
+
+    // 2nd selected post-trigger event on net 0 -> now captured
+    analyzer.ingest_batch({{30120, 0, 0, Logic::known(0)}});
+    st = latest_analyzer_status(r);
+    check(st.state == AnalyzerState::captured,
+          "captured after 2 selected post-trigger events");
+
+    read_events.clear();
+    count = read_analyzer_events(r, read_events, 100);
+    check(count == 4, "exact 4 selected events recorded (pre-trigger 1=0, hit 1=1, 2 post on net 0)");
+    for (const auto& ev : read_events) {
+        check(ev.net_id != 2, "masked-out net 2 never recorded");
+    }
 }
 
 void test_pl_worker_pause_on_trigger(const std::filesystem::path& build) {

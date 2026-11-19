@@ -31,6 +31,10 @@ struct OledCanvasModel {
     bool vdd_on{false};
     bool vbat_on{false};
     uint8_t contrast{0x7Fu};
+    uint8_t start_line{0u};
+    uint8_t com_scan_desc{0u};
+    uint8_t display_offset{0u};
+    uint8_t seg_remap{0u};
     uint32_t power_seq_faults{0u};
     uint32_t fault_count{0u};
     uint64_t frame_seq{0u};
@@ -43,8 +47,12 @@ struct OledCanvasModel {
         if (!display_on || !vdd_on || !vbat_on) {
             return false;
         }
-        const uint8_t col_byte = gddram[(y / 8u) * kWidth + x];
-        const bool bit = entire_on || (((col_byte >> (y & 7u)) & 1u) != 0u);
+        const unsigned row = com_scan_desc ? (kHeight - 1u - y) : y;
+        const unsigned ram_row =
+            (row + (static_cast<unsigned>(start_line) & 31u) +
+             (kHeight - (static_cast<unsigned>(display_offset) & 31u))) & 31u;
+        const uint8_t col_byte = gddram[(ram_row / 8u) * kWidth + x];
+        const bool bit = entire_on || (((col_byte >> (ram_row & 7u)) & 1u) != 0u);
         return inverted ? !bit : bit;
     }
 
@@ -74,6 +82,10 @@ struct OledCanvasModel {
         vdd_on = st.vdd_on != 0u;
         vbat_on = st.vbat_on != 0u;
         contrast = static_cast<uint8_t>(st.contrast & 0xFFu);
+        start_line = st.start_line;
+        com_scan_desc = st.com_scan_desc;
+        display_offset = st.display_offset;
+        seg_remap = st.seg_remap;
         power_seq_faults = st.power_seq_faults;
         fault_count = st.fault_count;
         frame_seq = st.frame_seq;
@@ -106,6 +118,10 @@ struct OledCanvasModel {
         inverted = false;
         entire_on = false;
         contrast = 0xDFu;
+        start_line = 0u;
+        com_scan_desc = 0u;
+        display_offset = 0u;
+        seg_remap = 0u;
 
         // Crisp 128x32 border.
         for (unsigned x = 0u; x < kWidth; ++x) {

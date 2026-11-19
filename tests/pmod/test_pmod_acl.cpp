@@ -175,6 +175,45 @@ public:
         return std::vector<uint8_t>(rx.begin() + 1, rx.end());
     }
 
+    template <typename Fn>
+    std::vector<uint8_t> spi_read_burst_with_hook(
+        uint8_t start_addr, std::size_t count, std::size_t hook_after_data_bytes, Fn&& hook) {
+        check(bus_mode_ == BusMode::spi, "spi_read_burst_with_hook requires SPI harness");
+        std::vector<uint8_t> tx(1u + count, 0x00u);
+        tx[0] = static_cast<uint8_t>(0xC0u | (start_addr & 0x3Fu));
+        std::vector<uint8_t> rx;
+        rx.reserve(count);
+
+        mux_.drive(PmodHeader::JB, 4, d_scl_sclk_, kDriver_, Logic::known(1u));
+        mux_.drive(PmodHeader::JB, 1, d_cs_, kDriver_, Logic::known(0u));
+        step();
+
+        for (std::size_t idx = 0; idx < tx.size(); ++idx) {
+            uint8_t in_byte = 0u;
+            for (int bit = 7; bit >= 0; --bit) {
+                const uint64_t mosi_bit = (tx[idx] >> bit) & 1u;
+                mux_.drive(PmodHeader::JB, 4, d_scl_sclk_, kDriver_, Logic::known(0u));
+                mux_.drive(PmodHeader::JB, 3, d_sda_sdi_, kDriver_, Logic::known(mosi_bit));
+                step();
+                mux_.drive(PmodHeader::JB, 4, d_scl_sclk_, kDriver_, Logic::known(1u));
+                step();
+                const Logic miso = mux_.read(PmodHeader::JB, 2);
+                check(miso.x == 0u && miso.z == 0u, "SPI MISO must be known 0/1 on rising SCLK");
+                in_byte = static_cast<uint8_t>((in_byte << 1u) | (miso.bits & 1u));
+            }
+            if (idx >= 1u) {
+                rx.push_back(in_byte);
+                if (idx == hook_after_data_bytes) {
+                    hook();
+                }
+            }
+        }
+
+        mux_.drive(PmodHeader::JB, 1, d_cs_, kDriver_, Logic::known(1u));
+        step();
+        return rx;
+    }
+
     /* I2C 7-bit Open-Drain helpers */
     void i2c_sda_low() { mux_.drive(PmodHeader::JB, 3, d_sda_sdi_, kDriver_, Logic::known(0u)); step(); }
     void i2c_sda_rel() { mux_.drive(PmodHeader::JB, 3, d_sda_sdi_, kDriver_, Logic::released()); step(); }
@@ -593,6 +632,21 @@ void test_acl_i2c_access(const std::filesystem::path& plugin_path) {
           decode_le16(buf[4], buf[5]) == 128,
           "I2C 0x1D DATAX0..DATAZ1 == (-128, 192, 128)");
 
+    /* Short 1-byte I2C DATAX0 reads advance FIFO entries on NACK/STOP */
+    check(h.i2c_write_reg(0x1Du, 0x38u, 0x50u), "I2C enable FIFO mode");
+    kin.ax_g = 11.0 / 256.0;
+    kin.ay_g = 0.0;
+    kin.az_g = 1.0;
+    h.set_kinematics(kin);
+    h.step_sample(0.01);
+    kin.ax_g = 22.0 / 256.0;
+    h.set_kinematics(kin);
+    h.step_sample(0.01);
+    check(h.i2c_read_regs(0x1Du, 0x32u, buf, 1u) && buf[0] == 11u, "I2C short DATAX0 #1 == 11");
+    check(h.i2c_read_regs(0x1Du, 0x39u, buf, 1u) && (buf[0] & 0x3Fu) == 1u, "I2C short read #1 pops FIFO");
+    check(h.i2c_read_regs(0x1Du, 0x32u, buf, 1u) && buf[0] == 22u, "I2C short DATAX0 #2 == 22");
+    check(h.i2c_read_regs(0x1Du, 0x39u, buf, 1u) && (buf[0] & 0x3Fu) == 0u, "I2C short read #2 pops FIFO");
+
     for (uint8_t pin : {uint8_t{1}, uint8_t{2}, uint8_t{3}, uint8_t{4}}) {
         check(h.contention(pin) == 0u, "zero I2C contention on JB pin " + std::to_string(pin));
     }
@@ -831,6 +885,61 @@ void test_acl_fifo_modes(const std::filesystem::path& plugin_path) {
               "Stream drain sample mismatch at expected " + std::to_string(expected));
     }
     check((h.spi_read_reg(0x39u) & 0x3Fu) == 0u, "Stream FIFO_STATUS drained back to 0");
+
+    /* 3. Regression (a): Trigger mode pre-trigger limit=2 retains latest 2 samples (B then C) */
+    h.spi_write_reg(0x2Eu, 0x00u); /* disable all IRQs so trigger pin stays low */
+    h.spi_write_reg(0x38u, 0xC2u); /* Trigger mode (3), pre-trigger limit = 2 */
+    push_tagged_sample(10);        /* A */
+    push_tagged_sample(20);        /* B */
+    push_tagged_sample(30);        /* C -> ring drops A, retains B then C */
+    check((h.spi_read_reg(0x39u) & 0x3Fu) == 2u, "Trigger pre-trigger retains exactly 2 entries");
+    {
+        const auto b1 = h.spi_read_burst(0x32u, 6u);
+        const auto b2 = h.spi_read_burst(0x32u, 6u);
+        check(decode_le16(b1[0], b1[1]) == 20 && decode_le16(b1[2], b1[3]) == -20,
+              "Trigger pre-trigger first entry is B (20)");
+        check(decode_le16(b2[0], b2[1]) == 30 && decode_le16(b2[2], b2[3]) == -30,
+              "Trigger pre-trigger second entry is C (30)");
+        check((h.spi_read_reg(0x39u) & 0x3Fu) == 0u, "Trigger FIFO drained to 0");
+    }
+
+    /* 4. Regression (b): Two separate short DATAX0-only reads advance FIFO entries */
+    h.spi_write_reg(0x38u, 0x50u); /* FIFO mode, watermark = 16 */
+    push_tagged_sample(11);
+    push_tagged_sample(22);
+    check((h.spi_read_reg(0x39u) & 0x3Fu) == 2u, "FIFO has 2 entries before short reads");
+    {
+        const uint8_t x0_first = h.spi_read_reg(0x32u);
+        check(x0_first == 11u, "first short DATAX0 read returns 11");
+        check((h.spi_read_reg(0x39u) & 0x3Fu) == 1u, "first short DATAX0 read pops entry 1");
+
+        const uint8_t x0_second = h.spi_read_reg(0x32u);
+        check(x0_second == 22u, "second short DATAX0 read returns 22");
+        check((h.spi_read_reg(0x39u) & 0x3Fu) == 0u, "second short DATAX0 read pops entry 2");
+    }
+
+    /* 5. Regression (c): Stream-mode overwrite during active burst does NOT consume newer head */
+    h.spi_write_reg(0x38u, 0x90u); /* Stream mode, watermark = 16 */
+    for (int i = 1; i <= 32; ++i) {
+        push_tagged_sample(i);
+    }
+    check((h.spi_read_reg(0x39u) & 0x3Fu) == 32u, "Stream FIFO full at 32 before mid-burst overwrite");
+    {
+        const auto mid_burst = h.spi_read_burst_with_hook(0x32u, 6u, 2u, [&]() {
+            push_tagged_sample(33); /* overwrites head (1) -> new head is 2 */
+        });
+        check(decode_le16(mid_burst[0], mid_burst[1]) == 1 &&
+              decode_le16(mid_burst[2], mid_burst[3]) == -1 &&
+              decode_le16(mid_burst[4], mid_burst[5]) == 256,
+              "active burst remains coherent with original head sample 1");
+        check((h.spi_read_reg(0x39u) & 0x3Fu) == 32u,
+              "Stream overwrite during burst must not pop newer head (count stays 32)");
+
+        const auto next_burst = h.spi_read_burst(0x32u, 6u);
+        check(decode_le16(next_burst[0], next_burst[1]) == 2 &&
+              decode_le16(next_burst[2], next_burst[3]) == -2,
+              "next burst reads newer head sample 2 (not skipped)");
+    }
 }
 
 } // namespace

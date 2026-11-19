@@ -36,7 +36,10 @@ typedef struct vzlab_pmod_oled_state_v1 {
     uint32_t charge_pump;
     uint32_t power_seq_faults;
     uint32_t fault_count;
-    uint32_t reserved;
+    uint8_t start_line;
+    uint8_t com_scan_desc;
+    uint8_t display_offset;
+    uint8_t seg_remap;
     uint64_t frame_seq;
     uint8_t gddram[VZLAB_OLED_GDDRAM_BYTES];
 } vzlab_pmod_oled_state_v1;

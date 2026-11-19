@@ -58,10 +58,15 @@ enum {
     I2C_MASTER_ACK
 };
 
+enum {
+    ACL_FIFO_CAP = 32u
+};
+
 typedef struct acl_sample {
     int16_t x;
     int16_t y;
     int16_t z;
+    uint64_t seq;
 } acl_sample;
 
 typedef struct acl_device {
@@ -113,17 +118,20 @@ typedef struct acl_device {
     uint8_t int2_level;
 
     /* 32-level FIFO and coherent read snapshot */
-    acl_sample fifo[32];
+    acl_sample fifo[ACL_FIFO_CAP];
     uint32_t fifo_head;
     uint32_t fifo_count;
     uint8_t fifo_triggered;
+    uint64_t next_sample_seq;
     int16_t raw_x;
     int16_t raw_y;
     int16_t raw_z;
-    int16_t snap_x;
-    int16_t snap_y;
-    int16_t snap_z;
-    uint8_t snap_valid;
+    int16_t read_latch_x;
+    int16_t read_latch_y;
+    int16_t read_latch_z;
+    unsigned data_read_active;
+    unsigned data_read_from_fifo;
+    uint64_t read_latch_seq;
 
     /* Kinematic engine state */
     vzlab_pmod_acl_kinematics_v1 kin;
@@ -333,13 +341,16 @@ static void reset_device_regs(acl_device* s) {
     s->fifo_head = 0u;
     s->fifo_count = 0u;
     s->fifo_triggered = 0u;
+    s->next_sample_seq = 1u;
     s->raw_x = 0;
     s->raw_y = 0;
     s->raw_z = 0;
-    s->snap_x = 0;
-    s->snap_y = 0;
-    s->snap_z = 0;
-    s->snap_valid = 0u;
+    s->read_latch_x = 0;
+    s->read_latch_y = 0;
+    s->read_latch_z = 0;
+    s->data_read_active = 0u;
+    s->data_read_from_fifo = 0u;
+    s->read_latch_seq = 0u;
 
     s->sample_count = 0u;
     s->ff_accum_s = 0.0;
@@ -605,6 +616,7 @@ static void produce_sample(acl_device* s, double dt_s) {
     sample.x = quantize_axis(s, ax, s->ofsx);
     sample.y = quantize_axis(s, ay, s->ofsy);
     sample.z = quantize_axis(s, az, s->ofsz);
+    sample.seq = s->next_sample_seq++;
 
     evaluate_detectors(s, ax, ay, az, dt_s);
 
@@ -665,14 +677,15 @@ static void produce_sample(acl_device* s, double dt_s) {
             s->fifo_triggered = 1u;
         }
         if (s->fifo_triggered == 0u) {
-            uint32_t cap = (samples > 0u) ? (uint32_t)samples : 32u;
+            uint32_t cap = (samples > 0u) ? (uint32_t)samples : ACL_FIFO_CAP;
             if (s->fifo_count < cap) {
-                uint32_t tail = (s->fifo_head + s->fifo_count) & 31u;
+                const uint32_t tail = (s->fifo_head + s->fifo_count) % ACL_FIFO_CAP;
                 s->fifo[tail] = sample;
                 s->fifo_count += 1u;
             } else {
-                s->fifo[s->fifo_head] = sample;
-                s->fifo_head = (s->fifo_head + 1u) & 31u;
+                const uint32_t tail = (s->fifo_head + s->fifo_count) % ACL_FIFO_CAP;
+                s->fifo[tail] = sample;
+                s->fifo_head = (s->fifo_head + 1u) % ACL_FIFO_CAP;
             }
             s->raw_x = s->fifo[s->fifo_head].x;
             s->raw_y = s->fifo[s->fifo_head].y;
@@ -696,20 +709,55 @@ static void produce_sample(acl_device* s, double dt_s) {
     refresh_live_int_bits(s);
 }
 
-static void snapshot_head_sample(acl_device* s) {
-    if (s->fifo_count > 0u) {
-        s->snap_x = s->fifo[s->fifo_head].x;
-        s->snap_y = s->fifo[s->fifo_head].y;
-        s->snap_z = s->fifo[s->fifo_head].z;
-    } else {
-        s->snap_x = s->raw_x;
-        s->snap_y = s->raw_y;
-        s->snap_z = s->raw_z;
+static void latch_head_sample_if_needed(acl_device* s) {
+    uint8_t mode;
+    if (s->data_read_active != 0u) {
+        return;
     }
-    s->snap_valid = 1u;
+    mode = (uint8_t)((s->fifo_ctl >> 6u) & 0x03u);
+    if (s->fifo_count > 0u) {
+        s->read_latch_x = s->fifo[s->fifo_head].x;
+        s->read_latch_y = s->fifo[s->fifo_head].y;
+        s->read_latch_z = s->fifo[s->fifo_head].z;
+        s->read_latch_seq = s->fifo[s->fifo_head].seq;
+        s->data_read_from_fifo = (mode != 0u) ? 1u : 0u;
+    } else {
+        s->read_latch_x = s->raw_x;
+        s->read_latch_y = s->raw_y;
+        s->read_latch_z = s->raw_z;
+        s->read_latch_seq = 0u;
+        s->data_read_from_fifo = 0u;
+    }
+    s->data_read_active = 1u;
 }
 
-static uint8_t read_reg(acl_device* s, uint8_t addr) {
+static void commit_data_read_pop(acl_device* s) {
+    uint8_t mode;
+    if (s->data_read_active == 0u) {
+        return;
+    }
+    mode = (uint8_t)((s->fifo_ctl >> 6u) & 0x03u);
+    if (s->data_read_from_fifo != 0u && mode != 0u && s->fifo_count > 0u &&
+        s->fifo[s->fifo_head].seq == s->read_latch_seq) {
+        s->fifo_head = (s->fifo_head + 1u) % ACL_FIFO_CAP;
+        s->fifo_count -= 1u;
+        if (s->fifo_count > 0u) {
+            s->raw_x = s->fifo[s->fifo_head].x;
+            s->raw_y = s->fifo[s->fifo_head].y;
+            s->raw_z = s->fifo[s->fifo_head].z;
+        }
+        refresh_live_int_bits(s);
+    } else if (s->data_read_from_fifo == 0u && mode == 0u && s->fifo_count > 0u &&
+               s->read_latch_seq != 0u && s->fifo[s->fifo_head].seq == s->read_latch_seq) {
+        s->fifo_count = 0u;
+        refresh_live_int_bits(s);
+    }
+    s->data_read_active = 0u;
+    s->data_read_from_fifo = 0u;
+    s->read_latch_seq = 0u;
+}
+
+static uint8_t read_reg_byte(acl_device* s, uint8_t addr) {
     switch (addr & 0x3Fu) {
         case ACL_REG_DEVID:          return 0xE5u;
         case ACL_REG_THRESH_TAP:     return s->thresh_tap;
@@ -741,42 +789,23 @@ static uint8_t read_reg(acl_device* s, uint8_t addr) {
         }
         case ACL_REG_DATA_FORMAT:    return s->data_format;
         case ACL_REG_DATAX0:
-            snapshot_head_sample(s);
-            return (uint8_t)((uint16_t)s->snap_x & 0xFFu);
+            latch_head_sample_if_needed(s);
+            return (uint8_t)((uint16_t)s->read_latch_x & 0xFFu);
         case ACL_REG_DATAX1:
-            if (s->snap_valid == 0u) snapshot_head_sample(s);
-            return (uint8_t)(((uint16_t)s->snap_x >> 8u) & 0xFFu);
+            latch_head_sample_if_needed(s);
+            return (uint8_t)(((uint16_t)s->read_latch_x >> 8u) & 0xFFu);
         case ACL_REG_DATAY0:
-            if (s->snap_valid == 0u) snapshot_head_sample(s);
-            return (uint8_t)((uint16_t)s->snap_y & 0xFFu);
+            latch_head_sample_if_needed(s);
+            return (uint8_t)((uint16_t)s->read_latch_y & 0xFFu);
         case ACL_REG_DATAY1:
-            if (s->snap_valid == 0u) snapshot_head_sample(s);
-            return (uint8_t)(((uint16_t)s->snap_y >> 8u) & 0xFFu);
+            latch_head_sample_if_needed(s);
+            return (uint8_t)(((uint16_t)s->read_latch_y >> 8u) & 0xFFu);
         case ACL_REG_DATAZ0:
-            if (s->snap_valid == 0u) snapshot_head_sample(s);
-            return (uint8_t)((uint16_t)s->snap_z & 0xFFu);
-        case ACL_REG_DATAZ1: {
-            uint8_t hi;
-            if (s->snap_valid == 0u) snapshot_head_sample(s);
-            hi = (uint8_t)(((uint16_t)s->snap_z >> 8u) & 0xFFu);
-            s->snap_valid = 0u;
-            if (s->fifo_count > 0u) {
-                uint8_t mode = (uint8_t)((s->fifo_ctl >> 6u) & 0x03u);
-                if (mode == 0u) {
-                    s->fifo_count = 0u;
-                } else {
-                    s->fifo_head = (s->fifo_head + 1u) & 31u;
-                    s->fifo_count -= 1u;
-                    if (s->fifo_count > 0u) {
-                        s->raw_x = s->fifo[s->fifo_head].x;
-                        s->raw_y = s->fifo[s->fifo_head].y;
-                        s->raw_z = s->fifo[s->fifo_head].z;
-                    }
-                }
-                refresh_live_int_bits(s);
-            }
-            return hi;
-        }
+            latch_head_sample_if_needed(s);
+            return (uint8_t)((uint16_t)s->read_latch_z & 0xFFu);
+        case ACL_REG_DATAZ1:
+            latch_head_sample_if_needed(s);
+            return (uint8_t)(((uint16_t)s->read_latch_z >> 8u) & 0xFFu);
         case ACL_REG_FIFO_CTL:       return s->fifo_ctl;
         case ACL_REG_FIFO_STATUS:    return get_fifo_status(s);
         default:                     return 0x00u;
@@ -824,7 +853,9 @@ static void write_reg(acl_device* s, uint8_t addr, uint8_t val) {
                 s->fifo_head = 0u;
                 s->fifo_count = 0u;
                 s->fifo_triggered = 0u;
-                s->snap_valid = 0u;
+                s->data_read_active = 0u;
+                s->data_read_from_fifo = 0u;
+                s->read_latch_seq = 0u;
             }
             s->fifo_ctl = val;
             refresh_live_int_bits(s);
@@ -1053,7 +1084,7 @@ static vzlab_status handle_spi_mode3(
         if (s->spi_byte_idx >= 1u && s->spi_rw != 0u) {
             uint32_t bit;
             if (s->spi_need_tx != 0u) {
-                s->spi_tx = read_reg(s, s->spi_addr);
+                s->spi_tx = read_reg_byte(s, s->spi_addr);
                 s->spi_need_tx = 0u;
             }
             bit = ((uint32_t)s->spi_tx >> (7u - s->spi_tx_bit)) & 1u;
@@ -1096,8 +1127,15 @@ static vzlab_status handle_spi_mode3(
                         s->spi_addr = (uint8_t)((s->spi_addr + 1u) & 0x3Fu);
                     }
                 } else {
+                    if ((s->spi_addr & 0x3Fu) == ACL_REG_DATAZ1) {
+                        commit_data_read_pop(s);
+                    }
                     if (s->spi_mb != 0u) {
                         s->spi_addr = (uint8_t)((s->spi_addr + 1u) & 0x3Fu);
+                        if (s->data_read_active != 0u &&
+                            (s->spi_addr < ACL_REG_DATAX0 || s->spi_addr > ACL_REG_DATAZ1)) {
+                            commit_data_read_pop(s);
+                        }
                     }
                     s->spi_need_tx = 1u;
                 }
@@ -1122,6 +1160,7 @@ static vzlab_status handle_i2c_bus(
 
     /* Release SDO to high-Z whenever CS# == 1 */
     if (s->last_cs == 0u) {
+        commit_data_read_pop(s);
         reset_spi_state(s);
     }
     st = drive_sdo(s, 0u, 1u);
@@ -1145,6 +1184,7 @@ static vzlab_status handle_i2c_bus(
         if (st != VZLAB_OK) {
             return st;
         }
+        commit_data_read_pop(s);
         if (sda == 0u) {
             /* START / Repeated START */
             s->i2c_started = 1u;
@@ -1219,13 +1259,23 @@ static vzlab_status handle_i2c_bus(
         } else if (s->i2c_phase == I2C_TX) {
             s->i2c_bits += 1u;
             if (s->i2c_bits == 8u) {
+                if ((s->i2c_reg & 0x3Fu) == ACL_REG_DATAZ1) {
+                    commit_data_read_pop(s);
+                }
                 s->i2c_phase = I2C_MASTER_ACK;
                 s->i2c_ack_stage = 0u;
             }
         } else if (s->i2c_phase == I2C_MASTER_ACK && s->i2c_ack_stage == 1u) {
             s->i2c_ack_stage = 2u;
             s->i2c_ack = (sda == 0u) ? 1u : 0u;
+            if (s->i2c_ack == 0u) {
+                commit_data_read_pop(s);
+            }
             s->i2c_reg = (uint8_t)((s->i2c_reg + 1u) & 0x3Fu);
+            if (s->data_read_active != 0u &&
+                (s->i2c_reg < ACL_REG_DATAX0 || s->i2c_reg > ACL_REG_DATAZ1)) {
+                commit_data_read_pop(s);
+            }
         }
     }
 
@@ -1244,7 +1294,7 @@ static vzlab_status handle_i2c_bus(
                 }
                 s->i2c_phase = s->i2c_next_phase;
                 if (s->i2c_phase == I2C_TX) {
-                    s->i2c_tx = read_reg(s, s->i2c_reg);
+                    s->i2c_tx = read_reg_byte(s, s->i2c_reg);
                     s->i2c_bits = 0u;
                     st = drive_sda_low(s, ((s->i2c_tx & 0x80u) == 0u) ? 1u : 0u);
                     if (st != VZLAB_OK) {
@@ -1267,7 +1317,7 @@ static vzlab_status handle_i2c_bus(
                 s->i2c_ack_stage = 1u;
             } else if (s->i2c_ack_stage == 2u) {
                 if (s->i2c_ack != 0u) {
-                    s->i2c_tx = read_reg(s, s->i2c_reg);
+                    s->i2c_tx = read_reg_byte(s, s->i2c_reg);
                     s->i2c_bits = 0u;
                     s->i2c_phase = I2C_TX;
                     st = drive_sda_low(s, ((s->i2c_tx & 0x80u) == 0u) ? 1u : 0u);

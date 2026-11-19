@@ -405,12 +405,15 @@ void Analyzer::ingest_batch(const std::vector<RawEvent>& batch) {
                 }
             }
 
+            const bool channel_selected =
+                (nid < ipc::analyzer_max_nets && (config_.channel_mask & (1ULL << nid)) != 0);
+
             bool record_this = false;
             if (status_.state == ipc::AnalyzerState::freerun || status_.state == ipc::AnalyzerState::armed) {
                 record_this = true;
             } else if (status_.state == ipc::AnalyzerState::triggered) {
                 record_this = true;
-                if (!hit && post_trigger_remaining_ > 0) {
+                if (!hit && channel_selected && post_trigger_remaining_ > 0) {
                     post_trigger_remaining_--;
                     if (post_trigger_remaining_ == 0) {
                         status_.state = ipc::AnalyzerState::captured;
@@ -424,17 +427,15 @@ void Analyzer::ingest_batch(const std::vector<RawEvent>& batch) {
                 }
             }
 
-            if (record_this) {
-                if (nid < ipc::analyzer_max_nets && (config_.channel_mask & (1ULL << nid)) != 0) {
-                    ipc::EventSlot slot{};
-                    slot.time_ps = ev.time_ps;
-                    slot.local_delta = ev.local_delta;
-                    slot.sequence = sequence_;
-                    slot.net_id = nid;
-                    if (hit) slot.flags |= ipc::event_flag_trigger_hit;
-                    slot.value = {curr.bits, curr.x, curr.z, curr.width, 0};
-                    record_event(slot);
-                }
+            if (record_this && channel_selected) {
+                ipc::EventSlot slot{};
+                slot.time_ps = ev.time_ps;
+                slot.local_delta = ev.local_delta;
+                slot.sequence = sequence_;
+                slot.net_id = nid;
+                if (hit) slot.flags |= ipc::event_flag_trigger_hit;
+                slot.value = {curr.bits, curr.x, curr.z, curr.width, 0};
+                record_event(slot);
             }
 
             sequence_++;

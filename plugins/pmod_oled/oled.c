@@ -27,6 +27,7 @@ typedef struct oled_device {
     uint32_t page;
     uint32_t col;
     uint32_t start_line;
+    uint32_t display_offset;
     uint32_t seg_remap;
     uint32_t com_scan_dec;
     uint32_t charge_pump;
@@ -66,7 +67,8 @@ static void reset_controller_regs(oled_device* s) {
     int visual_changed = (s->display_on != 0u || s->inverted != 0u ||
                           s->entire_on != 0u || s->contrast != 0x7Fu ||
                           s->charge_pump != 0u || s->start_line != 0u ||
-                          s->seg_remap != 0u || s->com_scan_dec != 0u);
+                          s->display_offset != 0u || s->seg_remap != 0u ||
+                          s->com_scan_dec != 0u);
     s->display_on = 0u;
     s->inverted = 0u;
     s->entire_on = 0u;
@@ -79,6 +81,7 @@ static void reset_controller_regs(oled_device* s) {
     s->page = 0u;
     s->col = 0u;
     s->start_line = 0u;
+    s->display_offset = 0u;
     s->seg_remap = 0u;
     s->com_scan_dec = 0u;
     s->charge_pump = 0u;
@@ -159,8 +162,11 @@ static void handle_command_byte(oled_device* s, uint8_t byte) {
                 s->charge_pump = (s->cmd_args[0] == 0x14u) ? 1u : 0u;
                 s->frame_seq += 1u;
                 break;
-            case 0xA8u:
             case 0xD3u:
+                s->display_offset = (uint32_t)(s->cmd_args[0] & 0x3Fu);
+                s->frame_seq += 1u;
+                break;
+            case 0xA8u:
             case 0xD5u:
             case 0xD9u:
             case 0xDAu:
@@ -254,11 +260,11 @@ static void handle_command_byte(oled_device* s, uint8_t byte) {
 }
 
 static void handle_data_byte(oled_device* s, uint8_t byte) {
-    uint32_t p = s->page & 0x03u;
-    uint32_t c = s->col & 0x7Fu;
+    const uint32_t p = s->page & 0x03u;
+    const uint32_t phys_col = s->seg_remap ? (127u - (s->col & 0x7Fu)) : (s->col & 0x7Fu);
     s->cmd_expect = 0u;
     s->cmd_have = 0u;
-    s->gddram[p * VZLAB_OLED_WIDTH + c] = byte;
+    s->gddram[p * VZLAB_OLED_WIDTH + phys_col] = byte;
     s->frame_seq += 1u;
 
     if (s->addr_mode == 0u) {
@@ -498,7 +504,10 @@ static vzlab_status read_state(void* instance, vzlab_pmod_oled_state_v1* out) {
     out->charge_pump = s->charge_pump;
     out->power_seq_faults = s->power_seq_faults;
     out->fault_count = s->fault_count;
-    out->reserved = 0u;
+    out->start_line = (uint8_t)(s->start_line & 0x3Fu);
+    out->com_scan_desc = (uint8_t)(s->com_scan_dec ? 1u : 0u);
+    out->display_offset = (uint8_t)(s->display_offset & 0x3Fu);
+    out->seg_remap = (uint8_t)(s->seg_remap ? 1u : 0u);
     out->frame_seq = s->frame_seq;
     memcpy(out->gddram, s->gddram, VZLAB_OLED_GDDRAM_BYTES);
     return VZLAB_OK;
