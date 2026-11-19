@@ -14,6 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 VALIDATION_DIR = ROOT / "docs" / "validation" / "phase4"
 SOURCE_MANIFEST = VALIDATION_DIR / "source-integrity.json"
 RETAINED_MANIFEST = VALIDATION_DIR / "retained-sha256.json"
+RETAINED_REQUIRED = (
+    "source-integrity.json",
+    "qualification-summary.md",
+    "logs/full-release-ctest.log",
+    "logs/vhdl-release-ctest.log",
+    "logs/vhdl-ubsan-ctest.log",
+    "logs/display-diagnostics.log",
+)
 BASELINE_TAG_SHA = "9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52"
 FROZEN_MAIN_SHA = "eaa59d1e8deadf3c87472f0b75520dc30209f7dc"
 SEALED_BASE_COMMIT = "33105740e952f2ace2f086be9154e8cbdd368c2d"
@@ -116,6 +124,29 @@ def fail(msg: str) -> int:
     return 1
 
 
+def git_rev_parse(ref: str) -> str | None:
+    proc = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", ref],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def git_blob_sha256(commit: str, rel: str) -> str | None:
+    proc = subprocess.run(
+        ["git", "-C", str(ROOT), "show", f"{commit}:{rel}"],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return hashlib.sha256(proc.stdout).hexdigest()
+
+
 def cmd_seal_sources() -> int:
     hashes: dict[str, str] = {}
     missing: list[str] = []
@@ -127,6 +158,19 @@ def cmd_seal_sources() -> int:
             hashes[rel] = sha256_file(target)
     if missing:
         return fail(f"missing sealed source(s): {', '.join(missing)}")
+
+    if (ROOT / ".git").exists() and git_rev_parse(f"{SEALED_BASE_COMMIT}^{{commit}}") == SEALED_BASE_COMMIT:
+        base_mismatches: list[str] = []
+        for rel in SEALED_SOURCES:
+            base_hash = git_blob_sha256(SEALED_BASE_COMMIT, rel)
+            if base_hash is None:
+                base_mismatches.append(f"missing in {SEALED_BASE_COMMIT}: {rel}")
+            elif hashes[rel] != base_hash:
+                base_mismatches.append(
+                    f"{rel} differs from {SEALED_BASE_COMMIT} (worktree={hashes[rel]}, base={base_hash})"
+                )
+        if base_mismatches:
+            return fail("; ".join(base_mismatches))
 
     manifest = {
         "schema_version": 1,
@@ -144,7 +188,7 @@ def cmd_seal_sources() -> int:
 def cmd_seal_retained() -> int:
     if not VALIDATION_DIR.is_dir():
         return fail(f"validation directory does not exist: {VALIDATION_DIR}")
-    for required in ("source-integrity.json", "qualification-summary.md"):
+    for required in RETAINED_REQUIRED:
         if not (VALIDATION_DIR / required).is_file():
             return fail(f"missing required validation artifact: {required}")
 
@@ -224,18 +268,6 @@ def cmd_verify_sources() -> int:
     return 0
 
 
-def git_rev_parse(ref: str) -> str | None:
-    proc = subprocess.run(
-        ["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", ref],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        return None
-    return proc.stdout.strip()
-
-
 def cmd_verify_retained() -> int:
     if not RETAINED_MANIFEST.is_file():
         return fail(f"missing retained manifest: {RETAINED_MANIFEST}")
@@ -249,7 +281,7 @@ def cmd_verify_retained() -> int:
     if not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
         return fail("retained manifest entries must map string paths to string SHA-256 digests")
 
-    for required in ("source-integrity.json", "qualification-summary.md"):
+    for required in RETAINED_REQUIRED:
         if required not in data:
             return fail(f"missing required entry in retained-sha256.json: {required}")
 
@@ -284,7 +316,7 @@ def cmd_verify_retained() -> int:
 
     if (ROOT / ".git").exists():
         tag_sha = git_rev_parse("phase-1a-baseline^{commit}") or git_rev_parse("phase-1a-baseline")
-        if tag_sha != BASELINE_TAG_SHA:
+        if tag_sha is not None and tag_sha != BASELINE_TAG_SHA:
             errors.append(
                 f"phase-1a-baseline mismatch: expected {BASELINE_TAG_SHA}, got {tag_sha!r}"
             )
