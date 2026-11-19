@@ -282,7 +282,7 @@ void Platform::gem_service_loop() {
 }
 #endif
 bool Platform::inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask) {
-    if (net_id >= 32) return false;
+    if (net_id >= ipc::analyzer_max_nets) return false;
     faults_[net_id] = {net_id, kind, bit_mask};
 #ifdef VZLAB_SPI_ENABLED
     if (spi && net_id >= 21 && net_id <= 25) {
@@ -320,7 +320,7 @@ bool Platform::clear_fault(uint32_t net_id) {
         if (btn_net_) btn_net_->clear_fault();
         return true;
     }
-    if (net_id >= 32) return false;
+    if (net_id >= ipc::analyzer_max_nets) return false;
     faults_[net_id] = {};
 #ifdef VZLAB_SPI_ENABLED
     if (spi && net_id >= 21 && net_id <= 25) {

@@ -244,7 +244,8 @@ int main(int argc,char** argv) {
                 bool has_qual=false;
                 uint32_t qual_net=0;
                 uint64_t qual_mask=1, qual_expected=1;
-                uint32_t post=32, channels=0x07FFFFFFu;
+                uint32_t post=32;
+                uint64_t channels=0xFFFFFFFFFFFFFFFFULL;
                 bool pause=false;
                 for(size_t i=2;i<arguments.size();++i) {
                     const std::string& opt=arguments[i];
@@ -256,7 +257,7 @@ int main(int argc,char** argv) {
                     else if(opt=="--qual-mask" && i+1<arguments.size()) { qual_mask=number(arguments[++i]); }
                     else if((opt=="--qual-value" || opt=="--qual-expected") && i+1<arguments.size()) { qual_expected=number(arguments[++i]); }
                     else if(opt=="--post" && i+1<arguments.size()) { post=static_cast<uint32_t>(number(arguments[++i])); }
-                    else if(opt=="--channels" && i+1<arguments.size()) { channels=static_cast<uint32_t>(number(arguments[++i])); }
+                    else if(opt=="--channels" && i+1<arguments.size()) { channels=number(arguments[++i]); }
                     else if(opt=="--pause") { pause=true; }
                     else throw vzlab::ipc::Error("unknown or incomplete arm option: "+opt);
                 }
@@ -274,9 +275,9 @@ int main(int argc,char** argv) {
                 return reply.status?1:0;
             }
             if(sub=="freerun") {
-                uint32_t channels=0x07FFFFFFu;
+                uint64_t channels=0xFFFFFFFFFFFFFFFFULL;
                 for(size_t i=2;i<arguments.size();++i) {
-                    if(arguments[i]=="--channels" && i+1<arguments.size()) { channels=static_cast<uint32_t>(number(arguments[++i])); }
+                    if(arguments[i]=="--channels" && i+1<arguments.size()) { channels=number(arguments[++i]); }
                     else throw vzlab::ipc::Error("unknown freerun option: "+arguments[i]);
                 }
                 auto msg=vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::freerun, channels);
@@ -428,13 +429,13 @@ int main(int argc,char** argv) {
                     return 0;
                 }
                 char hexbuf[32];
-                std::snprintf(hexbuf, sizeof(hexbuf), "0x%08X", st.active_fault_mask);
+                std::snprintf(hexbuf, sizeof(hexbuf), "0x%016llX", static_cast<unsigned long long>(st.active_fault_mask));
                 std::cout << "active_fault_mask=" << hexbuf << " fault_generation=" << st.fault_generation << '\n';
                 if(st.active_fault_mask == 0) {
                     std::cout << "no active faults\n";
                 } else {
-                    for(uint32_t i = 0; i < 32; ++i) {
-                        if(st.active_fault_mask & (1u << i)) {
+                    for(uint32_t i = 0; i < vzlab::ipc::analyzer_max_nets; ++i) {
+                        if(st.active_fault_mask & (1ULL << i)) {
                             const auto k = static_cast<vzlab::ipc::FaultKind>(st.net_fault_kind[i]);
                             std::cout << "net " << i << " (" << vzlab::trace::analyzer_net_name(i) << "): "
                                       << vzlab::ipc::fault_kind_name(k) << '\n';
@@ -494,8 +495,8 @@ int main(int argc,char** argv) {
                 cfg.analyzer_armed = (st.state == vzlab::ipc::AnalyzerState::armed || st.state == vzlab::ipc::AnalyzerState::triggered);
                 cfg.analyzer_freerun = (st.state == vzlab::ipc::AnalyzerState::freerun);
                 cfg.channel_mask = st.active_config.channel_mask;
-                for(uint32_t i = 0; i < 32; ++i) {
-                    if(st.active_fault_mask & (1u << i)) {
+                for(uint32_t i = 0; i < vzlab::ipc::analyzer_max_nets; ++i) {
+                    if(st.active_fault_mask & (1ULL << i)) {
                         vzlab::bench::FaultPresetEntry fe;
                         fe.net_id = i;
                         fe.kind = static_cast<vzlab::ipc::FaultKind>(st.net_fault_kind[i]);

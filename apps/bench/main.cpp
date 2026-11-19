@@ -1,5 +1,6 @@
 #include "bench/controls.hpp"
 #include "bench/launch_report.hpp"
+#include "bench/pmod_widgets.hpp"
 #include "bench/waveform.hpp"
 #include "bench/workspace.hpp"
 #include "control/client.hpp"
@@ -28,6 +29,7 @@ class Bench {
 public:
     Bench(std::filesystem::path socket,std::filesystem::path smoke,bool arm_smoke=false,bool linux_smoke=false,bool dma_smoke=false):socket_(std::move(socket)),smoke_(std::move(smoke)),arm_smoke_(arm_smoke),linux_smoke_(linux_smoke),dma_smoke_(dma_smoke) {
         if(!smoke_.empty()) { std::filesystem::create_directories(smoke_); observations_.open(smoke_/"observations.log"); }
+        oled_.load_demo_pattern();
     }
     void tick() {
         const auto now=monotonic_ns();
@@ -134,6 +136,7 @@ public:
         const std::string diagnostic=snapshot_.diagnostic;
         const bool linux_guest=arm&&(diagnostic.find("LINUX-UIO")!=std::string::npos||diagnostic.find("Linux/PL")!=std::string::npos);
         auto& io=ImGui::GetIO(); ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(io.DisplaySize);
+        oled_.step_phosphor(io.DeltaTime > 0.0f ? io.DeltaTime : (1.0f / 60.0f));
         ImGui::Begin("Engineering bench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
         if(!launch_label.empty()) {
             ImGui::Text("Lab profile / session: %s",launch_label.c_str());
@@ -239,6 +242,11 @@ public:
             ImGui::TextWrapped("External seven-segment panel and C11 ROM/SDA fixtures are unconnected in this ARM profile.");
             ImGui::TextWrapped("Running permits co-simulation; direct GDB may independently halt the CPU. Pause confirms QEMU process stop plus a settled PL boundary.");
         }
+        ImGui::Spacing();
+        if (ImGui::CollapsingHeader("Pmod Peripherals (OLED & ACL — Interactive Preview)")) {
+            ImGui::TextDisabled("Interactive local preview model; live worker SHM telemetry for Pmod plugins is deferred.");
+            draw_pmod_panel();
+        }
         ImGui::EndChild(); ImGui::SameLine();
         ImGui::BeginChild("Session",{0,0},ImGuiChildFlags_Borders);
         ImGui::SeparatorText("Command outcomes");
@@ -278,16 +286,21 @@ public:
                 static_cast<unsigned long long>(analyzer_status_.written_events),
                 static_cast<unsigned long long>(analyzer_status_.dropped_after_freeze));
             ImGui::BeginDisabled(!live());
-            static const char* net_items[] = {
+            static constexpr const char* kCanonicalNetItems[] = {
                 "0: clk", "1: reset_n", "2: rom_data", "3: external_ff", "4: stimulus",
                 "5: pull_low", "6: sda", "7: addr", "8: comb", "9: captured",
                 "10: scl", "11: sda", "12: irq", "13: sync_count", "14: skew_clk",
                 "15: loop", "16: switches", "17: buttons", "18: leds", "19: seg_lo",
                 "20: seg_hi", "21: spi_sclk", "22: spi_cs_n", "23: spi_mosi",
-                "24: spi_miso", "25: spi_reset_n", "26: i2c_reset_n"
+                "24: spi_miso", "25: spi_reset_n", "26: i2c_reset_n",
+                "27: ja1", "28: ja2", "29: ja3", "30: ja4", "31: ja7", "32: ja8", "33: ja9", "34: ja10",
+                "35: jb1", "36: jb2", "37: jb3", "38: jb4", "39: jb7", "40: jb8", "41: jb9", "42: jb10",
+                "43: jc1", "44: jc2", "45: jc3", "46: jc4", "47: jc7", "48: jc8", "49: jc9", "50: jc10",
+                "51: jd1", "52: jd2", "53: jd3", "54: jd4", "55: jd7", "56: jd8", "57: jd9", "58: jd10"
             };
+            static_assert(IM_ARRAYSIZE(kCanonicalNetItems) == 59, "all 59 canonical nets selectable");
             ImGui::SetNextItemWidth(120.f);
-            ImGui::Combo("Net", &selected_net_, net_items, IM_ARRAYSIZE(net_items));
+            ImGui::Combo("Net", &selected_net_, kCanonicalNetItems, IM_ARRAYSIZE(kCanonicalNetItems));
             ImGui::SameLine();
             static const char* kind_items[] = {
                 "none", "rising_edge", "falling_edge", "any_edge", "value_eq", "has_x", "has_z"
@@ -301,7 +314,7 @@ public:
                 cfg.net_id = static_cast<uint32_t>(selected_net_);
                 cfg.mask = 1;
                 cfg.expected = 1;
-                cfg.channel_mask = 0x07FFFFFFu;
+                cfg.channel_mask = 0xFFFFFFFFFFFFFFFFULL;
                 cfg.post_trigger_limit = 4096;
                 cfg.pause_on_trigger = pause_on_trigger_ ? 1 : 0;
                 Message msg{};
@@ -310,7 +323,7 @@ public:
             }
             ImGui::SameLine();
             if (ImGui::Button("Free-Run")) {
-                controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, 0x07FFFFFFu));
+                controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, 0xFFFFFFFFFFFFFFFFULL));
             }
             ImGui::SameLine();
             if (ImGui::Button("Disarm")) {
@@ -325,16 +338,8 @@ public:
             ImGui::SeparatorText("Pin / Protocol Fault Injection");
             {
                 ImGui::BeginDisabled(!live());
-                static const char* fault_net_items[] = {
-                    "0: clk", "1: reset_n", "2: rom_data", "3: external_ff", "4: stimulus",
-                    "5: pull_low", "6: sda", "7: addr", "8: comb", "9: captured",
-                    "10: scl", "11: sda", "12: irq", "13: sync_count", "14: skew_clk",
-                    "15: loop", "16: switches", "17: buttons", "18: leds", "19: seg_lo",
-                    "20: seg_hi", "21: spi_sclk", "22: spi_cs_n", "23: spi_mosi",
-                    "24: spi_miso", "25: spi_reset_n", "26: i2c_reset_n"
-                };
                 ImGui::SetNextItemWidth(120.f);
-                ImGui::Combo("Fault Net", &fault_net_, fault_net_items, IM_ARRAYSIZE(fault_net_items));
+                ImGui::Combo("Fault Net", &fault_net_, kCanonicalNetItems, IM_ARRAYSIZE(kCanonicalNetItems));
                 ImGui::SameLine();
                 static const char* fault_kind_items[] = {
                     "none", "stuck_0", "stuck_1", "force_x", "open_z", "invert"
@@ -357,8 +362,8 @@ public:
 
                 if (analyzer_status_.active_fault_mask != 0) {
                     ImGui::TextColored({1.0f, 0.4f, 0.2f, 1.0f}, "Active Faults (gen %u):", analyzer_status_.fault_generation);
-                    for (uint32_t i = 0; i < 32; ++i) {
-                        if (analyzer_status_.active_fault_mask & (1u << i)) {
+                    for (uint32_t i = 0; i < ipc::analyzer_max_nets; ++i) {
+                        if (analyzer_status_.active_fault_mask & (1ULL << i)) {
                             const auto k = static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]);
                             const auto nname = vzlab::trace::analyzer_net_name(i);
                             ImGui::BulletText("Net %u (%.*s): %s", i, static_cast<int>(nname.size()), nname.data(), fault_kind_name(k).data());
@@ -392,8 +397,8 @@ public:
                     cfg.uart_baud = workspace_cfg_.uart_baud;
                     cfg.uart_rx_net = workspace_cfg_.uart_rx_net;
                     cfg.peripherals = workspace_cfg_.peripherals;
-                    for (uint32_t i = 0; i < 32; ++i) {
-                        if (analyzer_status_.active_fault_mask & (1u << i)) {
+                    for (uint32_t i = 0; i < ipc::analyzer_max_nets; ++i) {
+                        if (analyzer_status_.active_fault_mask & (1ULL << i)) {
                             uint64_t mask = analyzer_status_.net_fault_mask[i] ? analyzer_status_.net_fault_mask[i] : 0xFFFFFFFFFFFFFFFFULL;
                             cfg.faults.push_back({i, static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]), mask});
                         }
@@ -840,8 +845,170 @@ private:
     char workspace_path_buf_[256]{"workspace.json"};
     std::string workspace_status_;
     bench::WorkspaceConfig workspace_cfg_{};
+    void draw_pmod_panel() {
+        ImGui::SeparatorText("Pmod OLED (128x32 SSD1306)");
+        ImGui::Text("VDD#: %s  |  VBAT#: %s  |  Display: %s  |  Contrast: 0x%02X (%u)",
+            oled_.vdd_on ? "ON" : "OFF",
+            oled_.vbat_on ? "ON" : "OFF",
+            oled_.display_on ? "ON" : "OFF",
+            static_cast<unsigned>(oled_.contrast),
+            static_cast<unsigned>(oled_.contrast));
+        if (oled_.power_seq_faults != 0u) {
+            ImGui::SameLine();
+            ImGui::TextColored({1.0f, 0.25f, 0.25f, 1.0f}, "PWR SEQ FAULT (0x%X, count=%u)",
+                oled_.power_seq_faults, oled_.fault_count);
+        }
+
+        if (ImGui::Button("Power##oled")) {
+            const bool powered = oled_.vdd_on && oled_.vbat_on && oled_.display_on;
+            oled_.vdd_on = !powered;
+            oled_.vbat_on = !powered;
+            oled_.display_on = !powered;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Invert##oled")) {
+            oled_.inverted = !oled_.inverted;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Demo Pattern##oled")) {
+            oled_.load_demo_pattern();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Clear##oled")) {
+            oled_.clear();
+        }
+        int contrast_val = static_cast<int>(oled_.contrast);
+        ImGui::SetNextItemWidth(220.0f);
+        if (ImGui::SliderInt("Contrast##oled", &contrast_val, 0, 255)) {
+            oled_.contrast = static_cast<uint8_t>(std::clamp(contrast_val, 0, 255));
+        }
+
+        {
+            const float avail_w = std::max(128.0f, ImGui::GetContentRegionAvail().x - 10.0f);
+            const float scale = std::min(4.0f, std::max(1.0f, avail_w / static_cast<float>(bench::OledCanvasModel::kWidth)));
+            const float canvas_w = static_cast<float>(bench::OledCanvasModel::kWidth) * scale;
+            const float canvas_h = static_cast<float>(bench::OledCanvasModel::kHeight) * scale;
+            const float pad = 4.0f;
+            const ImVec2 origin = ImGui::GetCursorScreenPos();
+            ImGui::InvisibleButton("PmodOledCanvas", ImVec2(canvas_w + pad * 2.0f, canvas_h + pad * 2.0f));
+            auto* draw = ImGui::GetWindowDrawList();
+            draw->AddRectFilled(origin, ImVec2(origin.x + canvas_w + pad * 2.0f, origin.y + canvas_h + pad * 2.0f),
+                IM_COL32(6, 12, 16, 255), 5.0f);
+            draw->AddRect(origin, ImVec2(origin.x + canvas_w + pad * 2.0f, origin.y + canvas_h + pad * 2.0f),
+                IM_COL32(55, 85, 100, 255), 5.0f, 0, 1.5f);
+
+            const float gap = (scale >= 2.5f) ? 0.5f : 0.0f;
+            for (unsigned y = 0u; y < bench::OledCanvasModel::kHeight; ++y) {
+                for (unsigned x = 0u; x < bench::OledCanvasModel::kWidth; ++x) {
+                    const float p = oled_.phosphor[y * bench::OledCanvasModel::kWidth + x];
+                    if (p <= 0.005f) {
+                        continue;
+                    }
+                    const int r = static_cast<int>(std::clamp(12.0f + p * 82.0f, 0.0f, 255.0f));
+                    const int g = static_cast<int>(std::clamp(24.0f + p * 220.0f, 0.0f, 255.0f));
+                    const int b = static_cast<int>(std::clamp(36.0f + p * 219.0f, 0.0f, 255.0f));
+                    const int a = static_cast<int>(std::clamp(40.0f + p * 215.0f, 0.0f, 255.0f));
+                    const float px0 = origin.x + pad + static_cast<float>(x) * scale;
+                    const float py0 = origin.y + pad + static_cast<float>(y) * scale;
+                    draw->AddRectFilled(ImVec2(px0, py0), ImVec2(px0 + scale - gap, py0 + scale - gap),
+                        IM_COL32(r, g, b, a));
+                }
+            }
+        }
+
+        ImGui::Spacing();
+        ImGui::SeparatorText("Pmod ACL (ADXL345 3-Axis)");
+        {
+            const float sphere_box = 160.0f;
+            const float radius = 68.0f;
+            const ImVec2 origin = ImGui::GetCursorScreenPos();
+            ImGui::InvisibleButton("PmodAclSphere", ImVec2(sphere_box, sphere_box));
+            if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                const ImVec2 delta = ImGui::GetIO().MouseDelta;
+                acl_.manual_xyz = false;
+                acl_.roll_deg = std::clamp(acl_.roll_deg + delta.x * 0.6f, -180.0f, 180.0f);
+                acl_.pitch_deg = std::clamp(acl_.pitch_deg - delta.y * 0.6f, -90.0f, 90.0f);
+            }
+            const ImVec2 center(origin.x + sphere_box * 0.5f, origin.y + sphere_box * 0.5f);
+            auto* draw = ImGui::GetWindowDrawList();
+            draw->AddCircleFilled(center, radius + 4.0f, IM_COL32(10, 18, 24, 255), 48);
+            draw->AddCircle(center, radius, IM_COL32(85, 115, 130, 255), 48, 1.5f);
+            // Latitude/longitude crosshairs and inner guide ring.
+            draw->AddLine(ImVec2(center.x - radius, center.y), ImVec2(center.x + radius, center.y),
+                IM_COL32(45, 70, 82, 180), 1.0f);
+            draw->AddLine(ImVec2(center.x, center.y - radius), ImVec2(center.x, center.y + radius),
+                IM_COL32(45, 70, 82, 180), 1.0f);
+            draw->AddCircle(center, radius * 0.5f, IM_COL32(40, 62, 74, 150), 36, 1.0f);
+
+            const auto draw_axis = [&](bench::Vec3 axis, ImU32 color, const char* label) {
+                const auto rot = acl_.rotate_point(axis);
+                const auto proj = acl_.project_sphere(rot, radius * 0.88f);
+                const ImVec2 tip(center.x + proj.x, center.y + proj.y);
+                draw->AddLine(center, tip, color, 2.0f);
+                draw->AddCircleFilled(tip, 3.0f, color);
+                draw->AddText(ImVec2(tip.x + 4.0f, tip.y - 6.0f), color, label);
+            };
+            draw_axis({1.0f, 0.0f, 0.0f}, IM_COL32(235, 85, 85, 255), "X");
+            draw_axis({0.0f, 1.0f, 0.0f}, IM_COL32(85, 225, 115, 255), "Y");
+            draw_axis({0.0f, 0.0f, 1.0f}, IM_COL32(85, 165, 245, 255), "Z");
+
+            // Gold gravity vector arrow.
+            const auto gv = acl_.gravity_vector();
+            const float gmag = std::sqrt(gv.x * gv.x + gv.y * gv.y + gv.z * gv.z);
+            if (gmag > 1e-4f) {
+                const float norm = (gmag > 1.0f) ? (1.0f / gmag) : 1.0f;
+                const auto gproj = acl_.project_sphere({gv.x * norm, gv.y * norm, gv.z * norm}, radius * 0.82f);
+                const ImVec2 gtip(center.x + gproj.x, center.y + gproj.y);
+                draw->AddLine(center, gtip, IM_COL32(245, 200, 60, 255), 3.0f);
+                draw->AddCircleFilled(gtip, 4.5f, IM_COL32(255, 218, 90, 255));
+                draw->AddText(ImVec2(gtip.x + 5.0f, gtip.y - 7.0f), IM_COL32(255, 218, 90, 255), "g");
+            }
+            draw->AddCircleFilled(center, 3.0f, IM_COL32(220, 230, 235, 255));
+
+            ImGui::SameLine();
+            ImGui::BeginGroup();
+            ImGui::SetNextItemWidth(200.0f);
+            if (ImGui::SliderFloat("Pitch (deg)##acl", &acl_.pitch_deg, -90.0f, 90.0f, "%.1f")) {
+                acl_.manual_xyz = false;
+            }
+            ImGui::SetNextItemWidth(200.0f);
+            if (ImGui::SliderFloat("Roll (deg)##acl", &acl_.roll_deg, -180.0f, 180.0f, "%.1f")) {
+                acl_.manual_xyz = false;
+            }
+            ImGui::Checkbox("Manual X/Y/Z##acl", &acl_.manual_xyz);
+            if (acl_.manual_xyz) {
+                ImGui::SetNextItemWidth(180.0f);
+                ImGui::SliderFloat("X (g)##acl", &acl_.manual_ax_g, -16.0f, 16.0f, "%.2f");
+                ImGui::SetNextItemWidth(180.0f);
+                ImGui::SliderFloat("Y (g)##acl", &acl_.manual_ay_g, -16.0f, 16.0f, "%.2f");
+                ImGui::SetNextItemWidth(180.0f);
+                ImGui::SliderFloat("Z (g)##acl", &acl_.manual_az_g, -16.0f, 16.0f, "%.2f");
+            }
+            ImGui::Checkbox("Free-Fall##acl", &acl_.free_fall);
+            ImGui::SameLine();
+            ImGui::Checkbox("Vibration##acl", &acl_.vibration_enabled);
+            if (ImGui::Button("Inject Tap Shock##acl")) {
+                acl_.trigger_shock(4u);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Reset Level##acl")) {
+                acl_.reset_level();
+            }
+            const auto lsb = acl_.quantized_full_res_lsb();
+            ImGui::Text("Accel (g): X=%+.3f  Y=%+.3f  Z=%+.3f", gv.x, gv.y, gv.z);
+            ImGui::Text("FULL_RES LSB (256/g): X=%d  Y=%d  Z=%d",
+                static_cast<int>(lsb[0]), static_cast<int>(lsb[1]), static_cast<int>(lsb[2]));
+            if (acl_.pending_shock_samples > 0u) {
+                ImGui::TextColored({1.0f, 0.75f, 0.25f, 1.0f}, "Tap shock queued: %u samples (%.1fg)",
+                    acl_.pending_shock_samples, acl_.shock_peak_g);
+            }
+            ImGui::EndGroup();
+        }
+    }
     int fault_net_{0};
     int fault_kind_{1};
+    bench::OledCanvasModel oled_{};
+    bench::AclTiltModel acl_{};
 };
 }
 int main(int argc,char** argv) {

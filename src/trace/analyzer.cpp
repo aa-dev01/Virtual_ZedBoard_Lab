@@ -42,6 +42,38 @@ std::string_view analyzer_net_name(uint32_t net_id, bool arm_mode) {
     case 24: return "spi_miso";
     case 25: return "spi_reset_n";
     case 26: return "i2c_reset_n";
+    case 27: return "ja1";
+    case 28: return "ja2";
+    case 29: return "ja3";
+    case 30: return "ja4";
+    case 31: return "ja7";
+    case 32: return "ja8";
+    case 33: return "ja9";
+    case 34: return "ja10";
+    case 35: return "jb1";
+    case 36: return "jb2";
+    case 37: return "jb3";
+    case 38: return "jb4";
+    case 39: return "jb7";
+    case 40: return "jb8";
+    case 41: return "jb9";
+    case 42: return "jb10";
+    case 43: return "jc1";
+    case 44: return "jc2";
+    case 45: return "jc3";
+    case 46: return "jc4";
+    case 47: return "jc7";
+    case 48: return "jc8";
+    case 49: return "jc9";
+    case 50: return "jc10";
+    case 51: return "jd1";
+    case 52: return "jd2";
+    case 53: return "jd3";
+    case 54: return "jd4";
+    case 55: return "jd7";
+    case 56: return "jd8";
+    case 57: return "jd9";
+    case 58: return "jd10";
     default: return "unknown";
     }
 }
@@ -55,7 +87,7 @@ std::optional<uint32_t> parse_analyzer_net(std::string_view text) {
     if (all_digits) {
         uint32_t val = 0;
         const auto res = std::from_chars(text.data(), text.data() + text.size(), val);
-        if (res.ec == std::errc{} && res.ptr == text.data() + text.size() && val < 32) {
+        if (res.ec == std::errc{} && res.ptr == text.data() + text.size() && val < ipc::analyzer_max_nets) {
             return val;
         }
         return std::nullopt;
@@ -87,6 +119,38 @@ std::optional<uint32_t> parse_analyzer_net(std::string_view text) {
     if (text == "spi_miso") return 24;
     if (text == "spi_reset_n") return 25;
     if (text == "i2c_reset_n") return 26;
+    if (text == "ja1" || text == "oled_cs_n") return 27;
+    if (text == "ja2" || text == "oled_mosi") return 28;
+    if (text == "ja3" || text == "oled_miso") return 29;
+    if (text == "ja4" || text == "oled_sclk") return 30;
+    if (text == "ja7" || text == "oled_dc_n") return 31;
+    if (text == "ja8" || text == "oled_res_n") return 32;
+    if (text == "ja9" || text == "oled_vbat_n") return 33;
+    if (text == "ja10" || text == "oled_vdd_n") return 34;
+    if (text == "jb1" || text == "acl_cs_n") return 35;
+    if (text == "jb2" || text == "acl_sdo") return 36;
+    if (text == "jb3" || text == "acl_sda" || text == "acl_sdi") return 37;
+    if (text == "jb4" || text == "acl_scl" || text == "acl_sclk") return 38;
+    if (text == "jb7" || text == "acl_int1") return 39;
+    if (text == "jb8" || text == "acl_int2") return 40;
+    if (text == "jb9") return 41;
+    if (text == "jb10") return 42;
+    if (text == "jc1") return 43;
+    if (text == "jc2") return 44;
+    if (text == "jc3") return 45;
+    if (text == "jc4") return 46;
+    if (text == "jc7") return 47;
+    if (text == "jc8") return 48;
+    if (text == "jc9") return 49;
+    if (text == "jc10") return 50;
+    if (text == "jd1") return 51;
+    if (text == "jd2") return 52;
+    if (text == "jd3") return 53;
+    if (text == "jd4") return 54;
+    if (text == "jd7") return 55;
+    if (text == "jd8") return 56;
+    if (text == "jd9") return 57;
+    if (text == "jd10") return 58;
     return std::nullopt;
 }
 
@@ -96,13 +160,13 @@ Analyzer::Analyzer() {
 }
 
 void Analyzer::set_fault_state(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask) {
-    if (net_id < 32) {
+    if (net_id < ipc::analyzer_max_nets) {
         if (kind == ipc::FaultKind::none) {
-            status_.active_fault_mask &= ~(1u << net_id);
+            status_.active_fault_mask &= ~(1ULL << net_id);
             status_.net_fault_kind[net_id] = 0;
             status_.net_fault_mask[net_id] = 0;
         } else {
-            status_.active_fault_mask |= (1u << net_id);
+            status_.active_fault_mask |= (1ULL << net_id);
             status_.net_fault_kind[net_id] = static_cast<uint8_t>(kind);
             status_.net_fault_mask[net_id] = bit_mask;
         }
@@ -118,8 +182,8 @@ void Analyzer::clear_fault_state(uint32_t net_id) {
         status_.net_fault_mask.fill(0);
         status_.fault_generation++;
         publish_status();
-    } else if (net_id < 32) {
-        status_.active_fault_mask &= ~(1u << net_id);
+    } else if (net_id < ipc::analyzer_max_nets) {
+        status_.active_fault_mask &= ~(1ULL << net_id);
         status_.net_fault_kind[net_id] = 0;
         status_.net_fault_mask[net_id] = 0;
         status_.fault_generation++;
@@ -135,7 +199,7 @@ void Analyzer::bind_region(ipc::Region* region, EventSink event_sink, StatusSink
 }
 
 void Analyzer::seed_net(uint32_t net_id, const Logic& value) {
-    if (net_id < 32) {
+    if (net_id < ipc::analyzer_max_nets) {
         known_[net_id] = value;
         valid_[net_id] = true;
     }
@@ -152,7 +216,7 @@ void Analyzer::configure(const ipc::TriggerConfig& cfg) {
     publish_status();
 }
 
-void Analyzer::control(ipc::AnalyzerSubop subop, uint32_t channel_mask) {
+void Analyzer::control(ipc::AnalyzerSubop subop, uint64_t channel_mask) {
     switch (subop) {
     case ipc::AnalyzerSubop::disarm:
         status_.state = ipc::AnalyzerState::disarmed;
@@ -290,11 +354,11 @@ void Analyzer::ingest_batch(const std::vector<RawEvent>& batch) {
         while (j < batch.size() && batch[j].time_ps == batch[i].time_ps && batch[j].local_delta == batch[i].local_delta) {
             ++j;
         }
-        std::array<Logic, 32> post_delta = known_;
-        std::array<bool, 32> post_valid = valid_;
+        std::array<Logic, ipc::analyzer_max_nets> post_delta = known_;
+        std::array<bool, ipc::analyzer_max_nets> post_valid = valid_;
         for (size_t k = i; k < j; ++k) {
             uint32_t nid = batch[k].net_id;
-            if (nid < 32) {
+            if (nid < ipc::analyzer_max_nets) {
                 post_delta[nid] = batch[k].value;
                 post_valid[nid] = true;
             }
@@ -304,7 +368,7 @@ void Analyzer::ingest_batch(const std::vector<RawEvent>& batch) {
             uint32_t nid = ev.net_id;
             status_.total_events++;
             Logic prev{}; bool had_prev = false;
-            if (nid < 32) {
+            if (nid < ipc::analyzer_max_nets) {
                 prev = known_[nid];
                 had_prev = valid_[nid];
             }
@@ -313,7 +377,7 @@ void Analyzer::ingest_batch(const std::vector<RawEvent>& batch) {
             Logic qual_val{}; bool qual_valid = false;
             if (config_.qual_enabled) {
                 uint32_t qid = config_.qual_net_id;
-                if (qid < 32 && post_valid[qid]) {
+                if (qid < ipc::analyzer_max_nets && post_valid[qid]) {
                     qual_val = post_delta[qid];
                     qual_valid = true;
                 }
@@ -341,12 +405,15 @@ void Analyzer::ingest_batch(const std::vector<RawEvent>& batch) {
                 }
             }
 
+            const bool channel_selected =
+                (nid < ipc::analyzer_max_nets && (config_.channel_mask & (1ULL << nid)) != 0);
+
             bool record_this = false;
             if (status_.state == ipc::AnalyzerState::freerun || status_.state == ipc::AnalyzerState::armed) {
                 record_this = true;
             } else if (status_.state == ipc::AnalyzerState::triggered) {
                 record_this = true;
-                if (!hit && post_trigger_remaining_ > 0) {
+                if (!hit && channel_selected && post_trigger_remaining_ > 0) {
                     post_trigger_remaining_--;
                     if (post_trigger_remaining_ == 0) {
                         status_.state = ipc::AnalyzerState::captured;
@@ -360,21 +427,19 @@ void Analyzer::ingest_batch(const std::vector<RawEvent>& batch) {
                 }
             }
 
-            if (record_this) {
-                if ((config_.channel_mask & (1u << (nid & 31))) != 0) {
-                    ipc::EventSlot slot{};
-                    slot.time_ps = ev.time_ps;
-                    slot.local_delta = ev.local_delta;
-                    slot.sequence = sequence_;
-                    slot.net_id = nid;
-                    if (hit) slot.flags |= ipc::event_flag_trigger_hit;
-                    slot.value = {curr.bits, curr.x, curr.z, curr.width, 0};
-                    record_event(slot);
-                }
+            if (record_this && channel_selected) {
+                ipc::EventSlot slot{};
+                slot.time_ps = ev.time_ps;
+                slot.local_delta = ev.local_delta;
+                slot.sequence = sequence_;
+                slot.net_id = nid;
+                if (hit) slot.flags |= ipc::event_flag_trigger_hit;
+                slot.value = {curr.bits, curr.x, curr.z, curr.width, 0};
+                record_event(slot);
             }
 
             sequence_++;
-            if (nid < 32) {
+            if (nid < ipc::analyzer_max_nets) {
                 known_[nid] = curr;
                 valid_[nid] = true;
             }

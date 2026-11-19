@@ -126,7 +126,7 @@ private:
     Logic prev_irq_{};
     Logic prev_gpio_{};
     bool init_tracked_{false};
-    std::array<ipc::FaultConfig, 32> faults_{};
+    std::array<ipc::FaultConfig, ipc::analyzer_max_nets> faults_{};
     Net* sw_net_{nullptr};
     Net* btn_net_{nullptr};
     void* library_{}; void* model_{}; const vzlab_arm_api* api_{};

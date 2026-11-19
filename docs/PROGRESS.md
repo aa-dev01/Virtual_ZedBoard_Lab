@@ -1,16 +1,15 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Phase 5A: Zynq GEM0/GEM1 & Host TAP/TUN Emulation)
+## 1. Current Baseline (Phase 5B: Pmod Header Multiplexing, C11 Hardware Plugins & Bench Widgets)
 
-- **Integration Baseline:** `stable` at commit `17cfd2f76f960818c8743d5e8afe301c6c7b9c1e` (PR #18, incorporating PR #16 `19f4c63ee7f59ad7201b15b927d753444d698af4` Phase 4C and PR #17 `26335556` Gemini 4 Hydrogen subagent upgrade & Phase 5 roadmap).
-- **Active Feature Branch:** `feat/phase5a-gem-tap` (carrying Slices 5A.1–5A.5 implementation, subagent frontmatter tool restoration `ef175ae3`, Native Fedora 44 qualification fixes, and documentation handoff).
+- **Integration Baseline:** `stable` at commit `20c6d4db1ff5950e40247fd11bd52c924821af35` (PR #19, incorporating Phase 5A Zynq GEM0/GEM1 + TAP/socketpair + Gemini 4 Neon/CodeRabbit workflow; **322 / 322** `full-release`, **167 / 167** `vhdl-ubsan`).
+- **Active Feature Branch:** `feat/phase5b-pmod-plugins` (carrying Slices 5B.1–5B.4: 64-net IPC v11 expansion & `PmodMux`, pure-C11 Digilent Pmod OLED & Pmod ACL plugins, and SystemC-free desktop bench widgets).
 - **Subagent & Review Configuration:** Delegating via `AGENTS.md` to **Gemini 4 Neon (High)** (`Model='inherit'` for `invoke_subagent`, `model='gemini-4-neon-high'` for `swarm` workers) with converter-supported YAML frontmatter tool names in `.agents/agents/*.md` (`model:` key omitted; `subagent: true`, `mainAgent: false`), plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification in Phase 5.
 - **Verification Coverage:**
-  - **Qualified `stable` Baseline (Phase 4C):** **300 / 300** full CTests passing across presets (including Phase 4B protocol decoders/waveforms, Phase 4C fault injection and workspace presets, and all 10 build-provenance seals); **140 / 140** PL-only tests passing; **38 / 38** UBSan tests passing (0 runtime diagnostics).
-  - **Phase 5A Native Fedora 44 Qualification (`feat/phase5a-gem-tap`):**
-    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **322 / 322** CTests passing (100% on first `-j4` run, 0 C/C++ warnings on GCC 16.2.1), including **22 / 22** `gem.*` tests (`gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`, `gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
-    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **167 / 167** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **19 / 19** `gem.*` tests and **18 / 18** `vhdl.*` tests.
-  - **Phase 5A Cloud VM Verification (Historical, `feat/phase5a-gem-tap`):** **17 / 17** GEM SystemC/TLM CTests passing in both `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`), Valgrind leak/FD clean, `cppcheck` clean, plus Python/C11/C++20 syntax checks.
+  - **Qualified `stable` Baseline (Phase 5A, PR #19 `20c6d4db`):** **322 / 322** `build/full-release` CTests passing (**22 / 22** `gem.*`, 0 warnings on GCC 16.2.1); **167 / 167** `build/vhdl-ubsan` CTests passing (0 warnings, 0 UBSan runtime errors).
+  - **Phase 5B Native Fedora 44 Qualification (`feat/phase5b-pmod-plugins`):**
+    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **337 / 337** CTests passing (0 C/C++ warnings on GCC 16.2.1), including **14 / 14** `pmod.*` tests (`pmod.mux-*`, `pmod.oled-*`, `pmod.acl-*`), **7 / 7** `bench.*` tests (including `bench.pmod-widgets` and `bench.process-link-boundary`), and **22 / 22** `gem.*` tests.
+    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **182 / 182** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors).
 - **Environment & Qualification Evidence:**
   - Native Fedora 44 (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present); all 7 `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
   - `stable` baseline qualified on Fedora 44 WSL 3.0.3.0 (kernel 6.18.54.1, GCC 16.2.1, Ninja 1.13.2); live desktop X11 probe validated on `D3D12 (NVIDIA GeForce RTX 5070 Laptop GPU)` (`OpenGL 4.6 Core Profile`).
@@ -19,7 +18,7 @@
 
 ---
 
-## 2. Chronological Milestone Ledger (Phases 1A – 4C)
+## 2. Chronological Milestone Ledger (Phases 1A – 5A)
 
 ### Phase 1A: Headless C++20 / SystemC Core & Verilator Fast Path
 - **Commit:** Merged via PR #1 (`7629b16766941c55e89aaab6cc56760a8d909fdc`) from approved head `65cf590c`. Tagged `phase-1a-baseline` (`9abeea37`).
@@ -123,6 +122,16 @@
   - Comprehensive unit test suites in `tests/phase4c_tests.cpp`.
   - Full specification and qualification report: [`docs/PHASE4C.md`](PHASE4C.md).
 
+### Phase 5A: Zynq GEM0/GEM1 & Host TAP/TUN Emulation
+- **Commit:** Merged via PR #19 (`20c6d4db1ff5950e40247fd11bd52c924821af35` / `20c6d4db`) from approved head `fef4155e` (incorporating PR #17 `26335556` and PR #18 `17cfd2f7` subagent frontmatter alignment, plus Gemini 4 Neon & CodeRabbit workflow updates in `AGENTS.md`).
+- **Test Results:** **322 / 322** `build/full-release` CTests passing (100% on first `-j4` run, 0 warnings on GCC 16.2.1; includes **22 / 22** `gem.*` tests with `gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`, `gem.build-provenance`, `gem.linux-probe-macb`, and `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`); **167 / 167** `build/vhdl-ubsan` CTests passing (**19 / 19** `gem.*`, **18 / 18** `vhdl.*`, 0 warnings / 0 UBSan runtime errors); earlier Cloud VM verification passed **17 / 17** GEM SystemC/TLM CTests with Valgrind leak/FD clean and `cppcheck` clean.
+- **Deliverables:**
+  - Dual Cadence GEM TLM-2.0 controllers (`src/gem/cadence_gem.{hpp,cpp}`, `src/gem/gem_regs.hpp`) for **GEM0** (`0xE000B000`, GIC SPI #22 / IRQ 54, PHY `0`) and **GEM1** (`0xE000C000`, GIC SPI #45 / IRQ 77, PHY `7`), IEEE 802.3 Clause 22 Marvell 88E1512 MDIO PHY (`src/gem/phy_88e1512.hpp`), and 128 MiB DDR-bounded scatter-gather RX/TX BD ring DMA (`src/gem/gem_dma.hpp`).
+  - Non-blocking `/dev/net/tun` (`tap-vz0`) + `epoll` and unprivileged `AF_UNIX` `socketpair` host bridge (`src/gem/tap_bridge.{hpp,cpp}`), `LoopbackSwitch`, `EchoResponder` (ARP + ICMPv4 Echo), `DdrBus`, and `GemMmioWindow` (`src/gem/gem_bus.hpp`).
+  - ARM Remote-Port RP 12/13/14 integration, single-thread `poll()` worker loop (`src/arm/platform.{hpp,cpp}`, `src/arm/worker.cpp`), and `--gem` / `--gem-mode` / `--gem-echo` launch wiring across `apps/ctl/`, `src/control/`, and `scripts/lab.py`.
+  - Device trees (`boards/zedboard/phase5a/{hardware,guest}.dts`), Linux `CONFIG_MACB` + `MARVELL_PHY` guest harness (`guest/gem/{kernel.config,init.c}`), `cmake/Gem.cmake`, `scripts/bootstrap_gem.py`, `tools/gem_{image,provenance}.py`, and `tests/gem/` suites.
+  - CodeRabbit qualification hardening: `poll()`-based `sleep_ms()` and carrier deadline in `guest/gem/init.c`; `ISR` `~imr_` IRQ gating and `TXEN` pointer reset; `has_pending_work()` worker liveness guard; monotonic generation counters (`reset_gen_`, `tx_gen_`, `rx_gen_`, `tx_start_gen_`) for clean in-flight DMA aborts, `rx_in_flight_` tracking, `THALT` post-frame semantics, and `DMACFG.DRBS` + `NWCFG.RBOF` multi-BD RX splitting with atomic `BUFFNA` handling.
+
 ---
 
 ## 3. Phase 4 Milestone Suite Completion
@@ -135,48 +144,30 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
 
 ---
 
-## 4. Current Work: Subagent Configuration & Phase 5A Implementation
+## 4. Current Work: Phase 5B Implementation (`feat/phase5b-pmod-plugins`)
 
-### Subagent Model Upgrade & Frontmatter Tool Alignment (`PR #17` / `PR #18`)
-- Orchestrator rules and subagent configuration files updated to target **Gemini 4 Hydrogen** with converter-supported YAML frontmatter tool names:
-  - `AGENTS.md`: Updated delegation rules to pass `Model='inherit'` for `invoke_subagent` (inheriting Gemini 4 Hydrogen when selected) and `model='gemini-4-hydrogen-high'` for `swarm` workers.
-  - `.agents/agents/codebase-scout.md`: Omitted `model:` YAML frontmatter key (preventing `INVALID_ARGUMENT` code 400), preserved `subagent: true` / `mainAgent: false`, and restored read-only converter-supported tools (`view_file`, `grep_search`, `find_by_name`, `list_dir`).
-  - `.agents/agents/flash-worker.md`: Omitted `model:` YAML frontmatter key, preserved `subagent: true` / `mainAgent: false`, and restored converter-supported tools (`view_file`, `replace_file_content`, `write_to_file`, `run_command`).
-  - `.agents/agents/repo-cleaner.md`: Omitted `model:` YAML frontmatter key, preserved `subagent: true` / `mainAgent: false`, and restored converter-supported tools (`view_file`, `replace_file_content`, `write_to_file`, `run_command`).
-- Merged PR #17 (`26335556`) and PR #18 (`17cfd2f7` from `fix/cloud-agent-frontmatter`) into `stable`; converter-supported tool names restored in commit `ef175ae3` on `feat/phase5a-gem-tap`.
-- Updated `AGENTS.md` on `feat/phase5a-gem-tap` to target **Gemini 4 Neon (High)** (`Model='inherit'` for `invoke_subagent`, `model='gemini-4-neon-high'` for `swarm` workers) and require **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification in Phase 5 prior to committing or finalizing a PR.
-
-### Phase 5A Implementation: Zynq GEM0/GEM1 & Host TAP/TUN Bridge (`feat/phase5a-gem-tap`)
-- **Core TLM-2.0 Peripheral, PHY & DMA Engine (`src/gem/`):**
-  - Implemented `CadenceGem` (`src/gem/cadence_gem.hpp`, `src/gem/cadence_gem.cpp`, `src/gem/gem_regs.hpp`) for **GEM0** (`0xE000B000`, `4 KiB`, GIC SPI #22 / IRQ 54, PHY `0`) and **GEM1** (`0xE000C000`, `4 KiB`, GIC SPI #45 / IRQ 77, PHY `7`).
-  - Implemented IEEE 802.3 Clause 22 **Marvell 88E1512 MDIO PHY** (`src/gem/phy_88e1512.hpp`, OUI `0x0141`, Model `0x0DD1`).
-  - Implemented **scatter-gather RX/TX Buffer Descriptor (BD) ring DMA** (`src/gem/gem_dma.hpp`) bounded to the `128 MiB` DDR range (`0x00000000 - 0x07FFFFFF`), supporting multi-fragment TX frames, `WRAP`, `USED`, `BUFFNA`, `RCOMP`/`TXCOMP` completion interrupts, and out-of-bounds `HRESP` faults.
-- **TAP/Socketpair Bridge & TLM Interconnect (`src/gem/tap_bridge.*`, `src/gem/gem_bus.hpp`):**
-  - Implemented `TapBridge` (`src/gem/tap_bridge.hpp`, `src/gem/tap_bridge.cpp`) with `/dev/net/tun` `tap-vz0` (`IFF_TAP | IFF_NO_PI`), `VZLAB_TAP_DEV` override, non-blocking `O_NONBLOCK` + `epoll`, automatic unprivileged `AF_UNIX` `socketpair` fallback, `LoopbackSwitch`, and `EchoResponder` (ARP RFC 826 + ICMPv4 Echo RFC 792).
-  - Implemented `DdrBus` (multi-passthrough TLM bus combining DMA, GEM0, and GEM1 initiators) and `GemMmioWindow` (MMIO address translator for Remote-Port masters).
-- **ARM Platform, Worker & CLI Supervisor Wiring (`src/arm/`, `src/control/`, `apps/ctl/`, `scripts/`):**
-  - Integrated GEM0/GEM1 Remote-Port devices (channels 12/13/14), `DdrBus`, `Platform::gem_service_loop`, and `worker_main` single-thread `poll()` multiplexing (`src/arm/platform.{hpp,cpp}`, `src/arm/worker.cpp`).
-  - Added `ctl` `--gem`, `--gem-mode <auto|tap|socketpair|switch>`, and `--gem-echo` flags across `apps/ctl/main.cpp`, `apps/ctl/launch_info.hpp`, `src/control/arm_pair.{hpp,cpp}`, `src/control/supervisor.cpp`, and `scripts/lab.py`.
-- **Device Trees, Guest Firmware, Build & Provenance (`boards/`, `guest/`, `cmake/`, `tools/`, `scripts/`):**
-  - Added `boards/zedboard/phase5a/{hardware,guest}.dts`, `guest/gem/{kernel.config,init.c}`, `scripts/bootstrap_gem.py`, `tools/gem_{image,provenance}.py`, `cmake/Gem.cmake`, `CMakeLists.txt` wiring, and `tests/gem/{CMakeLists.txt,integration.py,test_gem_*.cpp}`.
-- **Qualification & PR #19 CodeRabbit Hardening Fixes (`feat/phase5a-gem-tap`):**
-  - `guest/gem/init.c`: Added `poll(NULL, 0, timeout)`-based `sleep_ms()` helper and 5 s monotonic `eth0` carrier deadline (fixing `ENOSYS` from `nanosleep`/`usleep` on `allnoconfig` kernel without `CONFIG_COMPAT_32BIT_TIME`).
-  - `src/gem/cadence_gem.cpp` & `tests/gem/test_gem_regs.cpp`: Gated `CadenceGem::raise_irq_bits()` on `~imr_` (matching UG585 / QEMU `gem_set_isr()` to fix Linux `macb_interrupt()` hard-IRQ spin on masked `ISR.MFD`), added `NWCTRL.TXEN` `1 -> 0` TX BD pointer reset, and added a `macb_interrupt()` MDIO-masked regression test.
-  - `src/arm/worker.cpp` & `src/gem/cadence_gem.hpp`: Added `has_pending_work()` liveness guard so admitted RX frames and pending GEM DMA never stall in `poll(..., -1)` while `rp.waiting == true`.
-  - `src/gem/cadence_gem.{hpp,cpp}`: Added monotonic `reset_gen_` / `tx_gen_` / `rx_gen_` / `tx_start_gen_` abort checks after every blocking DMA call (aborting in-flight DMA cleanly across reset pulses, `TXEN` clear, and `RXEN` clear/re-enable without clobbering post-reset state or a re-armed `TXSTART`), plus UG585 `THALT` post-frame halt semantics and `reset_released()` gating on `has_pending_work()`.
-  - `src/gem/gem_regs.hpp` & `src/gem/cadence_gem.cpp`: Implemented `DMACFG.DRBS` + `NWCFG.RBOF` multi-descriptor RX DMA splitting with atomic `BUFFNA` drop on insufficient free BDs.
-  - `cmake/Gem.cmake` & `tests/gem/test_gem_dma.cpp`: Added 2 registered GEM DMA regression CTests (`gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`).
-- **Exact Verification Boundary:**
-  - **Native Fedora 44 Qualification** (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present; all 7 `scripts/bootstrap*.py` installers completed and verified via `--verify-only`):
-    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **322 / 322** CTests passing (100% on first `-j4` run, 0 C/C++ warnings on GCC 16.2.1), including **22 / 22** `gem.*` tests (`gem.dma-rx-multi-bd-split`, `gem.dma-tx-inflight-abort`, `gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
-    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **167 / 167** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **19 / 19** `gem.*` tests and **18 / 18** `vhdl.*` tests.
-  - **Verified in Cloud VM (Historical)** (CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`):
-    - **17 / 17** GEM SystemC/TLM CTests passing in both `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`: `gem.regs-*`, `gem.mdio-*`, `gem.dma-*`, `gem.irq-assertion-clear`, `gem.tap-*`, `gem.platform-mmio-irq`).
-    - Valgrind leak/FD clean and `cppcheck` clean.
-    - Python/C11/C++20 syntax checks passing on `scripts/bootstrap_gem.py`, `tools/gem_*.py`, `tests/gem/integration.py`, `guest/gem/init.c`, `src/control/*.cpp`, and `apps/ctl/main.cpp`.
+### Phase 5B Implementation: Pmod Header Multiplexing, C11 Hardware Plugins & Bench Widgets
+- **Slice 5B.1 — 64-Net Canonical Expansion & `PmodMux` (`5cc32c9e`):**
+  - Expanded canonical net addressing and shared-memory IPC layout to **IPC v11** (`ipc::version = 11`, `analyzer_max_nets = 64`), widening `TriggerConfig::channel_mask` and `AnalyzerStatus` fault bitmasks to 64 bits across `src/ipc/protocol.hpp`, `src/trace/analyzer.{hpp,cpp}`, `src/bench/workspace.hpp`, `src/arm/platform.{hpp,cpp}`, and `apps/ctl/main.cpp`.
+  - Assigned canonical Nets `27..58` to the four ZedBoard Pmod headers (`ja1..ja10`, `jb1..jb10`, `jc1..jc10`, `jd1..jd10`) with peripheral aliases for Pmod OLED and Pmod ACL signals.
+  - Implemented `src/sim/pmod_mux.hpp` (`PmodMux`: 32-pin four-state `0/1/X/Z` routing matrix across JA–JD with fault injection, analyzer capture binding, and `make_plugin_graph` plugin attachment builder) and `cmake/Pmod.cmake` (+4 `pmod.mux-*` CTests in `tests/pmod/test_pmod_mux.cpp`: `pmod.mux-net-mapping`, `pmod.mux-four-state-resolution`, `pmod.mux-fault-injection`, `pmod.mux-analyzer-capture`).
+- **Slice 5B.2 — Digilent Pmod OLED Pure-C11 Plugin (`1aef786c`):**
+  - Implemented strict C11 shared-library plugin `plugins/pmod_oled/oled.c` and extension header `include/vzlab/pmod_oled_ext_v1.h`, exporting solely `vzlab_plugin_entry_v1` via `src/plugin/exports.map` (`-std=c11 -pedantic-errors -Wall -Wextra -Werror -fvisibility=hidden`).
+  - Models the SSD1306 128×32 4-wire SPI controller (`CS#`, `SDIN`, `SCLK`, `D/C#`, `RES#`, `VBAT#`, `VDD#`), 512 B GDDRAM across Page, Horizontal, and Vertical addressing modes, display state/contrast commands, and `VDD#`/`VBAT#` power-sequencing fault detection.
+  - Added +5 `pmod.oled-*` CTests in `tests/pmod/test_pmod_oled.cpp` (`pmod.oled-spi-commands`, `pmod.oled-gddram-page-mode`, `pmod.oled-gddram-horiz-vert`, `pmod.oled-power-sequence`, `pmod.oled-plugin-abi-isolation`).
+- **Slice 5B.3 — Digilent Pmod ACL Pure-C11 Plugin (`156bfdd0`):**
+  - Implemented strict C11 shared-library plugin `plugins/pmod_acl/acl.c` and extension header `include/vzlab/pmod_acl_ext_v1.h`, exporting solely `vzlab_plugin_entry_v1` via `src/plugin/exports.map`.
+  - Models the Analog Devices ADXL345 3-axis accelerometer with dual SPI Mode 3 and 7-bit open-drain I2C (`0x53`/`0x1D`) host interfaces, full register map (`0x00..0x39`), 32-level FIFO (Bypass/FIFO/Stream/Trigger modes), timer-driven kinematic/gravity engine, tap/free-fall detection, and `INT1`/`INT2` interrupt routing with clear-on-read `INT_SOURCE`.
+  - Added +5 `pmod.acl-*` CTests in `tests/pmod/test_pmod_acl.cpp` (`pmod.acl-spi-mode3-devid`, `pmod.acl-i2c-access`, `pmod.acl-kinematics-scale`, `pmod.acl-tap-freefall-irq`, `pmod.acl-fifo-modes`).
+- **Slice 5B.4 — SystemC-Free Desktop Bench Pmod Widgets (`b4d803dd`):**
+  - Implemented header-only, SystemC-free `src/bench/pmod_widgets.hpp` containing `OledCanvasModel` (128×32 OLED framebuffer projection with phosphor persistence decay) and `AclTiltModel` (3D tilt sphere, pitch/roll orientation, and kinematic acceleration preview).
+  - Integrated the collapsible **`Pmod Peripherals (OLED & ACL)`** panel into `apps/bench/main.cpp` (wired via `cmake/Desktop.cmake`) while strictly preserving the `bench.process-link-boundary` isolation invariant (zero SystemC headers or library links in `vzlab-bench`).
+  - Added +1 `bench.pmod-widgets` CTest in `tests/pmod/test_pmod_widgets.cpp`.
+- **Exact Verification Boundary (Native Fedora 44 Qualification):**
+  - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **337 / 337** CTests passing (0 C/C++ warnings on GCC 16.2.1), including **14 / 14** `pmod.*` tests, **7 / 7** `bench.*` tests (including `bench.pmod-widgets` and `bench.process-link-boundary`), and **22 / 22** `gem.*` tests.
+  - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **182 / 182** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors).
 
 ### Phase 5 Remaining Roadmap (`docs/PHASE5.md`)
-- **Phase 5B:** Pmod header multiplexer (JA/JB/JC/JD), Digilent Pmod OLED (SPI) & Pmod ACL (I2C/SPI) C11 plugins.
-- **Phase 5C:** Phase 4 & Phase 5 retained qualification artifacts & provenance sealing.
+- **Phase 5C (Final Remaining Sub-Phase):** Phase 4 & Phase 5 retained qualification artifacts & provenance sealing.
 
 

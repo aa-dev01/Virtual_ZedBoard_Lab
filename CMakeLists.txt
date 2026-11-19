@@ -20,6 +20,7 @@ option(VZLAB_DMA "Build optional Phase 2C managed DDR DMA" OFF)
 option(VZLAB_LINUX "Build optional pinned Phase 2B Linux guest" OFF)
 option(VZLAB_GEM "Enable Cadence GEM0/GEM1 SystemC peripheral & tests" ON)
 option(VZLAB_GEM_LINUX "Build optional Phase 5A Linux kernel & MACB/GEM guest fixtures" OFF)
+option(VZLAB_PMOD "Build Phase 5B Pmod multiplexer and hardware plugins" ON)
 if(VZLAB_GEM_LINUX AND NOT VZLAB_GEM)
   message(FATAL_ERROR "VZLAB_GEM_LINUX requires VZLAB_GEM=ON")
 endif()
@@ -155,6 +156,10 @@ endif()
 
 if(VZLAB_GEM)
   include(cmake/Gem.cmake)
+endif()
+
+if(VZLAB_PMOD)
+  include(cmake/Pmod.cmake)
 endif()
 
 include(cmake/Launch.cmake)
