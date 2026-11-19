@@ -4,9 +4,10 @@ description: Fast reconnaissance subagent for exploring C++, SystemC, CMake, and
 subagent: true
 mainAgent: false
 tools:
-  - read_file
-  - run_command
-  - search_web
+  - view_file
+  - grep_search
+  - find_by_name
+  - list_dir
 ---
 
 # Role: Codebase Reconnaissance Specialist (`Virtual_ZedBoard_Lab`)

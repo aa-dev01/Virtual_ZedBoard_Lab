@@ -17,6 +17,7 @@ using namespace sc_dt;
 #include <fstream>
 #include <memory>
 #include <poll.h>
+#include <string>
 #ifdef VZLAB_I2C_ENABLED
 #include "i2c/engine.hpp"
 #endif
@@ -25,7 +26,13 @@ using namespace sc_dt;
 #endif
 #ifdef VZLAB_DMA_ENABLED
 #include "dma/engine.hpp"
+#endif
+#if defined(VZLAB_DMA_ENABLED) || defined(VZLAB_GEM_ENABLED)
 #include "remote-port-tlm-memory-slave.h"
+#endif
+#ifdef VZLAB_GEM_ENABLED
+#include "gem/cadence_gem.hpp"
+#include "gem/gem_bus.hpp"
 #endif
 
 namespace vzlab { class Net; }
@@ -73,9 +80,25 @@ public:
     sc_signal<bool> irq{"rtl_irq"};
     sc_signal<sc_bv<8>> switches{"switches"};
     sc_signal<sc_bv<5>> buttons{"buttons"};
-    #ifdef VZLAB_DMA_ENABLED
+#ifdef VZLAB_DMA_ENABLED
     std::unique_ptr<vzlab::dma::Engine> dma;
+#endif
+#if defined(VZLAB_DMA_ENABLED) || defined(VZLAB_GEM_ENABLED)
     std::unique_ptr<remoteport_tlm_memory_slave> ddr;
+#endif
+#ifdef VZLAB_GEM_ENABLED
+    std::unique_ptr<gem::DdrBus> ddr_bus;
+    std::unique_ptr<gem::CadenceGem> gem0;
+    std::unique_ptr<gem::CadenceGem> gem1;
+    std::unique_ptr<gem::GemMmioWindow> gem0_mmio;
+    std::unique_ptr<gem::GemMmioWindow> gem1_mmio;
+    std::unique_ptr<remoteport_tlm_memory_master> gem0_rp;
+    std::unique_ptr<remoteport_tlm_memory_master> gem1_rp;
+    std::unique_ptr<remoteport_tlm_wires> gem_irq_wires;
+    sc_signal<bool> gem0_irq{"gem0_irq"};
+    sc_signal<bool> gem1_irq{"gem1_irq"};
+    std::unique_ptr<gem::LoopbackSwitch> gem_switch;
+    std::unique_ptr<gem::EchoResponder> gem_echo;
 #endif
 #ifdef VZLAB_SPI_ENABLED
     std::unique_ptr<spi::Engine> spi;
@@ -87,7 +110,7 @@ public:
     bool reset_observed{},release_observed{};
     uint64_t evaluations{};
     SC_HAS_PROCESS(Platform);
-    Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1,const std::filesystem::path& dma_model={},const std::filesystem::path& spi_model={},const std::filesystem::path& spi_device={},const std::filesystem::path& i2c_model={},const std::filesystem::path& i2c_device={},Capture* external_capture=nullptr);
+    Platform(sc_module_name,int,const std::filesystem::path&,const std::filesystem::path& log={},unsigned mode=1,unsigned seed=1,const std::filesystem::path& dma_model={},const std::filesystem::path& spi_model={},const std::filesystem::path& spi_device={},const std::filesystem::path& i2c_model={},const std::filesystem::path& i2c_device={},Capture* external_capture=nullptr,bool gem_enabled=false,const std::string& gem_mode="auto",bool enable_gem_echo=false);
     ~Platform();
     bool inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask = ~0ULL);
     bool clear_fault(uint32_t net_id = 0xFFFFFFFFu);
@@ -95,6 +118,9 @@ public:
 private:
     void evaluate();
     void observe_irq();
+#ifdef VZLAB_GEM_ENABLED
+    void gem_service_loop();
+#endif
     Capture* capture_{nullptr};
     bool prev_fabric_reset_{};
     Logic prev_irq_{};

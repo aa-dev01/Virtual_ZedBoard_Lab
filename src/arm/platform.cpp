@@ -64,7 +64,7 @@ void Router::transport(tlm::tlm_generic_payload& tr,sc_time& delay) {
             <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';
     }) && log && log->is_open())++trace_dropped;
 }
-Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model,const std::filesystem::path& spi_model,const std::filesystem::path& spi_device,const std::filesystem::path& i2c_model,const std::filesystem::path& i2c_device,Capture* external_capture)
+Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model,const std::filesystem::path& spi_model,const std::filesystem::path& spi_device,const std::filesystem::path& i2c_model,const std::filesystem::path& i2c_device,Capture* external_capture,bool gem_enabled,const std::string& gem_mode,bool enable_gem_echo)
     :sc_module(name),rp("remote_port",socket),irq_wires("irqf2p",dma_model.empty()?1:2,0),capture_(external_capture) {
     library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);
     if(!library_) throw std::runtime_error(dlerror());
@@ -96,12 +96,85 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
     if(!dma_model.empty()){
         dma=std::make_unique<vzlab::dma::Engine>("dma",dma_model,&log_,mode,seed);
         ddr=std::make_unique<remoteport_tlm_memory_slave>("qemu_managed_ddr");
-        dma->clk(fclk0);dma->reset_n(fabric_reset[0]);dma->memory.bind(ddr->sk);
+        dma->clk(fclk0);dma->reset_n(fabric_reset[0]);
+        if(!gem_enabled) dma->memory.bind(ddr->sk);
         rp.register_dev(11,ddr.get());router.dma_enabled=true;router.dma_base=DMA_BASE;router.dma_span=DMA_SPAN;router.dma_initiator.bind(dma->bridge.tgt_socket);
         irq_wires.wires_in[1](dma->irq);
     }
 #else
     if(!dma_model.empty())throw std::runtime_error("DMA profile is not configured");
+#endif
+#ifdef VZLAB_GEM_ENABLED
+    if(gem_enabled){
+        if(!ddr){
+            ddr=std::make_unique<remoteport_tlm_memory_slave>("qemu_managed_ddr");
+            rp.register_dev(11,ddr.get());
+        }
+        ddr_bus=std::make_unique<gem::DdrBus>("ddr_bus");
+        ddr_bus->initiator.bind(ddr->sk);
+#ifdef VZLAB_DMA_ENABLED
+        if(dma) dma->memory.bind(ddr_bus->target);
+#endif
+        gem0_rp=std::make_unique<remoteport_tlm_memory_master>("gem0_rp");
+        gem1_rp=std::make_unique<remoteport_tlm_memory_master>("gem1_rp");
+        gem0_mmio=std::make_unique<gem::GemMmioWindow>("gem0_mmio",gem::GEM0_BASE,gem::GEM0_SPAN);
+        gem1_mmio=std::make_unique<gem::GemMmioWindow>("gem1_mmio",gem::GEM1_BASE,gem::GEM1_SPAN);
+        gem0=std::make_unique<gem::CadenceGem>("gem0",gem::GemConfig{gem::GEM0_BASE,0u,0x08000000ULL});
+        gem1=std::make_unique<gem::CadenceGem>("gem1",gem::GemConfig{gem::GEM1_BASE,7u,0x08000000ULL});
+        gem_irq_wires=std::make_unique<remoteport_tlm_wires>("gem_irqs",2,0);
+
+        gem0_rp->sk.bind(gem0_mmio->target);
+        gem0_mmio->initiator.bind(gem0->target);
+        gem0->reset_n(fabric_reset[0]);
+        gem0->dma.bind(ddr_bus->target);
+        gem0->irq(gem0_irq);
+
+        gem1_rp->sk.bind(gem1_mmio->target);
+        gem1_mmio->initiator.bind(gem1->target);
+        gem1->reset_n(fabric_reset[0]);
+        gem1->dma.bind(ddr_bus->target);
+        gem1->irq(gem1_irq);
+
+        gem_irq_wires->wires_in[0](gem0_irq);
+        gem_irq_wires->wires_in[1](gem1_irq);
+
+        rp.register_dev(12,gem0_rp.get());
+        rp.register_dev(13,gem1_rp.get());
+        rp.register_dev(14,gem_irq_wires.get());
+
+        bool switch_mode=false;
+        gem::TapMode tap_mode=gem::TapMode::Auto;
+        if(gem_mode.empty() || gem_mode=="auto") tap_mode=gem::TapMode::Auto;
+        else if(gem_mode=="tap") tap_mode=gem::TapMode::TapOnly;
+        else if(gem_mode=="socketpair") tap_mode=gem::TapMode::Socketpair;
+        else if(gem_mode=="disabled") tap_mode=gem::TapMode::Disabled;
+        else if(gem_mode=="switch") switch_mode=true;
+        else throw std::runtime_error("invalid VZLAB_GEM_MODE: "+gem_mode);
+
+        if(switch_mode){
+            gem_switch=std::make_unique<gem::LoopbackSwitch>();
+            const std::size_t p0=gem_switch->add_port([this](std::vector<uint8_t> f){return gem0->enqueue_rx_frame(std::move(f));});
+            const std::size_t p1=gem_switch->add_port([this](std::vector<uint8_t> f){return gem1->enqueue_rx_frame(std::move(f));});
+            gem0->set_tx_sink([this,p0](const std::vector<uint8_t>& f){gem_switch->forward(p0,f);});
+            gem1->set_tx_sink([this,p1](const std::vector<uint8_t>& f){gem_switch->forward(p1,f);});
+            if(enable_gem_echo){
+                gem_echo=std::make_unique<gem::EchoResponder>();
+                const std::size_t pe=gem_switch->add_port([this](std::vector<uint8_t> f){return gem_echo->handle_frame(f);});
+                gem_echo->set_reply_sink([this,pe](std::vector<uint8_t> reply){gem_switch->forward(pe,reply);return true;});
+            }
+        } else {
+            gem0->attach_tap_bridge(std::make_unique<gem::TapBridge>(gem::TapConfig{tap_mode,"tap-vz0"}));
+            gem1->attach_tap_bridge(std::make_unique<gem::TapBridge>(gem::TapConfig{gem::TapMode::Socketpair,"tap-vz1"}));
+            if(enable_gem_echo && gem0->tap_bridge() && gem0->tap_bridge()->peer_fd()>=0){
+                gem_echo=std::make_unique<gem::EchoResponder>();
+                gem_echo->attach_peer_fd(gem0->tap_bridge()->peer_fd());
+            }
+        }
+        SC_THREAD(gem_service_loop);
+    }
+#else
+    if(gem_enabled)throw std::runtime_error("GEM was not compiled");
+    (void)gem_mode;(void)enable_gem_echo;
 #endif
     bridge.clk(fclk0);bridge.resetn(fabric_reset[0]);pins.bind(bridge);
     rp.rst(endpoint_reset);rp.register_dev(7,&gp0);rp.register_dev(9,&irq_wires);rp.register_dev(10,&reset_wires);
@@ -192,6 +265,22 @@ void Platform::evaluate() {
 void Platform::observe_irq() {
     trace::bounded_log(&log_,[&](auto& row){row<<"IRQ ps="<<sc_time_stamp().value()<<" level="<<irq.read()<<" rtl_ticks="<<values.ticks<<'\n';});
 }
+#ifdef VZLAB_GEM_ENABLED
+void Platform::gem_service_loop() {
+    while (true) {
+        if (gem_echo) (void)gem_echo->poll();
+        if (gem0) {
+            if (gem0->rx_enabled()) (void)gem0->poll_host_rx();
+            gem0->kick_pending();
+        }
+        if (gem1) {
+            if (gem1->rx_enabled()) (void)gem1->poll_host_rx();
+            gem1->kick_pending();
+        }
+        wait(sc_time(100, SC_NS));
+    }
+}
+#endif
 bool Platform::inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask) {
     if (net_id >= 32) return false;
     faults_[net_id] = {net_id, kind, bit_mask};

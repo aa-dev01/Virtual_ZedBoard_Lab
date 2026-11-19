@@ -44,10 +44,19 @@ int main(int argc,char** argv) {
 #ifdef VZLAB_ARM_ENABLED
         arm.qemu=VZLAB_QEMU;arm.firmware=VZLAB_ARM_FIRMWARE;arm.hardware=VZLAB_ARM_HARDWARE;
 #endif
-        [[maybe_unused]] bool model_given=false,firmware_given=false,hardware_given=false;
+        [[maybe_unused]] bool model_given=false,firmware_given=false,hardware_given=false,gem_mode_given=false;
         std::vector<std::string> arguments;
         for(int n=1;n<argc;++n) {
             std::string arg=argv[n];
+            if(arg=="--gem"){arm.enabled=true;arm.linux_profile=true;arm.gem_profile=true;continue;}
+            if(arg=="--gem-mode"){
+                if(++n==argc)throw vzlab::ipc::Error("missing GEM mode");
+                const std::string mode=argv[n];
+                if(mode!="auto" && mode!="tap" && mode!="socketpair" && mode!="switch")
+                    throw vzlab::ipc::Error("invalid GEM mode (expected auto|tap|socketpair|switch)");
+                arm.gem_mode=mode;gem_mode_given=true;continue;
+            }
+            if(arg=="--gem-echo"){arm.gem_echo=true;continue;}
             if(arg=="--i2c"){arm.enabled=true;arm.linux_profile=true;arm.i2c_profile=true;continue;}
             if(arg=="--i2c-model" || arg=="--i2c-device"){
                 if(++n==argc)throw vzlab::ipc::Error("missing I2C option value");
@@ -83,7 +92,7 @@ int main(int argc,char** argv) {
         if(arguments.empty() || arguments[0]=="--help") {
             std::cout<<"vzlabctl [--socket PATH] serve [--worker FILE] [--model FILE]\n"
                 "vzlabctl [--socket PATH] --arm [--arm-evidence DIR] serve [--uart-pty]\n"
-                "vzlabctl [--socket PATH] --linux|--dma|--smp|--spi|--i2c [--arm-evidence DIR] serve\n"
+                "vzlabctl [--socket PATH] --linux|--dma|--smp|--spi|--i2c|--gem [--gem-mode auto|tap|socketpair|switch] [--gem-echo] [--arm-evidence DIR] serve\n"
                 "vzlabctl [--socket PATH] status|pause|resume|step|advance CYCLES|inputs SWITCHES BUTTONS|sda-drive 0|1|X|Z|analyzer status|arm|freerun|disarm|clear|dump|decode|fault status|inject|clear|workspace save|load|restart|shutdown|stop\n"
                 "vzlabctl analyzer decode <spi|i2c|uart> [--limit N] [--baud B] [--rx-net NET] [--csv]\n"
                 "vzlabctl fault status\n"
@@ -93,9 +102,11 @@ int main(int argc,char** argv) {
                 "vzlabctl workspace load <path.json>\n"; return 0;
         }
         if((!arm.i2c_model.empty() || !arm.i2c_device.empty()) && !arm.i2c_profile)throw vzlab::ipc::Error("I2C overrides require --i2c");
-        if(arm.i2c_profile && arm.spi_profile)throw vzlab::ipc::Error("select one finite guest peripheral demo per session");
+        if((arm.i2c_profile && arm.spi_profile) || (arm.gem_profile && (arm.i2c_profile || arm.spi_profile || arm.dma_profile || arm.smp_profile)))
+            throw vzlab::ipc::Error("select one finite guest peripheral demo per session");
         if((!arm.spi_model.empty() || !arm.spi_device.empty()) && !arm.spi_profile)throw vzlab::ipc::Error("SPI overrides require --spi");
         if(!arm.dma_model.empty() && !arm.dma_profile)throw vzlab::ipc::Error("--dma-model requires --dma");
+        if((gem_mode_given || arm.gem_echo) && !arm.gem_profile)throw vzlab::ipc::Error("--gem-mode and --gem-echo require --gem");
         if(arm.uart_pty && !arm.enabled)throw vzlab::ipc::Error("--uart-pty requires an ARM-family session");
         if(arguments[0]=="serve") {
             if(arm.enabled) {
@@ -185,6 +196,16 @@ int main(int argc,char** argv) {
                 )arm.initramfs=VZLAB_I2C_INITRAMFS;
 #else
                 throw vzlab::ipc::Error("I2C is optional; configure VZLAB_I2C=ON");
+#endif
+            }
+            if(arm.gem_profile){
+#ifdef VZLAB_GEM_LINUX_ENABLED
+                if(!hardware_given)arm.hardware=VZLAB_GEM_HARDWARE;
+                if(arm.kernel.empty() || arm.kernel==VZLAB_LINUX_IMAGE)arm.kernel=VZLAB_GEM_IMAGE;
+                if(arm.guest_dtb.empty() || arm.guest_dtb==VZLAB_LINUX_GUEST_DTB)arm.guest_dtb=VZLAB_GEM_GUEST_DTB;
+                if(arm.initramfs.empty() || arm.initramfs==VZLAB_LINUX_INITRAMFS)arm.initramfs=VZLAB_GEM_INITRAMFS;
+#else
+                throw vzlab::ipc::Error("GEM Linux profile is optional; configure VZLAB_GEM_LINUX=ON");
 #endif
             }
             return vzlab::control::supervise(socket,worker,model,arm);

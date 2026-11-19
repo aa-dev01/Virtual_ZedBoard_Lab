@@ -1,0 +1,112 @@
+/dts-v1/;
+// Linux enumeration only; this tree does NOT construct QEMU hardware.
+/ {
+    compatible = "vzlab,gem-linux-v1", "linux,dummy-virt";
+    model = "Virtual ZedBoard Phase 5A Linux/GEM fixture";
+    #address-cells = <1>;
+    #size-cells = <1>;
+    interrupt-parent = <&gic>;
+    chosen {
+        stdout-path = "/uart@e0000000";
+        bootargs = "console=ttyPS0,115200 earlycon=cdns,mmio,0xe0000000 rdinit=/init uio_pdrv_genirq.of_id=vzlab,lab-axil panic=0";
+        linux,initrd-start = <0x04000000>;
+        linux,initrd-end = <0x04100000>;
+    };
+    memory@0 {
+        device_type = "memory";
+        reg = <0 0x08000000>;
+    };
+    reserved-memory {
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges;
+        bootshim@7f00000 {
+            reg = <0x07f00000 0x00100000>;
+            no-map;
+        };
+    };
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        cpu@0 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a9";
+            reg = <0>;
+        };
+    };
+    timerclk: clock-timer {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <100000000>;
+    };
+    uartclk: clock-uart {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <50000000>;
+    };
+    pclk: clock-pclk {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <100000000>;
+    };
+    gem_tx_clk: clock-gem-tx {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <125000000>;
+    };
+    gic: interrupt-controller@f8f01000 {
+        compatible = "arm,cortex-a9-gic";
+        #interrupt-cells = <3>;
+        interrupt-controller;
+        reg = <0xf8f01000 0x1000>, <0xf8f00100 0x100>;
+    };
+    timer@f8f00200 {
+        compatible = "arm,cortex-a9-global-timer";
+        reg = <0xf8f00200 0x20>;
+        interrupts = <1 11 0x104>;
+        clocks = <&timerclk>;
+    };
+    uart@e0000000 {
+        compatible = "xlnx,xuartps", "cdns,uart-r1p8";
+        reg = <0xe0000000 0x1000>;
+        interrupts = <0 27 4>;
+        clocks = <&uartclk &pclk>;
+        clock-names = "uart_clk", "pclk";
+    };
+    lab@43c00000 {
+        compatible = "vzlab,lab-axil";
+        linux,uio-name = "vzlab-rtl";
+        reg = <0x43c00000 0x1000>;
+        interrupts = <0 29 4>;
+    };
+    gem0: ethernet@e000b000 {
+        compatible = "cdns,zynq-gem", "cdns,gem";
+        reg = <0xe000b000 0x1000>;
+        interrupts = <0 22 4>;
+        clocks = <&pclk>, <&pclk>, <&gem_tx_clk>;
+        clock-names = "pclk", "hclk", "tx_clk";
+        phy-mode = "rgmii-id";
+        phy-handle = <&phy0>;
+        local-mac-address = [00 0a 35 00 01 22];
+        #address-cells = <1>;
+        #size-cells = <0>;
+        phy0: ethernet-phy@0 {
+            reg = <0>;
+        };
+    };
+    gem1: ethernet@e000c000 {
+        compatible = "cdns,zynq-gem", "cdns,gem";
+        reg = <0xe000c000 0x1000>;
+        interrupts = <0 45 4>;
+        clocks = <&pclk>, <&pclk>, <&gem_tx_clk>;
+        clock-names = "pclk", "hclk", "tx_clk";
+        phy-mode = "rgmii-id";
+        phy-handle = <&phy1>;
+        local-mac-address = [00 0a 35 00 01 23];
+        #address-cells = <1>;
+        #size-cells = <0>;
+        phy1: ethernet-phy@7 {
+            reg = <7>;
+        };
+    };
+};

@@ -4,11 +4,10 @@ description: Execution subagent for writing/editing C++, SystemC, RTL, and CMake
 subagent: true
 mainAgent: false
 tools:
-  - read_file
-  - edit_file
-  - write_file
+  - view_file
+  - replace_file_content
+  - write_to_file
   - run_command
-  - manage_task
 ---
 
 # Role: Build & Implementation Engineer (`Virtual_ZedBoard_Lab`)
