@@ -37,7 +37,7 @@ struct WorkspaceConfig {
     ipc::TriggerConfig trigger{};
     bool analyzer_armed{false};
     bool analyzer_freerun{false};
-    uint32_t channel_mask{0xFFFFFFFFu};
+    uint64_t channel_mask{0xFFFFFFFFFFFFFFFFULL};
     uint64_t view_start_ps{0};
     uint64_t view_end_ps{100'000'000ULL};
     uint32_t pyramid_lod{0};
@@ -338,6 +338,29 @@ private:
     std::string_view src_;
     size_t pos_{0};
 };
+
+inline bool parse_u64_mask(const JsonValue& v, uint64_t& out) {
+    if (v.type == JsonValue::Number) {
+        out = v.uint_val;
+        return true;
+    }
+    if (v.type == JsonValue::String && !v.str_val.empty()) {
+        std::string_view sv = v.str_val;
+        int base = 10;
+        if (sv.starts_with("0x") || sv.starts_with("0X")) {
+            sv.remove_prefix(2);
+            base = 16;
+        }
+        if (sv.empty()) return false;
+        uint64_t parsed = 0;
+        const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), parsed, base);
+        if (res.ec == std::errc{} && res.ptr == sv.data() + sv.size()) {
+            out = parsed;
+            return true;
+        }
+    }
+    return false;
+}
 } // namespace detail
 
 inline std::string serialize_workspace_json(const WorkspaceConfig& cfg) {
@@ -452,7 +475,7 @@ inline bool parse_workspace_json(std::string_view json, WorkspaceConfig& cfg, st
             }
             if (const auto* v = trig_val->find("net_id")) {
                 if (v->type == detail::JsonValue::Number) {
-                    if (v->uint_val >= 32) {
+                    if (v->uint_val >= ipc::analyzer_max_nets) {
                         error = "out-of-range net ID in trigger";
                         return false;
                     }
@@ -470,7 +493,7 @@ inline bool parse_workspace_json(std::string_view json, WorkspaceConfig& cfg, st
             }
             if (const auto* v = trig_val->find("qual_net_id")) {
                 if (v->type == detail::JsonValue::Number) {
-                    if (v->uint_val >= 32) {
+                    if (v->uint_val >= ipc::analyzer_max_nets) {
                         error = "out-of-range qual_net_id in trigger";
                         return false;
                     }
@@ -487,7 +510,7 @@ inline bool parse_workspace_json(std::string_view json, WorkspaceConfig& cfg, st
                 if (v->type == detail::JsonValue::Number) cfg.trigger.post_trigger_limit = static_cast<uint32_t>(v->uint_val);
             }
             if (const auto* v = trig_val->find("channel_mask")) {
-                if (v->type == detail::JsonValue::Number) cfg.trigger.channel_mask = static_cast<uint32_t>(v->uint_val);
+                detail::parse_u64_mask(*v, cfg.trigger.channel_mask);
             }
             if (const auto* v = trig_val->find("pause_on_trigger")) {
                 cfg.trigger.pause_on_trigger = (v->type == detail::JsonValue::Bool) ? (v->bool_val ? 1 : 0) : static_cast<uint32_t>(v->uint_val);
@@ -501,7 +524,7 @@ inline bool parse_workspace_json(std::string_view json, WorkspaceConfig& cfg, st
         cfg.analyzer_freerun = (v->type == detail::JsonValue::Bool) ? v->bool_val : (v->uint_val != 0);
     }
     if (const auto* v = root.find("channel_mask")) {
-        if (v->type == detail::JsonValue::Number) cfg.channel_mask = static_cast<uint32_t>(v->uint_val);
+        detail::parse_u64_mask(*v, cfg.channel_mask);
     }
     if (const auto* v = root.find("view_start_ps")) {
         if (v->type == detail::JsonValue::Number) cfg.view_start_ps = v->uint_val;
@@ -520,7 +543,7 @@ inline bool parse_workspace_json(std::string_view json, WorkspaceConfig& cfg, st
     }
     if (const auto* v = root.find("uart_rx_net")) {
         if (v->type == detail::JsonValue::Number) {
-            if (v->uint_val >= 32) {
+            if (v->uint_val >= ipc::analyzer_max_nets) {
                 error = "out-of-range uart_rx_net";
                 return false;
             }
@@ -563,7 +586,7 @@ inline bool parse_workspace_json(std::string_view json, WorkspaceConfig& cfg, st
             FaultPresetEntry fe{};
                 if (const auto* v = elem.find("net_id")) {
                     if (v->type == detail::JsonValue::Number) {
-                        if (v->uint_val >= 32) {
+                        if (v->uint_val >= ipc::analyzer_max_nets) {
                             error = "out-of-range net ID in fault config: " + std::to_string(v->uint_val);
                             return false;
                         }

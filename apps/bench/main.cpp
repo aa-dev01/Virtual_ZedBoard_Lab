@@ -301,7 +301,7 @@ public:
                 cfg.net_id = static_cast<uint32_t>(selected_net_);
                 cfg.mask = 1;
                 cfg.expected = 1;
-                cfg.channel_mask = 0x07FFFFFFu;
+                cfg.channel_mask = 0xFFFFFFFFFFFFFFFFULL;
                 cfg.post_trigger_limit = 4096;
                 cfg.pause_on_trigger = pause_on_trigger_ ? 1 : 0;
                 Message msg{};
@@ -310,7 +310,7 @@ public:
             }
             ImGui::SameLine();
             if (ImGui::Button("Free-Run")) {
-                controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, 0x07FFFFFFu));
+                controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, 0xFFFFFFFFFFFFFFFFULL));
             }
             ImGui::SameLine();
             if (ImGui::Button("Disarm")) {
@@ -357,8 +357,8 @@ public:
 
                 if (analyzer_status_.active_fault_mask != 0) {
                     ImGui::TextColored({1.0f, 0.4f, 0.2f, 1.0f}, "Active Faults (gen %u):", analyzer_status_.fault_generation);
-                    for (uint32_t i = 0; i < 32; ++i) {
-                        if (analyzer_status_.active_fault_mask & (1u << i)) {
+                    for (uint32_t i = 0; i < ipc::analyzer_max_nets; ++i) {
+                        if (analyzer_status_.active_fault_mask & (1ULL << i)) {
                             const auto k = static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]);
                             const auto nname = vzlab::trace::analyzer_net_name(i);
                             ImGui::BulletText("Net %u (%.*s): %s", i, static_cast<int>(nname.size()), nname.data(), fault_kind_name(k).data());
@@ -392,8 +392,8 @@ public:
                     cfg.uart_baud = workspace_cfg_.uart_baud;
                     cfg.uart_rx_net = workspace_cfg_.uart_rx_net;
                     cfg.peripherals = workspace_cfg_.peripherals;
-                    for (uint32_t i = 0; i < 32; ++i) {
-                        if (analyzer_status_.active_fault_mask & (1u << i)) {
+                    for (uint32_t i = 0; i < ipc::analyzer_max_nets; ++i) {
+                        if (analyzer_status_.active_fault_mask & (1ULL << i)) {
                             uint64_t mask = analyzer_status_.net_fault_mask[i] ? analyzer_status_.net_fault_mask[i] : 0xFFFFFFFFFFFFFFFFULL;
                             cfg.faults.push_back({i, static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]), mask});
                         }

@@ -31,8 +31,8 @@ public:
     void seed_net(uint32_t net_id, const Logic& value);
     void configure(const ipc::TriggerConfig& cfg);
     void configure_trigger(const ipc::TriggerConfig& cfg) { configure(cfg); }
-    void control(ipc::AnalyzerSubop subop, uint32_t channel_mask = 0xFFFFFFFFu);
-    void configure_control(ipc::AnalyzerSubop subop, uint32_t channel_mask = 0xFFFFFFFFu) { control(subop, channel_mask); }
+    void control(ipc::AnalyzerSubop subop, uint64_t channel_mask = 0xFFFFFFFFFFFFFFFFULL);
+    void configure_control(ipc::AnalyzerSubop subop, uint64_t channel_mask = 0xFFFFFFFFFFFFFFFFULL) { control(subop, channel_mask); }
 
     void ingest_batch(const std::vector<RawEvent>& batch);
 
@@ -45,13 +45,13 @@ public:
 
     void set_fault_state(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask = 0xFFFFFFFFFFFFFFFFULL);
     void clear_fault_state(uint32_t net_id = 0xFFFFFFFFu);
-    uint32_t active_fault_mask() const noexcept { return status_.active_fault_mask; }
+    uint64_t active_fault_mask() const noexcept { return status_.active_fault_mask; }
     uint32_t fault_generation() const noexcept { return status_.fault_generation; }
     ipc::FaultKind net_fault_kind(uint32_t net_id) const noexcept {
-        return (net_id < 32) ? static_cast<ipc::FaultKind>(status_.net_fault_kind[net_id]) : ipc::FaultKind::none;
+        return (net_id < ipc::analyzer_max_nets) ? static_cast<ipc::FaultKind>(status_.net_fault_kind[net_id]) : ipc::FaultKind::none;
     }
     uint64_t net_fault_mask(uint32_t net_id) const noexcept {
-        return (net_id < 32) ? status_.net_fault_mask[net_id] : 0xFFFFFFFFFFFFFFFFULL;
+        return (net_id < ipc::analyzer_max_nets) ? status_.net_fault_mask[net_id] : 0xFFFFFFFFFFFFFFFFULL;
     }
 
 private:
@@ -67,8 +67,8 @@ private:
     ipc::TriggerConfig config_{};
     ipc::AnalyzerStatus status_{};
 
-    std::array<Logic, 32> known_{};
-    std::array<bool, 32> valid_{};
+    std::array<Logic, ipc::analyzer_max_nets> known_{};
+    std::array<bool, ipc::analyzer_max_nets> valid_{};
 
     uint64_t sequence_{0};
     uint64_t events_recorded_{0};

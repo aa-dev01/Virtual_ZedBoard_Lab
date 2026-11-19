@@ -11,7 +11,7 @@
 namespace vzlab::ipc {
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
 constexpr uint64_t magic = 0x565a4c4142495043ULL;
-constexpr uint32_t version = 10; // Phase 4C composable session manifests & pin/protocol fault injection
+constexpr uint32_t version = 11; // Phase 5B 64-net canonical expansion & Pmod hardware plugins
 constexpr size_t queue_size = 32, signal_count = 21, snapshot_slots = 3;
 enum class Kind : uint32_t { hello=1, request, accepted, completed, session_lost };
 enum class Op : uint32_t { status, inputs, pause, resume, step, advance, shutdown, restart, server_stop, sda_drive, analyzer_configure, analyzer_control, fault_inject, fault_clear };
@@ -73,7 +73,7 @@ struct Snapshot {
 inline unsigned configured_cpus(const Snapshot& s){return s.mode==3?2:s.mode?1:0;}
 
 constexpr size_t analyzer_capacity = 8192;
-constexpr size_t analyzer_max_nets = 32;
+constexpr size_t analyzer_max_nets = 64;
 enum class TriggerKind : uint32_t { none=0, rising_edge=1, falling_edge=2, any_edge=3, value_eq=4, has_unknown_x=5, has_high_z=6 };
 enum class AnalyzerState : uint32_t { disarmed=0, freerun=1, armed=2, triggered=3, captured=4 };
 enum class AnalyzerSubop : uint32_t { disarm=0, arm=1, clear=2, freerun=3 };
@@ -89,9 +89,8 @@ struct TriggerConfig {
     uint64_t qual_mask{1};
     uint64_t qual_expected{1};
     uint32_t post_trigger_limit{4096};
-    uint32_t channel_mask{0xFFFFFFFFu};
     uint32_t pause_on_trigger{};
-    uint32_t reserved{};
+    uint64_t channel_mask{0xFFFFFFFFFFFFFFFFULL};
 };
 static_assert(sizeof(TriggerConfig) == 64);
 
@@ -110,12 +109,13 @@ struct AnalyzerStatus {
     uint32_t trigger_net_id{};
     uint32_t trigger_hit{};
     TriggerConfig active_config{};
-    uint32_t active_fault_mask{};
+    uint64_t active_fault_mask{};
     uint32_t fault_generation{};
-    std::array<uint8_t, 32> net_fault_kind{};
-    std::array<uint64_t, 32> net_fault_mask{};
+    uint32_t fault_reserved{};
+    std::array<uint8_t, analyzer_max_nets> net_fault_kind{};
+    std::array<uint64_t, analyzer_max_nets> net_fault_mask{};
 };
-static_assert(sizeof(AnalyzerStatus) == 448);
+static_assert(sizeof(AnalyzerStatus) == 744);
 
 struct alignas(64) EventSlot {
     uint64_t write_seq{};
@@ -161,7 +161,7 @@ struct alignas(64) AnalyzerStatusSlot {
     Atomic ownership;
     AnalyzerStatus value{};
 };
-static_assert(sizeof(AnalyzerStatusSlot) == 512 && alignof(AnalyzerStatusSlot) == 64);
+static_assert(sizeof(AnalyzerStatusSlot) == 832 && alignof(AnalyzerStatusSlot) == 64);
 
 struct alignas(64) AnalyzerRegion {
     Atomic write_cursor;
@@ -191,7 +191,7 @@ inline void pack_analyzer_configure(Message& msg, const TriggerConfig& cfg) {
     msg.value = static_cast<uint64_t>(cfg.kind) | (static_cast<uint64_t>(cfg.net_id) << 32);
     msg.extra = cfg.mask;
     msg.time_ps = cfg.expected;
-    msg.boundary = static_cast<uint64_t>(cfg.post_trigger_limit) | (static_cast<uint64_t>(cfg.channel_mask) << 32);
+    msg.boundary = static_cast<uint64_t>(cfg.post_trigger_limit);
     std::memcpy(msg.diagnostic, &cfg, sizeof(TriggerConfig));
 }
 inline TriggerConfig unpack_analyzer_configure(const Message& msg) {
@@ -199,12 +199,12 @@ inline TriggerConfig unpack_analyzer_configure(const Message& msg) {
     std::memcpy(&cfg, msg.diagnostic, sizeof(TriggerConfig));
     return cfg;
 }
-inline void pack_analyzer_control(Message& msg, AnalyzerSubop subop, uint32_t channel_mask = 0xFFFFFFFFu) {
+inline void pack_analyzer_control(Message& msg, AnalyzerSubop subop, uint64_t channel_mask = 0xFFFFFFFFFFFFFFFFULL) {
     msg.op = Op::analyzer_control;
     msg.value = static_cast<uint64_t>(subop);
     msg.extra = channel_mask;
 }
-inline Message pack_analyzer_control(AnalyzerSubop subop, uint32_t channel_mask = 0xFFFFFFFFu) {
+inline Message pack_analyzer_control(AnalyzerSubop subop, uint64_t channel_mask = 0xFFFFFFFFFFFFFFFFULL) {
     Message msg{};
     pack_analyzer_control(msg, subop, channel_mask);
     return msg;
@@ -214,8 +214,8 @@ inline Message pack_analyzer_configure(const TriggerConfig& cfg) {
     pack_analyzer_configure(msg, cfg);
     return msg;
 }
-inline std::pair<AnalyzerSubop, uint32_t> unpack_analyzer_control(const Message& msg) {
-    return {static_cast<AnalyzerSubop>(msg.value), static_cast<uint32_t>(msg.extra)};
+inline std::pair<AnalyzerSubop, uint64_t> unpack_analyzer_control(const Message& msg) {
+    return {static_cast<AnalyzerSubop>(msg.value), msg.extra};
 }
 inline void clear_analyzer_events(Region& r) {
     store(r.analyzer.write_cursor, 0);

@@ -99,7 +99,9 @@ void test_canonical_ordering() {
         check(std::string(trace::analyzer_net_name(i)) == expected_names[i],
               "canonical net name mismatch for id " + std::to_string(i));
     }
-    check(std::string(trace::analyzer_net_name(27)) == "unknown", "net 27 should be unknown");
+    check(std::string(trace::analyzer_net_name(27)) == "ja1", "net 27 should be ja1");
+    check(std::string(trace::analyzer_net_name(58)) == "jd10", "net 58 should be jd10");
+    check(std::string(trace::analyzer_net_name(59)) == "unknown", "net 59 should be unknown");
     check(std::string(trace::analyzer_net_name(999)) == "unknown", "out-of-bounds net should be unknown");
 
     for (uint32_t i = 0; i < 27; ++i) {
@@ -114,10 +116,12 @@ void test_canonical_ordering() {
     check(trace::parse_analyzer_net("irq") == 12, "alias irq -> 12");
     check(trace::parse_analyzer_net("gpio") == 18, "alias gpio -> 18");
     check(trace::parse_analyzer_net("spi_cs") == 22, "alias spi_cs -> 22");
+    check(trace::parse_analyzer_net("oled_cs_n") == 27, "alias oled_cs_n -> 27");
+    check(trace::parse_analyzer_net("acl_int1") == 39, "alias acl_int1 -> 39");
 
     check(!trace::parse_analyzer_net(""), "empty string rejected");
     check(!trace::parse_analyzer_net("nonexistent_net"), "invalid net name rejected");
-    check(!trace::parse_analyzer_net("32"), "net 32 rejected (>= 32)");
+    check(!trace::parse_analyzer_net("64"), "net 64 rejected (>= 64)");
     check(!trace::parse_analyzer_net("999"), "net 999 rejected");
 
     trace::Analyzer analyzer;
