@@ -85,6 +85,43 @@ public:
         step();
     }
 
+    void set_vdd_n_raw(Logic v) {
+        mux_.drive(PmodHeader::JA, 10, d_vdd_, kDriver_, v);
+        step();
+    }
+
+    void spi_sclk_1_x_1_probe(uint8_t byte) {
+        mux_.drive(PmodHeader::JA, 7, d_dc_, kDriver_, Logic::known(0u));
+        mux_.drive(PmodHeader::JA, 4, d_sclk_, kDriver_, Logic::known(0u));
+        mux_.drive(PmodHeader::JA, 1, d_cs_, kDriver_, Logic::known(0u));
+        step();
+
+        /* Shift first 7 bits, leaving SCLK=1 after the 7th rising edge */
+        for (int bit = 7; bit >= 1; --bit) {
+            const uint64_t b = (byte >> bit) & 1u;
+            mux_.drive(PmodHeader::JA, 2, d_mosi_, kDriver_, Logic::known(b));
+            mux_.drive(PmodHeader::JA, 4, d_sclk_, kDriver_, Logic::known(0u));
+            step();
+            mux_.drive(PmodHeader::JA, 4, d_sclk_, kDriver_, Logic::known(1u));
+            step();
+        }
+        /* Drive SCLK 1 -> X -> 1 with LSB ready on MOSI: must NOT manufacture an 8th rising edge
+         * and must invalidate the partial 7-bit shift byte. */
+        mux_.drive(PmodHeader::JA, 2, d_mosi_, kDriver_, Logic::known(byte & 1u));
+        mux_.drive(PmodHeader::JA, 4, d_sclk_, kDriver_, Logic::unknown());
+        step();
+        mux_.drive(PmodHeader::JA, 4, d_sclk_, kDriver_, Logic::known(1u));
+        step();
+        /* Even a subsequent clean 0 -> 1 edge must not complete the invalidated partial byte */
+        mux_.drive(PmodHeader::JA, 4, d_sclk_, kDriver_, Logic::known(0u));
+        step();
+        mux_.drive(PmodHeader::JA, 4, d_sclk_, kDriver_, Logic::known(1u));
+        step();
+        mux_.drive(PmodHeader::JA, 4, d_sclk_, kDriver_, Logic::known(0u));
+        mux_.drive(PmodHeader::JA, 1, d_cs_, kDriver_, Logic::known(1u));
+        step();
+    }
+
     void set_vbat_n(bool high) {
         mux_.drive(PmodHeader::JA, 9, d_vbat_, kDriver_, Logic::known(high ? 1u : 0u));
         step();
@@ -283,6 +320,12 @@ void test_oled_spi_commands(const std::filesystem::path& plugin_path) {
         check(st.gddram[0] == 0x3Cu && st.gddram[127] == 0xA5u, "RES# preserves GDDRAM contents");
         check(st.power_seq_faults == 0u && st.fault_count == 0u, "still zero power faults");
     }
+
+    // 1 -> X -> 1 on SCLK must not manufacture a rising edge and must invalidate partial shift
+    h.spi_sclk_1_x_1_probe(0xAFu);
+    check(h.read_state().display_on == 0u, "1 -> X -> 1 on SCLK neither fabricates edge nor completes partial byte");
+    h.send_cmd(0xAFu);
+    check(h.read_state().display_on == 1u, "clean 0xAF command succeeds after SCLK unknown recovery");
 }
 
 void test_oled_gddram_page_mode(const std::filesystem::path& plugin_path) {
@@ -406,6 +449,15 @@ void test_oled_power_sequence(const std::filesystem::path& plugin_path) {
         check(st.vdd_on == 1u && st.vbat_on == 1u, "valid power-on rails active");
         check(st.power_seq_faults == 0u && st.fault_count == 0u, "no fault on valid power-on");
     }
+    // Unknown VDD# while powered must be ignored (not treated as shutdown or fault)
+    h.set_vdd_n_raw(Logic::unknown());
+    {
+        const auto st = h.read_state();
+        check(st.vdd_on == 1u && st.vbat_on == 1u, "unknown VDD# preserves rail state");
+        check(st.power_seq_faults == 0u && st.fault_count == 0u, "unknown VDD# causes zero power faults");
+        check(h.host().publications().empty(), "unknown VDD# emits zero publications");
+    }
+    h.set_vdd_n(false);
     h.set_vbat_n(true);
     h.set_vdd_n(true);
     {

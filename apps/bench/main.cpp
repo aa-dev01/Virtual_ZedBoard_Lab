@@ -243,7 +243,8 @@ public:
             ImGui::TextWrapped("Running permits co-simulation; direct GDB may independently halt the CPU. Pause confirms QEMU process stop plus a settled PL boundary.");
         }
         ImGui::Spacing();
-        if (ImGui::CollapsingHeader("Pmod Peripherals (OLED & ACL)")) {
+        if (ImGui::CollapsingHeader("Pmod Peripherals (OLED & ACL — Interactive Preview)")) {
+            ImGui::TextDisabled("Interactive local preview model; live worker SHM telemetry for Pmod plugins is deferred.");
             draw_pmod_panel();
         }
         ImGui::EndChild(); ImGui::SameLine();
@@ -285,16 +286,21 @@ public:
                 static_cast<unsigned long long>(analyzer_status_.written_events),
                 static_cast<unsigned long long>(analyzer_status_.dropped_after_freeze));
             ImGui::BeginDisabled(!live());
-            static const char* net_items[] = {
+            static constexpr const char* kCanonicalNetItems[] = {
                 "0: clk", "1: reset_n", "2: rom_data", "3: external_ff", "4: stimulus",
                 "5: pull_low", "6: sda", "7: addr", "8: comb", "9: captured",
                 "10: scl", "11: sda", "12: irq", "13: sync_count", "14: skew_clk",
                 "15: loop", "16: switches", "17: buttons", "18: leds", "19: seg_lo",
                 "20: seg_hi", "21: spi_sclk", "22: spi_cs_n", "23: spi_mosi",
-                "24: spi_miso", "25: spi_reset_n", "26: i2c_reset_n"
+                "24: spi_miso", "25: spi_reset_n", "26: i2c_reset_n",
+                "27: ja1", "28: ja2", "29: ja3", "30: ja4", "31: ja7", "32: ja8", "33: ja9", "34: ja10",
+                "35: jb1", "36: jb2", "37: jb3", "38: jb4", "39: jb7", "40: jb8", "41: jb9", "42: jb10",
+                "43: jc1", "44: jc2", "45: jc3", "46: jc4", "47: jc7", "48: jc8", "49: jc9", "50: jc10",
+                "51: jd1", "52: jd2", "53: jd3", "54: jd4", "55: jd7", "56: jd8", "57: jd9", "58: jd10"
             };
+            static_assert(IM_ARRAYSIZE(kCanonicalNetItems) == 59, "all 59 canonical nets selectable");
             ImGui::SetNextItemWidth(120.f);
-            ImGui::Combo("Net", &selected_net_, net_items, IM_ARRAYSIZE(net_items));
+            ImGui::Combo("Net", &selected_net_, kCanonicalNetItems, IM_ARRAYSIZE(kCanonicalNetItems));
             ImGui::SameLine();
             static const char* kind_items[] = {
                 "none", "rising_edge", "falling_edge", "any_edge", "value_eq", "has_x", "has_z"
@@ -332,16 +338,8 @@ public:
             ImGui::SeparatorText("Pin / Protocol Fault Injection");
             {
                 ImGui::BeginDisabled(!live());
-                static const char* fault_net_items[] = {
-                    "0: clk", "1: reset_n", "2: rom_data", "3: external_ff", "4: stimulus",
-                    "5: pull_low", "6: sda", "7: addr", "8: comb", "9: captured",
-                    "10: scl", "11: sda", "12: irq", "13: sync_count", "14: skew_clk",
-                    "15: loop", "16: switches", "17: buttons", "18: leds", "19: seg_lo",
-                    "20: seg_hi", "21: spi_sclk", "22: spi_cs_n", "23: spi_mosi",
-                    "24: spi_miso", "25: spi_reset_n", "26: i2c_reset_n"
-                };
                 ImGui::SetNextItemWidth(120.f);
-                ImGui::Combo("Fault Net", &fault_net_, fault_net_items, IM_ARRAYSIZE(fault_net_items));
+                ImGui::Combo("Fault Net", &fault_net_, kCanonicalNetItems, IM_ARRAYSIZE(kCanonicalNetItems));
                 ImGui::SameLine();
                 static const char* fault_kind_items[] = {
                     "none", "stuck_0", "stuck_1", "force_x", "open_z", "invert"

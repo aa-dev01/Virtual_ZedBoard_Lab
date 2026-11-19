@@ -73,12 +73,12 @@ void test_oled_gddram_and_gating() {
     require(m.pixel_active(5u, 1u), "inverted dark pixel becomes lit");
     m.inverted = false;
 
-    // Entire-on flag.
+    // Entire-on flag (SSD1306 0xA5 forces all pixels ON regardless of 0xA7 inversion).
     m.entire_on = true;
     require(m.pixel_active(0u, 0u), "entire_on lights dark pixel");
     require(m.pixel_active(5u, 1u), "entire_on lights all pixels");
     m.inverted = true;
-    require(!m.pixel_active(0u, 0u), "entire_on + inverted yields dark");
+    require(m.pixel_active(0u, 0u), "entire_on (0xA5) stays lit even when inverted (0xA7)");
     m.entire_on = false;
     m.inverted = false;
 

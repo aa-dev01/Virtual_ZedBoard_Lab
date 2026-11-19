@@ -47,12 +47,15 @@ struct OledCanvasModel {
         if (!display_on || !vdd_on || !vbat_on) {
             return false;
         }
+        if (entire_on) {
+            return true;
+        }
         const unsigned row = com_scan_desc ? (kHeight - 1u - y) : y;
         const unsigned ram_row =
             (row + (static_cast<unsigned>(start_line) & 31u) +
              (kHeight - (static_cast<unsigned>(display_offset) & 31u))) & 31u;
         const uint8_t col_byte = gddram[(ram_row / 8u) * kWidth + x];
-        const bool bit = entire_on || (((col_byte >> (ram_row & 7u)) & 1u) != 0u);
+        const bool bit = ((col_byte >> (ram_row & 7u)) & 1u) != 0u;
         return inverted ? !bit : bit;
     }
 

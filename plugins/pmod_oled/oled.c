@@ -46,7 +46,18 @@ typedef struct oled_device {
     uint32_t bits;
     uint32_t shift;
     uint32_t last_sclk;
+    uint32_t last_sclk_valid;
     uint32_t last_cs;
+    uint32_t pins_synced;
+
+    vzlab_logic64 pin_reset;
+    vzlab_logic64 pin_cs;
+    vzlab_logic64 pin_mosi;
+    vzlab_logic64 pin_sclk;
+    vzlab_logic64 pin_dc;
+    vzlab_logic64 pin_res;
+    vzlab_logic64 pin_vbat;
+    vzlab_logic64 pin_vdd;
 
     uint8_t gddram[VZLAB_OLED_GDDRAM_BYTES];
 } oled_device;
@@ -286,6 +297,121 @@ static void handle_data_byte(oled_device* s, uint8_t byte) {
     }
 }
 
+static void update_sclk_state(oled_device* s) {
+    if (pin_is_known(&s->pin_sclk)) {
+        s->last_sclk = (uint32_t)(s->pin_sclk.bits & 1u);
+        s->last_sclk_valid = 1u;
+    } else {
+        s->bits = 0u;
+        s->shift = 0u;
+        s->last_sclk = 0u;
+        s->last_sclk_valid = 0u;
+    }
+}
+
+static vzlab_status sync_shadow_pins(oled_device* s) {
+    vzlab_status st;
+    st = s->h->read(s->h->context, s->reset, &s->pin_reset); if (st != VZLAB_OK) return st;
+    st = s->h->read(s->h->context, s->cs, &s->pin_cs); if (st != VZLAB_OK) return st;
+    st = s->h->read(s->h->context, s->mosi, &s->pin_mosi); if (st != VZLAB_OK) return st;
+    st = s->h->read(s->h->context, s->sclk, &s->pin_sclk); if (st != VZLAB_OK) return st;
+    st = s->h->read(s->h->context, s->dc, &s->pin_dc); if (st != VZLAB_OK) return st;
+    st = s->h->read(s->h->context, s->res, &s->pin_res); if (st != VZLAB_OK) return st;
+    st = s->h->read(s->h->context, s->vbat, &s->pin_vbat); if (st != VZLAB_OK) return st;
+    st = s->h->read(s->h->context, s->vdd, &s->pin_vdd); if (st != VZLAB_OK) return st;
+    s->pins_synced = 1u;
+    return VZLAB_OK;
+}
+
+static vzlab_status process_pin_state(oled_device* s) {
+    vzlab_status st;
+    uint32_t old_vdd = s->vdd_on;
+    uint32_t old_vbat = s->vbat_on;
+    uint32_t new_vdd = pin_is_known(&s->pin_vdd) ? (pin_is_low(&s->pin_vdd) ? 1u : 0u) : old_vdd;
+    uint32_t new_vbat = pin_is_known(&s->pin_vbat) ? (pin_is_low(&s->pin_vbat) ? 1u : 0u) : old_vbat;
+    uint32_t fault_vbat_before_vdd = (!old_vbat && new_vbat && !old_vdd) ? 1u : 0u;
+    uint32_t fault_vdd_off_before_vbat = (old_vdd && !new_vdd && old_vbat) ? 1u : 0u;
+
+    /* Commit updated rail levels before any publish() call so capacity/error returns
+     * never double-count the same rail edge. */
+    s->vdd_on = new_vdd;
+    s->vbat_on = new_vbat;
+
+    if (fault_vbat_before_vdd) {
+        st = publish_power_fault(s, VZLAB_OLED_FAULT_VBAT_BEFORE_VDD);
+        if (st != VZLAB_OK) {
+            return st;
+        }
+    }
+    if (fault_vdd_off_before_vbat) {
+        st = publish_power_fault(s, VZLAB_OLED_FAULT_VDD_OFF_BEFORE_VBAT);
+        if (st != VZLAB_OK) {
+            return st;
+        }
+    }
+
+    /* Active-low RES# resets SSD1306 controller registers while preserving GDDRAM & faults */
+    if (pin_is_low(&s->pin_res)) {
+        reset_controller_regs(s);
+        s->last_cs = pin_is_low(&s->pin_cs) ? 0u : 1u;
+        update_sclk_state(s);
+        return VZLAB_OK;
+    }
+
+    /* SSD1306 4-wire SPI controller active only when reset==1, res==1, vdd_on==1 */
+    if (!pin_is_high(&s->pin_reset) || !pin_is_high(&s->pin_res) || s->vdd_on == 0u) {
+        s->bits = 0u;
+        s->shift = 0u;
+        s->last_cs = pin_is_low(&s->pin_cs) ? 0u : 1u;
+        update_sclk_state(s);
+        return VZLAB_OK;
+    }
+
+    if (!pin_is_low(&s->pin_cs)) {
+        s->bits = 0u;
+        s->shift = 0u;
+        s->last_cs = 1u;
+        update_sclk_state(s);
+        return VZLAB_OK;
+    }
+
+    if (s->last_cs != 0u) {
+        s->bits = 0u;
+        s->shift = 0u;
+    }
+
+    if (!pin_is_known(&s->pin_sclk)) {
+        s->bits = 0u;
+        s->shift = 0u;
+        s->last_cs = 0u;
+        s->last_sclk = 0u;
+        s->last_sclk_valid = 0u;
+        return VZLAB_OK;
+    }
+
+    if (pin_is_high(&s->pin_sclk) && s->last_sclk_valid != 0u && s->last_sclk == 0u) {
+        if (pin_is_known(&s->pin_mosi) && pin_is_known(&s->pin_dc)) {
+            s->shift = ((s->shift << 1u) | (uint32_t)(s->pin_mosi.bits & 1u)) & 0xFFu;
+            s->bits += 1u;
+            if (s->bits == 8u) {
+                uint8_t byte = (uint8_t)s->shift;
+                s->bits = 0u;
+                s->shift = 0u;
+                if ((s->pin_dc.bits & 1u) == 0u) {
+                    handle_command_byte(s, byte);
+                } else {
+                    handle_data_byte(s, byte);
+                }
+            }
+        }
+    }
+
+    s->last_cs = 0u;
+    s->last_sclk = (uint32_t)(s->pin_sclk.bits & 1u);
+    s->last_sclk_valid = 1u;
+    return VZLAB_OK;
+}
+
 static vzlab_status create(const vzlab_host_v1* h, const vzlab_instance_v1* d, void** out) {
     oled_device* s;
     if (!out) {
@@ -311,6 +437,8 @@ static vzlab_status create(const vzlab_host_v1* h, const vzlab_instance_v1* d, v
     s->frame_seq = 0u;
     s->last_cs = 1u;
     s->last_sclk = 0u;
+    s->last_sclk_valid = 0u;
+    s->pins_synced = 0u;
     *out = s;
     return VZLAB_OK;
 }
@@ -343,6 +471,7 @@ static vzlab_status connect(void* p) {
 
 static vzlab_status reset(void* p) {
     oled_device* s = (oled_device*)p;
+    vzlab_status st;
     if (!s) {
         return VZLAB_E_ARGUMENT;
     }
@@ -354,24 +483,40 @@ static vzlab_status reset(void* p) {
     s->fault_count = 0u;
     s->published_faults = 0u;
     s->frame_seq = 0u;
-    s->last_cs = 1u;
-    s->last_sclk = 0u;
+    st = sync_shadow_pins(s);
+    if (st != VZLAB_OK) {
+        return st;
+    }
+    s->last_cs = pin_is_low(&s->pin_cs) ? 0u : 1u;
+    update_sclk_state(s);
     return VZLAB_OK;
 }
 
 static vzlab_status start(void* p) {
     oled_device* s = (oled_device*)p;
+    vzlab_status st;
     if (!s) {
         return VZLAB_E_ARGUMENT;
     }
+    st = sync_shadow_pins(s);
+    if (st != VZLAB_OK) {
+        return st;
+    }
+    if (pin_is_known(&s->pin_vdd)) {
+        s->vdd_on = pin_is_low(&s->pin_vdd) ? 1u : 0u;
+    }
+    if (pin_is_known(&s->pin_vbat)) {
+        s->vbat_on = pin_is_low(&s->pin_vbat) ? 1u : 0u;
+    }
+    s->last_cs = pin_is_low(&s->pin_cs) ? 0u : 1u;
+    update_sclk_state(s);
     return VZLAB_OK;
 }
 
 static vzlab_status dispatch(void* p, const vzlab_batch_v1* b) {
     oled_device* s = (oled_device*)p;
-    vzlab_logic64 v_reset, v_cs, v_mosi, v_sclk, v_dc, v_res, v_vbat, v_vdd;
     vzlab_status st;
-    uint32_t i, new_vdd, new_vbat;
+    uint32_t i;
 
     if (!s) {
         return VZLAB_E_ARGUMENT;
@@ -393,82 +538,50 @@ static vzlab_status dispatch(void* p, const vzlab_batch_v1* b) {
         }
     }
 
-    st = s->h->read(s->h->context, s->reset, &v_reset); if (st != VZLAB_OK) return st;
-    st = s->h->read(s->h->context, s->cs, &v_cs); if (st != VZLAB_OK) return st;
-    st = s->h->read(s->h->context, s->mosi, &v_mosi); if (st != VZLAB_OK) return st;
-    st = s->h->read(s->h->context, s->sclk, &v_sclk); if (st != VZLAB_OK) return st;
-    st = s->h->read(s->h->context, s->dc, &v_dc); if (st != VZLAB_OK) return st;
-    st = s->h->read(s->h->context, s->res, &v_res); if (st != VZLAB_OK) return st;
-    st = s->h->read(s->h->context, s->vbat, &v_vbat); if (st != VZLAB_OK) return st;
-    st = s->h->read(s->h->context, s->vdd, &v_vdd); if (st != VZLAB_OK) return st;
+    if (s->pins_synced == 0u) {
+        st = sync_shadow_pins(s);
+        if (st != VZLAB_OK) {
+            return st;
+        }
+        s->last_cs = pin_is_low(&s->pin_cs) ? 0u : 1u;
+        update_sclk_state(s);
+    }
 
-    /* Power-sequencing monitor (active-low VDD# and VBAT#) */
-    new_vdd = pin_is_low(&v_vdd) ? 1u : 0u;
-    new_vbat = pin_is_low(&v_vbat) ? 1u : 0u;
-    if (!s->vbat_on && new_vbat && !s->vdd_on) {
-        st = publish_power_fault(s, VZLAB_OLED_FAULT_VBAT_BEFORE_VDD);
+    if (b->count == 0u) {
+        st = sync_shadow_pins(s);
+        if (st != VZLAB_OK) {
+            return st;
+        }
+        return process_pin_state(s);
+    }
+
+    for (i = 0u; i < b->count; ++i) {
+        const vzlab_event* e = (const vzlab_event*)(
+            (const unsigned char*)b->events + (size_t)i * b->stride);
+        if (e->target == s->reset) {
+            s->pin_reset = e->value.logic;
+        } else if (e->target == s->cs) {
+            s->pin_cs = e->value.logic;
+        } else if (e->target == s->mosi) {
+            s->pin_mosi = e->value.logic;
+        } else if (e->target == s->sclk) {
+            s->pin_sclk = e->value.logic;
+        } else if (e->target == s->dc) {
+            s->pin_dc = e->value.logic;
+        } else if (e->target == s->res) {
+            s->pin_res = e->value.logic;
+        } else if (e->target == s->vbat) {
+            s->pin_vbat = e->value.logic;
+        } else if (e->target == s->vdd) {
+            s->pin_vdd = e->value.logic;
+        }
+
+        st = process_pin_state(s);
         if (st != VZLAB_OK) {
             return st;
         }
     }
-    if (s->vdd_on && !new_vdd && s->vbat_on) {
-        st = publish_power_fault(s, VZLAB_OLED_FAULT_VDD_OFF_BEFORE_VBAT);
-        if (st != VZLAB_OK) {
-            return st;
-        }
-    }
-    s->vdd_on = new_vdd;
-    s->vbat_on = new_vbat;
 
-    /* Active-low RES# resets SSD1306 controller registers while preserving GDDRAM & faults */
-    if (pin_is_low(&v_res)) {
-        reset_controller_regs(s);
-        s->last_cs = pin_is_low(&v_cs) ? 0u : 1u;
-        s->last_sclk = pin_is_high(&v_sclk) ? 1u : 0u;
-        return VZLAB_OK;
-    }
-
-    /* SSD1306 4-wire SPI controller active only when reset==1, res==1, vdd_on==1 */
-    if (!pin_is_high(&v_reset) || !pin_is_high(&v_res) || s->vdd_on == 0u) {
-        s->bits = 0u;
-        s->shift = 0u;
-        s->last_cs = pin_is_low(&v_cs) ? 0u : 1u;
-        s->last_sclk = pin_is_high(&v_sclk) ? 1u : 0u;
-        return VZLAB_OK;
-    }
-
-    if (!pin_is_low(&v_cs)) {
-        s->bits = 0u;
-        s->shift = 0u;
-        s->last_cs = 1u;
-        s->last_sclk = pin_is_high(&v_sclk) ? 1u : 0u;
-        return VZLAB_OK;
-    }
-
-    if (s->last_cs != 0u) {
-        s->bits = 0u;
-        s->shift = 0u;
-    }
-
-    if (pin_is_high(&v_sclk) && s->last_sclk == 0u) {
-        if (pin_is_known(&v_mosi) && pin_is_known(&v_dc)) {
-            s->shift = ((s->shift << 1u) | (uint32_t)(v_mosi.bits & 1u)) & 0xFFu;
-            s->bits += 1u;
-            if (s->bits == 8u) {
-                uint8_t byte = (uint8_t)s->shift;
-                s->bits = 0u;
-                s->shift = 0u;
-                if ((v_dc.bits & 1u) == 0u) {
-                    handle_command_byte(s, byte);
-                } else {
-                    handle_data_byte(s, byte);
-                }
-            }
-        }
-    }
-
-    s->last_cs = 0u;
-    s->last_sclk = pin_is_high(&v_sclk) ? 1u : 0u;
     return VZLAB_OK;
 }
 

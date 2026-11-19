@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -166,6 +167,35 @@ public:
         const std::array<uint8_t, 2> cmd{static_cast<uint8_t>(0x80u | (addr & 0x3Fu)), 0x00u};
         const auto rx = spi_transfer(cmd);
         return rx[1];
+    }
+
+    void spi_partial_read_reg(uint8_t addr, unsigned data_bits) {
+        check(bus_mode_ == BusMode::spi, "spi_partial_read_reg requires SPI harness");
+        check(data_bits < 8u, "spi_partial_read_reg expects < 8 data bits");
+        const uint8_t cmd = static_cast<uint8_t>(0x80u | (addr & 0x3Fu));
+
+        mux_.drive(PmodHeader::JB, 4, d_scl_sclk_, kDriver_, Logic::known(1u));
+        mux_.drive(PmodHeader::JB, 1, d_cs_, kDriver_, Logic::known(0u));
+        step();
+
+        for (int bit = 7; bit >= 0; --bit) {
+            const uint64_t mosi_bit = (cmd >> bit) & 1u;
+            mux_.drive(PmodHeader::JB, 4, d_scl_sclk_, kDriver_, Logic::known(0u));
+            mux_.drive(PmodHeader::JB, 3, d_sda_sdi_, kDriver_, Logic::known(mosi_bit));
+            step();
+            mux_.drive(PmodHeader::JB, 4, d_scl_sclk_, kDriver_, Logic::known(1u));
+            step();
+        }
+        for (unsigned bit = 0u; bit < data_bits; ++bit) {
+            mux_.drive(PmodHeader::JB, 4, d_scl_sclk_, kDriver_, Logic::known(0u));
+            mux_.drive(PmodHeader::JB, 3, d_sda_sdi_, kDriver_, Logic::known(0u));
+            step();
+            mux_.drive(PmodHeader::JB, 4, d_scl_sclk_, kDriver_, Logic::known(1u));
+            step();
+        }
+
+        mux_.drive(PmodHeader::JB, 1, d_cs_, kDriver_, Logic::known(1u));
+        step();
     }
 
     std::vector<uint8_t> spi_read_burst(uint8_t start_addr, std::size_t count) {
@@ -499,8 +529,22 @@ void verify_abi_isolation(const std::filesystem::path& plugin_path) {
         k.struct_bytes = sizeof(k);
         k.az_g = 1.0;
         check(ext->set_kinematics(inst, &k) == VZLAB_OK, "set_kinematics OK");
+        {
+            vzlab_pmod_acl_kinematics_v1 nonfinite_k = k;
+            nonfinite_k.ax_g = std::numeric_limits<double>::quiet_NaN();
+            check(ext->set_kinematics(inst, &nonfinite_k) == VZLAB_E_ARGUMENT,
+                  "set_kinematics rejects NaN");
+            nonfinite_k = k;
+            nonfinite_k.vib_freq_hz = std::numeric_limits<double>::infinity();
+            check(ext->set_kinematics(inst, &nonfinite_k) == VZLAB_E_ARGUMENT,
+                  "set_kinematics rejects Inf");
+        }
         check(ext->step_sample(inst, 0.01) == VZLAB_OK, "step_sample OK");
         check(ext->step_sample(inst, -1.0) == VZLAB_E_ARGUMENT, "step_sample rejects negative dt");
+        check(ext->step_sample(inst, std::numeric_limits<double>::quiet_NaN()) == VZLAB_E_ARGUMENT,
+              "step_sample rejects NaN dt");
+        check(ext->step_sample(inst, std::numeric_limits<double>::infinity()) == VZLAB_E_ARGUMENT,
+              "step_sample rejects Inf dt");
 
         vzlab_pmod_acl_state_v1 st{};
         st.struct_bytes = 4u;
@@ -809,6 +853,45 @@ void test_acl_tap_freefall_irq(const std::filesystem::path& plugin_path) {
 
     const uint8_t src_after = h.spi_read_reg(0x30u);
     check((src_after & 0x44u) == 0u, "SINGLE_TAP and FREE_FALL cleared on second INT_SOURCE read");
+
+    /* Per-axis FREE_FALL check: (0.30, 0.30, 0.0) has Euclidean norm ~0.424g > 0.375g,
+     * yet every axis is < 0.375g (THRESH_FF = 6), so FREE_FALL must assert. */
+    kin = {};
+    kin.ax_g = 0.30;
+    kin.ay_g = 0.30;
+    kin.az_g = 0.0;
+    h.set_kinematics(kin);
+    h.advance_ps(15000000000ULL); /* 15 ms > 10 ms TIME_FF */
+    {
+        const uint8_t ff_src = h.spi_read_reg(0x30u);
+        check((ff_src & 0x04u) != 0u,
+              "per-axis FREE_FALL triggers at (0.30, 0.30, 0.0) with 0.375g threshold");
+    }
+
+    /* LATENT == 0 suppresses DOUBLE_TAP while keeping SINGLE_TAP active */
+    h.spi_write_reg(0x2Du, 0x00u); /* Standby while stepping deterministically */
+    h.spi_write_reg(0x22u, 0x00u); /* LATENT = 0 -> DOUBLE_TAP disabled */
+    h.spi_write_reg(0x23u, 0x20u); /* WINDOW = 32 * 1.25 ms = 40 ms */
+    h.spi_write_reg(0x2Eu, 0x60u); /* INT_ENABLE: SINGLE_TAP | DOUBLE_TAP */
+    (void)h.spi_read_reg(0x30u);
+
+    auto inject_z_tap = [&]() {
+        vzlab_pmod_acl_kinematics_v1 tap_k{};
+        tap_k.az_g = 4.0;
+        h.set_kinematics(tap_k);
+        h.step_sample(0.002); /* 2 ms < 10 ms DUR */
+        tap_k.az_g = 1.0;
+        h.set_kinematics(tap_k);
+        h.step_sample(0.002); /* pulse ends -> tap evaluated */
+    };
+    inject_z_tap();
+    h.step_sample(0.005);
+    inject_z_tap();
+    {
+        const uint8_t tap_src = h.spi_read_reg(0x30u);
+        check((tap_src & 0x40u) != 0u, "SINGLE_TAP remains active when LATENT == 0");
+        check((tap_src & 0x20u) == 0u, "LATENT == 0 suppresses DOUBLE_TAP");
+    }
 }
 
 void test_acl_fifo_modes(const std::filesystem::path& plugin_path) {
@@ -940,6 +1023,38 @@ void test_acl_fifo_modes(const std::filesystem::path& plugin_path) {
               decode_le16(next_burst[2], next_burst[3]) == -2,
               "next burst reads newer head sample 2 (not skipped)");
     }
+
+    /* 6. Regression (d): Incomplete (< 8-bit) SPI read of DATAX0 must NOT pop the FIFO */
+    h.spi_write_reg(0x38u, 0x50u); /* FIFO mode, watermark = 16 */
+    push_tagged_sample(41);
+    push_tagged_sample(42);
+    check((h.spi_read_reg(0x39u) & 0x3Fu) == 2u, "FIFO has 2 entries before incomplete read");
+    h.spi_partial_read_reg(0x32u, 4u);
+    check((h.spi_read_reg(0x39u) & 0x3Fu) == 2u, "incomplete 4-bit SPI read of DATAX0 does NOT pop FIFO");
+    check(h.spi_read_reg(0x32u) == 41u, "head sample 41 still intact after incomplete read");
+    check((h.spi_read_reg(0x39u) & 0x3Fu) == 1u, "subsequent full 8-bit DATAX0 read pops head sample 41");
+
+    /* 7. Regression (e): FIFO_CTL.Samples == 0 sets WATERMARK immediately (even at 0 entries) */
+    h.spi_write_reg(0x38u, 0x00u); /* Bypass mode clears FIFO */
+    h.spi_write_reg(0x38u, 0x40u); /* FIFO mode, Samples = 0 */
+    check((h.spi_read_reg(0x39u) & 0x3Fu) == 0u, "FIFO empty immediately after mode write");
+    check((h.spi_read_reg(0x30u) & 0x02u) != 0u, "Samples == 0 asserts WATERMARK immediately at 0 entries");
+
+    /* 8. Regression (f): Trigger mode first-sample DATA_READY latches FIFO_TRIG immediately */
+    h.spi_write_reg(0x2Fu, 0x00u); /* INT_MAP: DATA_READY -> INT1 */
+    h.spi_write_reg(0x2Eu, 0x80u); /* INT_ENABLE: DATA_READY */
+    h.spi_write_reg(0x38u, 0xC4u); /* Trigger mode, INT1 trigger, Samples = 4 */
+    push_tagged_sample(77);
+    {
+        const uint8_t fstat = h.spi_read_reg(0x39u);
+        check((fstat & 0x80u) != 0u, "Trigger mode latches FIFO_TRIG immediately on first-sample DATA_READY");
+        check((fstat & 0x3Fu) == 1u, "Trigger FIFO holds the first sample");
+    }
+
+    /* 9. Regression (g): Bypass mode keeps FIFO_STATUS entry count == 0 */
+    h.spi_write_reg(0x38u, 0x00u); /* Bypass mode */
+    push_tagged_sample(88);
+    check((h.spi_read_reg(0x39u) & 0x3Fu) == 0u, "Bypass mode reports FIFO_STATUS entries == 0");
 }
 
 } // namespace

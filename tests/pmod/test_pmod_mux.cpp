@@ -127,6 +127,25 @@ void test_mux_net_mapping() {
     check(!graph.faulted(), "default plugin graph not faulted");
     graph.fail("probe");
     check(graph.faulted() && graph.diagnostic() == "probe", "default plugin graph fault callbacks work");
+
+    // Partial callback override (only faulted or only fail) must be rejected
+    {
+        bool threw_only_faulted = false;
+        try {
+            (void)mux.make_plugin_graph(clk, reset_n, []() { return false; });
+        } catch (const std::invalid_argument&) {
+            threw_only_faulted = true;
+        }
+        check(threw_only_faulted, "make_plugin_graph rejects faulted without fail");
+
+        bool threw_only_fail = false;
+        try {
+            (void)mux.make_plugin_graph(clk, reset_n, {}, [](std::string) {});
+        } catch (const std::invalid_argument&) {
+            threw_only_fail = true;
+        }
+        check(threw_only_fail, "make_plugin_graph rejects fail without faulted");
+    }
 }
 
 void test_mux_four_state_resolution() {

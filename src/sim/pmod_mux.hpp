@@ -190,6 +190,10 @@ public:
         std::function<bool()> faulted = {},
         std::function<void(std::string)> fail = {},
         std::function<std::string()> diagnostic = {}) {
+        if (static_cast<bool>(faulted) != static_cast<bool>(fail)) {
+            throw std::invalid_argument(
+                "PmodMux::make_plugin_graph requires both faulted and fail callbacks or neither");
+        }
         struct DefaultFaultState {
             bool is_faulted{false};
             std::string diag;
