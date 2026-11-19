@@ -17,8 +17,8 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 ## 2. Architecture & Contributor Rules
 
 - **[Master Architecture v2.1 Reference](ARCHITECTURE_V2_1.md)**: Binding architectural invariants, SystemC single-thread ownership, four-state pin resolution, C11 plugin ABI, and GP0 peripheral memory/IRQ map.
-- **[Contributing & Workflow Guide](../CONTRIBUTING.md)**: Branching policy (`stable` vs frozen `main`), exact head-SHA merge guards, hygiene rules, and full PR ledger (#1–#12).
-- **[Milestone & Handoff Ledger](PROGRESS.md)**: Historical changelog, test coverage milestones, subagent model configuration, and Phase 5 roadmap.
+- **[Contributing & Workflow Guide](../CONTRIBUTING.md)**: Branching policy (`stable` vs frozen `main`), exact head-SHA merge guards, hygiene rules, and full PR ledger (#1–#20).
+- **[Milestone & Handoff Ledger](PROGRESS.md)**: Historical changelog, test coverage milestones (17 / 17 sub-phases complete), subagent model configuration, and Phase 5C qualification summary.
 - **[Phase 5 Architecture & Roadmap](PHASE5.md)**: Zynq Gigabit Ethernet Controller (GEM0/GEM1) TAP/TUN emulation, Pmod header multiplexer (JA/JB/JC/JD), Digilent Pmod OLED & ACL C11 plugins, and retained qualification seals.
 
 ---
@@ -41,10 +41,11 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 | **4A** | SHM Raw-Event Capture & Triggers | [`PHASE4A.md`](PHASE4A.md) | [`PHASE4A.md`](PHASE4A.md) | PR #14 (`4b2c41c9`) | 290 / 290 |
 | **4B** | Clean-Room C++20 Decoders & Waveforms | [`PHASE4B.md`](PHASE4B.md) | [`PHASE4B.md`](PHASE4B.md) | PR #15 (`e5d193eb`) | 295 / 295 |
 | **4C** | Composable Workspaces & Fault Injection | [`PHASE4C.md`](PHASE4C.md) | [`PHASE4C.md`](PHASE4C.md) | PR #16 (`19f4c63ee7f59ad7201b15b927d753444d698af4`) | **300 / 300** |
-| **5** | Zynq GEM TAP/TUN & Pmod Extensions | [`PHASE5.md`](PHASE5.md) | Architectural Specification | Topic Branch (`feat/gemini4-hydrogen-and-roadmap`) | Planned (330+) |
+| **5A** | Zynq GEM0/GEM1 & Host TAP/Socketpair | [`PHASE5.md`](PHASE5.md) | [`PHASE5.md`](PHASE5.md) | PR #19 (`20c6d4db`) | **322 / 322** (`full-release`); **167 / 167** (`vhdl-ubsan`) |
+| **5B** | Pmod Mux (JA–JD), OLED/ACL & Widgets | [`PHASE5.md`](PHASE5.md) | [`PHASE5.md`](PHASE5.md) | PR #20 (`33105740`) | **337 / 337** (`full-release`); **182 / 182** (`vhdl-ubsan`) |
+| **5C** | Retained Qualification & Provenance Sealing | [`PHASE5.md`](PHASE5.md) | [`validation/phase4/qualification-summary.md`](validation/phase4/qualification-summary.md) (`docs/validation/phase4/`) | `feat/phase5c-provenance-sealing` | **339 / 339** (`full-release`); **184 / 184** (`vhdl-release`, `vhdl-ubsan`) |
 
-> **Phase 4 Suite Complete (Phases 4A, 4B, 4C):** Full 300 / 300 CTest baseline established across headless, PL-only, ARM SMP, and desktop supervisor profiles.
-> **Phase 5 Architectural Roadmap:** Detailed specification and subsystem designs documented in [`PHASE5.md`](PHASE5.md).
+> **Project Complete (Phases 1A–5C, All 17 Sub-Phases Qualified):** Full-stack Native Fedora 44 qualification complete across **339 / 339** `build/full-release`, **184 / 184** `build/vhdl-release`, and **184 / 184** `build/vhdl-ubsan` CTests, with 50 source deliverables and 6 retained artifacts SHA-256 sealed under [`docs/validation/phase4/`](validation/phase4/qualification-summary.md).
 
 ---
 

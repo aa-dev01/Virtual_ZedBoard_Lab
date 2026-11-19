@@ -35,7 +35,9 @@ Historical audit findings, early architecture drafts, and resolved review notes 
 When reusing an existing build cache for an earlier or narrower configuration, disable optional components in reverse-dependency (leaf-first) order:
 - Disable `VZLAB_SMP` before disabling `VZLAB_DMA`.
 - Disable `VZLAB_DMA` before disabling `VZLAB_LINUX`.
+- Disable `VZLAB_GEM_LINUX` before disabling `VZLAB_GEM`, `VZLAB_ARM`, or `VZLAB_LINUX`.
 - Disable `VZLAB_UART`, `VZLAB_SPI`, or `VZLAB_I2C` before disabling `VZLAB_LINUX` or `VZLAB_ARM`.
+- Disable `VZLAB_PMOD` independently (leaf Pmod multiplexer and C11 OLED/ACL plugins).
 
 ### Validation Integrity & Honest Attribution
 - Validation evidence stored in `docs/validation/**` is permanent qualification history.
@@ -72,7 +74,7 @@ When reusing an existing build cache for an earlier or narrower configuration, d
 
 ---
 
-## 4. Merged Pull Request Ledger (#1 – #12)
+## 4. Merged Pull Request Ledger (#1 – #20)
 
 Every pull request merged into `stable` has been verified with exact head-SHA guards:
 
@@ -86,6 +88,14 @@ Every pull request merged into `stable` has been verified with exact head-SHA gu
 | **#7** | `feat/managed-pl-dma` | `523c9bdcb93c` | `1d8cd735fdda` | Coherent scatter-gather DMA & R1 cancellation fix | 180 / 180 |
 | **#8** | `feat/dual-core-bringup` | `25022a233ec5` | `7e12833242e7` | Dual-core Cortex-A9 SMP & PSCI secondary boot | 191 / 191 |
 | **#9** | `feat/host-uart-pty` | `a941cdd18e04` | `2e961a81c1eb` | Bounded host Linux PTY UART endpoint | 209 / 209 |
-| **#10**| `feat/spi-device-plugin` | `48043e1061a8` | `fca5cef9042f` | Mode-0 SPI master, EEPROM plugin & 1MiB quota | 233 / 233 |
-| **#11**| `feat/i2c-device-plugin` | `c39a08be6250` | `588f1994746f` | Synthesizable I2C master & register slave plugin | 236 / 236 |
-| **#12**| `feat/lab-launch-workflow`| `d485d9fa77db` | `89da920509f1` | Unified `lab.py` CLI & launch profile hardening | **283 / 283** |
+| **#10** | `feat/spi-device-plugin` | `48043e1061a8` | `fca5cef9042f` | Mode-0 SPI master, EEPROM plugin & 1MiB quota | 233 / 233 |
+| **#11** | `feat/i2c-device-plugin` | `c39a08be6250` | `588f1994746f` | Synthesizable I2C master & register slave plugin | 236 / 236 |
+| **#12** | `feat/lab-launch-workflow` | `d485d9fa77db` | `89da920509f1` | Unified `lab.py` CLI & launch profile hardening | **283 / 283** |
+| **#13** | `docs/repo-hygiene-and-phase3d-sync` | `89423d7cd8f9` | `d9874c89ac56` | Repository hygiene & Phase 3D documentation sync | — (docs) |
+| **#14** | `feat/raw-event-analyzer` | `e6832bff06b9` | `4b2c41c922c2` | Phase 4A: 1 MiB SHM seqlock analyzer & 4-state trigger | **290 / 290** |
+| **#15** | `feat/protocol-decoders-and-waveforms` | `e4d5dfb81f55` | `e5d193ebe022` | Phase 4B: clean-room 0/1/X/Z decoders & LOD waveform pyramid | **295 / 295** |
+| **#16** | `feat/composable-workspace-and-faults` | `a722fcefe15b` | `19f4c63ee7f5` | Phase 4C: JSON workspaces & pin/protocol fault injection | **300 / 300** |
+| **#17** | `feat/gemini4-hydrogen-and-roadmap` | `2b31421ed29e` | `26335556c53b` | Subagent upgrade & Phase 5 architectural roadmap | — (docs) |
+| **#18** | `fix/cloud-agent-frontmatter` | `a84ffec64cdb` | `17cfd2f76f96` | Antigravity Cloud subagent frontmatter alignment | — (config) |
+| **#19** | `feat/phase5a-gem-tap` | `fef4155e553c` | `20c6d4db1ff5` | Phase 5A: Cadence GEM0/GEM1 Ethernet, Marvell 88E1512 PHY, TAP/socketpair bridge | **322 / 322** (`full-release`) / **167 / 167** (`vhdl-ubsan`) |
+| **#20** | `feat/phase5b-pmod-plugins` | `fbe57fb12b73` | `33105740e952` | Phase 5B: Pmod JA–JD mux / IPC v11, OLED/ACL C11 plugins, bench widgets | **337 / 337** (`full-release`) / **182 / 182** (`vhdl-ubsan`) |

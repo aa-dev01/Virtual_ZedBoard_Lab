@@ -6,10 +6,10 @@ Welcome to `Virtual_ZedBoard_Lab`. This document serves as the primary technical
 
 ## 1. System Status & Verification Baseline
 
-- **Integration Baseline:** `stable` branch at commit `20c6d4db1ff5950e40247fd11bd52c924821af35` (PR #19, Phase 5A); active topic branch `feat/phase5b-pmod-plugins`.
+- **Integration Baseline:** `stable` branch at commit `33105740e952f2ace2f086be9154e8cbdd368c2d` (PR #20, Phase 5B head `fbe57fb1`); active qualification branch `feat/phase5c-provenance-sealing` (Phase 5C: all 17 sub-phases across Phases 1A–5C qualified).
 - **Test Coverage:**
-  - **Qualified `stable` Baseline (Phase 5A, PR #19 `20c6d4db`):** **322 / 322** full CTests passing in `build/full-release` (all `VZLAB_*=ON`, 0 C/C++ warnings on GCC 16.2.1; includes **22 / 22** `gem.*` tests with Linux `macb` boot/ping `eth0`/`eth1` up, `rtt_us=69`, and `gem.build-provenance`) and **167 / 167** CTests passing in `build/vhdl-ubsan` (0 warnings, 0 UBSan runtime errors).
-  - **Phase 5B Native Fedora 44 Qualification (`feat/phase5b-pmod-plugins`):** **337 / 337** full CTests passing in `build/full-release` (all `VZLAB_*=ON`, 0 C/C++ warnings on GCC 16.2.1; includes **14 / 14** `pmod.*` tests, **7 / 7** `bench.*` tests including `bench.pmod-widgets` and `bench.process-link-boundary`, and **22 / 22** `gem.*` tests) and **182 / 182** CTests passing in `build/vhdl-ubsan` (0 C/C++ warnings, 0 UBSan runtime errors).
+  - **Qualified `stable` Baseline (Phase 5B, PR #20 `33105740`):** **337 / 337** full CTests passing in `build/full-release` (0 C/C++ warnings on GCC 16.2.1) and **182 / 182** CTests passing in `build/vhdl-ubsan` (0 warnings, 0 UBSan runtime errors).
+  - **Phase 5C Native Fedora 44 Qualification (`feat/phase5c-provenance-sealing`):** **339 / 339** passing in `build/full-release` (82.36s, 0 C/C++ warnings on GCC `16.2.1`), **184 / 184** passing in `build/vhdl-release` (5.94s, 0 warnings), **184 / 184** passing in `build/vhdl-ubsan` (6.45s, 0 warnings, 0 UBSan runtime errors), and `test_phase4_provenance` (`phase4.source-integrity` sealing **50** deliverables + `phase4.retained-evidence` sealing **6** retained artifacts) passing cleanly. Live Wayland OpenGL 4.6 (`Mesa 26.2.7`, `AMD Radeon 860M Graphics`, `1160x800`) probe verified.
 - **Documentation Hub:** Consult [`docs/INDEX.md`](docs/INDEX.md) for complete documentation indexing, [`docs/PROGRESS.md`](docs/PROGRESS.md) for the milestone progress ledger, [`docs/PHASE4C.md`](docs/PHASE4C.md) for the Phase 4C specification, and [`docs/PHASE5.md`](docs/PHASE5.md) for the Phase 5 specification.
 - **Architectural Rules:** The authoritative Master Architecture v2.1 invariants and memory map are defined in [`docs/ARCHITECTURE_V2_1.md`](docs/ARCHITECTURE_V2_1.md).
 - **Contributing & Hygiene:** Contributor policies, git hygiene, and review procedures are maintained in [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -41,12 +41,13 @@ The codebase is organized into modular layers connecting the software Processing
   - `vhdl/`: GHDL-synthesized cores, counter debounce modules, and explicit initialization testbenches.
   - `arm/`, `dma/`, `spi/`, `i2c/`: Synthesizable VHDL peripheral wrappers (`lab_axil`, `lab_dma`, `lab_spi`, `lab_i2c`).
 - **`plugins/` (Peripheral Device Models):** Strict C11 dynamic plugins conforming to [`include/vzlab/plugin_v1.h`](include/vzlab/plugin_v1.h) (`open_drain`, `rom`, `spi` EEPROM, `i2c` register slave, `pmod_oled` SSD1306 128×32 SPI display, `pmod_acl` ADXL345 dual SPI/I2C accelerometer).
-- **`scripts/` & `tools/` (Automation, Builders & Provenance):** `lab.py` (unified lab launch CLI supporting `gem`), `bootstrap*.py` (including `bootstrap_gem.py`), `gem_image.py`, `gem_provenance.py`, and `validate*.py`.
+- **`scripts/` & `tools/` (Automation, Builders & Provenance):** `lab.py` (unified lab launch CLI supporting `gem`), `bootstrap*.py` (including `bootstrap_gem.py`), `gem_image.py`, `gem_provenance.py`, `phase4_provenance.py` (Phase 4/5 source-integrity and retained-evidence SHA-256 sealing/verification), and `validate*.py`.
+- **`cmake/` & `docs/validation/phase4/` (Modular Build Rules & Sealed Qualification Evidence):** `cmake/Gem.cmake`, `cmake/Pmod.cmake`, `cmake/Phase4Provenance.cmake` (`phase4.source-integrity`, `phase4.retained-evidence`, `test_phase4_provenance`), and retained Phase 4/5 SHA-256 manifests, verbatim CTest logs, and Wayland display diagnostics in `docs/validation/phase4/`.
 - **`boards/` & `guest/` (Hardware Descriptions & Firmware):** ZedBoard device tree sources (`hardware.dts`, `guest.dts`, `phase5a/{hardware,guest}.dts`) and guest kernel/initramfs harnesses (`guest/gem/{kernel.config,init.c}`).
 
 ---
 
-## 3. Completed Milestone Ledger (Phases 1A – 5A)
+## 3. Completed Milestone Ledger (Phases 1A – 5C)
 
 | Phase | Description & Architectural Scope | Merged PR / Commit | Full Test Suite |
 | :--- | :--- | :--- | :--- |
@@ -65,11 +66,11 @@ The codebase is organized into modular layers connecting the software Processing
 | **4B** | Clean-Room C++20 Protocol Decoders & Multi-Resolution Waveforms | PR #15 (`e5d193eb`) | 295 / 295 |
 | **4C** | Composable Workspaces, Manifests & Fault Injection | PR #16 (`19f4c63ee7f59ad7201b15b927d753444d698af4`) | **300 / 300** |
 | **5A** | Zynq GEM0/GEM1 TLM-2.0 Controllers & Host TAP/Socketpair Bridge | PR #19 (`20c6d4db`) | **322 / 322** (`full-release`); **167 / 167** (`vhdl-ubsan`) |
-| **5B** | Pmod Multiplexer (JA–JD), OLED & ACL C11 Plugins & Bench Widgets | `feat/phase5b-pmod-plugins` (Qualified) | **337 / 337** (`full-release`); **182 / 182** (`vhdl-ubsan`) |
-| **5C** | Phase 4 & Phase 5 Retained Qualification Artifacts & Provenance Sealing | Roadmap ([`docs/PHASE5.md`](docs/PHASE5.md)) | Planned |
+| **5B** | Pmod Multiplexer (JA–JD), OLED & ACL C11 Plugins & Bench Widgets | PR #20 (`33105740`, head `fbe57fb1`) | **337 / 337** (`full-release`); **182 / 182** (`vhdl-ubsan`) |
+| **5C** | Phase 4 & Phase 5 Retained Qualification Artifacts & Provenance Sealing | `feat/phase5c-provenance-sealing` (Qualified) | **339 / 339** (`full-release`); **184 / 184** (`vhdl-release`, `vhdl-ubsan`) |
 
-> **Phase 5A Complete (`stable`, PR #19 `20c6d4db`):** Full-stack Native Fedora 44 qualification merged to `stable` — **322 / 322** CTests passing in `build/full-release` (**22 / 22** `gem.*`, 0 warnings on GCC 16.2.1) and **167 / 167** in `build/vhdl-ubsan` (0 warnings / 0 UBSan errors).
-> **Phase 5B Qualified (`feat/phase5b-pmod-plugins`):** Slices 5B.1–5B.4 qualified on Native Fedora 44 — **337 / 337** CTests passing in `build/full-release` (**14 / 14** `pmod.*`, **7 / 7** `bench.*` including `bench.pmod-widgets` and `bench.process-link-boundary`, **22 / 22** `gem.*`, 0 warnings on GCC 16.2.1) and **182 / 182** in `build/vhdl-ubsan` (0 warnings / 0 UBSan errors).
+> **Phase 5B Complete (`stable`, PR #20 `33105740`):** Merged to `stable` — **337 / 337** CTests passing in `build/full-release` (**14 / 14** `pmod.*`, **7 / 7** `bench.*` including `bench.pmod-widgets` and `bench.process-link-boundary`, **22 / 22** `gem.*`, 0 warnings on GCC 16.2.1) and **182 / 182** in `build/vhdl-ubsan` (0 warnings / 0 UBSan errors).
+> **Phase 5C Qualified (`feat/phase5c-provenance-sealing`):** Native Fedora 44 provenance sealing and full-stack qualification complete across all 3 profiles — **339 / 339** `build/full-release`, **184 / 184** `build/vhdl-release`, **184 / 184** `build/vhdl-ubsan`, and `test_phase4_provenance` (**50** sealed source deliverables + **6** retained qualification artifacts).
 
 ---
 
@@ -126,7 +127,17 @@ Phase 5B introduces canonical 64-net Pmod header multiplexing (`JA`–`JD`, Nets
 
 ---
 
-## 6. 5-Line Quickstart
+## 6. Phase 5C Provenance Sealing & Retained Evidence
+
+Phase 5C seals the Phase 4A–4C, Phase 5A, and Phase 5B deliverables and binds automated SHA-256 verification into CTest:
+
+- **Provenance Tooling & CTest Target:** [`tools/phase4_provenance.py`](tools/phase4_provenance.py) (`seal-sources`, `seal-retained`, `verify-sources`, `verify-retained`) and [`cmake/Phase4Provenance.cmake`](cmake/Phase4Provenance.cmake) register `phase4.source-integrity`, `phase4.retained-evidence`, and custom target `test_phase4_provenance`, validating immutable anchors (`phase-1a-baseline` `9abeea37` and frozen `main`/`origin/main` `eaa59d1e`).
+- **Retained Evidence (`docs/validation/phase4/`):** [`source-integrity.json`](docs/validation/phase4/source-integrity.json) seals **50** source files (17 Phase 4A–4C, 22 Phase 5A, 11 Phase 5B) at base commit `33105740e952f2ace2f086be9154e8cbdd368c2d`; [`retained-sha256.json`](docs/validation/phase4/retained-sha256.json) seals **6** retained artifacts ([`qualification-summary.md`](docs/validation/phase4/qualification-summary.md), `source-integrity.json`, verbatim CTest logs for `full-release`/`vhdl-release`/`vhdl-ubsan`, and Wayland OpenGL 4.6 `logs/display-diagnostics.log`).
+- **Native Fedora 44 Qualification:** **339 / 339** `build/full-release` (82.36s, 0 warnings), **184 / 184** `build/vhdl-release` (5.94s, 0 warnings), **184 / 184** `build/vhdl-ubsan` (6.45s, 0 warnings, 0 UBSan errors), and `test_phase4_provenance` exit 0.
+
+---
+
+## 7. 5-Line Quickstart
 
 ```bash
 # 1. Bootstrap offline dependencies (SystemC, Verilator, GHDL) into .deps/
