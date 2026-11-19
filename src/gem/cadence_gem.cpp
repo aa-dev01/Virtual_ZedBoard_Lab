@@ -132,7 +132,7 @@ bool CadenceGem::enqueue_rx_frame(std::vector<uint8_t> frame) {
 }
 
 void CadenceGem::raise_irq_bits(uint32_t bits) noexcept {
-    isr_ |= (bits & isr::IMR_MASK);
+    isr_ |= (bits & ~imr_ & isr::IMR_MASK);
     update_irq();
 }
 
@@ -453,10 +453,16 @@ uint32_t CadenceGem::read_reg(uint32_t offset) const noexcept {
 void CadenceGem::write_reg(uint32_t offset, uint32_t value) noexcept {
     switch (offset) {
     case reg::NWCTRL: {
+        const bool was_txen = (nwctrl_ & nwctrl::TXEN) != 0u;
         nwctrl_ = (value & nwctrl::PERSISTENT_MASK) & ~nwctrl::SELF_CLEAR_MASK;
         if ((value & nwctrl::THALT) != 0u) {
             tx_pending_ = false;
             txsr_ &= ~txsr::TGO;
+        }
+        if (was_txen && (nwctrl_ & nwctrl::TXEN) == 0u) {
+            tx_pending_ = false;
+            txsr_ &= ~txsr::TGO;
+            current_tx_bd_ptr_ = tbqp_;
         }
         bool trigger_dma = false;
         if ((value & nwctrl::TXSTART) != 0u && (nwctrl_ & nwctrl::TXEN) != 0u) {

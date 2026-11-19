@@ -196,23 +196,29 @@ private:
         check(read32(init0, reg::IMR) == isr::IMR_MASK, "ASSERT initial IMR all masked");
         check(!irq0.read(), "ASSERT initial IRQ low");
 
-        // Raise masked interrupt -> IRQ remains low.
+        // Raise masked interrupt -> ISR stays 0 and IRQ remains low.
         gem0.raise_irq_bits(isr::TCOMP | isr::RCOMP);
         sc_core::wait(sc_core::SC_ZERO_TIME);
+        check(read32(init0, reg::ISR) == 0u, "ASSERT masked interrupt does not latch into ISR");
         check(!irq0.read(), "ASSERT masked interrupt does not drive IRQ");
 
-        // Unmask TCOMP via IER (WO, reads 0).
+        // Unmask TCOMP via IER (WO, reads 0), then raise TCOMP | RCOMP -> only TCOMP latches.
         write32(init0, reg::IER, isr::TCOMP);
         sc_core::wait(sc_core::SC_ZERO_TIME);
         check(read32(init0, reg::IER) == 0u, "ASSERT IER reads 0");
         check(read32(init0, reg::IMR) == (isr::IMR_MASK & ~isr::TCOMP), "ASSERT IER clears IMR bit");
+        check(!irq0.read(), "ASSERT IRQ remains low before unmasked event");
+        gem0.raise_irq_bits(isr::TCOMP | isr::RCOMP);
+        sc_core::wait(sc_core::SC_ZERO_TIME);
+        check(read32(init0, reg::ISR) == isr::TCOMP, "ASSERT only unmasked TCOMP latches in ISR");
         check(irq0.read(), "ASSERT unmasked pending TCOMP drives IRQ high");
 
-        // Mask TCOMP back via IDR (WO, reads 0).
+        // Mask TCOMP back via IDR (WO, reads 0) -> IRQ drops while ISR retains TCOMP.
         write32(init0, reg::IDR, isr::TCOMP);
         sc_core::wait(sc_core::SC_ZERO_TIME);
         check(read32(init0, reg::IDR) == 0u, "ASSERT IDR reads 0");
         check(read32(init0, reg::IMR) == isr::IMR_MASK, "ASSERT IDR sets IMR bit");
+        check(read32(init0, reg::ISR) == isr::TCOMP, "ASSERT ISR retains TCOMP after masking");
         check(!irq0.read(), "ASSERT masking TCOMP drops IRQ low");
 
         // Writing 0xFFFFFFFF to IER only clears bits within IMR_MASK; IDR restores IMR_MASK.
@@ -225,8 +231,24 @@ private:
         check(read32(init0, reg::IMR) == isr::IMR_MASK, "ASSERT IDR clamps to IMR_MASK");
         check(!irq0.read(), "ASSERT IRQ low when all masked");
 
+        // Regression check for Linux macb_interrupt(): masked MDIO PHYMNT must not latch phantom MFD.
+        write32(init0, reg::ISR, isr::IMR_MASK);
+        write32(init0, reg::IER, isr::TCOMP);
+        write32(init0, reg::NWCTRL, nwctrl::MDEN);
+        write32(init0, reg::PHYMNT, encode_phymnt(true, 0u, phy_reg::PHYID1));
+        gem0.raise_irq_bits(isr::TCOMP);
+        sc_core::wait(sc_core::SC_ZERO_TIME);
+        check(read32(init0, reg::ISR) == isr::TCOMP,
+              "ASSERT masked MDIO PHYMNT does not latch phantom MFD");
+        check(irq0.read(), "ASSERT unmasked TCOMP drives IRQ high");
+        write32(init0, reg::ISR, isr::TCOMP);
+        sc_core::wait(sc_core::SC_ZERO_TIME);
+        check(read32(init0, reg::ISR) == 0u, "ASSERT W1C TCOMP clears ISR completely");
+        check(!irq0.read(), "ASSERT IRQ drops low after W1C TCOMP");
+
         // Active-low reset drops IRQ and restores IMR.
         write32(init0, reg::IER, isr::RCOMP);
+        gem0.raise_irq_bits(isr::RCOMP);
         sc_core::wait(sc_core::SC_ZERO_TIME);
         check(irq0.read(), "ASSERT IRQ high before reset");
         reset_n.write(false);
@@ -239,26 +261,26 @@ private:
     }
 
     void test_regs_w1c_status() {
-        // ISR R/W1C and read non-destructive check.
+        // ISR R/W1C and read non-destructive check (masked MFD is ignored).
         write32(init0, reg::IER, isr::RCOMP | isr::TCOMP);
         gem0.raise_irq_bits(isr::RCOMP | isr::TCOMP | isr::MFD);
         sc_core::wait(sc_core::SC_ZERO_TIME);
-        check(read32(init0, reg::ISR) == (isr::RCOMP | isr::TCOMP | isr::MFD), "ASSERT ISR bits set");
-        check(read32(init0, reg::ISR) == (isr::RCOMP | isr::TCOMP | isr::MFD), "ASSERT ISR read does not clear");
+        check(read32(init0, reg::ISR) == (isr::RCOMP | isr::TCOMP), "ASSERT only unmasked ISR bits set");
+        check(read32(init0, reg::ISR) == (isr::RCOMP | isr::TCOMP), "ASSERT ISR read does not clear");
         check(irq0.read(), "ASSERT IRQ active with unmasked ISR");
 
         write32(init0, reg::ISR, 0u);
         sc_core::wait(sc_core::SC_ZERO_TIME);
-        check(read32(init0, reg::ISR) == (isr::RCOMP | isr::TCOMP | isr::MFD), "ASSERT ISR W1C ignores 0");
+        check(read32(init0, reg::ISR) == (isr::RCOMP | isr::TCOMP), "ASSERT ISR W1C ignores 0");
 
         write32(init0, reg::ISR, isr::RCOMP);
         sc_core::wait(sc_core::SC_ZERO_TIME);
-        check(read32(init0, reg::ISR) == (isr::TCOMP | isr::MFD), "ASSERT ISR W1C clears only RCOMP");
+        check(read32(init0, reg::ISR) == isr::TCOMP, "ASSERT ISR W1C clears only RCOMP");
         check(irq0.read(), "ASSERT IRQ stays high while TCOMP remains set");
 
         write32(init0, reg::ISR, isr::TCOMP);
         sc_core::wait(sc_core::SC_ZERO_TIME);
-        check(read32(init0, reg::ISR) == isr::MFD, "ASSERT only masked MFD remains in ISR");
+        check(read32(init0, reg::ISR) == 0u, "ASSERT ISR cleared after W1C TCOMP");
         check(!irq0.read(), "ASSERT IRQ drops when unmasked bits cleared");
 
         // TXSR R/W1C (TGO is RO).

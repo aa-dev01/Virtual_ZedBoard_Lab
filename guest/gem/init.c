@@ -38,6 +38,28 @@ static uint64_t monotonic_us(void) {
     return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)ts.tv_nsec / 1000ULL;
 }
 
+static void sleep_ms(int ms) {
+    if (ms <= 0) {
+        return;
+    }
+    const uint64_t deadline = monotonic_us() + (uint64_t)ms * 1000ULL;
+    for (;;) {
+        const uint64_t now = monotonic_us();
+        if (now >= deadline) {
+            break;
+        }
+        const uint64_t rem_ms = (deadline - now + 999ULL) / 1000ULL;
+        const int timeout = rem_ms > 60000ULL ? 60000 : (int)rem_ms;
+        int rc = poll(NULL, 0, timeout);
+        if (rc == 0) {
+            break;
+        }
+        if (rc < 0 && errno != EINTR) {
+            fail("poll_sleep");
+        }
+    }
+}
+
 static void read_sysfs_line(const char* path, char* out, size_t out_sz) {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     check(fd >= 0, path);
@@ -89,7 +111,8 @@ static void configure_eth0(void) {
     ifr.ifr_flags |= (short)(IFF_UP | IFF_RUNNING);
     check(ioctl(sock, SIOCSIFFLAGS, &ifr) == 0, "SIOCSIFFLAGS");
 
-    for (unsigned i = 0u; i < 200u; ++i) {
+    const uint64_t deadline = monotonic_us() + 5000000ULL;
+    while (monotonic_us() < deadline) {
         char carrier[16] = {0};
         int fd = open("/sys/class/net/eth0/carrier", O_RDONLY | O_CLOEXEC);
         if (fd >= 0) {
@@ -101,10 +124,10 @@ static void configure_eth0(void) {
                 return;
             }
         }
-        struct timespec ts = {0, 10000000L};
-        nanosleep(&ts, NULL);
+        sleep_ms(10);
     }
     close(sock);
+    errno = ETIMEDOUT;
     fail("eth0_carrier");
 }
 
@@ -205,7 +228,7 @@ int main(void) {
     check(strcmp(mac1, "00:0a:35:00:01:23") == 0, "eth1_mac");
     printf("VZLAB GEM PROBED eth0=%s eth1=%s\n", mac0, mac1);
     fflush(stdout);
-    usleep(200000);
+    sleep_ms(200);
 
     if (access("/proc/cmdline", R_OK) == 0) {
         configure_eth0();
@@ -217,7 +240,6 @@ int main(void) {
     }
 
     for (;;) {
-        struct timespec ts = {1, 0};
-        nanosleep(&ts, NULL);
+        sleep_ms(1000);
     }
 }
