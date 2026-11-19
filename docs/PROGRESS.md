@@ -3,15 +3,18 @@
 ## 1. Current Baseline (Phase 5A: Zynq GEM0/GEM1 & Host TAP/TUN Emulation)
 
 - **Integration Baseline:** `stable` at commit `17cfd2f76f960818c8743d5e8afe301c6c7b9c1e` (PR #18, incorporating PR #16 `19f4c63ee7f59ad7201b15b927d753444d698af4` Phase 4C and PR #17 `26335556` Gemini 4 Hydrogen subagent upgrade & Phase 5 roadmap).
-- **Active Feature Branch:** `feat/phase5a-gem-tap` (carrying Slices 5A.1–5A.4 implementation, subagent frontmatter tool restoration `ef175ae3`, and Slice 5A.5 documentation handoff).
-- **Subagent Configuration:** Delegating via `AGENTS.md` (`Model='inherit'` for `invoke_subagent`, `model='gemini-4-hydrogen-high'` for `swarm` workers) with converter-supported YAML frontmatter tool names in `.agents/agents/*.md` (`model:` key omitted; `subagent: true`, `mainAgent: false`).
+- **Active Feature Branch:** `feat/phase5a-gem-tap` (carrying Slices 5A.1–5A.5 implementation, subagent frontmatter tool restoration `ef175ae3`, Native Fedora 44 qualification fixes, and documentation handoff).
+- **Subagent & Review Configuration:** Delegating via `AGENTS.md` to **Gemini 4 Neon (High)** (`Model='inherit'` for `invoke_subagent`, `model='gemini-4-neon-high'` for `swarm` workers) with converter-supported YAML frontmatter tool names in `.agents/agents/*.md` (`model:` key omitted; `subagent: true`, `mainAgent: false`), plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification in Phase 5.
 - **Verification Coverage:**
   - **Qualified `stable` Baseline (Phase 4C):** **300 / 300** full CTests passing across presets (including Phase 4B protocol decoders/waveforms, Phase 4C fault injection and workspace presets, and all 10 build-provenance seals); **140 / 140** PL-only tests passing; **38 / 38** UBSan tests passing (0 runtime diagnostics).
-  - **Phase 5A Cloud VM Verification (`feat/phase5a-gem-tap`):** **17 / 17** GEM SystemC/TLM CTests passing in both `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`), Valgrind leak/FD clean, `cppcheck` clean, plus Python/C11/C++20 syntax checks.
-  - **Pending Local Workstation / WSL Qualification:** Full ARM/Linux `macb` boot, ICMP ping, GEM build-provenance seal, and 300+ CTest regression (`ctest --preset vhdl-release -j4` with `-DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_GEM_LINUX=ON`).
+  - **Phase 5A Native Fedora 44 Qualification (`feat/phase5a-gem-tap`):**
+    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **320 / 320** CTests passing (0 C/C++ warnings), including **20 / 20** `gem.*` tests (`gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
+    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **165 / 165** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **17 / 17** `gem.*` tests and **18 / 18** `vhdl.*` tests.
+  - **Phase 5A Cloud VM Verification (Historical, `feat/phase5a-gem-tap`):** **17 / 17** GEM SystemC/TLM CTests passing in both `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`), Valgrind leak/FD clean, `cppcheck` clean, plus Python/C11/C++20 syntax checks.
 - **Environment & Qualification Evidence:**
+  - Native Fedora 44 (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present); all 7 `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
   - `stable` baseline qualified on Fedora 44 WSL 3.0.3.0 (kernel 6.18.54.1, GCC 16.2.1, Ninja 1.13.2); live desktop X11 probe validated on `D3D12 (NVIDIA GeForce RTX 5070 Laptop GPU)` (`OpenGL 4.6 Core Profile`).
-  - Phase 5A unit/TLM verification executed in Antigravity Cloud VM (CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`).
+  - Earlier Phase 5A unit/TLM verification executed in Antigravity Cloud VM (CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`).
 - **Immutable Roots:** Tag `phase-1a-baseline` (`9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52`) and frozen `main` history (`eaa59d1e8deadf3c87472f0b75520dc30209f7dc`) remain preserved.
 
 ---
@@ -141,6 +144,7 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
   - `.agents/agents/flash-worker.md`: Omitted `model:` YAML frontmatter key, preserved `subagent: true` / `mainAgent: false`, and restored converter-supported tools (`view_file`, `replace_file_content`, `write_to_file`, `run_command`).
   - `.agents/agents/repo-cleaner.md`: Omitted `model:` YAML frontmatter key, preserved `subagent: true` / `mainAgent: false`, and restored converter-supported tools (`view_file`, `replace_file_content`, `write_to_file`, `run_command`).
 - Merged PR #17 (`26335556`) and PR #18 (`17cfd2f7` from `fix/cloud-agent-frontmatter`) into `stable`; converter-supported tool names restored in commit `ef175ae3` on `feat/phase5a-gem-tap`.
+- Updated `AGENTS.md` on `feat/phase5a-gem-tap` to target **Gemini 4 Neon (High)** (`Model='inherit'` for `invoke_subagent`, `model='gemini-4-neon-high'` for `swarm` workers) and require **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification in Phase 5 prior to committing or finalizing a PR.
 
 ### Phase 5A Implementation: Zynq GEM0/GEM1 & Host TAP/TUN Bridge (`feat/phase5a-gem-tap`)
 - **Core TLM-2.0 Peripheral, PHY & DMA Engine (`src/gem/`):**
@@ -155,13 +159,17 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
   - Added `ctl` `--gem`, `--gem-mode <auto|tap|socketpair|switch>`, and `--gem-echo` flags across `apps/ctl/main.cpp`, `apps/ctl/launch_info.hpp`, `src/control/arm_pair.{hpp,cpp}`, `src/control/supervisor.cpp`, and `scripts/lab.py`.
 - **Device Trees, Guest Firmware, Build & Provenance (`boards/`, `guest/`, `cmake/`, `tools/`, `scripts/`):**
   - Added `boards/zedboard/phase5a/{hardware,guest}.dts`, `guest/gem/{kernel.config,init.c}`, `scripts/bootstrap_gem.py`, `tools/gem_{image,provenance}.py`, `cmake/Gem.cmake`, `CMakeLists.txt` wiring, and `tests/gem/{CMakeLists.txt,integration.py,test_gem_*.cpp}`.
+- **Qualification Fixes (`feat/phase5a-gem-tap`):**
+  - `guest/gem/init.c`: Added `poll(NULL, 0, timeout)`-based `sleep_ms()` helper and 5 s monotonic `eth0` carrier deadline (fixing `ENOSYS` from `nanosleep`/`usleep` on `allnoconfig` kernel without `CONFIG_COMPAT_32BIT_TIME`).
+  - `src/gem/cadence_gem.cpp` & `tests/gem/test_gem_regs.cpp`: Gated `CadenceGem::raise_irq_bits()` on `~imr_` (matching UG585 / QEMU `gem_set_isr()` to fix Linux `macb_interrupt()` hard-IRQ spin on masked `ISR.MFD`), added `NWCTRL.TXEN` `1 -> 0` TX BD pointer reset, and added a `macb_interrupt()` MDIO-masked regression test.
 - **Exact Verification Boundary:**
-  - **Verified in Cloud VM** (CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`):
+  - **Native Fedora 44 Qualification** (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present; all 7 `scripts/bootstrap*.py` installers completed and verified via `--verify-only`):
+    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **320 / 320** CTests passing (0 C/C++ warnings), including **20 / 20** `gem.*` tests (`gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
+    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **165 / 165** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **17 / 17** `gem.*` tests and **18 / 18** `vhdl.*` tests.
+  - **Verified in Cloud VM (Historical)** (CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`):
     - **17 / 17** GEM SystemC/TLM CTests passing in both `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`: `gem.regs-*`, `gem.mdio-*`, `gem.dma-*`, `gem.irq-assertion-clear`, `gem.tap-*`, `gem.platform-mmio-irq`).
     - Valgrind leak/FD clean and `cppcheck` clean.
     - Python/C11/C++20 syntax checks passing on `scripts/bootstrap_gem.py`, `tools/gem_*.py`, `tests/gem/integration.py`, `guest/gem/init.c`, `src/control/*.cpp`, and `apps/ctl/main.cpp`.
-  - **Pending Local Workstation / WSL Qualification** (requires prebuilt `.deps/phase2{a,b}`, Verilator `5.052`, QEMU, `arm-none-eabi-gcc`, and `dtc`):
-    - Run `python3 scripts/bootstrap_gem.py`, configure with `-DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_GEM_LINUX=ON`, and run `ctest --preset vhdl-release -j4` (including `gem.linux-probe-macb`, `gem.linux-ping-loopback`, `gem.build-provenance`, and full 300+ test regression).
 
 ### Phase 5 Remaining Roadmap (`docs/PHASE5.md`)
 - **Phase 5B:** Pmod header multiplexer (JA/JB/JC/JD), Digilent Pmod OLED (SPI) & Pmod ACL (I2C/SPI) C11 plugins.

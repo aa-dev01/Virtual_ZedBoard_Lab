@@ -9,7 +9,7 @@ Welcome to `Virtual_ZedBoard_Lab`. This document serves as the primary technical
 - **Integration Baseline:** `stable` branch at commit `17cfd2f76f960818c8743d5e8afe301c6c7b9c1e` (PR #18); active topic branch `feat/phase5a-gem-tap`.
 - **Test Coverage:**
   - **Qualified `stable` Baseline (Phase 4C):** **300 / 300** full CTests passing across Release/Debug profiles (100%, including 5 Phase 4C tests, 4 `decoder.*` suites, `bench.waveform-pyramid`, and all 10 build-provenance seals); **140 / 140** PL-only tests passing; **38 / 38** UBSan tests passing (0 runtime errors).
-  - **Phase 5A Cloud VM Verification (`feat/phase5a-gem-tap`):** **17 / 17** GEM SystemC/TLM CTests passing in `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`), Valgrind leak/FD clean, `cppcheck` clean; Linux `macb` boot/ping and full 300+ preset qualification pending local workstation/WSL execution.
+  - **Phase 5A Native Fedora 44 Qualification (`feat/phase5a-gem-tap`):** **320 / 320** full CTests passing in `build/full-release` (all `VZLAB_*=ON`, 0 C/C++ warnings, including **20 / 20** `gem.*` tests with Linux `macb` boot/ping `eth0`/`eth1` up, `rtt_us=69`, and `gem.build-provenance`) and **165 / 165** CTests passing in `build/vhdl-ubsan` (0 warnings, 0 UBSan runtime errors, including **17 / 17** `gem.*` and **18 / 18** `vhdl.*`); earlier Cloud VM verification passed **17 / 17** GEM SystemC/TLM CTests with Valgrind leak/FD clean and `cppcheck` clean.
 - **Documentation Hub:** Consult [`docs/INDEX.md`](docs/INDEX.md) for complete documentation indexing, [`docs/PROGRESS.md`](docs/PROGRESS.md) for the milestone progress ledger, [`docs/PHASE4C.md`](docs/PHASE4C.md) for the Phase 4C specification, and [`docs/PHASE5.md`](docs/PHASE5.md) for the Phase 5 specification.
 - **Architectural Rules:** The authoritative Master Architecture v2.1 invariants and memory map are defined in [`docs/ARCHITECTURE_V2_1.md`](docs/ARCHITECTURE_V2_1.md).
 - **Contributing & Hygiene:** Contributor policies, git hygiene, and review procedures are maintained in [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -64,11 +64,11 @@ The codebase is organized into modular layers connecting the software Processing
 | **4A** | Bounded SHM Raw-Event Capture Ring & Trigger Engine | PR #14 (`4b2c41c9`) | 290 / 290 |
 | **4B** | Clean-Room C++20 Protocol Decoders & Multi-Resolution Waveforms | PR #15 (`e5d193eb`) | 295 / 295 |
 | **4C** | Composable Workspaces, Manifests & Fault Injection | PR #16 (`19f4c63ee7f59ad7201b15b927d753444d698af4`) | **300 / 300** |
-| **5A** | Zynq GEM0/GEM1 TLM-2.0 Controllers & Host TAP/Socketpair Bridge | `feat/phase5a-gem-tap` (In Review) | 17 / 17 GEM TLM (Cloud VM); Linux pending |
+| **5A** | Zynq GEM0/GEM1 TLM-2.0 Controllers & Host TAP/Socketpair Bridge | `feat/phase5a-gem-tap` (Qualified) | **320 / 320** (`full-release`); **165 / 165** (`vhdl-ubsan`) |
 | **5B–5C** | Pmod Multiplexer, OLED/ACL Plugins & Retained Provenance | Roadmap ([`docs/PHASE5.md`](docs/PHASE5.md)) | Planned |
 
 > **Phase 4 Suite Complete (Phases 4A, 4B, 4C):** Full 300 / 300 CTest baseline established across headless, PL-only, ARM SMP, and desktop supervisor profiles.
-> **Phase 5A Implemented (`feat/phase5a-gem-tap`):** Core GEM0/GEM1 SystemC/TLM, BD ring DMA, MDIO PHY, TAP/socketpair bridge, and Linux `macb` plumbing complete; 17 / 17 GEM unit/TLM CTests verified in Cloud VM, with local WSL Linux `macb` & full regression pending.
+> **Phase 5A Qualified (`feat/phase5a-gem-tap`):** Full-stack Native Fedora 44 qualification complete — **320 / 320** CTests passing in `build/full-release` (**20 / 20** `gem.*` including Linux `macb` boot/ping and `gem.build-provenance`, 0 warnings) and **165 / 165** in `build/vhdl-ubsan` (0 warnings / 0 UBSan errors).
 
 ---
 
@@ -90,8 +90,10 @@ Phase 5A adds dual Cadence Gigabit Ethernet MAC controllers (`GEM0` at `0xE000B0
 | **Build & Tests** | `cmake/Gem.cmake`, `CMakeLists.txt`, `scripts/bootstrap_gem.py`, `tools/gem_{image,provenance}.py`, `tests/gem/{CMakeLists.txt,integration.py,test_gem_*.cpp}` | Standalone/full CMake targets, deterministic kernel/initramfs/provenance tools, 17 unit/TLM tests + Linux `macb` suite |
 
 - **Verification Boundary:**
-  - **Cloud VM (CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`):** **17 / 17** GEM SystemC/TLM CTests passing in `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`), Valgrind leak/FD clean, `cppcheck` clean, plus Python/C11/C++20 syntax checks.
-  - **Local Workstation / WSL (Pending):** Run `python3 scripts/bootstrap_gem.py`, configure with `-DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_GEM_LINUX=ON` (requiring `.deps/phase2{a,b}`, Verilator, QEMU, `arm-none-eabi-gcc`, `dtc`), and run `ctest --preset vhdl-release -j4` to qualify `gem.linux-probe-macb`, `gem.linux-ping-loopback`, `gem.build-provenance`, and full 300+ regression.
+  - **Native Fedora 44 Qualification** (`x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Wayland + XWayland, `/dev/net/tun` present; all 7 `scripts/bootstrap*.py` installers completed and verified with `--verify-only`):
+    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **320 / 320** CTests passing (0 C/C++ warnings), including **20 / 20** `gem.*` tests (`gem.build-provenance`, `gem.linux-probe-macb`, `gem.linux-ping-loopback` passing with `eth0`/`eth1` up and `rtt_us=69`).
+    - **`build/vhdl-ubsan`** (`vhdl-ubsan` preset): **165 / 165** CTests passing (0 C/C++ warnings, 0 UBSan runtime errors), including **17 / 17** `gem.*` tests and **18 / 18** `vhdl.*` tests.
+  - **Cloud VM Verification (Historical, CMake `4.4.5`, GCC `12.2.0`, SystemC `3.0.2`):** **17 / 17** GEM SystemC/TLM CTests passing in `build/gem-release` and `build/gem-ubsan` (`-std=c++20 -Wall -Wextra -Wpedantic -Werror`), Valgrind leak/FD clean, `cppcheck` clean, plus Python/C11/C++20 syntax checks.
 
 ---
 

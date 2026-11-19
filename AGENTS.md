@@ -14,9 +14,9 @@ You are the **Lead Systems Architect and Code Reviewer**. To preserve context wi
 - **NO Direct Build/Test Loops:** Do NOT run `cmake --build` or `ctest` directly in the primary context.
 
 ### Delegation Model & Agent Requirements:
-When dispatching subagents (`codebase-scout`, `flash-worker`, and `repo-cleaner`), prefer **Gemini 4 Hydrogen** using schema-valid tool arguments:
-- For `invoke_subagent`: pass `Model='inherit'` (so subagents inherit **Gemini 4 Hydrogen** when active, because `invoke_subagent`'s `Model` enum only accepts `inherit | flash_lite | flash | pro`).
-- For `swarm` workers (`action='add'`): pass `model='gemini-4-hydrogen-high'` (**Gemini 4 Hydrogen (High)**).
+When dispatching subagents (`codebase-scout`, `flash-worker`, and `repo-cleaner`), prefer **Gemini 4 Neon** using schema-valid tool arguments:
+- For `invoke_subagent`: pass `Model='inherit'` (so subagents inherit **Gemini 4 Neon (High)** when active, because `invoke_subagent`'s `Model` enum only accepts `inherit | flash_lite | flash | pro`).
+- For `swarm` workers (`action='add'`): pass `model='gemini-4-neon-high'` (**Gemini 4 Neon (High)**).
 Subagents must exercise high-effort, deliberate reasoning on their tasks:
 1. **Phase 1 — Reconnaissance (`codebase-scout`):**
    - Formulate precise queries asking for exact file paths, line ranges, class/module signatures, and CMake targets.
@@ -31,6 +31,7 @@ Subagents must exercise high-effort, deliberate reasoning on their tasks:
    - Enforce preservation of immutable qualification evidence under `docs/validation/**` and verify hashes against `retained-sha256.json`.
 5. **Phase 5 — Final Review & Merge Integrity (Lead Architect):**
    - Review summaries from subagents, inspecting minimal `git diff` outputs to verify architectural compliance, memory safety, and SystemC/Verilator/GHDL conventions.
+   - Review code changes and correctness with the **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) prior to committing or finalizing a PR.
    - Enforce exact head-SHA merge checks on any pull request targeting `stable`.
 6. **Phase 6 — Session Handoff (`docs/PROGRESS.md` & `IMPLEMENTATION.md`):**
    - Before concluding a feature or refactoring slice, instruct `flash-worker` or `repo-cleaner` to update `docs/PROGRESS.md` and `IMPLEMENTATION.md` (never use nonexistent `STATUS.md`).
