@@ -620,6 +620,336 @@ private:
               "ASSERT RBQP/TBQP cleared on reset");
     }
 
+    void test_dma_rx_multi_bd_split() {
+        // Default DMACFG has DRBS = 2 -> 128-byte RX buffers; with RBOF = 2, BD0 holds 126 bytes.
+        check(read32(init0, reg::DMACFG) == rst::DMACFG, "ASSERT default DMACFG has DRBS=2 (128B)");
+
+        const uint32_t rx_ring = 0x2000u;
+        const uint32_t buf0 = 0x6000u;
+        const uint32_t buf1 = 0x7000u;
+        const std::vector<uint8_t> headroom{0xAAu, 0xAAu};
+        const std::vector<uint8_t> canary0{0xDEu, 0xADu, 0xBEu, 0xEFu};
+        const std::vector<uint8_t> canary1{0xC0u, 0xDEu, 0xCAu, 0xFEu};
+
+        ram.write_bytes(buf0, headroom);
+        ram.write_bytes(buf0 + 128u, canary0);
+        ram.write_bytes(buf1 + 24u, canary1);
+        ram.write_u32(rx_ring + 0u, buf0);
+        ram.write_u32(rx_ring + 4u, 0u);
+        ram.write_u32(rx_ring + 8u, buf1 | rx_bd::WRAP);
+        ram.write_u32(rx_ring + 12u, 0u);
+
+        write32(init0, reg::RBQP, rx_ring);
+        write32(init0, reg::NWCFG, (2u << nwcfg::RBOF_SHIFT) | nwcfg::CAF);
+        write32(init0, reg::IER, isr::RCOMP | isr::RXUBR);
+        write32(init0, reg::NWCTRL, nwctrl::RXEN);
+
+        const auto frame150 = make_eth_frame(
+            {0x02u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
+            {0x02u, 0xAAu, 0xBBu, 0xCCu, 0xDDu, 0xEEu},
+            0x0800u,
+            150u,
+            0x31u);
+        check(gem0.enqueue_rx_frame(frame150), "ASSERT enqueue 150B RX frame");
+        sc_core::wait(20, sc_core::SC_NS);
+
+        // Verify BD0: bytes [0..125] at buf0 + 2, SOF=1, EOF=0, headroom & canary0 untouched.
+        check((ram.read_u32(rx_ring + 0u) & rx_bd::USED) != 0u, "ASSERT BD0 USED set on multi-BD split");
+        const uint32_t w1_bd0 = ram.read_u32(rx_ring + 4u);
+        check((w1_bd0 & rx_bd::SOF_BIT) != 0u, "ASSERT BD0 SOF set");
+        check((w1_bd0 & rx_bd::EOF_BIT) == 0u, "ASSERT BD0 EOF clear");
+        check(ram.read_bytes(buf0, 2u) == headroom, "ASSERT BD0 RBOF headroom preserved");
+        check(ram.read_bytes(buf0 + 2u, 126u) ==
+                  std::vector<uint8_t>(frame150.begin(), frame150.begin() + 126),
+              "ASSERT BD0 received frame[0..125] at buf0+2");
+        check(ram.read_bytes(buf0 + 128u, 4u) == canary0,
+              "ASSERT sentinel canary at buf0+128 untouched (no buffer overflow)");
+
+        // Verify BD1: bytes [126..149] at buf1 + 0, SOF=0, EOF=1, LEN==150, canary1 untouched.
+        check((ram.read_u32(rx_ring + 8u) & rx_bd::USED) != 0u, "ASSERT BD1 USED set on multi-BD split");
+        const uint32_t w1_bd1 = ram.read_u32(rx_ring + 12u);
+        check((w1_bd1 & rx_bd::SOF_BIT) == 0u, "ASSERT BD1 SOF clear");
+        check((w1_bd1 & rx_bd::EOF_BIT) != 0u, "ASSERT BD1 EOF set");
+        check((w1_bd1 & rx_bd::LEN_MASK) == 150u, "ASSERT BD1 total frame length == 150");
+        check((w1_bd1 & rx_bd::UCAST) != 0u, "ASSERT BD1 UCAST flag set on EOF descriptor");
+        check(ram.read_bytes(buf1, 24u) ==
+                  std::vector<uint8_t>(frame150.begin() + 126, frame150.end()),
+              "ASSERT BD1 received frame[126..149] at buf1+0");
+        check(ram.read_bytes(buf1 + 24u, 4u) == canary1, "ASSERT sentinel canary at buf1+24 untouched");
+        check((read32(init0, reg::RXSR) & rxsr::REC) != 0u, "ASSERT RXSR.REC set");
+        check((read32(init0, reg::ISR) & isr::RCOMP) != 0u, "ASSERT ISR.RCOMP set");
+
+        // Partial ring availability: BD0 free, BD1 USED -> 150B frame triggers BNA/RXUBR atomically.
+        write32(init0, reg::ISR, isr::RCOMP | isr::RXUBR);
+        write32(init0, reg::RXSR, rxsr::REC | rxsr::BNA);
+        ram.write_u32(rx_ring + 0u, buf0);
+        ram.write_u32(rx_ring + 4u, 0u);
+        ram.write_u32(rx_ring + 8u, buf1 | rx_bd::WRAP | rx_bd::USED);
+        ram.write_u32(rx_ring + 12u, 0u);
+        ram.write_bytes(buf0 + 2u, std::vector<uint8_t>(126u, 0x55u));
+
+        check(gem0.enqueue_rx_frame(frame150), "ASSERT enqueue 150B frame with BD1 USED");
+        sc_core::wait(20, sc_core::SC_NS);
+
+        check((read32(init0, reg::RXSR) & rxsr::BNA) != 0u, "ASSERT RXSR.BNA set when BD1 USED");
+        check((read32(init0, reg::ISR) & isr::RXUBR) != 0u, "ASSERT ISR.RXUBR set when BD1 USED");
+        check((read32(init0, reg::RXSR) & rxsr::REC) == 0u, "ASSERT RXSR.REC clear on BNA drop");
+        check((ram.read_u32(rx_ring + 0u) & rx_bd::USED) == 0u, "ASSERT BD0 remains USED=0 on partial BNA");
+        check(ram.read_bytes(buf0 + 2u, 4u) == std::vector<uint8_t>({0x55u, 0x55u, 0x55u, 0x55u}),
+              "ASSERT BD0 buffer untouched on atomic BNA drop");
+
+        // Verify RX cursor remained at BD0 by sending a 60B frame that fits in BD0 alone.
+        write32(init0, reg::ISR, isr::RXUBR);
+        write32(init0, reg::RXSR, rxsr::BNA);
+        const auto frame60 = make_eth_frame(
+            {0x02u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
+            {0x02u, 0xAAu, 0xBBu, 0xCCu, 0xDDu, 0xEEu},
+            0x0806u,
+            60u,
+            0x60u);
+        check(gem0.enqueue_rx_frame(frame60), "ASSERT enqueue 60B frame after BNA");
+        sc_core::wait(20, sc_core::SC_NS);
+        check((ram.read_u32(rx_ring + 0u) & rx_bd::USED) != 0u, "ASSERT cursor stayed at BD0 after partial BNA");
+        check((ram.read_u32(rx_ring + 4u) & (rx_bd::SOF_BIT | rx_bd::EOF_BIT | rx_bd::LEN_MASK)) ==
+                  (rx_bd::SOF_BIT | rx_bd::EOF_BIT | 60u),
+              "ASSERT 60B recovery frame landed cleanly in BD0");
+        check(ram.read_bytes(buf0 + 2u, 60u) == frame60, "ASSERT BD0 payload matches 60B recovery frame");
+
+        // Single-BD ring with WRAP pointing to itself cannot hold a 150B frame -> BNA without wrap loop.
+        write32(init0, reg::NWCTRL, 0u);
+        write32(init0, reg::ISR, isr::RCOMP | isr::RXUBR);
+        write32(init0, reg::RXSR, rxsr::REC | rxsr::BNA);
+        ram.write_u32(rx_ring + 0u, buf0 | rx_bd::WRAP);
+        ram.write_u32(rx_ring + 4u, 0u);
+        write32(init0, reg::RBQP, rx_ring);
+        write32(init0, reg::NWCTRL, nwctrl::RXEN);
+        check(gem0.enqueue_rx_frame(frame150), "ASSERT enqueue 150B frame on 1-BD ring");
+        sc_core::wait(20, sc_core::SC_NS);
+        check((read32(init0, reg::RXSR) & rxsr::BNA) != 0u, "ASSERT 1-BD ring triggers RXSR.BNA for 150B frame");
+        check((read32(init0, reg::ISR) & isr::RXUBR) != 0u, "ASSERT 1-BD ring triggers ISR.RXUBR for 150B frame");
+        check((ram.read_u32(rx_ring + 0u) & rx_bd::USED) == 0u, "ASSERT 1-BD ring leaves BD0 USED=0");
+    }
+
+    void test_dma_tx_inflight_abort() {
+        // 1. In-flight reset pulse (0 -> 1) while TX DMA wait is suspended in DDR access.
+        ram.set_access_delay(sc_core::sc_time(10, sc_core::SC_NS));
+        const auto stale_frame = make_eth_frame(
+            {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu},
+            {0x02u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
+            0x0800u,
+            60u,
+            0x11u);
+
+        const uint32_t tx_ring = 0x1000u;
+        const uint32_t buf0 = 0x4000u;
+        ram.write_bytes(buf0, stale_frame);
+        ram.write_u32(tx_ring + 0u, buf0);
+        ram.write_u32(tx_ring + 4u, tx_bd::LAST_BUF | 60u);
+        ram.write_u32(tx_ring + 8u, 0u);
+        ram.write_u32(tx_ring + 12u, tx_bd::USED);
+
+        write32(init0, reg::TBQP, tx_ring);
+        write32(init0, reg::IER, isr::TCOMP | isr::TXUBR | isr::TXERR | isr::HRESP);
+        write32(init0, reg::NWCTRL, nwctrl::TXEN | nwctrl::TXSTART);
+
+        // Wait 5 ns so process_tx() is mid-flight inside its first 10 ns TLM read, then pulse reset 0 -> 1.
+        sc_core::wait(5, sc_core::SC_NS);
+        reset_n.write(false);
+        sc_core::wait(1, sc_core::SC_NS);
+        reset_n.write(true);
+
+        // Allow the suspended TLM wait to finish and unwind.
+        sc_core::wait(40, sc_core::SC_NS);
+
+        check(tx_captured_.empty(), "ASSERT in-flight reset pulse prevented TX frame emission");
+        check((ram.read_u32(tx_ring + 4u) & tx_bd::USED) == 0u,
+              "ASSERT in-flight reset pulse kept old TX BD USED=0");
+        check(read32(init0, reg::ISR) == 0u, "ASSERT post-reset ISR == 0");
+        check(read32(init0, reg::TXSR) == 0u, "ASSERT post-reset TXSR == 0");
+        check(!irq0.read(), "ASSERT post-reset IRQ low");
+
+        // 2. In-flight NWCTRL.TXEN clear cancellation while TX DMA payload read is suspended.
+        reset_all();
+        ram.set_access_delay(sc_core::sc_time(10, sc_core::SC_NS));
+        ram.write_bytes(buf0, stale_frame);
+        ram.write_u32(tx_ring + 0u, buf0);
+        ram.write_u32(tx_ring + 4u, tx_bd::LAST_BUF | 60u);
+        ram.write_u32(tx_ring + 8u, 0u);
+        ram.write_u32(tx_ring + 12u, tx_bd::USED);
+
+        write32(init0, reg::TBQP, tx_ring);
+        write32(init0, reg::IER, isr::TCOMP | isr::TXUBR | isr::TXERR | isr::HRESP);
+        write32(init0, reg::NWCTRL, nwctrl::TXEN | nwctrl::TXSTART);
+
+        // Wait 25 ns: word0 (10 ns) + word1 (10 ns) complete, payload read (10 ns) is mid-flight.
+        sc_core::wait(25, sc_core::SC_NS);
+        write32(init0, reg::NWCTRL, 0u);
+        sc_core::wait(40, sc_core::SC_NS);
+
+        check(tx_captured_.empty(), "ASSERT clearing TXEN in-flight prevented frame emission");
+        check((ram.read_u32(tx_ring + 4u) & tx_bd::USED) == 0u,
+              "ASSERT clearing TXEN in-flight kept old TX BD USED=0");
+        check(read32(init0, reg::ISR) == 0u, "ASSERT clearing TXEN in-flight raised no ISR bits");
+        check(read32(init0, reg::TXSR) == 0u, "ASSERT clearing TXEN in-flight left TXSR == 0");
+
+        // Prove current_tx_bd_ptr_ remained rewound to TBQP: install a fresh frame at TBQP and re-enable TX.
+        const auto fresh_frame = make_eth_frame(
+            {0x02u, 0x99u, 0x88u, 0x77u, 0x66u, 0x55u},
+            {0x02u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
+            0x0800u,
+            64u,
+            0x77u);
+        const uint32_t buf1 = 0x4200u;
+        ram.write_bytes(buf1, fresh_frame);
+        ram.write_u32(tx_ring + 0u, buf1);
+        ram.write_u32(tx_ring + 4u, tx_bd::LAST_BUF | 64u);
+
+        write32(init0, reg::NWCTRL, nwctrl::TXEN | nwctrl::TXSTART);
+        sc_core::wait(60, sc_core::SC_NS);
+
+        check(tx_captured_.size() == 1u, "ASSERT only fresh TX frame emitted after TXEN re-enable");
+        check(tx_captured_[0] == fresh_frame, "ASSERT fresh TX frame read from rewound TBQP");
+        check((ram.read_u32(tx_ring + 4u) & tx_bd::USED) != 0u, "ASSERT fresh TX BD marked USED");
+        check((read32(init0, reg::TXSR) & txsr::COMP) != 0u, "ASSERT TXSR.COMP set for fresh frame");
+        check((read32(init0, reg::ISR) & isr::TCOMP) != 0u, "ASSERT ISR.TCOMP set for fresh frame");
+
+        // 3. In-flight reset pulse (0 -> 1) during RX DMA wait aborts cleanly without stale IRQ/USED.
+        reset_all();
+        ram.set_access_delay(sc_core::sc_time(10, sc_core::SC_NS));
+        const uint32_t rx_ring = 0x2000u;
+        const uint32_t rx_buf = 0x6000u;
+        ram.write_u32(rx_ring + 0u, rx_buf | rx_bd::WRAP);
+        ram.write_u32(rx_ring + 4u, 0u);
+        write32(init0, reg::RBQP, rx_ring);
+        write32(init0, reg::NWCFG, nwcfg::CAF);
+        write32(init0, reg::IER, isr::RCOMP | isr::RXUBR | isr::HRESP);
+        write32(init0, reg::NWCTRL, nwctrl::RXEN);
+        check(gem0.enqueue_rx_frame(stale_frame), "ASSERT enqueue RX frame for in-flight reset test");
+
+        sc_core::wait(5, sc_core::SC_NS);
+        reset_n.write(false);
+        sc_core::wait(1, sc_core::SC_NS);
+        reset_n.write(true);
+        sc_core::wait(40, sc_core::SC_NS);
+
+        check((ram.read_u32(rx_ring + 0u) & rx_bd::USED) == 0u,
+              "ASSERT in-flight RX reset pulse kept RX BD USED=0");
+        check(read32(init0, reg::ISR) == 0u, "ASSERT post-RX-reset ISR == 0");
+        check(read32(init0, reg::RXSR) == 0u, "ASSERT post-RX-reset RXSR == 0");
+        check(!irq0.read(), "ASSERT post-RX-reset IRQ low");
+
+        // 4. In-flight RXEN clear -> RBQP replace -> RXEN re-enable aborts old RX DMA across RXEN toggle.
+        reset_all();
+        ram.set_access_delay(sc_core::sc_time(10, sc_core::SC_NS));
+        const uint32_t old_rx_ring = 0x2000u;
+        const uint32_t old_rx_buf = 0x6000u;
+        const uint32_t new_rx_ring = 0x2400u;
+        const uint32_t new_rx_buf = 0x7000u;
+        ram.write_u32(old_rx_ring + 0u, old_rx_buf | rx_bd::WRAP);
+        ram.write_u32(old_rx_ring + 4u, 0u);
+        ram.write_u32(new_rx_ring + 0u, new_rx_buf | rx_bd::WRAP);
+        ram.write_u32(new_rx_ring + 4u, 0u);
+
+        write32(init0, reg::RBQP, old_rx_ring);
+        write32(init0, reg::NWCFG, nwcfg::CAF);
+        write32(init0, reg::IER, isr::RCOMP | isr::RXUBR | isr::HRESP);
+        write32(init0, reg::NWCTRL, nwctrl::RXEN);
+        check(gem0.enqueue_rx_frame(stale_frame), "ASSERT enqueue stale RX frame before RXEN toggle");
+
+        // Wait 5 ns (old RX BD read of 10 ns is mid-flight), then clear RXEN, replace RBQP, and re-enable RXEN
+        // before the suspended 10 ns DDR access completes.
+        sc_core::wait(5, sc_core::SC_NS);
+        write32(init0, reg::NWCTRL, 0u);
+        write32(init0, reg::RBQP, new_rx_ring);
+        write32(init0, reg::NWCTRL, nwctrl::RXEN);
+        sc_core::wait(50, sc_core::SC_NS);
+
+        check((ram.read_u32(old_rx_ring + 0u) & rx_bd::USED) == 0u,
+              "ASSERT RXEN toggle aborted old RX frame (old BD USED=0)");
+        check((ram.read_u32(new_rx_ring + 0u) & rx_bd::USED) == 0u,
+              "ASSERT new RX ring untouched before new frame arrives");
+        check(read32(init0, reg::ISR) == 0u, "ASSERT aborted RX frame raised no ISR bits");
+        check(read32(init0, reg::RXSR) == 0u, "ASSERT aborted RX frame set no RXSR bits");
+        check(!irq0.read(), "ASSERT IRQ remains low after RXEN toggle abort");
+
+        // Subsequent new RX frame must land cleanly at the replacement RBQP ring.
+        const auto new_rx_frame = make_eth_frame(
+            {0x02u, 0x33u, 0x44u, 0x55u, 0x66u, 0x77u},
+            {0x02u, 0xAAu, 0xBBu, 0xCCu, 0xDDu, 0xEEu},
+            0x0800u,
+            64u,
+            0x91u);
+        check(gem0.enqueue_rx_frame(new_rx_frame), "ASSERT enqueue new RX frame after RBQP replace");
+        sc_core::wait(60, sc_core::SC_NS);
+
+        check((ram.read_u32(old_rx_ring + 0u) & rx_bd::USED) == 0u,
+              "ASSERT old RX ring remains untouched after new RX frame");
+        check((ram.read_u32(new_rx_ring + 0u) & rx_bd::USED) != 0u,
+              "ASSERT new RX frame landed at replacement RBQP BD0");
+        check((ram.read_u32(new_rx_ring + 4u) & rx_bd::LEN_MASK) == 64u,
+              "ASSERT new RX frame length == 64 at replacement RBQP");
+        check(ram.read_bytes(new_rx_buf, 64u) == new_rx_frame,
+              "ASSERT new RX frame payload written cleanly to new RBQP buffer");
+        check((read32(init0, reg::RXSR) & rxsr::REC) != 0u, "ASSERT RXSR.REC set for new RX frame");
+        check((read32(init0, reg::ISR) & isr::RCOMP) != 0u, "ASSERT ISR.RCOMP set for new RX frame");
+
+        // 5. In-flight THALT completes the current frame and halts before fetching frame 2.
+        reset_all();
+        ram.set_access_delay(sc_core::sc_time(10, sc_core::SC_NS));
+        const auto halt_frame1 = make_eth_frame(
+            {0x02u, 0x10u, 0x20u, 0x30u, 0x40u, 0x50u},
+            {0x02u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
+            0x0800u,
+            60u,
+            0x21u);
+        const auto halt_frame2 = make_eth_frame(
+            {0x02u, 0x60u, 0x70u, 0x80u, 0x90u, 0xA0u},
+            {0x02u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
+            0x0800u,
+            64u,
+            0x42u);
+        const uint32_t halt_buf0 = 0x4400u;
+        const uint32_t halt_buf1 = 0x4600u;
+        ram.write_bytes(halt_buf0, halt_frame1);
+        ram.write_bytes(halt_buf1, halt_frame2);
+        ram.write_u32(tx_ring + 0u, halt_buf0);
+        ram.write_u32(tx_ring + 4u, tx_bd::LAST_BUF | 60u);
+        ram.write_u32(tx_ring + 8u, halt_buf1);
+        ram.write_u32(tx_ring + 12u, tx_bd::WRAP | tx_bd::LAST_BUF | 64u);
+
+        write32(init0, reg::TBQP, tx_ring);
+        write32(init0, reg::IER, isr::TCOMP | isr::TXUBR | isr::TXERR | isr::HRESP);
+        write32(init0, reg::NWCTRL, nwctrl::TXEN | nwctrl::TXSTART);
+
+        // Wait 25 ns: word0 (10 ns) + word1 (10 ns) complete, frame 1 payload read (10 ns) is mid-flight.
+        sc_core::wait(25, sc_core::SC_NS);
+        write32(init0, reg::NWCTRL, nwctrl::TXEN | nwctrl::THALT);
+        check((read32(init0, reg::TXSR) & txsr::TGO) != 0u,
+              "ASSERT TXSR.TGO remains set while in-flight frame completes after THALT");
+
+        // Wait for frame 1 payload read + BD0 USED write to finish.
+        sc_core::wait(60, sc_core::SC_NS);
+
+        check(tx_captured_.size() == 1u, "ASSERT THALT allowed only frame 1 to complete");
+        check(tx_captured_[0] == halt_frame1, "ASSERT frame 1 bytes transmitted cleanly under THALT");
+        check((ram.read_u32(tx_ring + 4u) & tx_bd::USED) != 0u, "ASSERT BD[0] marked USED after THALT");
+        check((ram.read_u32(tx_ring + 12u) & tx_bd::USED) == 0u, "ASSERT BD[1] remains USED=0 after THALT");
+        check((read32(init0, reg::TXSR) & txsr::COMP) != 0u, "ASSERT TXSR.COMP set after frame 1 completed");
+        check((read32(init0, reg::TXSR) & txsr::TGO) == 0u, "ASSERT TXSR.TGO cleared after post-frame THALT");
+        check((read32(init0, reg::ISR) & isr::TCOMP) != 0u, "ASSERT ISR.TCOMP set after frame 1 completed");
+
+        // Re-issuing TXSTART resumes from BD[1] and transmits frame 2.
+        write32(init0, reg::ISR, isr::TCOMP);
+        write32(init0, reg::TXSR, txsr::COMP);
+        write32(init0, reg::NWCTRL, nwctrl::TXEN | nwctrl::TXSTART);
+        sc_core::wait(80, sc_core::SC_NS);
+
+        check(tx_captured_.size() == 2u && tx_captured_[1] == halt_frame2,
+              "ASSERT TXSTART after THALT resumes at BD[1] and emits frame 2");
+        check((ram.read_u32(tx_ring + 12u) & tx_bd::USED) != 0u, "ASSERT BD[1] marked USED after resume");
+        check((read32(init0, reg::TXSR) & txsr::TGO) == 0u, "ASSERT TXSR.TGO cleared after frame 2");
+    }
+
     void run_case(std::string_view name) {
         reset_all();
         if (name == "dma-tx-single") {
@@ -634,6 +964,10 @@ private:
             test_dma_ddr_oob_hresp();
         } else if (name == "irq-assertion-clear") {
             test_irq_assertion_clear();
+        } else if (name == "dma-rx-multi-bd-split") {
+            test_dma_rx_multi_bd_split();
+        } else if (name == "dma-tx-inflight-abort") {
+            test_dma_tx_inflight_abort();
         } else {
             throw std::runtime_error("ASSERT unknown DMA test case");
         }
@@ -648,7 +982,9 @@ private:
                          "dma-rx-single-flags",
                          "dma-rx-buffna-drop",
                          "dma-ddr-oob-hresp",
-                         "irq-assertion-clear"}) {
+                         "irq-assertion-clear",
+                         "dma-rx-multi-bd-split",
+                         "dma-tx-inflight-abort"}) {
                     run_case(name);
                 }
             } else {

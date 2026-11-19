@@ -135,6 +135,13 @@ inline constexpr uint32_t LINK = 1u << 1;
 inline constexpr uint32_t IDLE = 1u << 2;
 }  // namespace nwsr
 
+// 0x010 DMACFG bits.
+namespace dmacfg {
+inline constexpr uint32_t DRBS_SHIFT = 16u;
+inline constexpr uint32_t DRBS_MASK = 0xFFu << DRBS_SHIFT;
+inline constexpr uint32_t DRBS_UNIT = 64u;
+}  // namespace dmacfg
+
 // 0x014 TXSR bits (R/W1C except TGO which is RO).
 namespace txsr {
 inline constexpr uint32_t UBR = 1u << 0;

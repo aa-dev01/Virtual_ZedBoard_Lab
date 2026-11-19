@@ -1,5 +1,6 @@
 #include "gem/cadence_gem.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 
@@ -29,6 +30,9 @@ CadenceGem::CadenceGem(sc_core::sc_module_name name, Config cfg)
 }
 
 void CadenceGem::reset_registers() noexcept {
+    ++reset_gen_;
+    ++tx_gen_;
+    ++rx_gen_;
     nwctrl_ = rst::NWCTRL;
     nwcfg_ = rst::NWCFG;
     nwsr_ = rst::NWSR;
@@ -47,6 +51,8 @@ void CadenceGem::reset_registers() noexcept {
     sat_.fill(0u);
     sa1_enabled_ = false;
     tx_pending_ = false;
+    tx_in_flight_ = false;
+    tx_halt_requested_ = false;
     current_rx_bd_ptr_ = 0u;
     current_tx_bd_ptr_ = 0u;
     rx_fifo_.clear();
@@ -177,10 +183,26 @@ bool CadenceGem::rx_accepts_frame(
 }
 
 void CadenceGem::process_tx() {
+    const uint64_t rgen = reset_gen_;
+    const uint64_t tgen = tx_gen_;
+    const uint64_t sgen = tx_start_gen_;
+    if (tx_aborted(rgen, tgen)) {
+        return;
+    }
+
+    struct TxInFlightGuard {
+        bool& flag;
+        explicit TxInFlightGuard(bool& f) noexcept : flag(f) { flag = true; }
+        ~TxInFlightGuard() noexcept { flag = false; }
+        TxInFlightGuard(const TxInFlightGuard&) = delete;
+        TxInFlightGuard& operator=(const TxInFlightGuard&) = delete;
+    };
+    const TxInFlightGuard in_flight_guard(tx_in_flight_);
+
     std::size_t bds_visited = 0u;
     std::size_t frames_sent = 0u;
 
-    while (tx_pending_ && (nwctrl_ & nwctrl::TXEN) != 0u && reset_released() &&
+    while (tx_pending_ && !tx_aborted(rgen, tgen) &&
            bds_visited < kMaxTxBdsPerStart) {
         const uint32_t first_bd_ptr = current_tx_bd_ptr_;
         uint32_t bd_ptr = first_bd_ptr;
@@ -191,15 +213,25 @@ void CadenceGem::process_tx() {
 
         for (std::size_t frag = 0u; frag < kMaxTxFragsPerFrame && bds_visited < kMaxTxBdsPerStart; ++frag) {
             TxBd bd{};
-            if (!tlm_read_u32(dma, bd_ptr, bd.word0, 0ULL, cfg_.ddr_end) ||
-                !tlm_read_u32(dma, static_cast<uint64_t>(bd_ptr) + 4ULL, bd.word1, 0ULL, cfg_.ddr_end)) {
+            const bool ok0 = tlm_read_u32(dma, bd_ptr, bd.word0, 0ULL, cfg_.ddr_end);
+            if (tx_aborted(rgen, tgen)) {
+                return;
+            }
+            if (!ok0) {
                 txsr_ |= txsr::BEX | txsr::HRESP;
                 raise_irq_bits(isr::TXERR | isr::HRESP);
                 stop_burst = true;
                 break;
             }
-            if (!reset_released()) {
+            const bool ok1 = tlm_read_u32(dma, static_cast<uint64_t>(bd_ptr) + 4ULL, bd.word1, 0ULL, cfg_.ddr_end);
+            if (tx_aborted(rgen, tgen)) {
                 return;
+            }
+            if (!ok1) {
+                txsr_ |= txsr::BEX | txsr::HRESP;
+                raise_irq_bits(isr::TXERR | isr::HRESP);
+                stop_burst = true;
+                break;
             }
             ++bds_visited;
 
@@ -232,14 +264,16 @@ void CadenceGem::process_tx() {
             if (frag_len > 0u) {
                 const std::size_t old_size = frame.size();
                 frame.resize(old_size + frag_len);
-                if (!tlm_read_bytes(dma, bd.word0, frame.data() + old_size, frag_len, 0ULL, cfg_.ddr_end)) {
+                const bool ok_data = tlm_read_bytes(
+                    dma, bd.word0, frame.data() + old_size, frag_len, 0ULL, cfg_.ddr_end);
+                if (tx_aborted(rgen, tgen)) {
+                    return;
+                }
+                if (!ok_data) {
                     txsr_ |= txsr::BEX | txsr::HRESP;
                     raise_irq_bits(isr::TXERR | isr::HRESP);
                     stop_burst = true;
                     break;
-                }
-                if (!reset_released()) {
-                    return;
                 }
             }
 
@@ -259,20 +293,24 @@ void CadenceGem::process_tx() {
             break;
         }
 
-        current_tx_bd_ptr_ = bd_ptr;
-        if (!tlm_write_u32(
-                dma,
-                static_cast<uint64_t>(first_bd_ptr) + 4ULL,
-                first_word1 | tx_bd::USED,
-                0ULL,
-                cfg_.ddr_end)) {
+        if (tx_aborted(rgen, tgen)) {
+            return;
+        }
+        const bool ok_used = tlm_write_u32(
+            dma,
+            static_cast<uint64_t>(first_bd_ptr) + 4ULL,
+            first_word1 | tx_bd::USED,
+            0ULL,
+            cfg_.ddr_end);
+        if (tx_aborted(rgen, tgen)) {
+            return;
+        }
+        if (!ok_used) {
             txsr_ |= txsr::BEX | txsr::HRESP;
             raise_irq_bits(isr::TXERR | isr::HRESP);
             break;
         }
-        if (!reset_released()) {
-            return;
-        }
+        current_tx_bd_ptr_ = bd_ptr;
 
         if (tap_bridge_) {
             (void)tap_bridge_->send_frame(frame);
@@ -286,17 +324,29 @@ void CadenceGem::process_tx() {
         ++frames_sent;
         txsr_ |= txsr::COMP;
         raise_irq_bits(isr::TCOMP);
+        if (tx_halt_requested_) {
+            break;
+        }
     }
 
-    tx_pending_ = false;
-    txsr_ &= ~txsr::TGO;
-    update_irq();
+    if (!tx_aborted(rgen, tgen) && (tx_start_gen_ == sgen || tx_halt_requested_)) {
+        tx_pending_ = false;
+        tx_halt_requested_ = false;
+        txsr_ &= ~txsr::TGO;
+        update_irq();
+    }
 }
 
 void CadenceGem::process_rx() {
-    while ((nwctrl_ & nwctrl::RXEN) != 0u && !rx_fifo_.empty() && reset_released()) {
+    const uint64_t rgen = reset_gen_;
+    const uint64_t rxgen = rx_gen_;
+    while (!rx_aborted(rgen, rxgen) && !rx_fifo_.empty()) {
         std::vector<uint8_t> frame = std::move(rx_fifo_.front());
         rx_fifo_.pop_front();
+
+        if (frame.empty()) {
+            continue;
+        }
 
         bool is_bcast = false;
         bool is_mcast = false;
@@ -310,64 +360,146 @@ void CadenceGem::process_rx() {
             continue;
         }
 
-        const uint32_t bd_ptr = current_rx_bd_ptr_;
-        RxBd bd{};
-        if (!tlm_read_u32(dma, bd_ptr, bd.word0, 0ULL, cfg_.ddr_end) ||
-            !tlm_read_u32(dma, static_cast<uint64_t>(bd_ptr) + 4ULL, bd.word1, 0ULL, cfg_.ddr_end)) {
-            rxsr_ |= rxsr::HNO;
-            raise_irq_bits(isr::HRESP);
-            continue;
-        }
-        if (!reset_released()) {
-            return;
-        }
-
-        if ((bd.word0 & rx_bd::USED) != 0u) {
-            rxsr_ |= rxsr::BNA;
-            raise_irq_bits(isr::RXUBR);
-            continue;
-        }
-
         if (frame.size() > rx_bd::LEN_MASK) {
             rxsr_ |= rxsr::OVR;
             raise_irq_bits(isr::ROVR);
             continue;
         }
 
+        const uint32_t drbs_raw = (dmacfg_ & dmacfg::DRBS_MASK) >> dmacfg::DRBS_SHIFT;
+        const uint32_t buf_cap = (drbs_raw != 0u ? drbs_raw : 1u) * dmacfg::DRBS_UNIT;
         const uint32_t rbof = (nwcfg_ & nwcfg::RBOF_MASK) >> nwcfg::RBOF_SHIFT;
-        const uint32_t buf_addr = bd.word0 & rx_bd::ADDR_MASK;
-        const uint64_t write_addr = static_cast<uint64_t>(buf_addr) + static_cast<uint64_t>(rbof);
+        const uint32_t first_cap = (buf_cap > rbof) ? (buf_cap - rbof) : 1u;
 
-        if (!tlm_write_bytes(dma, write_addr, frame.data(), frame.size(), 0ULL, cfg_.ddr_end)) {
-            rxsr_ |= rxsr::HNO;
-            raise_irq_bits(isr::HRESP);
+        struct RxSeg {
+            uint32_t bd_ptr;
+            uint32_t word0;
+            uint32_t next_ptr;
+            uint32_t write_off;
+            std::size_t frame_off;
+            std::size_t chunk_len;
+        };
+        std::vector<RxSeg> segs;
+
+        const uint32_t first_bd_ptr = current_rx_bd_ptr_;
+        uint32_t scan_ptr = first_bd_ptr;
+        std::size_t frame_off = 0u;
+        std::size_t remaining = frame.size();
+        bool plan_ok = true;
+
+        while (remaining > 0u) {
+            if ((!segs.empty() && scan_ptr == first_bd_ptr) || segs.size() >= kMaxBdChain) {
+                rxsr_ |= rxsr::BNA;
+                raise_irq_bits(isr::RXUBR);
+                plan_ok = false;
+                break;
+            }
+
+            uint32_t word0 = 0u;
+            const bool ok0 = tlm_read_u32(dma, scan_ptr, word0, 0ULL, cfg_.ddr_end);
+            if (rx_aborted(rgen, rxgen)) {
+                return;
+            }
+            if (!ok0) {
+                rxsr_ |= rxsr::HNO;
+                raise_irq_bits(isr::HRESP);
+                plan_ok = false;
+                break;
+            }
+
+            if ((word0 & rx_bd::USED) != 0u) {
+                rxsr_ |= rxsr::BNA;
+                raise_irq_bits(isr::RXUBR);
+                plan_ok = false;
+                break;
+            }
+
+            const uint32_t write_off = segs.empty() ? rbof : 0u;
+            const uint32_t seg_cap = segs.empty() ? first_cap : buf_cap;
+            const std::size_t chunk_len = std::min<std::size_t>(remaining, static_cast<std::size_t>(seg_cap));
+            const uint32_t next_ptr = ((word0 & rx_bd::WRAP) != 0u) ? rbqp_ : (scan_ptr + 8u);
+
+            segs.push_back(RxSeg{scan_ptr, word0, next_ptr, write_off, frame_off, chunk_len});
+            frame_off += chunk_len;
+            remaining -= chunk_len;
+            scan_ptr = next_ptr;
+        }
+
+        if (!plan_ok || segs.empty()) {
             continue;
         }
-        if (!reset_released()) {
-            return;
-        }
 
-        uint32_t word1 = rx_bd::SOF_BIT | rx_bd::EOF_BIT |
-                         (static_cast<uint32_t>(frame.size()) & rx_bd::LEN_MASK);
-        if (is_bcast) {
-            word1 |= rx_bd::BCAST;
-        } else if (is_mcast) {
-            word1 |= rx_bd::MCAST;
-        } else {
-            word1 |= rx_bd::UCAST;
+        bool payload_ok = true;
+        for (const auto& seg : segs) {
+            const uint64_t write_addr =
+                static_cast<uint64_t>(seg.word0 & rx_bd::ADDR_MASK) + static_cast<uint64_t>(seg.write_off);
+            const bool ok_write = tlm_write_bytes(
+                dma, write_addr, frame.data() + seg.frame_off, seg.chunk_len, 0ULL, cfg_.ddr_end);
+            if (rx_aborted(rgen, rxgen)) {
+                return;
+            }
+            if (!ok_write) {
+                rxsr_ |= rxsr::HNO;
+                raise_irq_bits(isr::HRESP);
+                payload_ok = false;
+                break;
+            }
         }
-
-        if (!tlm_write_u32(dma, static_cast<uint64_t>(bd_ptr) + 4ULL, word1, 0ULL, cfg_.ddr_end) ||
-            !tlm_write_u32(dma, bd_ptr, bd.word0 | rx_bd::USED, 0ULL, cfg_.ddr_end)) {
-            rxsr_ |= rxsr::HNO;
-            raise_irq_bits(isr::HRESP);
+        if (!payload_ok) {
             continue;
         }
-        if (!reset_released()) {
-            return;
+
+        bool word1_ok = true;
+        for (std::size_t i = 0u; i < segs.size(); ++i) {
+            uint32_t word1 = 0u;
+            if (i == 0u) {
+                word1 |= rx_bd::SOF_BIT;
+            }
+            if (i + 1u == segs.size()) {
+                word1 |= rx_bd::EOF_BIT | (static_cast<uint32_t>(frame.size()) & rx_bd::LEN_MASK);
+                if (is_bcast) {
+                    word1 |= rx_bd::BCAST;
+                } else if (is_mcast) {
+                    word1 |= rx_bd::MCAST;
+                } else {
+                    word1 |= rx_bd::UCAST;
+                }
+            }
+            const bool ok_w1 = tlm_write_u32(
+                dma, static_cast<uint64_t>(segs[i].bd_ptr) + 4ULL, word1, 0ULL, cfg_.ddr_end);
+            if (rx_aborted(rgen, rxgen)) {
+                return;
+            }
+            if (!ok_w1) {
+                rxsr_ |= rxsr::HNO;
+                raise_irq_bits(isr::HRESP);
+                word1_ok = false;
+                break;
+            }
+        }
+        if (!word1_ok) {
+            continue;
         }
 
-        current_rx_bd_ptr_ = ((bd.word0 & rx_bd::WRAP) != 0u) ? rbqp_ : (bd_ptr + 8u);
+        bool used_ok = true;
+        for (const auto& seg : segs) {
+            const bool ok = tlm_write_u32(
+                dma, static_cast<uint64_t>(seg.bd_ptr), seg.word0 | rx_bd::USED, 0ULL, cfg_.ddr_end);
+            if (rx_aborted(rgen, rxgen)) {
+                return;
+            }
+            if (!ok) {
+                rxsr_ |= rxsr::HNO;
+                raise_irq_bits(isr::HRESP);
+                used_ok = false;
+                break;
+            }
+            current_rx_bd_ptr_ = seg.next_ptr;
+        }
+        if (!used_ok) {
+            continue;
+        }
+
         rxsr_ |= rxsr::REC;
         raise_irq_bits(isr::RCOMP);
     }
@@ -454,20 +586,32 @@ void CadenceGem::write_reg(uint32_t offset, uint32_t value) noexcept {
     switch (offset) {
     case reg::NWCTRL: {
         const bool was_txen = (nwctrl_ & nwctrl::TXEN) != 0u;
+        const bool was_rxen = (nwctrl_ & nwctrl::RXEN) != 0u;
         nwctrl_ = (value & nwctrl::PERSISTENT_MASK) & ~nwctrl::SELF_CLEAR_MASK;
-        if ((value & nwctrl::THALT) != 0u) {
+        const bool thalt_set = (value & nwctrl::THALT) != 0u;
+        if (thalt_set) {
+            tx_halt_requested_ = true;
             tx_pending_ = false;
-            txsr_ &= ~txsr::TGO;
+            if (!tx_in_flight_) {
+                txsr_ &= ~txsr::TGO;
+            }
         }
         if (was_txen && (nwctrl_ & nwctrl::TXEN) == 0u) {
             tx_pending_ = false;
+            tx_halt_requested_ = false;
             txsr_ &= ~txsr::TGO;
             current_tx_bd_ptr_ = tbqp_;
+            ++tx_gen_;
+        }
+        if (was_rxen && (nwctrl_ & nwctrl::RXEN) == 0u) {
+            ++rx_gen_;
         }
         bool trigger_dma = false;
-        if ((value & nwctrl::TXSTART) != 0u && (nwctrl_ & nwctrl::TXEN) != 0u) {
+        if (!thalt_set && (value & nwctrl::TXSTART) != 0u && (nwctrl_ & nwctrl::TXEN) != 0u) {
+            tx_halt_requested_ = false;
             tx_pending_ = true;
             txsr_ |= txsr::TGO;
+            ++tx_start_gen_;
             trigger_dma = true;
         }
         if ((nwctrl_ & nwctrl::RXEN) != 0u && !rx_fifo_.empty()) {

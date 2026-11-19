@@ -35,6 +35,7 @@ public:
     static constexpr std::size_t kMaxTxBdsPerStart = 1024u;
     static constexpr std::size_t kMaxTxFragsPerFrame = 64u;
     static constexpr std::size_t kMaxTxFrameBytes = 16384u;
+    static constexpr std::size_t kMaxBdChain = 256u;
 
     tlm_utils::simple_target_socket<CadenceGem> target{"target"};
     tlm_utils::simple_initiator_socket_optional<CadenceGem> dma{"dma"};
@@ -56,6 +57,10 @@ public:
     [[nodiscard]] TapBridge* tap_bridge() const noexcept { return tap_bridge_.get(); }
     [[nodiscard]] int host_fd() const noexcept { return tap_bridge_ ? tap_bridge_->host_fd() : -1; }
     [[nodiscard]] bool rx_enabled() const noexcept { return reset_released() && (nwctrl_ & nwctrl::RXEN) != 0u; }
+    [[nodiscard]] bool has_pending_work() const noexcept {
+        return reset_released() &&
+               (tx_pending_ || ((nwctrl_ & nwctrl::RXEN) != 0u && !rx_fifo_.empty()));
+    }
     std::size_t poll_host_rx(std::size_t max_frames = 16u);
     void kick_pending();
 
@@ -74,6 +79,15 @@ private:
     void process_tx();
     void process_rx();
     [[nodiscard]] bool reset_released() const noexcept;
+    [[nodiscard]] bool reset_aborted(uint64_t rgen) const noexcept {
+        return !reset_released() || reset_gen_ != rgen;
+    }
+    [[nodiscard]] bool tx_aborted(uint64_t rgen, uint64_t tgen) const noexcept {
+        return reset_aborted(rgen) || tx_gen_ != tgen || (nwctrl_ & nwctrl::TXEN) == 0u;
+    }
+    [[nodiscard]] bool rx_aborted(uint64_t rgen, uint64_t rxgen) const noexcept {
+        return reset_aborted(rgen) || rx_gen_ != rxgen || (nwctrl_ & nwctrl::RXEN) == 0u;
+    }
     [[nodiscard]] bool rx_accepts_frame(
         const std::vector<uint8_t>& frame,
         bool& is_bcast,
@@ -91,9 +105,15 @@ private:
     std::unique_ptr<TapBridge> tap_bridge_{};
     std::deque<std::vector<uint8_t>> rx_fifo_{};
     bool tx_pending_{false};
+    bool tx_in_flight_{false};
+    bool tx_halt_requested_{false};
     bool sa1_enabled_{false};
     uint32_t current_rx_bd_ptr_{0u};
     uint32_t current_tx_bd_ptr_{0u};
+    uint64_t reset_gen_{0u};
+    uint64_t tx_gen_{0u};
+    uint64_t rx_gen_{0u};
+    uint64_t tx_start_gen_{0u};
 
     uint32_t nwctrl_{rst::NWCTRL};
     uint32_t nwcfg_{rst::NWCFG};

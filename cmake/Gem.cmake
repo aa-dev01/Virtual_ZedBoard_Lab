@@ -44,7 +44,9 @@ if(BUILD_TESTING)
       dma-rx-single-flags
       dma-rx-buffna-drop
       dma-ddr-oob-hresp
-      irq-assertion-clear)
+      irq-assertion-clear
+      dma-rx-multi-bd-split
+      dma-tx-inflight-abort)
     add_test(NAME gem.${case} COMMAND vzlab-gem-dma-tests --case ${case})
     set_tests_properties(gem.${case} PROPERTIES TIMEOUT 10)
   endforeach()
