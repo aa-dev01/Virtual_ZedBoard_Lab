@@ -1,0 +1,455 @@
+$ python3 scripts/lab.py doctor --build build/full-release --probe --backend wayland
+{
+  "platform": "Linux-7.3.3-200.fc44.x86_64-x86_64-with-glibc2.43",
+  "wsl": false,
+  "environment": {
+    "DISPLAY": ":0",
+    "WAYLAND_DISPLAY": "wayland-0",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "visibility": "unconfirmed",
+  "wslg_versions": "",
+  "weston_relevant_lines": [],
+  "shared_allocation_failure_observed": false,
+  "note": "Warning-title enabled is not evidence of an allocation failure. COPY MODE concerns WSLg transport; changing the GL renderer is not a guaranteed fix. No global changes made.",
+  "build_info": {
+    "schema": 1,
+    "source": "/home/abdullah/projects/Virtual_ZedBoard_Lab",
+    "build": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release",
+    "bench": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-bench",
+    "profiles": {
+      "pl": {
+        "args": [],
+        "files": [
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_bench_native.so"
+          }
+        ]
+      },
+      "bare": {
+        "args": [
+          "--arm"
+        ],
+        "files": [
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+          },
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_arm_native.so"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/arm_generated/firmware.elf"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/arm_generated/hardware.dtb"
+          }
+        ]
+      },
+      "linux": {
+        "args": [
+          "--linux"
+        ],
+        "files": [
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+          },
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_arm_native.so"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/boot.elf"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/hardware.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/Image"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/guest.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/initramfs.cpio.gz"
+          }
+        ]
+      },
+      "dma": {
+        "args": [
+          "--dma"
+        ],
+        "files": [
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+          },
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_arm_native.so"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/boot.elf"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/dma_generated/linux/hardware.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2c/c997911f39c37d51/install/Image"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/dma_generated/linux/guest.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/dma_generated/linux/initramfs.cpio.gz"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_dma_native.so"
+          }
+        ]
+      },
+      "smp": {
+        "args": [
+          "--smp"
+        ],
+        "files": [
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+          },
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_arm_native.so"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/boot.elf"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/smp_generated/hardware.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2d/6074489c14491295/install/Image"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/smp_generated/guest.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/smp_generated/initramfs.cpio.gz"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_dma_native.so"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/smp_generated/boot.elf"
+          }
+        ]
+      },
+      "spi": {
+        "args": [
+          "--spi"
+        ],
+        "files": [
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+          },
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_arm_native.so"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/boot.elf"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/hardware.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/Image"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/spi_generated/linux/single.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/spi_generated/linux/initramfs.cpio.gz"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_spi_native.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_spi_device_native.so"
+          }
+        ]
+      },
+      "i2c": {
+        "args": [
+          "--i2c"
+        ],
+        "files": [
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+          },
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_arm_native.so"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/boot.elf"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/hardware.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2b/install/Image"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/i2c_generated/linux/single.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/i2c_generated/linux/initramfs.cpio.gz"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_i2c_native.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_i2c_device_native.so"
+          }
+        ]
+      },
+      "gem": {
+        "args": [
+          "--gem"
+        ],
+        "files": [
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+          },
+          {
+            "kind": "executable",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase2a/install/qemu/bin/qemu-system-aarch64"
+          },
+          {
+            "kind": "library",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_arm_native.so"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/linux_generated/boot.elf"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/gem_generated/hardware.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/.deps/phase5a/5598de9e77d44d45/install/Image"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/gem_generated/guest.dtb"
+          },
+          {
+            "kind": "file",
+            "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/gem_generated/initramfs.cpio.gz"
+          }
+        ]
+      }
+    },
+    "checked_files": [
+      {
+        "kind": "executable",
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim"
+      },
+      {
+        "kind": "library",
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so"
+      },
+      {
+        "kind": "library",
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so"
+      },
+      {
+        "kind": "library",
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_bench_native.so"
+      },
+      {
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlabctl",
+        "kind": "executable"
+      },
+      {
+        "path": "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-bench",
+        "kind": "executable"
+      }
+    ],
+    "artifact_sha256": {
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-plsim": "d1a3811e2e4f2926317e408bb08914323111ccfe928daa39add636913864af8b",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_rom.so": "bcfd9adbed0379f43ef19f2f6ef37dc796bdda7b201ff5deb73fbec110f124e5",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_device_open_drain.so": "401f7f516a710a51b3db405772cb76b9e409ae744c336c1802bb7a68dc326bd2",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab_bench_native.so": "ff62888b5777f07f1e886c3e40e12db0ef910116b43ac47e69eccb0fc521d94f",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlabctl": "b6b9179b8a89d19a08c67e982b5f47739bc1d8f6fcaf41e16cbcf727b4bfc61a",
+      "/home/abdullah/projects/Virtual_ZedBoard_Lab/build/full-release/vzlab-bench": "2910ba18163cd6cd3f45dd3b0bc987485c7c74f96e37a64cebb7e69bb8d09bd6"
+    }
+  },
+  "probe": {
+    "schema": 1,
+    "pid": 426540,
+    "frames": 3,
+    "visibility_confirmed": false,
+    "phase": "first-frame",
+    "kind": "render-probe",
+    "title": "Virtual ZedBoard Lab \u2014 Native engineering bench",
+    "driver": "wayland",
+    "renderer": "AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)",
+    "opengl": "4.6 (Core Profile) Mesa 26.2.7",
+    "close_reason": "",
+    "width": 1160,
+    "height": 800,
+    "x": 0,
+    "y": 0,
+    "window_flags": 546
+  },
+  "display_after_probe": {
+    "platform": "Linux-7.3.3-200.fc44.x86_64-x86_64-with-glibc2.43",
+    "wsl": false,
+    "environment": {
+      "DISPLAY": ":0",
+      "WAYLAND_DISPLAY": "wayland-0",
+      "XDG_RUNTIME_DIR": "/run/user/1000"
+    },
+    "visibility": "unconfirmed",
+    "wslg_versions": "",
+    "weston_relevant_lines": [],
+    "shared_allocation_failure_observed": false,
+    "note": "Warning-title enabled is not evidence of an allocation failure. COPY MODE concerns WSLg transport; changing the GL renderer is not a guaranteed fix. No global changes made."
+  }
+}
