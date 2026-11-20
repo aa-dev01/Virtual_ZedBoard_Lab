@@ -1,17 +1,16 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Project Complete — Phases 1A–5C Qualified (`stable` + `feat/phase5c-provenance-sealing`))
+## 1. Current Baseline (Phases 1A–5C Qualified on `stable`; Phase 6 M1 Active on `feat/phase6-3d-zedboard-gui`)
 
-- **Integration Baseline:** `stable` at commit `33105740e952f2ace2f086be9154e8cbdd368c2d` (PR #20, Phase 5B head `fbe57fb1`: **337 / 337** `full-release`, **182 / 182** `vhdl-ubsan`).
-- **Active Qualification Branch:** `feat/phase5c-provenance-sealing` (Phase 5C: Phase 4A–4C, Phase 5A, and Phase 5B source integrity & retained qualification provenance sealing).
-- **Subagent & Review Configuration:** Multi-model delegation via `AGENTS.md` — **Gemini 4 Neon** (`Model='inherit'` / `model='gemini-4-neon-high'`) for architectural thinking, planning, design specs, and `codebase-scout` guidance; **Gemini 4 Hydrogen** (`Model='flash'` / `model='gemini-4-hydrogen-high'`) for repetitive `flash-worker`/`repo-cleaner` build/test loops, log capture, and documentation synchronization — plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification in Phase 5.
+- **Integration Baseline:** `stable` at commit `adb773ad` (PR #21 merging `feat/phase5c-provenance-sealing`, Phase 4/5 provenance sealed: **339 / 339** `full-release`, **184 / 184** `vhdl-release` & `vhdl-ubsan`, `test_phase4_provenance` passing).
+- **Active Feature Branch:** `feat/phase6-3d-zedboard-gui` (branched from `stable` `adb773ad`; commits `3c821356`, `b302b604`, `03de829c`) — `/setup-matt-pocock-skills` configuration, `ADR-0001`, and **Phase 6 Milestone M1** (Procedural 3D ZedBoard GUI Workbench).
+- **Subagent & Review Configuration:** Multi-model delegation via [`AGENTS.md`](../AGENTS.md) — **Gemini 4 Neon** (`Model='inherit'` / `model='gemini-4-neon-high'`) for architectural thinking, planning, design specs, and `codebase-scout` guidance; **Gemini 4 Hydrogen** (`Model='flash'` / `model='gemini-4-hydrogen-high'`) for repetitive `flash-worker`/`repo-cleaner` build/test loops, log capture, and documentation synchronization — plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification and GitHub Issue tracking (`docs/agents/{issue-tracker,triage-labels,domain}.md`).
 - **Verification Coverage:**
-  - **Qualified `stable` Baseline (Phase 5B, PR #20 `33105740`, head `fbe57fb1`):** **337 / 337** `build/full-release` CTests passing (0 warnings on GCC 16.2.1); **182 / 182** `build/vhdl-ubsan` CTests passing (0 warnings, 0 UBSan runtime errors).
-  - **Phase 5C Native Fedora 44 Qualification (`feat/phase5c-provenance-sealing`):**
-    - **`build/full-release`** (all `VZLAB_*=ON`, `-std=c++20 -Wall -Wextra -Wpedantic -Werror`): **339 / 339 passed** (82.36s, 0 C/C++ warnings on GCC 16.2.1).
-    - **`build/vhdl-release`**: **184 / 184 passed** (5.94s, 0 C/C++ warnings).
-    - **`build/vhdl-ubsan`**: **184 / 184 passed** (6.45s, 0 C/C++ warnings, 0 UBSan runtime errors).
-    - **`test_phase4_provenance`**: `phase4.source-integrity` (**50** sealed deliverables) + `phase4.retained-evidence` (**6** retained artifacts) passing cleanly.
+  - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad`):** **339 / 339** `build/full-release` CTests passing (82.36s, 0 warnings on GCC 16.2.1); **184 / 184** `build/vhdl-release` (5.94s) & **184 / 184** `build/vhdl-ubsan` (6.45s, 0 UBSan errors); `test_phase4_provenance` (`phase4.source-integrity` **50** sealed deliverables + `phase4.retained-evidence` **6** retained artifacts).
+  - **Phase 6 M1 (`feat/phase6-3d-zedboard-gui`, head `03de829c`, clean `PATH`):**
+    - **`build/full-release`** (`ctest --test-dir build/full-release -j4 --output-on-failure`): **346 / 346 passed** (including `ipc.build-provenance`, `phase4.source-integrity`, `phase4.retained-evidence`, and all **7 / 7** `bench3d.*` CTests).
+    - **`build/vhdl-ubsan`** (`ctest --preset vhdl-ubsan -j4 --output-on-failure`): **189 / 189 passed** (0 failures, 0 UBSan runtime errors).
+    - **CodeRabbit CLI (`coderabbit review --agent --uncommitted` on the M1 fix slice):** **0 critical, 0 major** findings (4 minor observations left as optional M2 follow-ups).
 - **Environment & Qualification Evidence:**
   - Native Fedora 44 (`x86_64`, kernel `7.3.3-200.fc44.x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Ninja `1.13.2`, Wayland OpenGL 4.6 Mesa 26.2.7 `AMD Radeon 860M Graphics` 1160×800, `/dev/net/tun`); all `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
   - Retained provenance manifests, verbatim CTest logs, and Wayland display diagnostics live in [`docs/validation/phase4/`](validation/phase4/qualification-summary.md).
@@ -172,7 +171,28 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
   - **`build/vhdl-ubsan`**: **184 / 184 passed** (6.45s, 0 C/C++ warnings, 0 UBSan runtime errors)
   - **`test_phase4_provenance`**: `phase4.source-integrity` (**50** sealed deliverables) + `phase4.retained-evidence` (**6** retained artifacts) passing cleanly (exit 0).
 
-### Roadmap Completion Status (`docs/PHASE5.md`)
-- **17 / 17 sub-phases complete:** Phases `1A`, `1B`, `1C`, `2A`, `2B`, `2C`, `2D`, `3A`, `3B`, `3C`, `3D`, `4A`, `4B`, `4C`, `5A`, `5B`, and `5C` are all implemented and qualified.
+### Roadmap Completion Status (`docs/PHASE5.md` & `docs/adr/0001-phase6-3d-zedboard-bench.md`)
+- **Phases 1A–5C (17 / 17 sub-phases):** Complete and qualified on `stable` (`adb773ad`, PR #21).
+- **Phase 6 (3D ZedBoard Workbench, Issue `#22`):** Milestone **M1 (`#23`)** complete and verified on `feat/phase6-3d-zedboard-gui` (`03de829c`); Milestones **M2 (`#24`)**, **M3 (`#25`)**, and **M4 (`#26`)** queued next.
+
+---
+
+## 5. Phase 6 Milestone M1: Procedural 3D ZedBoard Workbench (`feat/phase6-3d-zedboard-gui`)
+
+- **Skills & Architecture Documentation (`3c821356`):**
+  - Configured `/setup-matt-pocock-skills`: appended `## Agent skills` to [`AGENTS.md`](../AGENTS.md) and added [`docs/agents/issue-tracker.md`](agents/issue-tracker.md) (`PRs as a request surface: no.`), [`docs/agents/triage-labels.md`](agents/triage-labels.md) (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), and [`docs/agents/domain.md`](agents/domain.md) (single-context layout).
+  - Authored [`docs/adr/0001-phase6-3d-zedboard-bench.md`](adr/0001-phase6-3d-zedboard-bench.md) (**ADR-0001**) specifying the procedural OpenGL 3.3 Core Digilent ZedBoard Rev D workbench, 3-zone dark hardware-lab layout, deferred IPC v12 `BoardVisualState`, provenance boundary, and M1–M4 roadmap.
+  - Created GitHub tracking issues in `aa-dev01/Virtual_ZedBoard_Lab`: **`#22`** (Phase 6 parent) and sub-issues **`#23`** (M1), **`#24`** (M2), **`#25`** (M3), **`#26`** (M4).
+- **M1 Deliverables (`b302b604` + CodeRabbit fix commit `03de829c`):**
+  - **Headless 3D Core (GL/SDL/ImGui/SystemC-free):** `src/bench/3d/math.hpp`, `src/bench/3d/board_model.hpp`, `src/bench/3d/meshgen.hpp`, `src/bench/3d/silkscreen.hpp`, `src/bench/3d/workbench_layout.hpp`, and `src/bench/3d/scene.hpp` (`BenchScene`, `OrbitCamera`, analytic ray-vs-OBB `PickHit`, procedural PCB/component geometry, `$XDG_CACHE_HOME`-backed silkscreen/copper texture baker).
+  - **OpenGL 3.3 Core Renderer:** `src/bench/3d/gl3_procs.hpp` (dynamic GL procedure loader) and `src/bench/3d/gl_renderer.{hpp,cpp}` (`GlRenderer` static library `vzlab_bench_3d_gl`, including automatic non-MSAA FBO fallback when MSAA is unsupported).
+  - **3-Zone Workbench Application (`vzlab-bench-3d`):** `apps/bench3d/main.cpp` providing live IPC v11 connection + `--demo`, `--software`, `--preset`, `--builtin-font`, and `--smoke-out`, with trusted socket UID/permission + `SO_PEERCRED` verification. Sealed Phase 4/5 2D `vzlab-bench` remains completely untouched.
+  - **CMake & CTest Coverage (`cmake/Bench3d.cmake`, included from `CMakeLists.txt`):** `tests/bench3d/test_bench3d_headless.cpp`, `tests/bench3d/check_boundary.py`, and `tests/bench3d/gl_smoke.py`, registering **7** `bench3d.*` CTests:
+    - `bench3d.board-model`, `bench3d.meshgen-golden`, `bench3d.silkscreen-golden`, `bench3d.scene-picking`, `bench3d.workbench-layout`, `bench3d.process-link-boundary`, `bench3d.gl-smoke-llvmpipe`.
+- **Verified Test & Review Results (with clean `PATH`):**
+  - **`ctest --preset vhdl-ubsan -j4 --output-on-failure`**: **189 / 189 passed** (0 failures, 0 UBSan runtime errors).
+  - **`ctest --test-dir build/full-release -j4 --output-on-failure`**: **346 / 346 passed** (including `ipc.build-provenance`, `phase4.source-integrity`, `phase4.retained-evidence`, and all 7 `bench3d.*` tests).
+  - **CodeRabbit CLI (`coderabbit review --agent --uncommitted` on the M1 fix slice):** 0 critical, 0 major findings (4 minor observations left as optional M2 follow-ups).
+- **Next Milestone:** Phase 6 Milestone M2 (Issue **`#24`**: additive IPC v12 `BoardVisualState`, perspective 5 presets, and full Three.js shader pipeline).
 
 
