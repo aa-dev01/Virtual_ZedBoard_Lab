@@ -546,7 +546,7 @@ struct GlRenderer::Impl {
     bool ensure_fbo(uint32_t w, uint32_t h, QualityTier tier) {
         const uint32_t cw = std::max(1u, w);
         const uint32_t ch = std::max(1u, h);
-        const bool want_msaa = (tier == QualityTier::Gpu) && (max_samples >= 2);
+        bool want_msaa = (tier == QualityTier::Gpu) && (max_samples >= 2) && !msaa_disabled;
         if (resolve_fbo != 0u && fbo_w == cw && fbo_h == ch && fbo_msaa == want_msaa) {
             return false;
         }
@@ -569,6 +569,7 @@ struct GlRenderer::Impl {
         gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, resolve_tex, 0);
         if (gl.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
             gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+            release_fbo();
             throw std::runtime_error("Resolve framebuffer incomplete");
         }
 
@@ -597,10 +598,11 @@ struct GlRenderer::Impl {
         }
         if (gl.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
             gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+            release_fbo();
             throw std::runtime_error("Scene framebuffer incomplete");
         }
 
-        // 3. Optional 4x MSAA FBO for GPU tier
+        // 3. Optional 4x MSAA FBO for GPU tier (fall back cleanly to single-sample FXAA if incomplete)
         if (want_msaa) {
             const GLsizei samples = static_cast<GLsizei>(std::min(4, max_samples));
             gl.GenRenderbuffers(1, &msaa_color_rbo);
@@ -621,7 +623,28 @@ struct GlRenderer::Impl {
             gl.FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msaa_depth_rbo);
             if (gl.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
                 gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
-                throw std::runtime_error("MSAA framebuffer incomplete");
+                gl.DeleteFramebuffers(1, &msaa_fbo);
+                msaa_fbo = 0u;
+                gl.DeleteRenderbuffers(1, &msaa_color_rbo);
+                msaa_color_rbo = 0u;
+                gl.DeleteRenderbuffers(1, &msaa_depth_rbo);
+                msaa_depth_rbo = 0u;
+
+                msaa_disabled = true;
+                want_msaa = false;
+
+                gl.BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+                gl.GenRenderbuffers(1, &scene_depth_rbo);
+                gl.BindRenderbuffer(GL_RENDERBUFFER, scene_depth_rbo);
+                gl.RenderbufferStorage(
+                    GL_RENDERBUFFER, GL_DEPTH_COMPONENT24,
+                    static_cast<GLsizei>(cw), static_cast<GLsizei>(ch));
+                gl.FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, scene_depth_rbo);
+                if (gl.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                    gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+                    release_fbo();
+                    throw std::runtime_error("Scene framebuffer incomplete after MSAA fallback");
+                }
             }
         }
 
@@ -741,6 +764,7 @@ struct GlRenderer::Impl {
     uint32_t fbo_w{0u};
     uint32_t fbo_h{0u};
     bool fbo_msaa{false};
+    bool msaa_disabled{false};
 
     std::array<Vec3, 12> led_positions{};
     Vec3 oled_center{};

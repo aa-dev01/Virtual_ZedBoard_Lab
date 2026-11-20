@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 
@@ -15,15 +14,12 @@ def main() -> None:
     p.add_argument("--out", type=Path, default=None)
     args = p.parse_args()
 
-    tmp_ctx = None
     if args.out is not None:
-        out_dir = args.out
-        if out_dir.exists():
-            shutil.rmtree(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
+        args.out.mkdir(parents=True, exist_ok=True)
+        tmp_ctx = tempfile.TemporaryDirectory(prefix="run_", dir=args.out)
     else:
         tmp_ctx = tempfile.TemporaryDirectory(prefix="vzlab_bench3d_smoke_")
-        out_dir = Path(tmp_ctx.name) / "smoke"
+    out_dir = Path(tmp_ctx.name) / "smoke"
 
     try:
         env = os.environ.copy()

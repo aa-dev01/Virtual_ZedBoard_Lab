@@ -18,9 +18,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -30,8 +32,10 @@
 #include <set>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -146,6 +150,69 @@ ImFont* load_workbench_fonts(float dpi_scale, bool builtin_font, ImFont*& out_mo
     return def;
 }
 
+bool verify_trusted_socket_path(const std::filesystem::path& sock_path, std::string& reason) {
+    if (sock_path.empty()) {
+        reason = "empty socket path";
+        return false;
+    }
+    const uid_t self_uid = ::geteuid();
+    struct stat lst{};
+    if (::lstat(sock_path.c_str(), &lst) != 0) {
+        reason = "socket does not exist or cannot be lstat'd";
+        return false;
+    }
+    if (!S_ISSOCK(lst.st_mode)) {
+        reason = "path is not a Unix domain socket";
+        return false;
+    }
+    if (lst.st_uid != self_uid) {
+        reason = "socket is not owned by current user";
+        return false;
+    }
+    std::filesystem::path parent = sock_path.parent_path();
+    if (parent.empty()) {
+        parent = ".";
+    }
+    struct stat pst{};
+    if (::stat(parent.c_str(), &pst) != 0) {
+        reason = "socket parent directory cannot be stat'd";
+        return false;
+    }
+    if (!S_ISDIR(pst.st_mode)) {
+        reason = "socket parent is not a directory";
+        return false;
+    }
+    const bool owner_private_dir = (pst.st_uid == self_uid) && ((pst.st_mode & 0022u) == 0u);
+    const bool sticky_root_dir = (pst.st_uid == 0u) && ((pst.st_mode & S_ISVTX) != 0u);
+    if (!owner_private_dir && !sticky_root_dir) {
+        reason = "socket parent directory has unsafe ownership or permissions";
+        return false;
+    }
+    return true;
+}
+
+std::filesystem::path default_socket_path() {
+    const uid_t uid = ::geteuid();
+    const std::string sock_name = "vzlab-" + std::to_string(uid) + ".sock";
+    if (const char* xdg = std::getenv("XDG_RUNTIME_DIR"); xdg != nullptr && xdg[0] != '\0') {
+        const std::filesystem::path xdg_dir(xdg);
+        if (xdg_dir.is_absolute()) {
+            struct stat st{};
+            if (::lstat(xdg_dir.c_str(), &st) == 0 &&
+                S_ISDIR(st.st_mode) &&
+                st.st_uid == uid &&
+                (st.st_mode & 0077u) == 0u) {
+                const std::filesystem::path xdg_sock = xdg_dir / sock_name;
+                std::string reason;
+                if (verify_trusted_socket_path(xdg_sock, reason)) {
+                    return xdg_sock;
+                }
+            }
+        }
+    }
+    return std::filesystem::path("/tmp") / sock_name;
+}
+
 class Bench3dApp {
 public:
     struct Options {
@@ -162,9 +229,9 @@ public:
         : opts_(std::move(opts))
         , renderer_(opts_.force_software) {
         if (opts_.smoke_out.empty() && !opts_.socket_explicit && !opts_.demo_mode) {
-            // Auto-detect socket if present; otherwise launch in interactive demo mode.
-            std::error_code ec;
-            if (!std::filesystem::exists(opts_.socket_path, ec)) {
+            // Auto-detect trusted socket if present; otherwise launch in interactive demo mode.
+            std::string reason;
+            if (!verify_trusted_socket_path(opts_.socket_path, reason)) {
                 opts_.demo_mode = true;
             }
         }
@@ -214,18 +281,28 @@ public:
         if (!client_ && !connecting_.valid() && now >= retry_connect_ns_) {
             const auto path = opts_.socket_path;
             connecting_ = std::async(std::launch::async, [path]() {
-                return std::make_unique<control::Client>(path);
+                std::string reason;
+                if (!verify_trusted_socket_path(path, reason)) {
+                    throw ipc::Error("untrusted or missing socket: " + reason);
+                }
+                auto c = std::make_unique<control::Client>(path);
+                struct ucred cred{};
+                socklen_t len = sizeof(cred);
+                if (::getsockopt(c->socket(), SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 ||
+                    len != sizeof(cred) ||
+                    cred.uid != ::geteuid()) {
+                    throw ipc::Error("untrusted socket peer UID");
+                }
+                return c;
             });
         }
         if (connecting_.valid() && connecting_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             try {
                 client_ = connecting_.get();
-                controls_.reset();
-                has_snapshot_ = false;
-                keyboard_mask_ = 0u;
-                mouse_mask_ = 0u;
+                reset_session_state();
                 status_message_ = "Connected; awaiting settled worker snapshot";
             } catch (const std::exception& e) {
+                reset_session_state();
                 status_message_ = e.what();
                 retry_connect_ns_ = now + 500'000'000ULL;
             }
@@ -256,20 +333,37 @@ public:
                     auto& action = controls_.queue.front();
                     if (reply.kind == Kind::completed) {
                         if (reply.status == again) {
+                            if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
+                                pending_arm_req_id_.reset();
+                                pending_arm_retrying_ = true;
+                            }
                             action.sent = false;
                             action.message.request_id = 0;
                             retry_send_ns_ = now + 10'000'000ULL;
                             status_message_ = "Worker queue full: pending command retained";
                         } else if (reply.status) {
+                            if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
+                                pending_arm_req_id_.reset();
+                                pending_arm_retrying_ = false;
+                            }
                             ++controls_.rejected;
                             status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
                             controls_.queue.pop_front();
                         } else {
+                            const bool trigger_arm =
+                                pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_;
+                            if (trigger_arm) {
+                                pending_arm_req_id_.reset();
+                                pending_arm_retrying_ = false;
+                            }
                             action.complete = true;
                             action.boundary = reply.boundary;
                             action.snapshot_serial = reply.value;
                             status_message_ = "Confirmed cmd " + std::to_string(reply.command_id) +
                                               " @ " + std::to_string(reply.time_ps) + " ps";
+                            if (trigger_arm) {
+                                controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_));
+                            }
                         }
                     }
                 }
@@ -283,6 +377,10 @@ public:
                         if (!action.message.request_id) {
                             action.message.request_id = next_req_id_++;
                         }
+                        if (pending_arm_retrying_ && action.message.op == Op::analyzer_configure) {
+                            pending_arm_req_id_ = action.message.request_id;
+                            pending_arm_retrying_ = false;
+                        }
                         action.sent = client_->send(action.message);
                         if (!action.sent) {
                             retry_send_ns_ = now + 10'000'000ULL;
@@ -295,9 +393,7 @@ public:
                 }
             } catch (const std::exception& e) {
                 controls_.lost += controls_.queue.size();
-                controls_.reset();
-                keyboard_mask_ = 0u;
-                mouse_mask_ = 0u;
+                reset_session_state();
                 status_message_ = std::string(e.what()) + "; pending actions discarded";
                 client_.reset();
                 retry_connect_ns_ = now + 100'000'000ULL;
@@ -309,19 +405,45 @@ public:
         if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
             keyboard_mask_ = 0u;
             mouse_mask_ = 0u;
+            accepted_key_buttons_.fill(false);
             controls_.release();
-            held_3d_button_.reset();
+            if (held_3d_button_.has_value()) {
+                press_button(*held_3d_button_, false, false);
+                held_3d_button_.reset();
+            }
+            if (opts_.demo_mode && demo_buttons_ != 0u) {
+                demo_buttons_ = 0u;
+                append_demo_event(17u, demo_buttons_);
+                external_dirty_ = true;
+            } else {
+                demo_buttons_ = 0u;
+            }
             return;
         }
         if (ev.type != SDL_EVENT_KEY_DOWN && ev.type != SDL_EVENT_KEY_UP) {
             return;
         }
-        if (ev.key.repeat || ImGui::GetIO().WantTextInput) {
+        if (ev.key.repeat) {
             return;
         }
 
         const SDL_Keycode key = ev.key.key;
         const bool down = (ev.type == SDL_EVENT_KEY_DOWN);
+        constexpr std::array<SDL_Keycode, 5> kBtnKeys{SDLK_Q, SDLK_W, SDLK_E, SDLK_R, SDLK_T};
+
+        if (ImGui::GetIO().WantTextInput) {
+            if (!down) {
+                for (unsigned n = 0u; n < 5u; ++n) {
+                    if (key == kBtnKeys[n] && accepted_key_buttons_[n]) {
+                        accepted_key_buttons_[n] = false;
+                        press_button(n, false, true);
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+
         const bool ctrl = (ev.key.mod & SDL_KMOD_CTRL) != 0;
 
         if (down && ctrl && key >= SDLK_1 && key <= SDLK_5) {
@@ -343,9 +465,9 @@ public:
             return;
         }
 
-        constexpr std::array<SDL_Keycode, 5> kBtnKeys{SDLK_Q, SDLK_W, SDLK_E, SDLK_R, SDLK_T};
         for (unsigned n = 0u; n < 5u; ++n) {
             if (key == kBtnKeys[n]) {
+                accepted_key_buttons_[n] = down;
                 press_button(n, down, true);
                 return;
             }
@@ -542,6 +664,21 @@ public:
     }
 
 private:
+    void reset_session_state() noexcept {
+        controls_.reset();
+        has_snapshot_ = false;
+        snapshot_ = Snapshot{};
+        analyzer_status_ = AnalyzerStatus{};
+        analyzer_events_.clear();
+        throughput_ = 0.0;
+        pending_arm_req_id_.reset();
+        pending_arm_retrying_ = false;
+        keyboard_mask_ = 0u;
+        mouse_mask_ = 0u;
+        accepted_key_buttons_.fill(false);
+        external_dirty_ = true;
+    }
+
     bool live() const noexcept {
         return !opts_.demo_mode &&
                client_ &&
@@ -631,6 +768,10 @@ private:
             in.done_led = demo_done_led_;
             return in;
         }
+        in.oled_active = oled_.display_on && oled_.vdd_on && oled_.vbat_on;
+        if (!has_snapshot_) {
+            return in;
+        }
         in.switches_val = static_cast<uint8_t>(snapshot_.signals[16].bits & 0xFFu);
         in.switches_x = static_cast<uint8_t>(snapshot_.signals[16].x & 0xFFu);
         in.switches_z = static_cast<uint8_t>(snapshot_.signals[16].z & 0xFFu);
@@ -638,10 +779,9 @@ private:
         in.leds_val = static_cast<uint8_t>(snapshot_.signals[18].bits & 0xFFu);
         in.leds_x = static_cast<uint8_t>(snapshot_.signals[18].x & 0xFFu);
         in.leds_z = static_cast<uint8_t>(snapshot_.signals[18].z & 0xFFu);
-        in.oled_active = oled_.display_on && oled_.vdd_on && oled_.vbat_on;
         in.fault_mask_64 = analyzer_status_.active_fault_mask;
-        in.power_good = has_snapshot_ && snapshot_.state != State::exited;
-        in.done_led = has_snapshot_ && snapshot_.boundary > 0u;
+        in.power_good = snapshot_.state != State::exited;
+        in.done_led = snapshot_.boundary > 0u;
         in.eth_link = (snapshot_.mode >= 2u);
         in.eth_act = (snapshot_.mode >= 2u) && ((snapshot_.cycles & 0x10u) != 0u);
         return in;
@@ -763,6 +903,9 @@ private:
         } else if (!client_) {
             mode_pill = "OFFLINE";
             mode_col = ImVec4(0.95f, 0.65f, 0.25f, 1.0f);
+        } else if (!has_snapshot_) {
+            mode_pill = "CONNECTING";
+            mode_col = ImVec4(0.95f, 0.80f, 0.25f, 1.0f);
         } else if (snapshot_.mode == 3u) {
             mode_pill = "SMP";
         } else if (snapshot_.mode == 2u) {
@@ -785,7 +928,7 @@ private:
             controls_.command(Op::pause);
         }
         ImGui::SameLine();
-        ImGui::BeginDisabled(snapshot_.mode != 0u);
+        ImGui::BeginDisabled(!has_snapshot_ || snapshot_.mode != 0u);
         if (ImGui::Button("Step")) {
             controls_.command(Op::step);
         }
@@ -807,7 +950,7 @@ private:
         ImGui::SameLine();
 
         // Sim clock readout
-        const uint64_t clk_ps = opts_.demo_mode ? demo_time_ps_ : snapshot_.time_ps;
+        const uint64_t clk_ps = opts_.demo_mode ? demo_time_ps_ : (has_snapshot_ ? snapshot_.time_ps : 0ULL);
         if (clk_ps >= 1'000'000'000ULL) {
             ImGui::Text("%.3f ms", static_cast<double>(clk_ps) * 1e-9);
         } else if (clk_ps >= 1'000ULL) {
@@ -868,13 +1011,14 @@ private:
         ImGui::SameLine();
 
         auto toggle_pill = [](const char* label, bool& flag) {
-            if (flag) {
+            const bool was_active = flag;
+            if (was_active) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.133f, 0.420f, 0.275f, 1.0f));
             }
             if (ImGui::Button(label)) {
                 flag = !flag;
             }
-            if (flag) {
+            if (was_active) {
                 ImGui::PopStyleColor();
             }
         };
@@ -955,9 +1099,7 @@ private:
         // Left release
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
             if (held_3d_button_.has_value()) {
-                if (!io.KeyShift) {
-                    press_button(*held_3d_button_, false, false);
-                }
+                press_button(*held_3d_button_, false, false);
                 held_3d_button_.reset();
             }
             if (!left_dragging_ && pressed_hit_.has_value()) {
@@ -1094,7 +1236,7 @@ private:
             }
             return "0";
         }
-        if (net_id < ipc::signal_count) {
+        if (has_snapshot_ && net_id < ipc::signal_count) {
             const Value& v = snapshot_.signals[net_id];
             if (!v.width) {
                 return "?";
@@ -1103,7 +1245,7 @@ private:
             if ((v.z >> bit) & 1ULL) return "Z";
             return ((v.bits >> bit) & 1ULL) ? "1" : "0";
         }
-        return "0";
+        return "?";
     }
 
     void draw_bottom_splitter(const Rect& r, float win_h) {
@@ -1164,10 +1306,13 @@ private:
         const auto& events = opts_.demo_mode ? demo_events_ : analyzer_events_;
 
         // Logic Analyzer control bar
-        const char* st_badge = opts_.demo_mode ? "DEMO-TRACE" : "DISARMED";
+        const char* st_badge = opts_.demo_mode ? "DEMO-TRACE" : "OFFLINE";
         ImVec4 st_col{0.55f, 0.62f, 0.70f, 1.0f};
         if (opts_.demo_mode) {
             st_col = ImVec4(0.133f, 0.773f, 0.369f, 1.0f);
+        } else if (!has_snapshot_) {
+            st_badge = "OFFLINE";
+            st_col = ImVec4(0.95f, 0.65f, 0.25f, 1.0f);
         } else {
             switch (analyzer_status_.state) {
             case AnalyzerState::disarmed:  st_badge = "DISARMED"; break;
@@ -1192,8 +1337,12 @@ private:
             cfg.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
             Message msg{};
             pack_analyzer_configure(msg, cfg);
-            controls_.command(msg);
-            controls_.command(pack_analyzer_control(AnalyzerSubop::arm, 0xFFFFFFFFFFFFFFFFULL));
+            msg.request_id = next_req_id_++;
+            if (controls_.command(msg)) {
+                pending_arm_req_id_ = msg.request_id;
+                pending_arm_channel_mask_ = cfg.channel_mask;
+                pending_arm_retrying_ = false;
+            }
         }
         ImGui::SameLine();
         if (ImGui::Button("Free-Run")) {
@@ -1201,10 +1350,14 @@ private:
         }
         ImGui::SameLine();
         if (ImGui::Button("Disarm")) {
+            pending_arm_req_id_.reset();
+            pending_arm_retrying_ = false;
             controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
         }
         ImGui::SameLine();
         if (ImGui::Button("Clear")) {
+            pending_arm_req_id_.reset();
+            pending_arm_retrying_ = false;
             controls_.command(pack_analyzer_control(AnalyzerSubop::clear));
         }
         ImGui::EndDisabled();
@@ -1436,7 +1589,7 @@ private:
             }
         }
 
-        if (!opts_.demo_mode && snapshot_.mode == 0u) {
+        if (!opts_.demo_mode && has_snapshot_ && snapshot_.mode == 0u) {
             ImGui::SeparatorText("PL 7-Segment Panel");
             const auto pos = ImGui::GetCursorScreenPos();
             ImGui::InvisibleButton("##SevenSegMini", ImVec2(170.0f, 82.0f));
@@ -1650,11 +1803,29 @@ private:
             bench::WorkspaceConfig cfg = workspace_cfg_;
             cfg.schema_version = 1u;
             cfg.profile = opts_.demo_mode ? "demo" : (snapshot_.mode == 0u ? "pl" : "arm");
-            cfg.switches = opts_.demo_mode ? demo_switches_ : static_cast<uint8_t>(snapshot_.signals[16].bits);
-            cfg.buttons = opts_.demo_mode ? static_cast<uint8_t>(demo_buttons_) : static_cast<uint8_t>(snapshot_.signals[17].bits);
+            cfg.switches = opts_.demo_mode ? demo_switches_ : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[16].bits) : 0u);
+            cfg.buttons = opts_.demo_mode ? static_cast<uint8_t>(demo_buttons_) : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[17].bits) : 0u);
             cfg.view_start_ps = view_start_ps_;
             cfg.view_end_ps = view_end_ps_;
             cfg.active_decoder = static_cast<uint32_t>(protocol_decoder_);
+            cfg.faults.clear();
+            if (live()) {
+                for (uint32_t i = 0u; i < ipc::analyzer_max_nets; ++i) {
+                    if ((analyzer_status_.active_fault_mask & (1ULL << i)) != 0ULL &&
+                        analyzer_status_.net_fault_kind[i] != 0u) {
+                        cfg.faults.push_back(bench::FaultPresetEntry{
+                            i,
+                            static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]),
+                            analyzer_status_.net_fault_mask[i]});
+                    }
+                }
+                cfg.trigger = analyzer_status_.active_config;
+                cfg.channel_mask = analyzer_status_.active_config.channel_mask;
+                cfg.analyzer_freerun = (analyzer_status_.state == AnalyzerState::freerun);
+                cfg.analyzer_armed =
+                    (analyzer_status_.state == AnalyzerState::armed ||
+                     analyzer_status_.state == AnalyzerState::triggered);
+            }
             std::string err;
             if (bench::save_workspace_file(workspace_path_buf_, cfg, err)) {
                 workspace_status_ = std::string("Saved ") + workspace_path_buf_;
@@ -1711,6 +1882,10 @@ private:
 
     uint32_t keyboard_mask_{0u};
     uint32_t mouse_mask_{0u};
+    std::array<bool, 5> accepted_key_buttons_{};
+    std::optional<uint64_t> pending_arm_req_id_{};
+    uint64_t pending_arm_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
+    bool pending_arm_retrying_{false};
 
     // Standalone demo state
     uint8_t demo_switches_{0u};
@@ -1762,7 +1937,7 @@ private:
 
 Bench3dApp::Options parse_cli(int argc, char** argv) {
     Bench3dApp::Options opts{};
-    opts.socket_path = std::filesystem::path("/tmp/vzlab-" + std::to_string(getuid()) + ".sock");
+    opts.socket_path = default_socket_path();
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--socket" && i + 1 < argc) {

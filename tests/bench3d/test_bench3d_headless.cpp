@@ -8,9 +8,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -237,6 +239,37 @@ void test_silkscreen_golden() {
     const PcbTextureSet rebaked = load_or_bake_pcb_textures(512u, tmp_dir);
     require(rebaked.hash() == ha, "rebaked cache hash mismatch");
     std::filesystem::remove_all(tmp_dir, ec);
+
+    // Verify cache_file_path never falls back to /tmp when XDG_CACHE_HOME and HOME are unset or relative
+    {
+        struct EnvGuard {
+            std::optional<std::string> old_xdg;
+            std::optional<std::string> old_home;
+            EnvGuard() {
+                if (const char* v = std::getenv("XDG_CACHE_HOME")) old_xdg = v;
+                if (const char* v = std::getenv("HOME")) old_home = v;
+            }
+            ~EnvGuard() {
+                if (old_xdg.has_value()) {
+                    ::setenv("XDG_CACHE_HOME", old_xdg->c_str(), 1);
+                } else {
+                    ::unsetenv("XDG_CACHE_HOME");
+                }
+                if (old_home.has_value()) {
+                    ::setenv("HOME", old_home->c_str(), 1);
+                } else {
+                    ::unsetenv("HOME");
+                }
+            }
+        } env_guard;
+
+        ::unsetenv("XDG_CACHE_HOME");
+        ::unsetenv("HOME");
+        require(cache_file_path(512u).empty(), "cache_file_path must return empty when XDG_CACHE_HOME and HOME are unset");
+        ::setenv("XDG_CACHE_HOME", "relative/cache/dir", 1);
+        require(cache_file_path(512u).empty(), "cache_file_path must reject relative XDG_CACHE_HOME");
+        require(cache_file_path(512u, "relative/override").empty(), "cache_file_path must reject relative override_dir");
+    }
 
     // Quick verification of default 2048 texture bake dimensions
     const PcbTextureSet tex_2k = bake_pcb_textures(2048u);

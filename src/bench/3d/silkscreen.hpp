@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -14,6 +15,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 namespace vzlab::bench::d3d {
@@ -514,21 +517,72 @@ inline PcbTextureSet bake_pcb_textures(uint32_t size = 2048u) {
 inline std::filesystem::path cache_file_path(
     uint32_t size,
     const std::filesystem::path& override_dir = {}) {
-    std::filesystem::path base_dir = override_dir;
-    if (base_dir.empty()) {
-        if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-            base_dir = std::filesystem::path(xdg) / "vzlab";
-        } else if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-            base_dir = std::filesystem::path(home) / ".cache" / "vzlab";
-        } else {
-            base_dir = std::filesystem::temp_directory_path() / "vzlab";
+    std::filesystem::path base_dir;
+    if (!override_dir.empty()) {
+        if (!override_dir.is_absolute()) {
+            return {};
         }
+        base_dir = override_dir;
+    } else if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
+        const std::filesystem::path xdg_dir(xdg);
+        if (!xdg_dir.is_absolute()) {
+            return {};
+        }
+        base_dir = xdg_dir / "vzlab";
+    } else if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
+        const std::filesystem::path home_dir(home);
+        if (!home_dir.is_absolute()) {
+            return {};
+        }
+        base_dir = home_dir / ".cache" / "vzlab";
+    } else {
+        return {};
     }
     const uint32_t s = detail::normalize_tex_size(size);
     return base_dir / ("zedboard_pcb_" + std::to_string(s) + ".vzp");
 }
 
 namespace detail {
+
+inline bool verify_safe_cache_parent(const std::filesystem::path& parent, bool create_missing) {
+    if (parent.empty() || !parent.is_absolute()) {
+        return false;
+    }
+    const uid_t self_uid = ::geteuid();
+    struct stat st{};
+    if (::lstat(parent.c_str(), &st) == 0) {
+        return S_ISDIR(st.st_mode) && st.st_uid == self_uid;
+    }
+    if (!create_missing || errno != ENOENT) {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(parent, ec);
+    if (ec) {
+        return false;
+    }
+    if (::lstat(parent.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != self_uid) {
+        return false;
+    }
+    std::filesystem::permissions(
+        parent,
+        std::filesystem::perms::owner_all,
+        std::filesystem::perm_options::replace,
+        ec);
+    return !ec;
+}
+
+inline bool verify_safe_cache_file(const std::filesystem::path& path, bool must_exist) {
+    if (path.empty() || !path.is_absolute()) {
+        return false;
+    }
+    const uid_t self_uid = ::geteuid();
+    struct stat st{};
+    if (::lstat(path.c_str(), &st) == 0) {
+        return S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode) && st.st_uid == self_uid;
+    }
+    return !must_exist && errno == ENOENT;
+}
 
 struct PcbCacheHeader {
     uint64_t magic{0x565A504342303031ULL};
@@ -542,6 +596,9 @@ struct PcbCacheHeader {
 } // namespace detail
 
 inline bool save_pcb_cache(const PcbTextureSet& tex, const std::filesystem::path& path) {
+    if (path.empty() || !path.is_absolute()) {
+        return false;
+    }
     const std::size_t expected_bytes = static_cast<std::size_t>(tex.width) * tex.height * 4u;
     if (tex.width == 0u || tex.width != tex.height ||
         tex.albedo_ao_rgba.size() != expected_bytes ||
@@ -549,12 +606,11 @@ inline bool save_pcb_cache(const PcbTextureSet& tex, const std::filesystem::path
         return false;
     }
 
-    std::error_code ec;
-    if (path.has_parent_path()) {
-        std::filesystem::create_directories(path.parent_path(), ec);
-        if (ec) {
-            return false;
-        }
+    if (path.has_parent_path() && !detail::verify_safe_cache_parent(path.parent_path(), true)) {
+        return false;
+    }
+    if (!detail::verify_safe_cache_file(path, false)) {
+        return false;
     }
 
     detail::PcbCacheHeader hdr{};
@@ -570,10 +626,30 @@ inline bool save_pcb_cache(const PcbTextureSet& tex, const std::filesystem::path
     out.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
     out.write(reinterpret_cast<const char*>(tex.albedo_ao_rgba.data()), static_cast<std::streamsize>(expected_bytes));
     out.write(reinterpret_cast<const char*>(tex.material_normal_rgba.data()), static_cast<std::streamsize>(expected_bytes));
-    return out.good();
+    out.flush();
+    if (!out.good()) {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::permissions(
+        path,
+        std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+        std::filesystem::perm_options::replace,
+        ec);
+    return !ec;
 }
 
 inline std::optional<PcbTextureSet> load_pcb_cache(const std::filesystem::path& path, uint32_t expected_size) {
+    if (path.empty() || !path.is_absolute()) {
+        return std::nullopt;
+    }
+    if (path.has_parent_path() && !detail::verify_safe_cache_parent(path.parent_path(), false)) {
+        return std::nullopt;
+    }
+    if (!detail::verify_safe_cache_file(path, true)) {
+        return std::nullopt;
+    }
+
     const uint32_t s = detail::normalize_tex_size(expected_size);
     std::ifstream in(path, std::ios::binary);
     if (!in.is_open()) {
@@ -614,11 +690,15 @@ inline PcbTextureSet load_or_bake_pcb_textures(
     const std::filesystem::path& override_dir = {}) {
     const uint32_t s = detail::normalize_tex_size(size);
     const std::filesystem::path path = cache_file_path(s, override_dir);
-    if (auto cached = load_pcb_cache(path, s)) {
-        return *cached;
+    if (!path.empty()) {
+        if (auto cached = load_pcb_cache(path, s)) {
+            return *cached;
+        }
     }
     PcbTextureSet baked = bake_pcb_textures(s);
-    (void)save_pcb_cache(baked, path);
+    if (!path.empty()) {
+        (void)save_pcb_cache(baked, path);
+    }
     return baked;
 }
 
