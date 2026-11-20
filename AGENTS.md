@@ -56,3 +56,17 @@ Subagents must exercise high-effort, deliberate reasoning on their tasks:
   - All work happens on dedicated `feat/<topic>`, `fix/<topic>`, `refactor/<topic>`, or `docs/<topic>` branches created from the latest `origin/stable`.
   - Before branching: `git fetch origin && git checkout stable && git pull --ff-only origin stable`.
   - Every pull request must target `stable` and be verified against exact head-SHA guards.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as GitHub Issues in `aa-dev01/Virtual_ZedBoard_Lab` via the `gh` CLI (`PRs as a request surface: no`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Uses the five canonical default labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` at repo root and ADRs under `docs/adr/`). See `docs/agents/domain.md`.
