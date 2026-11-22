@@ -1,16 +1,16 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Phases 1A–5C Qualified on `stable`; Phase 6 M1 Active on `feat/phase6-3d-zedboard-gui`)
+## 1. Current Baseline (Phases 1A–5C Qualified on `stable`; Phase 6 M1 + Studio Overhaul & Wave 5 Active on `feat/phase6-3d-zedboard-gui`)
 
 - **Integration Baseline:** `stable` at commit `adb773ad` (PR #21 merging `feat/phase5c-provenance-sealing`, Phase 4/5 provenance sealed: **339 / 339** `full-release`, **184 / 184** `vhdl-release` & `vhdl-ubsan`, `test_phase4_provenance` passing).
-- **Active Feature Branch:** `feat/phase6-3d-zedboard-gui` (branched from `stable` `adb773ad`; commits `3c821356`, `b302b604`, `03de829c`) — `/setup-matt-pocock-skills` configuration, `ADR-0001`, and **Phase 6 Milestone M1** (Procedural 3D ZedBoard GUI Workbench).
+- **Active Feature Branch:** `feat/phase6-3d-zedboard-gui` (branched from `stable` `adb773ad`; commits `3c821356`, `b302b604`, `03de829c`, plus uncommitted Studio Hardware Workbench, Authentic Rev D 3D Overhaul & Wave 5 UI Readability/Ergonomics Overhaul + Wave 5B Hardening) — `/setup-matt-pocock-skills` configuration, `ADR-0001`, **Phase 6 Milestone M1**, **Studio Hardware Workbench & Authentic Rev D 3D Overhaul**, and **Wave 5 UI Readability, Typography, Contrast & Ergonomics Overhaul + Wave 5B Hardening**.
 - **Subagent & Review Configuration:** Multi-model delegation via [`AGENTS.md`](../AGENTS.md) — **Gemini 4 Neon** (`Model='inherit'` / `model='gemini-4-neon-high'`) for architectural thinking, planning, design specs, and `codebase-scout` guidance; **Gemini 4 Hydrogen** (`Model='flash'` / `model='gemini-4-hydrogen-high'`) for repetitive `flash-worker`/`repo-cleaner` build/test loops, log capture, and documentation synchronization — plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification and GitHub Issue tracking (`docs/agents/{issue-tracker,triage-labels,domain}.md`).
 - **Verification Coverage:**
   - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad`):** **339 / 339** `build/full-release` CTests passing (82.36s, 0 warnings on GCC 16.2.1); **184 / 184** `build/vhdl-release` (5.94s) & **184 / 184** `build/vhdl-ubsan` (6.45s, 0 UBSan errors); `test_phase4_provenance` (`phase4.source-integrity` **50** sealed deliverables + `phase4.retained-evidence` **6** retained artifacts).
-  - **Phase 6 M1 (`feat/phase6-3d-zedboard-gui`, head `03de829c`, clean `PATH`):**
-    - **`build/full-release`** (`ctest --test-dir build/full-release -j4 --output-on-failure`): **346 / 346 passed** (including `ipc.build-provenance`, `phase4.source-integrity`, `phase4.retained-evidence`, and all **7 / 7** `bench3d.*` CTests).
-    - **`build/vhdl-ubsan`** (`ctest --preset vhdl-ubsan -j4 --output-on-failure`): **189 / 189 passed** (0 failures, 0 UBSan runtime errors).
-    - **CodeRabbit CLI (`coderabbit review --agent --uncommitted` on the M1 fix slice):** **0 critical, 0 major** findings (4 minor observations left as optional M2 follow-ups).
+  - **Phase 6 M1 + Studio Overhaul & Wave 5 (`feat/phase6-3d-zedboard-gui`, clean `PATH`):**
+    - **`build/full-release`** (`ctest --test-dir build/full-release -j4 --output-on-failure`): **347 / 347 passed** (`10 / 10` `bench3d|phase4`, including `ipc.build-provenance`, `phase4.source-integrity`, `phase4.retained-evidence`, and all **8 / 8** `bench3d.*` CTests).
+    - **`build/vhdl-ubsan`** (`ctest --preset vhdl-ubsan -j4 --output-on-failure`): **190 / 190 passed** (`8 / 8` `bench3d|phase4`, including **6 / 6** headless `bench3d.*` CTests, 0 failures, 0 UBSan runtime errors).
+    - **Wave 5B CodeRabbit Review & Hardening:** **17 / 20** findings resolved (**7 / 7** major, **10 / 13** minor + 3 manual fixes), complementing earlier M1/Studio hardening; visual verification passed across both AMD Radeon 860M and Mesa `llvmpipe`.
 - **Environment & Qualification Evidence:**
   - Native Fedora 44 (`x86_64`, kernel `7.3.3-200.fc44.x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Ninja `1.13.2`, Wayland OpenGL 4.6 Mesa 26.2.7 `AMD Radeon 860M Graphics` 1160×800, `/dev/net/tun`); all `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
   - Retained provenance manifests, verbatim CTest logs, and Wayland display diagnostics live in [`docs/validation/phase4/`](validation/phase4/qualification-summary.md).
@@ -173,26 +173,44 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
 
 ### Roadmap Completion Status (`docs/PHASE5.md` & `docs/adr/0001-phase6-3d-zedboard-bench.md`)
 - **Phases 1A–5C (17 / 17 sub-phases):** Complete and qualified on `stable` (`adb773ad`, PR #21).
-- **Phase 6 (3D ZedBoard Workbench, Issue `#22`):** Milestone **M1 (`#23`)** complete and verified on `feat/phase6-3d-zedboard-gui` (`03de829c`); Milestones **M2 (`#24`)**, **M3 (`#25`)**, and **M4 (`#26`)** queued next.
+- **Phase 6 (3D ZedBoard Workbench, Issue `#22`):** Milestone **M1 (`#23`)**, the **Studio Hardware Workbench & Authentic Rev D 3D Overhaul**, and **Wave 5 (UI Readability, Typography, Contrast & Ergonomics Overhaul + Wave 5B CodeRabbit Hardening)** complete and verified on `feat/phase6-3d-zedboard-gui`; Milestones **M2 (`#24`)**, **M3 (`#25`)**, and **M4 (`#26`)** queued next.
 
 ---
 
-## 5. Phase 6 Milestone M1: Procedural 3D ZedBoard Workbench (`feat/phase6-3d-zedboard-gui`)
+## 5. Phase 6 Milestone M1, Studio Workbench / Rev D 3D Overhaul & Wave 5 UI Overhaul (`feat/phase6-3d-zedboard-gui`)
 
 - **Skills & Architecture Documentation (`3c821356`):**
   - Configured `/setup-matt-pocock-skills`: appended `## Agent skills` to [`AGENTS.md`](../AGENTS.md) and added [`docs/agents/issue-tracker.md`](agents/issue-tracker.md) (`PRs as a request surface: no.`), [`docs/agents/triage-labels.md`](agents/triage-labels.md) (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), and [`docs/agents/domain.md`](agents/domain.md) (single-context layout).
   - Authored [`docs/adr/0001-phase6-3d-zedboard-bench.md`](adr/0001-phase6-3d-zedboard-bench.md) (**ADR-0001**) specifying the procedural OpenGL 3.3 Core Digilent ZedBoard Rev D workbench, 3-zone dark hardware-lab layout, deferred IPC v12 `BoardVisualState`, provenance boundary, and M1–M4 roadmap.
   - Created GitHub tracking issues in `aa-dev01/Virtual_ZedBoard_Lab`: **`#22`** (Phase 6 parent) and sub-issues **`#23`** (M1), **`#24`** (M2), **`#25`** (M3), **`#26`** (M4).
-- **M1 Deliverables (`b302b604` + CodeRabbit fix commit `03de829c`):**
-  - **Headless 3D Core (GL/SDL/ImGui/SystemC-free):** `src/bench/3d/math.hpp`, `src/bench/3d/board_model.hpp`, `src/bench/3d/meshgen.hpp`, `src/bench/3d/silkscreen.hpp`, `src/bench/3d/workbench_layout.hpp`, and `src/bench/3d/scene.hpp` (`BenchScene`, `OrbitCamera`, analytic ray-vs-OBB `PickHit`, procedural PCB/component geometry, `$XDG_CACHE_HOME`-backed silkscreen/copper texture baker).
-  - **OpenGL 3.3 Core Renderer:** `src/bench/3d/gl3_procs.hpp` (dynamic GL procedure loader) and `src/bench/3d/gl_renderer.{hpp,cpp}` (`GlRenderer` static library `vzlab_bench_3d_gl`, including automatic non-MSAA FBO fallback when MSAA is unsupported).
-  - **3-Zone Workbench Application (`vzlab-bench-3d`):** `apps/bench3d/main.cpp` providing live IPC v11 connection + `--demo`, `--software`, `--preset`, `--builtin-font`, and `--smoke-out`, with trusted socket UID/permission + `SO_PEERCRED` verification. Sealed Phase 4/5 2D `vzlab-bench` remains completely untouched.
-  - **CMake & CTest Coverage (`cmake/Bench3d.cmake`, included from `CMakeLists.txt`):** `tests/bench3d/test_bench3d_headless.cpp`, `tests/bench3d/check_boundary.py`, and `tests/bench3d/gl_smoke.py`, registering **7** `bench3d.*` CTests:
-    - `bench3d.board-model`, `bench3d.meshgen-golden`, `bench3d.silkscreen-golden`, `bench3d.scene-picking`, `bench3d.workbench-layout`, `bench3d.process-link-boundary`, `bench3d.gl-smoke-llvmpipe`.
-- **Verified Test & Review Results (with clean `PATH`):**
-  - **`ctest --preset vhdl-ubsan -j4 --output-on-failure`**: **189 / 189 passed** (0 failures, 0 UBSan runtime errors).
-  - **`ctest --test-dir build/full-release -j4 --output-on-failure`**: **346 / 346 passed** (including `ipc.build-provenance`, `phase4.source-integrity`, `phase4.retained-evidence`, and all 7 `bench3d.*` tests).
-  - **CodeRabbit CLI (`coderabbit review --agent --uncommitted` on the M1 fix slice):** 0 critical, 0 major findings (4 minor observations left as optional M2 follow-ups).
+- **M1 Foundation (`b302b604` + `03de829c`) & Studio Hardware Workbench / Authentic Rev D 3D Overhaul:**
+  - **Studio Theme & Borderless Widget Kit (`src/bench/3d/theme.hpp`, `apps/bench3d/ui_widgets.hpp`):**
+    - Obsidian Studio & Precision Lab WCAG-verified color tokens (`bench3d.theme-contrast`) and borderless `ImDrawList` Studio widget kit with vector icons, ease-out hover animation, and feathered soft shadows.
+  - **3-Zone Studio Workbench Application (`apps/bench3d/main.cpp`, `src/bench/3d/workbench_layout.hpp`):**
+    - Full-bleed DPI-scaled 3-zone workbench, `F3`-gated telemetry, render-on-demand `SDL_WaitEventTimeout` event loop, Saleae-style digital waveform analyzer, and fuzzy `Ctrl+K` Command Palette with safe `fork`/`execlp` screenshot export.
+    - Live IPC v11 connection with trusted socket UID/permission + `SO_PEERCRED` checks, plus `--demo`, `--software`, `--preset`, `--builtin-font`, `--smoke-out`, `--window-out`, `--theme`, `--rig`, `--hover-part`, and `--deterministic` CLI flags. Sealed Phase 4/5 2D `vzlab-bench` remains completely untouched.
+  - **KeyShot-Grade OpenGL 3.3 Core Pipeline (`src/bench/3d/gl_renderer.{hpp,cpp}`, `src/bench/3d/gl3_procs.hpp`):**
+    - Linear `GL_RGBA16F` + `GL_R16UI` Part-ID 4x MSAA MRT with Karis resolve (and automatic non-MSAA fallback), Cook-Torrance GGX PBR + 128×128 CPU split-sum BRDF LUT + dielectric clearcoat + geometric specular AA + procedural studio softbox IBL (`Studio`/`KeyShot`/`DarkLab`).
+    - Cached 2048²/1024² orthographic 9-tap Poisson hardware PCF shadows, seamless infinite studio cyclorama, 4-level Karis HDR Dual-Kawase bloom before Khronos PBR Neutral tonemapping + IGN 8-bit dither, and screen-space Part-ID silhouette hover/selection outline + 3D projected leader-line hardware callout.
+  - **Authentic Digilent ZedBoard Rev D (`PB200-248 REV D`) Procedural Model & PCB Atlas v2 (`src/bench/3d/{board_model,meshgen,silkscreen,scene}.hpp`):**
+    - **67 parts, 31,252 triangles**: 7×7 anodized pin-fin Zynq heatsink + 4×45° SMD capacitor banks, matte-black 160-pin FMC-LPC, brushed-steel DE-15 VGA with hex jackscrew standoffs, hollow pastel 3.5 mm audio jacks, RJ-45 MagJack, HDMI + ADV7511 QFP-64, 5 individual blue MIO jumpers + VADJ jumper, right-angle overhanging Pmods (`JA1–JE1`) with exposed gold pins, linear-sliding bottom-overhanging `SW7..SW0`, rimless smoked-glass `DISP1` OLED with Kapton flex ribbon, stamped-silver tactile buttons, and brass hex standoffs on a rounded-corner PCB.
+    - `VZP2` disk cache (`$XDG_CACHE_HOME`) with self-contained Gerber anti-aliased vector stroke font, Rev D logos/barcode/`QC.OK` badge, and deterministic CPU box-filter mipmaps + 16x anisotropy.
+- **Wave 5 — UI Readability, Typography, Contrast & Ergonomics Overhaul + Wave 5B CodeRabbit Hardening:**
+  - **Static TrueType Typography:** Loaded `OpenSans-Regular`/`Semibold` and `AdwaitaMono-Regular`/`Bold` (`OversampleH=2`, `OversampleV=1`, `PixelSnapH=true`) on a strict integer `12–18 px` type scale with `µs` / `·` / `…` / `−` glyph coverage.
+  - **Optional FreeType Light Hinting (`cmake/Bench3d.cmake`):** Wired optional `vzlab_imgui_freetype` (`ImGuiFreeType::GetFontLoader()` with `ImGuiFreeTypeLoaderFlags_LightHinting`, `VZLAB_BENCH3D_HAS_FREETYPE=1`) in `cmake/Bench3d.cmake` without touching sealed `cmake/Desktop.cmake`, with automatic `stb_truetype` fallback and `"font_backend": "freetype-light"` reported in `window_summary.json` and `F3` telemetry.
+  - **Upgraded WCAG-Verified Theme Tokens (`src/bench/3d/theme.hpp`):** Enforced `text_primary >= 7.0:1` and `text_muted >= 4.5:1` across `surface1/2/3`, pure `#FFFFFF` cards on `#F8F6F2` warm stone in Precision Lab, crisp off-LED rings, and structural hairlines.
+  - **Ergonomic Workbench Overhaul (`apps/bench3d/{main.cpp,ui_widgets.hpp}`, `src/bench/3d/workbench_layout.hpp`):**
+    - `48 px` top bar with primary green `Run/Pause`, `Step`/`Reset`, `64.000 µs` clock chip, `Search commands… Ctrl K` trigger, and amber-tinted `Analyzer | Inspector` segmented toggles.
+    - `40 px` floating viewport pill with `0.88` idle glass / `1.0` text alpha.
+    - `286 px` flush bottom Logic Analyzer fitting all 8 channels (`clk`..`i2c_sda`) unclipped with `23/26 px` lanes, elongated-hexagon 8-bit bus waveforms (`0x00`/`0x3C`/`0x5A`/`0xA5`), `Window 64 µs` ruler, responsive wrapping toolbar, and unified `− 100% +` zoom bar.
+    - Balanced `360 px` Right Inspector with unified 8-column physical-order `BOARD I/O` (`LD7..LD0` over vertical `SW7..SW0` + `M15..F22` pin badges), interactive 5-way D-Pad + `PB1`/`PB2` `PUSH BUTTONS`, and `TELEMETRY` KPI tiles (`SW`/`LD` Mono Bold 18).
+  - **Wave 5B CodeRabbit Review & Hardening:** Resolved **17 / 20** findings (**7 / 7** major, **10 / 13** minor + 3 manual fixes) — `O_NOFOLLOW` FD screenshot export, async `std::future` PNG conversion, GLSL 3.30 `smoothstep` edge order, majority-vote MSAA Part-ID resolve, non-mutating `compute_workbench_rects`, and keyboard navigation on segmented controls.
+- **CMake & CTest Coverage (`cmake/Bench3d.cmake`, `tests/bench3d/{test_bench3d_headless.cpp,check_boundary.py,gl_smoke.py}`):**
+  - Registers **8** `bench3d.*` CTests: `bench3d.board-model`, `bench3d.meshgen-golden`, `bench3d.silkscreen-golden`, `bench3d.scene-picking`, `bench3d.workbench-layout`, `bench3d.theme-contrast`, `bench3d.process-link-boundary`, and `bench3d.gl-smoke-llvmpipe`.
+- **Verified Test, Review & Visual Results (with clean `PATH`):**
+  - **`ctest --test-dir build/full-release -j4 --output-on-failure`**: **347 / 347 passed** (`10 / 10` `bench3d|phase4`, including `ipc.build-provenance`, `phase4.source-integrity`, `phase4.retained-evidence`, and all **8 / 8** `bench3d.*` tests).
+  - **`ctest --preset vhdl-ubsan -j4 --output-on-failure`**: **190 / 190 passed** (`8 / 8` `bench3d|phase4`, including **6 / 6** headless `bench3d.*` tests, 0 failures, 0 UBSan runtime errors).
+  - **Visual Verification:** Verified across both AMD Radeon 860M and Mesa `llvmpipe`.
 - **Next Milestone:** Phase 6 Milestone M2 (Issue **`#24`**: additive IPC v12 `BoardVisualState`, perspective 5 presets, and full Three.js shader pipeline).
 
 
