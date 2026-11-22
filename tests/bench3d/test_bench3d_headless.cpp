@@ -3,9 +3,11 @@
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/silkscreen.hpp"
+#include "bench/3d/theme.hpp"
 #include "bench/3d/workbench_layout.hpp"
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -99,7 +101,9 @@ void test_board_model() {
                                       "JA", "JB", "JC", "JD", "JE", "J20", "SW8",
                                       "J17", "J14", "J13", "J6", "J7", "J5", "J4",
                                       "J11", "ETH_LINK", "ETH_ACT", "J9", "J10",
-                                      "J2", "JP7-11", "ZYNQ", "IC25", "IC26", "J1"}) {
+                                      "J2", "JP7-11", "ZYNQ", "IC25", "IC26", "J1",
+                                      "JTAG", "IC6", "IC7", "IC29", "L6", "L7",
+                                      "C365", "C366", "J18"}) {
         require(find_part_by_name(req_name) != nullptr, "missing required ZedBoard part");
     }
 
@@ -129,8 +133,8 @@ void test_board_model() {
 
 void test_meshgen_golden() {
     const MeshData mesh = generate_zedboard_mesh();
-    require(mesh.total_triangles() > 500u && mesh.total_triangles() < 100000u,
-            "mesh triangle count out of bounds");
+    require(mesh.total_triangles() >= 15000u && mesh.total_triangles() < 80000u,
+            "mesh triangle count out of Wave 3 bounds [15000, 80000)");
     require(!mesh.vertices.empty() && !mesh.indices.empty(), "empty mesh");
     require(mesh.indices.size() % 3u == 0u, "index buffer not divisible by 3");
 
@@ -149,6 +153,7 @@ void test_meshgen_golden() {
     int button_count = 0;
     int oled_count = 0;
     int desk_count = 0;
+    int led_lens_count = 0;
 
     for (const auto& r : mesh.ranges) {
         require(r.index_count > 0u && (r.index_count % 3u) == 0u, "invalid DrawRange index_count");
@@ -160,6 +165,7 @@ void test_meshgen_golden() {
         case SubmeshKind::ButtonPlunger: ++button_count; break;
         case SubmeshKind::OledGlass: ++oled_count; break;
         case SubmeshKind::DeskPlane: ++desk_count; break;
+        case SubmeshKind::LedLens: ++led_lens_count; break;
         }
     }
 
@@ -169,11 +175,13 @@ void test_meshgen_golden() {
     require(button_count == 9, "expected 9 ButtonPlunger ranges");
     require(oled_count == 1, "expected 1 OledGlass range");
     require(desk_count == 1, "expected 1 DeskPlane range");
+    require(led_lens_count == 12, "expected 12 LedLens ranges");
 
     const MeshData mesh2 = generate_zedboard_mesh();
     const uint64_t h1 = hash_mesh(mesh);
     const uint64_t h2 = hash_mesh(mesh2);
-    require(h1 != 0ULL && h1 == h2, "mesh hash not deterministic");
+    constexpr uint64_t kExpectedMeshHash = 0xdfa3b3c378afda0fULL;
+    require(h1 != 0ULL && h1 == h2 && h1 == kExpectedMeshHash, "mesh golden hash mismatch");
     std::cout << "PASS bench3d.meshgen-golden (tris=" << mesh.total_triangles()
               << ", hash=" << std::hex << h1 << std::dec << ")\n";
 }
@@ -184,9 +192,16 @@ void test_silkscreen_golden() {
     require(tex_a.width == 512u && tex_a.height == 512u, "texture dimensions mismatch");
     require(tex_a.albedo_ao_rgba.size() == 512u * 512u * 4u, "albedo_ao buffer size mismatch");
     require(tex_a.material_normal_rgba.size() == 512u * 512u * 4u, "material_normal buffer size mismatch");
+    require(tex_a.albedo_ao_mips.size() == 9u && tex_a.material_normal_mips.size() == 9u,
+            "expected 9 CPU box-filter mip levels (256..1) for 512^2 atlas");
+    require(tex_a.albedo_ao_mips.back().width == 1u && tex_a.albedo_ao_mips.back().height == 1u,
+            "last albedo mip must be 1x1");
+    require(tex_a.material_normal_mips.back().width == 1u && tex_a.material_normal_mips.back().height == 1u,
+            "last mat_norm mip must be 1x1");
     const uint64_t ha = tex_a.hash();
     const uint64_t hb = tex_b.hash();
-    require(ha != 0ULL && ha == hb, "bake_pcb_textures must be deterministic");
+    constexpr uint64_t kExpectedSilk512Hash = 0x844eab783870257dULL;
+    require(ha != 0ULL && ha == hb && ha == kExpectedSilk512Hash, "bake_pcb_textures golden hash mismatch");
 
     // Verify presence of white silkscreen, copper/gold pads, AO darkening under Zynq, and normal map gradients
     bool saw_white = false;
@@ -227,6 +242,19 @@ void test_silkscreen_golden() {
     const auto loaded = load_pcb_cache(cache_path, 512u);
     require(loaded.has_value() && loaded->hash() == ha, "load_pcb_cache hash mismatch");
 
+    // Verify save_pcb_cache + load_pcb_cache round-trips cleanly even when caller omits mip vectors
+    {
+        PcbTextureSet base_only{};
+        base_only.width = tex_a.width;
+        base_only.height = tex_a.height;
+        base_only.albedo_ao_rgba = tex_a.albedo_ao_rgba;
+        base_only.material_normal_rgba = tex_a.material_normal_rgba;
+        require(save_pcb_cache(base_only, cache_path), "save_pcb_cache failed for base-only texture");
+        const auto reloaded = load_pcb_cache(cache_path, 512u);
+        require(reloaded.has_value() && reloaded->hash() == ha,
+                "load_pcb_cache rejected valid base-only texture saved without precomputed mips");
+    }
+
     // Corrupt a byte at the tail and verify cache rejects corruption and rebakes cleanly
     {
         std::fstream f(cache_path, std::ios::in | std::ios::out | std::ios::binary);
@@ -236,6 +264,32 @@ void test_silkscreen_golden() {
         f.write(&bad, 1);
     }
     require(!load_pcb_cache(cache_path, 512u).has_value(), "corrupted cache was not rejected");
+
+    // Verify stale VZP1 cache header is strictly rejected by VZP2 loader
+    {
+        struct LegacyVzp1Header {
+            uint64_t magic;
+            uint32_t version;
+            uint32_t size;
+            uint64_t layout_hash;
+            uint64_t payload_hash;
+            uint64_t byte_len;
+        };
+        const LegacyVzp1Header legacy_hdr{
+            0x565A504342303031ULL,
+            1u,
+            512u,
+            board_layout_hash(),
+            ha,
+            512u * 512u * 4u,
+        };
+        std::fstream f(cache_path, std::ios::in | std::ios::out | std::ios::binary);
+        require(f.is_open(), "failed to open cache file for VZP1 rejection test");
+        f.seekp(0, std::ios::beg);
+        f.write(reinterpret_cast<const char*>(&legacy_hdr), sizeof(legacy_hdr));
+    }
+    require(!load_pcb_cache(cache_path, 512u).has_value(), "stale VZP1 cache was not rejected");
+
     const PcbTextureSet rebaked = load_or_bake_pcb_textures(512u, tmp_dir);
     require(rebaked.hash() == ha, "rebaked cache hash mismatch");
     std::filesystem::remove_all(tmp_dir, ec);
@@ -271,12 +325,18 @@ void test_silkscreen_golden() {
         require(cache_file_path(512u, "relative/override").empty(), "cache_file_path must reject relative override_dir");
     }
 
-    // Quick verification of default 2048 texture bake dimensions
+    // Quick verification & timing of 2048 texture bake dimensions + CPU mips
+    const auto t0 = std::chrono::steady_clock::now();
     const PcbTextureSet tex_2k = bake_pcb_textures(2048u);
+    const auto t1 = std::chrono::steady_clock::now();
+    const auto bake_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
     require(tex_2k.width == 2048u && tex_2k.albedo_ao_rgba.size() == 2048u * 2048u * 4u,
             "2048x2048 bake dimension mismatch");
+    require(tex_2k.albedo_ao_mips.size() == 11u && tex_2k.material_normal_mips.size() == 11u,
+            "expected 11 CPU mip levels for 2048^2 atlas");
 
-    std::cout << "PASS bench3d.silkscreen-golden (512 hash=" << std::hex << ha << std::dec << ")\n";
+    std::cout << "PASS bench3d.silkscreen-golden (512 hash=" << std::hex << ha << std::dec
+              << ", 2048_bake_ms=" << bake_ms << ")\n";
 }
 
 Vec2 project_to_screen(const Vec3& world, const Mat4& vp_mat, const Rect& vp) noexcept {
@@ -297,8 +357,10 @@ void test_scene_picking() {
     require(f0.dynamic_parts.size() == 17u, "expected 17 dynamic parts (8 switches + 9 buttons)");
     require(f0.leds[kEmissivePower].intensity > 0.9f, "POWER LED should be lit when power_good=true");
 
-    // Verify projecting part centers to screen and picking hits exact targets
-    for (std::string_view name : {"SW0", "SW7", "BTNC", "DISP1", "ZYNQ"}) {
+    // Verify projecting EVERY interactive part center to screen and picking hits exact targets
+    for (std::string_view name : {"SW0", "SW1", "SW2", "SW3", "SW4", "SW5", "SW6", "SW7",
+                                  "BTNC", "BTND", "BTNL", "BTNR", "BTNU",
+                                  "PB1", "PB2", "PROG", "PS-RST", "DISP1", "ZYNQ", "J1", "J11"}) {
         const PartSpec* part = find_part_by_name(name);
         require(part != nullptr, "missing test part");
         const Vec2 sp = project_to_screen(part->center_mm, f0.view_proj, vp);
@@ -307,12 +369,14 @@ void test_scene_picking() {
         require(hit->kind == PickHit::Kind::Part && hit->id == part->id, "picked wrong part");
     }
 
-    // Verify Pmod pin 1 of JA (net_id 27) picks as PmodPin
+    // Verify ALL 32 Pmod signal pins (JA..JD, nets 27..58) pick cleanly as PmodPin
     const auto pins = pmod_pin_specs();
-    const Vec2 pin_sp = project_to_screen(pins[0].obb.center, f0.view_proj, vp);
-    const auto pin_hit = scene.pick(pin_sp.x, pin_sp.y, vp);
-    require(pin_hit.has_value() && pin_hit->kind == PickHit::Kind::PmodPin && pin_hit->id == 27u,
-            "failed to pick JA pin 1 (net 27)");
+    for (const auto& pin : pins) {
+        const Vec2 pin_sp = project_to_screen(pin.obb.center, f0.view_proj, vp);
+        const auto pin_hit = scene.pick(pin_sp.x, pin_sp.y, vp);
+        require(pin_hit.has_value() && pin_hit->kind == PickHit::Kind::PmodPin && pin_hit->id == pin.net_id,
+                "failed to pick Pmod signal pin");
+    }
 
     // Verify off-board desk corner misses parts
     const Vec2 off_board = project_to_screen({-150.0f, 0.0f, -120.0f}, f0.view_proj, vp);
@@ -343,7 +407,8 @@ void test_scene_picking() {
         settled = scene.step(in, vp, 0.016f, false);
     }
     require(!settled.needs_redraw, "scene should stop requesting redraw once settled");
-    require(approx(scene.camera().pitch_deg, 40.0f, 0.2f), "camera did not settle at IsometricDesk pitch");
+    require(approx(scene.camera().pitch_deg, 35.0f, 0.2f), "camera did not settle at IsometricDesk pitch");
+    require(approx(scene.camera().fov_deg, 27.0f, 0.2f), "camera did not settle at IsometricDesk fov");
 
     // Verify orthographic mode projection still allows picking
     scene.camera().ortho_mode = true;
@@ -366,41 +431,139 @@ void test_workbench_layout() {
     require(select_tier("Mesa Intel(R) Iris(R) Xe Graphics", false) == QualityTier::Gpu, "Iris Xe must select Gpu");
     require(select_tier("NVIDIA GeForce RTX 4080", true) == QualityTier::Software, "force_software must override to Software");
 
-    // Desktop 1920x1080
+    // Desktop 1920x1080 (full_bleed = true default)
     {
         WorkbenchLayoutState st{};
         const WorkbenchRects r = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
-        require(r.viewport.w >= 320.0f && r.viewport.h >= 220.0f, "1080p viewport too small");
-        require(r.top_bar.contains(100.0f, 10.0f) && !r.viewport.contains(100.0f, 10.0f), "top_bar/viewport overlap");
-        require(r.right_drawer.w > 200.0f && r.bottom_drawer.h > 150.0f, "drawers collapsed on 1080p");
+        require(approx(r.top_bar.h, 48.0f), "default top_bar height should be 48px at 1.0x");
+        require(approx(r.viewport.x, 0.0f) && approx(r.viewport.y, 0.0f) &&
+                approx(r.viewport.w, 1920.0f) && approx(r.viewport.h, 1080.0f),
+                "full_bleed viewport must span entire window");
+        require(r.safe_viewport.w >= 320.0f && r.safe_viewport.h >= 220.0f, "1080p safe_viewport too small");
+        require(r.top_bar.contains(100.0f, 10.0f) && !r.safe_viewport.contains(100.0f, 10.0f),
+                "top_bar/safe_viewport overlap");
+        require(approx(r.right_drawer.w, 360.0f, 0.5f), "default right_drawer width should be 360px");
+        require(approx(r.bottom_drawer.h, 286.0f, 0.5f), "default bottom_drawer height should be 286px");
+        require(approx(r.bottom_drawer.x + r.bottom_drawer.w, r.right_drawer.x, 0.5f),
+                "bottom_drawer must sit flush against right_drawer edge");
+        require(approx(r.bottom_drawer.y + r.bottom_drawer.h, 1080.0f, 0.5f),
+                "bottom_drawer must sit flush against bottom window edge");
     }
 
-    // Small 640x480 must still preserve >= 320x220 logical viewport
+    // Minimum right drawer floor (300px) protects 8-column Board I/O and tabs from clipping
+    {
+        WorkbenchLayoutState st{};
+        st.right_px = 180.0f;
+        const WorkbenchRects r = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
+        require(r.right_drawer.w >= 300.0f - 0.5f, "right_drawer violated 300px minimum width floor");
+    }
+
+    // Classic split mode (full_bleed = false)
+    {
+        WorkbenchLayoutState st{};
+        st.full_bleed = false;
+        const WorkbenchRects r = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
+        require(approx(r.viewport.x, r.safe_viewport.x) && approx(r.viewport.y, r.safe_viewport.y) &&
+                approx(r.viewport.w, r.safe_viewport.w) && approx(r.viewport.h, r.safe_viewport.h),
+                "split mode viewport must equal safe_viewport");
+        require(r.top_bar.contains(100.0f, 10.0f) && !r.viewport.contains(100.0f, 10.0f),
+                "top_bar/viewport overlap in split mode");
+    }
+
+    // DPI scaling verification at 1.0x, 1.5x, 2.0x
+    for (float scale : {1.0f, 1.5f, 2.0f}) {
+        WorkbenchLayoutState st{};
+        const float w = 1920.0f * scale;
+        const float h = 1080.0f * scale;
+        const WorkbenchRects r = compute_workbench_rects(st, w, h, scale);
+        require(approx(r.top_bar.h, 48.0f * scale, 0.5f), "top_bar did not scale with dpi_scale");
+        require(approx(r.right_splitter.w, 5.0f * scale, 0.5f), "right_splitter did not scale with dpi_scale");
+        require(approx(r.bottom_splitter.h, 5.0f * scale, 0.5f), "bottom_splitter did not scale with dpi_scale");
+        require(approx(r.right_drawer.w, 360.0f * scale, 1.0f), "right_drawer did not scale with dpi_scale");
+        require(approx(r.bottom_drawer.h, 286.0f * scale, 1.0f), "bottom_drawer did not scale with dpi_scale");
+        require(r.safe_viewport.w >= 320.0f * scale && r.safe_viewport.h >= 220.0f * scale,
+                "safe_viewport violated scaled minimum floor");
+    }
+
+    // Temporary clamping under high DPI / small window must not clobber requested drawer preferences
+    {
+        WorkbenchLayoutState st{};
+        const WorkbenchRects clamped = compute_workbench_rects(st, 1440.0f, 900.0f, 2.0f);
+        require(clamped.bottom_drawer.h < 286.0f * 2.0f, "expected bottom drawer to clamp at 1440x900 @ 2x");
+        require(approx(st.bottom_px, 286.0f, 1e-3f), "clamping must not overwrite requested bottom_px");
+        require(approx(st.right_px, 360.0f, 1e-3f), "clamping must not overwrite requested right_px");
+        const WorkbenchRects restored = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
+        require(approx(restored.bottom_drawer.h, 286.0f, 0.5f), "restored 1x bottom_drawer height should recover 286px");
+        require(approx(restored.right_drawer.w, 360.0f, 0.5f), "restored 1x right_drawer width should recover 360px");
+    }
+
+    // Small 640x480 must still preserve >= 320x220 logical safe_viewport
     {
         WorkbenchLayoutState st{};
         const WorkbenchRects r = compute_workbench_rects(st, 640.0f, 480.0f, 1.0f);
-        require(r.viewport.w >= 320.0f && r.viewport.h >= 220.0f, "640x480 viewport violated 320x220 floor");
+        require(r.safe_viewport.w >= 320.0f && r.safe_viewport.h >= 220.0f, "640x480 safe_viewport violated 320x220 floor");
     }
 
-    // Very small 400x300 collapses drawers cleanly to protect 320x220 viewport
+    // Very small 400x300 collapses drawers cleanly to protect 320x220 safe_viewport
     {
         WorkbenchLayoutState st{};
         const WorkbenchRects r = compute_workbench_rects(st, 400.0f, 300.0f, 1.0f);
-        require(r.viewport.w >= 320.0f && r.viewport.h >= 220.0f, "400x300 viewport violated 320x220 floor");
+        require(r.safe_viewport.w >= 320.0f && r.safe_viewport.h >= 220.0f, "400x300 safe_viewport violated 320x220 floor");
     }
 
-    // Closed drawers give full area to viewport
+    // Closed drawers give full safe area below top_bar
     {
         WorkbenchLayoutState st{};
         st.bottom_open = false;
         st.right_open = false;
         const WorkbenchRects r = compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f);
-        require(approx(r.viewport.w, 1280.0f) && approx(r.viewport.h, 720.0f - r.top_bar.h),
-                "closed drawers did not expand viewport");
+        require(approx(r.safe_viewport.w, 1280.0f) && approx(r.safe_viewport.h, 720.0f - r.top_bar.h),
+                "closed drawers did not expand safe_viewport");
+        require(approx(r.viewport.w, 1280.0f) && approx(r.viewport.h, 720.0f),
+                "full_bleed viewport should remain full window when drawers closed");
         require(r.bottom_drawer.h == 0.0f && r.right_drawer.w == 0.0f, "closed drawers must be zero-sized");
     }
 
     std::cout << "PASS bench3d.workbench-layout\n";
+}
+
+void test_theme_contrast() {
+    // Verify hex parser & WCAG 2.1 luminance sanity
+    const ColorRgba black = ColorRgba::from_hex_string("#000000");
+    const ColorRgba white = ColorRgba::from_hex_string("#FFFFFF");
+    require(approx(relative_luminance(black), 0.0f, 1e-4f), "black luminance != 0");
+    require(approx(relative_luminance(white), 1.0f, 1e-4f), "white luminance != 1");
+    require(approx(contrast_ratio(black, white), 21.0f, 0.05f), "black/white contrast != 21");
+
+    for (ThemeId id : {ThemeId::ObsidianStudio, ThemeId::PrecisionLab}) {
+        const ThemeTokens& t = theme_tokens(id);
+        require(t.id == id, "theme token id mismatch");
+
+        const std::array<ColorRgba, 4> surfaces{t.surface0, t.surface1, t.surface2, t.surface3};
+        for (const auto& s : surfaces) {
+            require(contrast_ratio(t.text_primary, s) >= 7.0f, "text_primary failed WCAG AAA 7.0:1 on surface");
+            require(contrast_ratio(t.text_secondary, s) >= 4.5f, "text_secondary failed WCAG 4.5:1 on surface");
+        }
+        require(contrast_ratio(t.text_muted, t.surface1) >= 4.5f, "text_muted failed WCAG 4.5:1 on surface1");
+        require(contrast_ratio(t.text_muted, t.surface2) >= 4.5f, "text_muted failed WCAG 4.5:1 on surface2");
+        require(contrast_ratio(t.text_muted, t.surface3) >= 4.5f, "text_muted failed WCAG 4.5:1 on surface3");
+        require(contrast_ratio(t.amber_tint_text, t.amber_tint) >= 4.5f, "amber_tint_text failed WCAG 4.5:1 on amber_tint");
+
+        // Accents on primary surfaces (surface0 / surface1)
+        require(contrast_ratio(t.accent_primary, t.surface0) >= 4.5f, "accent_primary failed WCAG 4.5:1 on surface0");
+        require(contrast_ratio(t.accent_primary, t.surface1) >= 4.5f, "accent_primary failed WCAG 4.5:1 on surface1");
+        require(contrast_ratio(t.accent_live, t.surface0) >= 4.5f, "accent_live failed WCAG 4.5:1 on surface0");
+        require(contrast_ratio(t.accent_live, t.surface1) >= 4.5f, "accent_live failed WCAG 4.5:1 on surface1");
+        require(contrast_ratio(t.accent_danger, t.surface0) >= 4.5f, "accent_danger failed WCAG 4.5:1 on surface0");
+        require(contrast_ratio(t.accent_danger, t.surface1) >= 4.5f, "accent_danger failed WCAG 4.5:1 on surface1");
+
+        // Text-on-accent contrast for filled badges & buttons
+        require(contrast_ratio(t.text_on_accent, t.accent_primary) >= 4.5f, "text_on_accent failed WCAG 4.5:1");
+        require(contrast_ratio(t.text_on_live, t.accent_live) >= 4.5f, "text_on_live failed WCAG 4.5:1");
+        require(contrast_ratio(t.text_on_danger, t.accent_danger) >= 4.5f, "text_on_danger failed WCAG 4.5:1");
+    }
+
+    std::cout << "PASS bench3d.theme-contrast\n";
 }
 
 } // namespace
@@ -431,12 +594,16 @@ int main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "workbench-layout") {
             test_workbench_layout();
         }
+        if (selected_case.empty() || selected_case == "theme-contrast") {
+            test_theme_contrast();
+        }
         if (!selected_case.empty() &&
             selected_case != "board-model" &&
             selected_case != "meshgen-golden" &&
             selected_case != "silkscreen-golden" &&
             selected_case != "scene-picking" &&
-            selected_case != "workbench-layout") {
+            selected_case != "workbench-layout" &&
+            selected_case != "theme-contrast") {
             std::cerr << "Unknown test case: " << selected_case << "\n";
             return 2;
         }

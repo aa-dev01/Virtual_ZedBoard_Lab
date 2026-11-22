@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <string_view>
 
@@ -70,14 +71,16 @@ struct Rect {
 struct WorkbenchLayoutState {
     bool bottom_open{true};
     bool right_open{true};
-    float bottom_px{220.0f};
-    float right_px{340.0f};
-    float top_bar_px{44.0f};
+    bool full_bleed{true};
+    float bottom_px{286.0f};
+    float right_px{360.0f};
+    float top_bar_px{48.0f};
 };
 
 struct WorkbenchRects {
     Rect top_bar{};
     Rect viewport{};
+    Rect safe_viewport{};
     Rect bottom_drawer{};
     Rect right_drawer{};
     Rect bottom_splitter{};
@@ -85,27 +88,30 @@ struct WorkbenchRects {
 };
 
 inline WorkbenchRects compute_workbench_rects(
-    WorkbenchLayoutState& state,
+    const WorkbenchLayoutState& state,
     float win_w,
     float win_h,
     float dpi_scale = 1.0f) noexcept {
-    (void)dpi_scale;
-    constexpr float kMinViewportW = 320.0f;
-    constexpr float kMinViewportH = 220.0f;
-    constexpr float kSplitterPx = 6.0f;
-    constexpr float kMinDrawerW = 140.0f;
-    constexpr float kMinDrawerH = 100.0f;
-    constexpr float kCollapseRightThreshold = 80.0f;
-    constexpr float kCollapseBottomThreshold = 60.0f;
+    const float finite_dpi = std::isfinite(dpi_scale) ? dpi_scale : 1.0f;
+    const float scale = std::clamp(finite_dpi, 0.75f, 3.0f);
+    const float kMinViewportW = 320.0f * scale;
+    const float kMinViewportH = 220.0f * scale;
+    const float kSplitterPx = 5.0f * scale;
+    const float kMinDrawerW = 300.0f * scale;
+    const float kMinDrawerH = 100.0f * scale;
+    const float kCollapseRightThreshold = 80.0f * scale;
+    const float kCollapseBottomThreshold = 60.0f * scale;
+    const float kMinTopBarH = 24.0f * scale;
 
-    const float safe_w = std::max(0.0f, win_w);
-    const float safe_h = std::max(0.0f, win_h);
+    const float safe_w = std::isfinite(win_w) ? std::max(0.0f, win_w) : 0.0f;
+    const float safe_h = std::isfinite(win_h) ? std::max(0.0f, win_h) : 0.0f;
 
+    const float desired_top_h = state.top_bar_px * scale;
     float top_h = 0.0f;
-    if (safe_h >= kMinViewportH + 24.0f) {
-        top_h = std::clamp(state.top_bar_px, 24.0f, safe_h - kMinViewportH);
+    if (safe_h >= kMinViewportH + kMinTopBarH) {
+        top_h = std::clamp(desired_top_h, kMinTopBarH, safe_h - kMinViewportH);
     } else {
-        top_h = std::min(state.top_bar_px, safe_h * 0.15f);
+        top_h = std::min(desired_top_h, safe_h * 0.15f);
     }
 
     const float avail_y = top_h;
@@ -116,8 +122,7 @@ inline WorkbenchRects compute_workbench_rects(
     if (state.right_open) {
         const float max_right = std::max(0.0f, safe_w - kMinViewportW - kSplitterPx);
         if (max_right >= kCollapseRightThreshold) {
-            right_w = std::clamp(state.right_px, std::min(kMinDrawerW, max_right), max_right);
-            state.right_px = right_w;
+            right_w = std::clamp(state.right_px * scale, std::min(kMinDrawerW, max_right), max_right);
             right_split_w = kSplitterPx;
         }
     }
@@ -129,8 +134,7 @@ inline WorkbenchRects compute_workbench_rects(
     if (state.bottom_open) {
         const float max_bottom = std::max(0.0f, avail_h - kMinViewportH - kSplitterPx);
         if (max_bottom >= kCollapseBottomThreshold) {
-            bottom_h = std::clamp(state.bottom_px, std::min(kMinDrawerH, max_bottom), max_bottom);
-            state.bottom_px = bottom_h;
+            bottom_h = std::clamp(state.bottom_px * scale, std::min(kMinDrawerH, max_bottom), max_bottom);
             bottom_split_h = kSplitterPx;
         }
     }
@@ -139,10 +143,12 @@ inline WorkbenchRects compute_workbench_rects(
 
     WorkbenchRects r{};
     r.top_bar = {0.0f, 0.0f, safe_w, top_h};
-    r.viewport = {0.0f, avail_y, left_col_w, vp_h};
+    r.safe_viewport = {0.0f, avail_y, left_col_w, vp_h};
+    r.viewport = state.full_bleed ? Rect{0.0f, 0.0f, safe_w, safe_h} : r.safe_viewport;
     if (bottom_h > 0.0f) {
-        r.bottom_splitter = {0.0f, avail_y + vp_h, left_col_w, bottom_split_h};
-        r.bottom_drawer = {0.0f, avail_y + vp_h + bottom_split_h, left_col_w, bottom_h};
+        const float bottom_w = (right_w > 0.0f) ? (left_col_w + right_split_w) : left_col_w;
+        r.bottom_splitter = {0.0f, avail_y + vp_h, bottom_w, bottom_split_h};
+        r.bottom_drawer = {0.0f, avail_y + vp_h + bottom_split_h, bottom_w, bottom_h};
     }
     if (right_w > 0.0f) {
         r.right_splitter = {left_col_w, avail_y, right_split_w, avail_h};

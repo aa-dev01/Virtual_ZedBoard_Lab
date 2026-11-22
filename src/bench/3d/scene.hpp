@@ -25,8 +25,8 @@ struct OrbitCamera {
     Vec3 target{0.0f, 2.0f, 0.0f};
     float yaw_deg{0.0f};
     float pitch_deg{89.5f};
-    float distance_mm{480.0f};
-    float fov_deg{18.0f};
+    float distance_mm{620.0f};
+    float fov_deg{20.0f};
     bool ortho_mode{false};
 
     float yaw_vel_deg_s{0.0f};
@@ -59,15 +59,15 @@ struct OrbitCamera {
             out_target = {0.0f, 2.0f, 0.0f};
             out_yaw = 0.0f;
             out_pitch = 89.5f;
-            out_dist = 480.0f;
-            out_fov = 18.0f;
+            out_dist = 620.0f;
+            out_fov = 20.0f;
             break;
         case CameraPreset::IsometricDesk:
-            out_target = {0.0f, 4.0f, 2.0f};
-            out_yaw = 28.0f;
-            out_pitch = 40.0f;
-            out_dist = 250.0f;
-            out_fov = 36.0f;
+            out_target = {0.0f, 3.0f, 8.0f};
+            out_yaw = 26.0f;
+            out_pitch = 35.0f;
+            out_dist = 460.0f;
+            out_fov = 27.0f;
             break;
         case CameraPreset::OledIoCloseUp:
             out_target = {-2.0f, 3.5f, 44.0f};
@@ -170,9 +170,9 @@ struct OrbitCamera {
         if (ortho_mode) {
             const float half_h = distance_mm * std::tan(fov_deg * 0.5f * kDegToRad);
             const float half_w = half_h * safe_aspect;
-            out_proj = Mat4::ortho(-half_w, half_w, -half_h, half_h, 5.0f, 1500.0f);
+            out_proj = Mat4::ortho(-half_w, half_w, -half_h, half_h, 5.0f, 4500.0f);
         } else {
-            out_proj = Mat4::perspective(fov_deg * kDegToRad, safe_aspect, 5.0f, 1500.0f);
+            out_proj = Mat4::perspective(fov_deg * kDegToRad, safe_aspect, 5.0f, 4500.0f);
         }
     }
 
@@ -217,7 +217,7 @@ struct OrbitCamera {
         }
 
         if (std::abs(zoom_vel) > 0.05f) {
-            distance_mm = std::clamp(distance_mm + zoom_vel * dt, 55.0f, 650.0f);
+            distance_mm = std::clamp(distance_mm + zoom_vel * dt, 55.0f, 800.0f);
             zoom_vel *= std::exp(-12.0f * dt);
             if (std::abs(zoom_vel) <= 0.05f) {
                 zoom_vel = 0.0f;
@@ -292,7 +292,7 @@ class BenchScene {
 public:
     BenchScene() noexcept {
         for (auto& s : switch_springs_) {
-            s.pos = 22.0f;
+            s.pos = 2.1f; // +2.1 mm (+Z bottom edge = OFF), -2.1 mm (-Z inboard = ON)
             s.vel = 0.0f;
         }
         for (auto& b : button_springs_) {
@@ -321,13 +321,18 @@ public:
     const std::optional<PickHit>& hovered() const noexcept { return hovered_; }
     const std::optional<PickHit>& selected() const noexcept { return selected_; }
 
-    std::optional<PickHit> pick(float mouse_x, float mouse_y, const Rect& vp) const noexcept {
+    std::optional<PickHit> pick(
+        float mouse_x,
+        float mouse_y,
+        const Rect& vp,
+        std::optional<Rect> safe_vp = std::nullopt) const noexcept {
         if (vp.w <= 1e-4f || vp.h <= 1e-4f || !vp.contains(mouse_x, mouse_y)) {
             return std::nullopt;
         }
         Mat4 view{}, proj{};
         Vec3 eye{};
         camera_.compute_matrices(vp.w / vp.h, view, proj, eye);
+        proj = apply_safe_viewport_offset(proj, vp, safe_vp);
         const Mat4 inv_vp = Mat4::inverse(proj * view);
         const Ray ray = screen_to_ray(mouse_x, mouse_y, vp.x, vp.y, vp.w, vp.h, inv_vp);
 
@@ -383,12 +388,14 @@ public:
         const SceneInput& in,
         const Rect& vp,
         float dt_s,
-        bool external_dirty = false) {
+        bool external_dirty = false,
+        std::optional<Rect> safe_vp = std::nullopt) {
         SceneFrame frame{};
 
         const bool cam_moving = camera_.step(dt_s);
         const float aspect = (vp.h > 1e-4f) ? (vp.w / vp.h) : 1.0f;
         camera_.compute_matrices(aspect, frame.view, frame.proj, frame.camera_pos);
+        frame.proj = apply_safe_viewport_offset(frame.proj, vp, safe_vp);
         frame.view_proj = frame.proj * frame.view;
         frame.inv_view_proj = Mat4::inverse(frame.view_proj);
         frame.ortho_mode = camera_.ortho_mode;
@@ -398,30 +405,32 @@ public:
         bool springs_moving = false;
         frame.dynamic_parts.reserve(17u);
 
-        // Step 8 switch lever springs (+22 deg OFF, -22 deg ON)
+        // Step 8 linear slide switch actuator springs (+2.1 mm OFF toward +Z edge, -2.1 mm ON toward -Z)
         for (const auto& part : kBoardParts) {
             if (part.kind == PartKind::SlideSwitch && part.interactive && part.bit_index >= 0 && part.bit_index < 8) {
                 const unsigned bit = static_cast<unsigned>(part.bit_index);
                 const bool on = ((in.switches_val >> bit) & 1u) != 0u;
-                const float target_deg = on ? -22.0f : 22.0f;
+                const float target_z_mm = on ? -2.1f : 2.1f;
                 auto& spring = switch_springs_[bit];
-                spring.step(target_deg, dt_s, 42.0f);
-                if (!spring.settled(target_deg)) {
+                spring.step(target_z_mm, dt_s, 46.0f);
+                if (!spring.settled(target_z_mm)) {
                     springs_moving = true;
                 }
-                const Mat4 model =
-                    Mat4::translate({part.center_mm.x, kBoardThicknessMm + 3.2f, part.center_mm.z}) *
-                    Mat4::rotate_x(spring.pos * kDegToRad);
+                const Mat4 model = Mat4::translate({
+                    part.center_mm.x,
+                    kBoardThicknessMm + 3.45f,
+                    part.center_mm.z + spring.pos,
+                });
                 frame.dynamic_parts.push_back({part.id, model});
             }
         }
 
-        // Step 9 tact button plunger springs (0..0.85 mm depression)
+        // Step 9 tact button plunger springs (0..0.75 mm depression)
         std::size_t btn_idx = 0u;
         for (const auto& part : kBoardParts) {
             if (part.kind == PartKind::TactButton && btn_idx < button_springs_.size()) {
                 const bool pressed = ((in.buttons_val >> static_cast<unsigned>(btn_idx)) & 1u) != 0u;
-                const float target_mm = pressed ? 0.85f : 0.0f;
+                const float target_mm = pressed ? 0.75f : 0.0f;
                 auto& spring = button_springs_[btn_idx];
                 spring.step(target_mm, dt_s, 48.0f);
                 if (!spring.settled(target_mm)) {
@@ -429,7 +438,7 @@ public:
                 }
                 const Mat4 model = Mat4::translate({
                     part.center_mm.x,
-                    kBoardThicknessMm + 3.0f - spring.pos,
+                    kBoardThicknessMm + 2.95f - spring.pos,
                     part.center_mm.z,
                 });
                 frame.dynamic_parts.push_back({part.id, model});
@@ -475,6 +484,21 @@ public:
     }
 
 private:
+    static Mat4 apply_safe_viewport_offset(
+        const Mat4& proj,
+        const Rect& vp,
+        const std::optional<Rect>& safe_vp) noexcept {
+        if (!safe_vp || vp.w <= 1e-4f || vp.h <= 1e-4f || safe_vp->w <= 1e-4f || safe_vp->h <= 1e-4f) {
+            return proj;
+        }
+        const float ndc_cx = ((safe_vp->x + 0.5f * safe_vp->w - vp.x) / vp.w) * 2.0f - 1.0f;
+        const float ndc_cy = 1.0f - ((safe_vp->y + 0.5f * safe_vp->h - vp.y) / vp.h) * 2.0f;
+        if (std::abs(ndc_cx) < 1e-4f && std::abs(ndc_cy) < 1e-4f) {
+            return proj;
+        }
+        return Mat4::translate({ndc_cx, ndc_cy, 0.0f}) * proj;
+    }
+
     static bool same_hit(const std::optional<PickHit>& a, const std::optional<PickHit>& b) noexcept {
         if (a.has_value() != b.has_value()) {
             return false;

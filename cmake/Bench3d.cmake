@@ -7,7 +7,8 @@ if(BUILD_TESTING)
       meshgen-golden
       silkscreen-golden
       scene-picking
-      workbench-layout)
+      workbench-layout
+      theme-contrast)
     add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
     set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 15)
   endforeach()
@@ -28,6 +29,24 @@ if(VZLAB_BENCH)
     vzlab_plugin_api
     vzlab_bench_3d_gl
     vzlab_common)
+
+  find_package(Freetype QUIET)
+  set(vzlab_bench3d_imgui_dir "${imgui}")
+  if(NOT vzlab_bench3d_imgui_dir AND EXISTS "${CMAKE_SOURCE_DIR}/desktop-dependencies.lock.json")
+    file(READ "${CMAKE_SOURCE_DIR}/desktop-dependencies.lock.json" vzlab_bench3d_desktop_lock)
+    string(JSON vzlab_bench3d_imgui_commit GET "${vzlab_bench3d_desktop_lock}" imgui commit)
+    set(vzlab_bench3d_imgui_dir "${CMAKE_SOURCE_DIR}/.deps/src/imgui-${vzlab_bench3d_imgui_commit}")
+  endif()
+  if(Freetype_FOUND AND EXISTS "${vzlab_bench3d_imgui_dir}/misc/freetype/imgui_freetype.cpp")
+    add_library(vzlab_imgui_freetype STATIC "${vzlab_bench3d_imgui_dir}/misc/freetype/imgui_freetype.cpp")
+    target_include_directories(vzlab_imgui_freetype PUBLIC "${vzlab_bench3d_imgui_dir}/misc/freetype")
+    target_link_libraries(vzlab_imgui_freetype PUBLIC vzlab_imgui PRIVATE Freetype::Freetype)
+    target_link_libraries(vzlab-bench-3d PRIVATE vzlab_imgui_freetype)
+    target_compile_definitions(vzlab-bench-3d PRIVATE VZLAB_BENCH3D_HAS_FREETYPE=1)
+    message(STATUS "vzlab-bench-3d: FreeType font rasterizer enabled (${FREETYPE_VERSION_STRING})")
+  else()
+    message(STATUS "vzlab-bench-3d: FreeType not found; using stb_truetype")
+  endif()
 
   if(BUILD_TESTING)
     add_test(NAME bench3d.process-link-boundary
