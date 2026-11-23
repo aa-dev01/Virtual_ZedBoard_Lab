@@ -850,6 +850,7 @@ public:
                             if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
                                 pending_arm_req_id_.reset();
                                 pending_arm_retrying_ = false;
+                                pending_arm_deferred_ = false;
                             }
                             ++controls_.rejected;
                             status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
@@ -869,8 +870,20 @@ public:
                             status_message_ = "Confirmed cmd " + std::to_string(reply.command_id) +
                                               " @ " + std::to_string(reply.time_ps) + " ps";
                             status_is_error_ = false;
+                            if (has_snapshot_ &&
+                                snapshot_.boundary >= action.boundary &&
+                                snapshot_.serial >= action.snapshot_serial) {
+                                controls_.queue.pop_front();
+                            }
                             if (trigger_arm) {
-                                controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_));
+                                if (!controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                                    pending_arm_deferred_ = true;
+                                    status_message_ = "Command queue full: Arm deferred for retry";
+                                    status_is_error_ = true;
+                                    show_toast(status_message_, true);
+                                } else {
+                                    pending_arm_deferred_ = false;
+                                }
                             }
                         }
                     }
@@ -894,6 +907,15 @@ public:
                         if (!action.sent) {
                             retry_send_ns_ = now + 10'000'000ULL;
                         }
+                        changed = true;
+                    }
+                }
+                if (pending_arm_deferred_ &&
+                    controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                    if (controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                        pending_arm_deferred_ = false;
+                        status_message_ = "Deferred Arm enqueued";
+                        status_is_error_ = false;
                         changed = true;
                     }
                 }
@@ -1384,6 +1406,7 @@ private:
         throughput_ = 0.0;
         pending_arm_req_id_.reset();
         pending_arm_retrying_ = false;
+        pending_arm_deferred_ = false;
         keyboard_mask_ = 0u;
         mouse_mask_ = 0u;
         accepted_key_buttons_.fill(false);
@@ -1522,6 +1545,7 @@ private:
         if (is_armed) {
             pending_arm_req_id_.reset();
             pending_arm_retrying_ = false;
+            pending_arm_deferred_ = false;
             controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
             return;
         }
@@ -1549,6 +1573,7 @@ private:
             pending_arm_req_id_ = msg.request_id;
             pending_arm_channel_mask_ = cfg.channel_mask;
             pending_arm_retrying_ = false;
+            pending_arm_deferred_ = false;
         }
     }
 
@@ -2946,8 +2971,9 @@ private:
             m.edge_combo_w = ui_ctx_.px(compact_combos ? 100.0f : 130.0f);
             if (m.sig_combo_w + on_block_w + m.edge_combo_w > avail_w) {
                 const float budget = std::max(ui_ctx_.px(128.0f), avail_w - on_block_w);
-                m.sig_combo_w = std::max(ui_ctx_.px(64.0f), std::floor(budget * 0.56f));
-                m.edge_combo_w = std::max(ui_ctx_.px(64.0f), budget - m.sig_combo_w);
+                const float min_combo = ui_ctx_.px(64.0f);
+                m.sig_combo_w = std::max(min_combo, std::min(std::floor(budget * 0.56f), budget - min_combo));
+                m.edge_combo_w = budget - m.sig_combo_w;
             }
             m.trig_pair_w = m.sig_combo_w + on_block_w + m.edge_combo_w;
             m.zoom_mid_w = ui_ctx_.px(compact_combos ? 46.0f : 52.0f);
@@ -2993,11 +3019,12 @@ private:
         const bool drawer_cramped = (inner_h - est_toolbar_h) < min_wave_h;
 
         ImGuiWindowFlags drawer_flags =
-            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+            ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoScrollWithMouse;
         if (!drawer_cramped) {
-            drawer_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-        } else if (analyzer_wave_track_hovered_) {
-            drawer_flags |= ImGuiWindowFlags_NoScrollWithMouse;
+            drawer_flags |= ImGuiWindowFlags_NoScrollbar;
         }
 
         ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
@@ -3101,6 +3128,7 @@ private:
                 } else if (is_live) {
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
+                    pending_arm_deferred_ = false;
                     if (mclk == 1) {
                         controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_));
                     } else {
@@ -3296,6 +3324,7 @@ private:
                 } else if (is_live) {
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
+                    pending_arm_deferred_ = false;
                     controls_.command(pack_analyzer_control(AnalyzerSubop::clear));
                 }
             }
@@ -3412,17 +3441,9 @@ private:
         // Scrollable Waveform Lanes Child
         ImGui::SetCursorScreenPos(ImVec2(p0.x + 1.0f, y_lanes + 1.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-        const float wave_vis_y0 = std::max(y_lanes, r.y);
-        const float wave_vis_y1 = std::min(p0.y + canvas_h, r.y + r.h);
-        const bool mouse_in_wave_track =
-            ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
-            io.MousePos.x >= x_start && io.MousePos.x <= p0.x + canvas_w &&
-            wave_vis_y1 > wave_vis_y0 &&
-            io.MousePos.y >= wave_vis_y0 && io.MousePos.y <= wave_vis_y1;
-        analyzer_wave_track_hovered_ = mouse_in_wave_track;
         const ImGuiWindowFlags scroll_flags =
-            ImGuiWindowFlags_NoBackground |
-            (mouse_in_wave_track ? ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None);
+            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
+        bool wheel_handled = false;
         if (ImGui::BeginChild("##WaveLanesScroll", ImVec2(canvas_w - 2.0f, std::max(ui_ctx_.px(32.0f), lanes_viewport_h - 2.0f)), ImGuiChildFlags_None, scroll_flags)) {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 l0 = ImGui::GetCursorScreenPos();
@@ -3439,18 +3460,30 @@ private:
                 fit_waveform_requested_ = true;
                 external_dirty_ = true;
             }
-            if (wave_hovered && std::abs(io.MouseWheel) > 1e-4f) {
-                const double u = std::clamp(static_cast<double>(io.MousePos.x - lx_start) / static_cast<double>(l_wave_w), 0.0, 1.0);
-                const uint64_t anchor_ps = view_start_ps_ + static_cast<uint64_t>(u * static_cast<double>(span));
-                const double zoom_mul = (io.MouseWheel > 0.0f) ? 0.72 : 1.38;
-                const uint64_t new_span = std::clamp<uint64_t>(
-                    static_cast<uint64_t>(std::llround(static_cast<double>(span) * zoom_mul)),
-                    1000ULL,
-                    kMaxViewSpanPs);
-                const uint64_t left_part = static_cast<uint64_t>(u * static_cast<double>(new_span));
-                const uint64_t next_start = (anchor_ps > left_part) ? (anchor_ps - left_part) : 0ULL;
-                pending_view_range_ = std::make_pair(next_start, new_span);
-                external_dirty_ = true;
+            if (std::abs(io.MouseWheel) > 1e-4f) {
+                if (wave_hovered) {
+                    const double u = std::clamp(static_cast<double>(io.MousePos.x - lx_start) / static_cast<double>(l_wave_w), 0.0, 1.0);
+                    const uint64_t anchor_ps = view_start_ps_ + static_cast<uint64_t>(u * static_cast<double>(span));
+                    const double zoom_mul = (io.MouseWheel > 0.0f) ? 0.72 : 1.38;
+                    const uint64_t new_span = std::clamp<uint64_t>(
+                        static_cast<uint64_t>(std::llround(static_cast<double>(span) * zoom_mul)),
+                        1000ULL,
+                        kMaxViewSpanPs);
+                    const uint64_t left_part = static_cast<uint64_t>(u * static_cast<double>(new_span));
+                    const uint64_t next_start = (anchor_ps > left_part) ? (anchor_ps - left_part) : 0ULL;
+                    pending_view_range_ = std::make_pair(next_start, new_span);
+                    external_dirty_ = true;
+                    wheel_handled = true;
+                } else if (ImGui::IsWindowHovered() && ImGui::GetScrollMaxY() > 0.0f) {
+                    const float scroll_step = ui_ctx_.px(36.0f);
+                    const float next_scroll = std::clamp(
+                        ImGui::GetScrollY() - io.MouseWheel * scroll_step,
+                        0.0f,
+                        ImGui::GetScrollMaxY());
+                    ImGui::SetScrollY(next_scroll);
+                    external_dirty_ = true;
+                    wheel_handled = true;
+                }
             }
             if (wave_active && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 1.0f)) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
@@ -3822,6 +3855,17 @@ private:
         if (drawer_cramped) {
             ImGui::SetCursorScreenPos(ImVec2(p0.x, p0.y + canvas_h));
             ImGui::Dummy(ImVec2(canvas_w, 0.0f));
+            if (!wheel_handled && std::abs(io.MouseWheel) > 1e-4f &&
+                ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+                ImGui::GetScrollMaxY() > 0.0f) {
+                const float scroll_step = ui_ctx_.px(36.0f);
+                const float next_scroll = std::clamp(
+                    ImGui::GetScrollY() - io.MouseWheel * scroll_step,
+                    0.0f,
+                    ImGui::GetScrollMaxY());
+                ImGui::SetScrollY(next_scroll);
+                external_dirty_ = true;
+            }
         }
 
         ImGui::End();
@@ -4565,6 +4609,7 @@ private:
                 } else if (live()) {
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
+                    pending_arm_deferred_ = false;
                     controls_.inputs(cfg.switches, cfg.buttons);
                     controls_.command(pack_fault_clear(0xFFFFFFFFu));
                     for (const auto& f : cfg.faults) {
@@ -4591,6 +4636,7 @@ private:
                             pending_arm_req_id_ = trig_msg.request_id;
                             pending_arm_channel_mask_ = loaded_ch_mask;
                             pending_arm_retrying_ = false;
+                            pending_arm_deferred_ = false;
                         }
                     } else {
                         controls_.command(trig_msg);
@@ -4937,6 +4983,7 @@ private:
     std::optional<uint64_t> pending_arm_req_id_{};
     uint64_t pending_arm_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
     bool pending_arm_retrying_{false};
+    bool pending_arm_deferred_{false};
 
     // Standalone demo state
     bool demo_running_{false};
@@ -4959,7 +5006,6 @@ private:
     int selected_net_{16};
     int selected_kind_{1};
     uint64_t analyzer_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
-    bool analyzer_wave_track_hovered_{false};
     bool pause_on_trigger_{false};
     bool analyzer_paused_{false};
     bool fit_waveform_requested_{false};
