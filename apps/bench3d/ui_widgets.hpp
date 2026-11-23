@@ -815,7 +815,8 @@ inline int segmented_multi_pills(
     const bool* active_flags,
     int count,
     float height_logical = 32.0f,
-    const char* const* tooltips = nullptr) {
+    const char* const* tooltips = nullptr,
+    bool neutral_active = false) {
     if (count <= 0 || labels == nullptr || active_flags == nullptr) {
         return -1;
     }
@@ -873,8 +874,14 @@ inline int segmented_multi_pills(
         const bool is_active = active_flags[i];
 
         if (is_active) {
-            dl->AddRectFilled(sp0, sp1, to_imu32(t.amber_tint), seg_r);
-            dl->AddRect(sp0, sp1, to_imu32(t.accent_primary, 0.45f), seg_r, ImDrawFlags_None, 1.0f);
+            if (neutral_active) {
+                const ColorRgba active_bg = t.is_dark ? t.surface3 : t.surface2;
+                dl->AddRectFilled(sp0, sp1, to_imu32(active_bg), seg_r);
+                dl->AddRect(sp0, sp1, to_imu32(t.border, t.is_dark ? 0.85f : 1.0f), seg_r, ImDrawFlags_None, 1.0f);
+            } else {
+                dl->AddRectFilled(sp0, sp1, to_imu32(t.amber_tint), seg_r);
+                dl->AddRect(sp0, sp1, to_imu32(t.accent_primary, 0.45f), seg_r, ImDrawFlags_None, 1.0f);
+            }
         } else if (ht > 0.01f) {
             dl->AddRectFilled(sp0, sp1, to_imu32(t.surface_hover, ht * 0.75f), seg_r);
         }
@@ -885,7 +892,7 @@ inline int segmented_multi_pills(
         ImGui::PushFont(is_active ? f_semi : f_norm, font_sz);
         const ImVec2 ts = ImGui::CalcTextSize(lbl);
         const ColorRgba fg = is_active
-            ? t.amber_tint_text
+            ? (neutral_active ? t.text_primary : t.amber_tint_text)
             : lerp_rgba(t.text_secondary, t.text_primary, ht);
         dl->AddText(
             ImVec2(std::round(sp0.x + (sw - ts.x) * 0.5f), std::round(sp0.y + ((sp1.y - sp0.y) - ts.y) * 0.5f)),
@@ -1061,7 +1068,7 @@ inline bool studio_toggle(
     const ImVec2 tp0(p0.x, p0.y + (h - track_h) * 0.5f);
     const ImVec2 tp1(tp0.x + track_w, tp0.y + track_h);
     const ColorRgba on_col = accent_emerald ? t.accent_live : t.accent_primary;
-    const ColorRgba off_track_col = t.is_dark ? t.surface3 : ColorRgba::from_hex_string("#D4CEC3");
+    const ColorRgba off_track_col = t.is_dark ? t.surface3 : ColorRgba::from_hex_string("#C4BEB3");
     const ColorRgba track_col = lerp_rgba(off_track_col, on_col, anim_t);
     dl->AddRectFilled(tp0, tp1, to_imu32(track_col), track_h * 0.5f);
     if (!value) {
@@ -1106,7 +1113,7 @@ inline void section_label(StudioUiContext& ctx, const char* title, bool top_spac
     }
     ImFont* f = ctx.font_semibold ? ctx.font_semibold : ctx.font_sans;
     ImGui::PushFont(f, ctx.font_px(12));
-    ImGui::TextColored(to_imvec4(t.text_muted), "%s", title);
+    ImGui::TextColored(to_imvec4(t.text_secondary), "%s", title);
     ImGui::PopFont();
 }
 
@@ -1210,7 +1217,11 @@ inline bool vertical_slide_switch(
     const ImVec2 tp1(tp0.x + sw_w, tp0.y + sw_h);
     const float r = sw_w * 0.5f;
 
-    const ColorRgba off_bg = hovered ? t.surface_hover : t.surface3;
+    const ColorRgba light_off = ColorRgba::from_hex_string("#C4BEB3");
+    const ColorRgba light_off_hov = ColorRgba::from_hex_string("#B4AEA2");
+    const ColorRgba off_bg = t.is_dark
+        ? (hovered ? t.surface_hover : t.surface3)
+        : (hovered ? light_off_hov : light_off);
     const ColorRgba track_col = lerp_rgba(off_bg, t.accent_live, anim_t);
     dl->AddRectFilled(tp0, tp1, to_imu32(track_col), r);
     dl->AddRect(tp0, tp1, to_imu32(on ? t.accent_live : (hovered ? t.text_muted : t.border)), r, ImDrawFlags_None, 1.0f);
@@ -1302,7 +1313,8 @@ inline void led_lamp(
     bool is_z,
     bool fault,
     float col_w_px = 0.0f,
-    const char* tooltip = nullptr) {
+    const char* tooltip = nullptr,
+    float pwm_duty = -1.0f) {
     const ThemeTokens& t = *ctx.theme;
     const float col_w = (col_w_px > 1.0f) ? col_w_px : ctx.px(36.0f);
     const float lamp_r = ctx.px(8.0f); // 16 px diameter LED circle
@@ -1314,26 +1326,35 @@ inline void led_lamp(
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     const ImVec2 center(std::round(p0.x + col_w * 0.5f), std::round(p0.y + ctx.px(10.0f)));
+    const float eff_duty = (pwm_duty >= 0.0f) ? std::clamp(pwm_duty, 0.0f, 1.0f) : (on ? 1.0f : 0.0f);
     ColorRgba led_col = t.led_off_fill;
+    float glow_strength = 0.0f;
     bool lit = false;
     if (is_x) {
         led_col = t.accent_primary;
+        glow_strength = 1.0f;
         lit = true;
     } else if (is_z) {
         led_col = ColorRgba::from_hex_string("#4EA8FF");
+        glow_strength = 1.0f;
         lit = true;
-    } else if (on) {
-        led_col = t.accent_live;
+    } else if (eff_duty > 0.01f) {
+        const float perceptual = std::pow(eff_duty, 0.65f);
+        led_col = lerp_rgba(t.led_off_fill, t.accent_live, perceptual);
+        glow_strength = eff_duty;
         lit = true;
     }
 
     if (lit) {
-        dl->AddCircleFilled(center, lamp_r + ctx.px(3.5f), to_imu32(led_col, t.is_dark ? 0.25f : 0.20f), 24);
+        dl->AddCircleFilled(center, lamp_r + ctx.px(3.5f), to_imu32(led_col, (t.is_dark ? 0.25f : 0.20f) * glow_strength), 24);
         dl->AddCircleFilled(center, lamp_r, to_imu32(led_col), 24);
+        if (glow_strength < 0.35f) {
+            dl->AddCircle(center, lamp_r, to_imu32(t.led_off_ring, 1.0f - glow_strength * 2.0f), 24, ctx.px(1.25f));
+        }
         dl->AddCircleFilled(
             ImVec2(center.x - lamp_r * 0.30f, center.y - lamp_r * 0.30f),
             lamp_r * 0.26f,
-            to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, 0.62f)),
+            to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, 0.62f * glow_strength)),
             12);
     } else {
         dl->AddCircleFilled(center, lamp_r, to_imu32(t.led_off_fill), 24);

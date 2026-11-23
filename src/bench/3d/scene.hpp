@@ -64,10 +64,10 @@ struct OrbitCamera {
             out_fov = 20.0f;
             break;
         case CameraPreset::IsometricDesk:
-            out_target = {0.0f, 3.0f, 8.0f};
+            out_target = {0.0f, 3.0f, 4.0f};
             out_yaw = 26.0f;
             out_pitch = 35.0f;
-            out_dist = 460.0f;
+            out_dist = 474.0f;
             out_fov = 27.0f;
             break;
         case CameraPreset::OledIoCloseUp:
@@ -281,6 +281,11 @@ struct SceneInput {
     bool eth_act{false};
     bool power_good{true};
     bool done_led{false};
+    bool has_visual_state{false};
+    std::array<float, 12> led_duty{};
+    uint16_t led_x_mask{0u};
+    uint16_t led_z_mask{0u};
+    uint16_t led_fault_mask{0u};
 
     bool operator==(const SceneInput&) const noexcept = default;
 };
@@ -457,34 +462,64 @@ public:
             }
         }
 
-        // Populate 12 LED emissive states
+        // Populate 12 LED emissive states (0..7=LD0..LD7, 8=POWER, 9=DONE, 10=ETH_LINK, 11=ETH_ACT)
         const bool led_net_fault = (in.fault_mask_64 & (1ULL << 18u)) != 0u;
-        for (unsigned i = 0u; i < 8u; ++i) {
-            const bool is_x = ((in.leds_x >> i) & 1u) != 0u;
-            const bool is_z = ((in.leds_z >> i) & 1u) != 0u;
-            const bool is_on = ((in.leds_val >> i) & 1u) != 0u;
-            if (is_x) {
-                frame.leds[i] = {255u, 185u, 30u, 0.75f, true, false, led_net_fault};
-            } else if (is_z) {
-                frame.leds[i] = {90u, 175u, 255u, 0.50f, false, true, led_net_fault};
-            } else if (is_on) {
-                frame.leds[i] = {45u, 255u, 95u, 1.0f, false, false, led_net_fault};
-            } else {
-                frame.leds[i] = {18u, 45u, 24u, 0.0f, false, false, led_net_fault};
+        if (in.has_visual_state) {
+            auto apply_visual_led = [&](unsigned ch,
+                                        uint8_t on_r, uint8_t on_g, uint8_t on_b,
+                                        uint8_t off_r, uint8_t off_g, uint8_t off_b) noexcept {
+                const bool is_x = (((in.led_x_mask >> ch) & 1u) != 0u) ||
+                                  (ch < 8u && ((in.leds_x >> ch) & 1u) != 0u);
+                const bool is_z = (((in.led_z_mask >> ch) & 1u) != 0u) ||
+                                  (ch < 8u && ((in.leds_z >> ch) & 1u) != 0u);
+                const bool is_fault = (((in.led_fault_mask >> ch) & 1u) != 0u) ||
+                                      (ch < 8u && led_net_fault);
+                const float duty = std::clamp(in.led_duty[ch], 0.0f, 1.0f);
+                if (is_x) {
+                    frame.leds[ch] = {255u, 185u, 30u, 0.75f, true, false, is_fault};
+                } else if (is_z) {
+                    frame.leds[ch] = {90u, 175u, 255u, 0.50f, false, true, is_fault};
+                } else if (duty > 1e-4f) {
+                    frame.leds[ch] = {on_r, on_g, on_b, duty, false, false, is_fault};
+                } else {
+                    frame.leds[ch] = {off_r, off_g, off_b, 0.0f, false, false, is_fault};
+                }
+            };
+            for (unsigned i = 0u; i < 8u; ++i) {
+                apply_visual_led(i, 45u, 255u, 95u, 18u, 45u, 24u);
             }
+            apply_visual_led(static_cast<unsigned>(kEmissivePower), 45u, 255u, 85u, 20u, 40u, 24u);
+            apply_visual_led(static_cast<unsigned>(kEmissiveDone), 50u, 175u, 255u, 20u, 35u, 52u);
+            apply_visual_led(static_cast<unsigned>(kEmissiveEthLink), 45u, 255u, 95u, 18u, 45u, 24u);
+            apply_visual_led(static_cast<unsigned>(kEmissiveEthAct), 255u, 190u, 40u, 48u, 36u, 14u);
+        } else {
+            for (unsigned i = 0u; i < 8u; ++i) {
+                const bool is_x = ((in.leds_x >> i) & 1u) != 0u;
+                const bool is_z = ((in.leds_z >> i) & 1u) != 0u;
+                const bool is_on = ((in.leds_val >> i) & 1u) != 0u;
+                if (is_x) {
+                    frame.leds[i] = {255u, 185u, 30u, 0.75f, true, false, led_net_fault};
+                } else if (is_z) {
+                    frame.leds[i] = {90u, 175u, 255u, 0.50f, false, true, led_net_fault};
+                } else if (is_on) {
+                    frame.leds[i] = {45u, 255u, 95u, 1.0f, false, false, led_net_fault};
+                } else {
+                    frame.leds[i] = {18u, 45u, 24u, 0.0f, false, false, led_net_fault};
+                }
+            }
+            frame.leds[kEmissivePower] = in.power_good
+                ? LedVisualState{45u, 255u, 85u, 1.0f, false, false, false}
+                : LedVisualState{20u, 40u, 24u, 0.0f, false, false, false};
+            frame.leds[kEmissiveDone] = in.done_led
+                ? LedVisualState{50u, 175u, 255u, 1.0f, false, false, false}
+                : LedVisualState{20u, 35u, 52u, 0.0f, false, false, false};
+            frame.leds[kEmissiveEthLink] = in.eth_link
+                ? LedVisualState{45u, 255u, 95u, 1.0f, false, false, false}
+                : LedVisualState{18u, 45u, 24u, 0.0f, false, false, false};
+            frame.leds[kEmissiveEthAct] = in.eth_act
+                ? LedVisualState{255u, 190u, 40u, 1.0f, false, false, false}
+                : LedVisualState{48u, 36u, 14u, 0.0f, false, false, false};
         }
-        frame.leds[kEmissivePower] = in.power_good
-            ? LedVisualState{45u, 255u, 85u, 1.0f, false, false, false}
-            : LedVisualState{20u, 40u, 24u, 0.0f, false, false, false};
-        frame.leds[kEmissiveDone] = in.done_led
-            ? LedVisualState{50u, 175u, 255u, 1.0f, false, false, false}
-            : LedVisualState{20u, 35u, 52u, 0.0f, false, false, false};
-        frame.leds[kEmissiveEthLink] = in.eth_link
-            ? LedVisualState{45u, 255u, 95u, 1.0f, false, false, false}
-            : LedVisualState{18u, 45u, 24u, 0.0f, false, false, false};
-        frame.leds[kEmissiveEthAct] = in.eth_act
-            ? LedVisualState{255u, 190u, 40u, 1.0f, false, false, false}
-            : LedVisualState{48u, 36u, 14u, 0.0f, false, false, false};
 
         const bool input_changed = !(in == last_input_);
         last_input_ = in;

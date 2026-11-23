@@ -7,14 +7,38 @@
 #include <chrono>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
+#include <unistd.h>
 
 namespace {
+struct ScopedRawFd {
+    int fd{-1};
+    ScopedRawFd() = default;
+    explicit ScopedRawFd(int f) noexcept : fd(f) {}
+    ~ScopedRawFd() {
+        if (fd >= 0) ::close(fd);
+    }
+    ScopedRawFd(const ScopedRawFd&) = delete;
+    ScopedRawFd& operator=(const ScopedRawFd&) = delete;
+    int release() noexcept {
+        const int f = fd;
+        fd = -1;
+        return f;
+    }
+};
 uint64_t number(const std::string& text) {
     uint64_t n{};
     const auto result = std::from_chars(text.data(), text.data() + text.size(), n);
     if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) throw vzlab::Error("invalid unsigned integer: " + text);
     return n;
+}
+int parse_fd(const std::string& text) {
+    const uint64_t raw = number(text);
+    if (raw > static_cast<uint64_t>(std::numeric_limits<int>::max())) {
+        throw vzlab::Error("file descriptor out of range: " + text);
+    }
+    return static_cast<int>(raw);
 }
 void show(const vzlab::Snapshot& s) {
     std::cout << "settled time_ps=" << s.stamp.time_ps << " delta=" << s.stamp.local_delta
@@ -60,11 +84,20 @@ int sc_main(int argc, char** argv) {
         // This precedes all kernel time objects and graph construction.
         sc_core::sc_set_time_resolution(1, sc_core::SC_PS);
 #ifdef VZLAB_ARM_ENABLED
-        if (argc == 7 && std::string(argv[1]) == "--arm-worker-fd" && std::string(argv[3]) == "--model" && std::string(argv[5]) == "--remote-fd")
-            return vzlab::arm::worker_main(static_cast<int>(number(argv[2])),static_cast<int>(number(argv[6])),argv[4]);
+        if ((argc == 7 || (argc == 9 && std::string(argv[7]) == "--visual-fd")) &&
+            std::string(argv[1]) == "--arm-worker-fd" && std::string(argv[3]) == "--model" && std::string(argv[5]) == "--remote-fd") {
+            ScopedRawFd visual_fd(argc == 9 ? parse_fd(argv[8]) : -1);
+            const int worker_fd = parse_fd(argv[2]);
+            const int remote_fd = parse_fd(argv[6]);
+            return vzlab::arm::worker_main(worker_fd, remote_fd, argv[4], visual_fd.release());
+        }
 #endif
-        if (argc == 5 && std::string(argv[1]) == "--worker-fd" && std::string(argv[3]) == "--model")
-            return vzlab::worker_main(static_cast<int>(number(argv[2])), argv[4], VZLAB_DEVICE_ROM, VZLAB_DEVICE_OD);
+        if ((argc == 5 || (argc == 7 && std::string(argv[5]) == "--visual-fd")) &&
+            std::string(argv[1]) == "--worker-fd" && std::string(argv[3]) == "--model") {
+            ScopedRawFd visual_fd(argc == 7 ? parse_fd(argv[6]) : -1);
+            const int worker_fd = parse_fd(argv[2]);
+            return vzlab::worker_main(worker_fd, argv[4], VZLAB_DEVICE_ROM, VZLAB_DEVICE_OD, visual_fd.release());
+        }
         uint64_t cycles = 8;
         std::optional<uint64_t> until, pause_at, steps;
         std::filesystem::path model = VZLAB_DEFAULT_MODEL, trace;

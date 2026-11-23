@@ -4,6 +4,7 @@
 #include "sim/net.hpp"
 #include "ipc/transport.hpp"
 #include <cstdlib>
+#include <iostream>
 #include <poll.h>
 #include <unistd.h>
 #include <cstdio>
@@ -32,8 +33,17 @@ void settle(Platform* platform=nullptr){
     }
 }
 }
-int worker_main(int control,int remote,const std::filesystem::path& model){
-    ipc::Fd parent(control),rp_socket(remote);ipc::Message hello;auto shared=ipc::receive_shared(control,1,hello);auto& region=shared.region();
+int worker_main(int control,int remote,const std::filesystem::path& model,int visual_fd){
+    ipc::Fd parent(control),rp_socket(remote),raw_visual(visual_fd);ipc::Message hello;auto shared=ipc::receive_shared(control,1,hello);auto& region=shared.region();
+    const uint32_t visual_gen=ipc::visual_generation_tag(hello.generation);
+    ipc::VisualMapping visual_mapping;
+    if(raw_visual){
+        std::string visual_err;
+        if(!ipc::map_board_visual_fd(raw_visual.value,visual_gen,ipc::kBoardVisualRoleWorker,visual_mapping,visual_err)){
+            std::cerr<<"vzlab-plsim: ARM board visual map failed (continuing without visual telemetry): "<<visual_err<<'\n';
+        }
+        raw_visual=ipc::Fd{};
+    }
     tlm_utils::tlm_quantumkeeper::set_global_quantum(sc_time(1000,SC_NS));
     // Bus capture is opt-in and bounded by the fixture/evidence runner. The
     // production bench keeps it off; UART retention belongs to its supervisor.
@@ -70,7 +80,18 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     if(cpus && std::string(cpus)!="1" && std::string(cpus)!="2")throw ipc::Error("invalid configured ARM CPU count");
     if(cpus && std::string(cpus)=="2"){if(snapshot.mode!=2)throw ipc::Error("SMP requires managed DMA profile");snapshot.mode=3;}
     uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
-    auto publish=[&]{
+    ipc::PwmDutyAccumulator pwm_acc;
+    ipc::OledVisualFrame disp1_oled{};
+    uint64_t last_pwm_time_ps=sc_time_stamp().value();
+    uint64_t phy_tx_frames=0u,phy_rx_frames=0u;
+    uint8_t phy_activity_q8=0u;
+#ifdef VZLAB_GEM_ENABLED
+    uint64_t last_tap_tx_frames=0u,last_tap_rx_frames=0u;
+    uint32_t last_gem0_txsr=0u,last_gem0_rxsr=0u;
+    uint64_t pending_gem_rx_frames=0u;
+    bool pending_gem_activity=false;
+#endif
+    auto publish=[&](bool force_visual=false){
         guard.check_owner();settle(&platform);capture.commit();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
         snapshot.delta=sc_delta_count_at_current_time();snapshot.state=running?ipc::running:ipc::paused;
         snapshot.cycles=snapshot.time_ps/10000;snapshot.wall_ns=ipc::monotonic_ns()-start;
@@ -137,8 +158,119 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
 #endif
         // Unconnected PL-only signals retain width=0: not fabricated zeros.
         std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"ARM/PL: fixed FCLK0 100 MHz; reset_seen=%d release_seen=%d; cold restart loses firmware/RAM",platform.reset_observed,platform.release_observed);
+        if(visual_mapping.region!=nullptr){
+            const uint64_t dt_ps=(snapshot.time_ps>last_pwm_time_ps)?(snapshot.time_ps-last_pwm_time_ps):0u;
+            bool phy_link=false;
+            bool phy_act_now=false;
+#ifdef VZLAB_GEM_ENABLED
+            if(platform.gem0){
+                phy_link=platform.gem0->phy().link_up();
+                bool saw_tx=false;
+                bool saw_rx=false;
+                if(const auto* tb=platform.gem0->tap_bridge()){
+                    const uint64_t cur_tx=tb->tx_frames();
+                    const uint64_t cur_rx=tb->rx_frames();
+                    if(cur_tx>last_tap_tx_frames){
+                        phy_tx_frames+=(cur_tx-last_tap_tx_frames);
+                        last_tap_tx_frames=cur_tx;
+                        saw_tx=true;
+                    }
+                    if(cur_rx>last_tap_rx_frames){
+                        phy_rx_frames+=(cur_rx-last_tap_rx_frames);
+                        last_tap_rx_frames=cur_rx;
+                        saw_rx=true;
+                    }
+                } else {
+                    const uint32_t txsr=platform.gem0->read_reg(gem::reg::TXSR);
+                    const uint32_t rxsr=platform.gem0->read_reg(gem::reg::RXSR);
+                    if(((txsr & gem::txsr::COMP)!=0u && (last_gem0_txsr & gem::txsr::COMP)==0u) ||
+                        (txsr & gem::txsr::TGO)!=0u){
+                        ++phy_tx_frames;
+                        saw_tx=true;
+                    }
+                    if((rxsr & gem::rxsr::REC)!=0u && (last_gem0_rxsr & gem::rxsr::REC)==0u){
+                        ++phy_rx_frames;
+                        saw_rx=true;
+                    }
+                    last_gem0_txsr=txsr;
+                    last_gem0_rxsr=rxsr;
+                    if(pending_gem_rx_frames>0u){
+                        phy_rx_frames+=pending_gem_rx_frames;
+                        saw_rx=true;
+                    }
+                }
+                if(pending_gem_rx_frames>0u){
+                    saw_rx=true;
+                }
+                if(saw_tx || saw_rx || pending_gem_activity || platform.gem0->has_pending_work()){
+                    phy_act_now=true;
+                }
+            }
+            pending_gem_rx_frames=0u;
+            pending_gem_activity=false;
+#endif
+            if(phy_act_now){
+                phy_activity_q8=255u;
+            } else if(dt_ps>0u && phy_activity_q8>0u){
+                phy_activity_q8=static_cast<uint8_t>((static_cast<unsigned>(phy_activity_q8)*3u)/4u);
+            }
+
+            uint16_t active_mask=static_cast<uint16_t>(snapshot.signals[18].bits & 0xFFu);
+            active_mask|=static_cast<uint16_t>(1u<<ipc::kBoardLedPower);
+            active_mask|=static_cast<uint16_t>(1u<<ipc::kBoardLedDone);
+            if(phy_link){
+                active_mask|=static_cast<uint16_t>(1u<<ipc::kBoardLedEthLink);
+            }
+            if(phy_act_now || phy_activity_q8>=64u){
+                active_mask|=static_cast<uint16_t>(1u<<ipc::kBoardLedEthAct);
+            }
+            if(dt_ps>0u){
+                pwm_acc.accumulate(dt_ps,active_mask);
+                last_pwm_time_ps=snapshot.time_ps;
+            }
+            const auto duty_q16=pwm_acc.consume_window_q16(active_mask);
+
+            const uint8_t link_u8=phy_link?1u:0u;
+            const uint8_t speed_u8=phy_link?2u:0u;
+            const uint8_t duplex_u8=phy_link?1u:0u;
+
+            ipc::Disp1StatusInput oled_in{};
+            oled_in.mode=snapshot.mode;
+            oled_in.state=snapshot.state;
+            oled_in.cycles=snapshot.cycles;
+            oled_in.switches=static_cast<uint8_t>(snapshot.signals[16].bits & 0xFFu);
+            oled_in.leds=static_cast<uint8_t>(snapshot.signals[18].bits & 0xFFu);
+            oled_in.buttons=static_cast<uint8_t>(snapshot.signals[17].bits & 0x1Fu);
+            oled_in.phy_link_up=link_u8;
+            oled_in.phy_speed_code=speed_u8;
+            for(uint32_t i=0u;i<8u;++i){
+                oled_in.led_duty_q16[i]=duty_q16[i];
+            }
+            ipc::render_worker_disp1_oled(disp1_oled,oled_in);
+
+            ipc::BoardVisualState vst{};
+            vst.sim_time_ps=snapshot.time_ps;
+            vst.sim_cycles=snapshot.cycles;
+            vst.generation=visual_gen;
+            vst.mode=snapshot.mode;
+            vst.flags=ipc::kVisualFlagValid|ipc::kVisualFlagPwmActive|ipc::kVisualFlagPhyValid|ipc::kVisualFlagOled0Valid;
+            vst.led_x_mask=static_cast<uint16_t>(snapshot.signals[18].x & 0xFFu);
+            vst.led_z_mask=static_cast<uint16_t>(snapshot.signals[18].z & 0xFFu);
+            vst.led_fault_mask=(analyzer.net_fault_kind(18u)!=ipc::FaultKind::none)
+                ? static_cast<uint16_t>(analyzer.net_fault_mask(18u) & 0xFFu)
+                : static_cast<uint16_t>(0u);
+            vst.led_duty_q16=duty_q16;
+            vst.phy_link_up=link_u8;
+            vst.phy_speed_code=speed_u8;
+            vst.phy_full_duplex=duplex_u8;
+            vst.phy_activity_q8=phy_activity_q8;
+            vst.phy_tx_frames=phy_tx_frames;
+            vst.phy_rx_frames=phy_rx_frames;
+            vst.oled[0]=disp1_oled;
+            ipc::publish_board_visual(*visual_mapping.region,vst,force_visual);
+        }
         ipc::publish(region,snapshot);ipc::notify(shared.response.value);
-    };publish();
+    };publish(true);
     for(;;){
         ipc::Message command;
         while(!ipc::full(region.acks) && ipc::pop(region.commands,command)){
@@ -229,9 +361,13 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
 #ifdef VZLAB_GEM_ENABLED
             if(fds[5].revents && platform.gem_echo && platform.gem_echo->poll()>0){
                 gem_activity=true;
-                if(platform.gem0 && platform.gem0->rx_enabled())(void)platform.gem0->poll_host_rx();
+                pending_gem_activity=true;
+                if(platform.gem0 && platform.gem0->rx_enabled()) pending_gem_rx_frames+=platform.gem0->poll_host_rx();
             }
-            if(fds[3].revents && platform.gem0 && platform.gem0->poll_host_rx()>0)gem_activity=true;
+            if(fds[3].revents && platform.gem0){
+                const auto rx_n=platform.gem0->poll_host_rx();
+                if(rx_n>0){gem_activity=true;pending_gem_activity=true;pending_gem_rx_frames+=rx_n;}
+            }
             if(fds[4].revents && platform.gem1 && platform.gem1->poll_host_rx()>0)gem_activity=true;
 #endif
             if(platform.rp.waiting){
@@ -240,8 +376,11 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
             }
             sc_start(320,SC_NS);
 #ifdef VZLAB_GEM_ENABLED
-            if(platform.gem_echo)(void)platform.gem_echo->poll();
-            if(platform.gem0 && platform.gem0->rx_enabled())(void)platform.gem0->poll_host_rx();
+            if(platform.gem_echo && platform.gem_echo->poll()>0) pending_gem_activity=true;
+            if(platform.gem0 && platform.gem0->rx_enabled()){
+                const auto rx_n=platform.gem0->poll_host_rx();
+                if(rx_n>0){pending_gem_activity=true;pending_gem_rx_frames+=rx_n;}
+            }
             if(platform.gem1 && platform.gem1->rx_enabled())(void)platform.gem1->poll_host_rx();
 #endif
             publish();
