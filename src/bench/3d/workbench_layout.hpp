@@ -99,7 +99,6 @@ inline WorkbenchRects compute_workbench_rects(
     const float kSplitterPx = 5.0f * scale;
     const float kMinDrawerW = 300.0f * scale;
     const float kMinDrawerH = 100.0f * scale;
-    const float kCollapseRightThreshold = 80.0f * scale;
     const float kCollapseBottomThreshold = 60.0f * scale;
     const float kMinTopBarH = 24.0f * scale;
 
@@ -121,8 +120,8 @@ inline WorkbenchRects compute_workbench_rects(
     float right_split_w = 0.0f;
     if (state.right_open) {
         const float max_right = std::max(0.0f, safe_w - kMinViewportW - kSplitterPx);
-        if (max_right >= kCollapseRightThreshold) {
-            right_w = std::clamp(state.right_px * scale, std::min(kMinDrawerW, max_right), max_right);
+        if (max_right >= kMinDrawerW) {
+            right_w = std::clamp(state.right_px * scale, kMinDrawerW, max_right);
             right_split_w = kSplitterPx;
         }
     }

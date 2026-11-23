@@ -5,18 +5,20 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace vzlab::bench::d3d {
@@ -1289,44 +1291,118 @@ inline std::filesystem::path cache_file_path(
 
 namespace detail {
 
-inline bool verify_safe_cache_parent(const std::filesystem::path& parent, bool create_missing) {
-    if (parent.empty() || !parent.is_absolute()) {
-        return false;
+class UniqueFd {
+public:
+    UniqueFd() noexcept = default;
+    explicit UniqueFd(int fd) noexcept : fd_(fd) {}
+    ~UniqueFd() { reset(); }
+    UniqueFd(const UniqueFd&) = delete;
+    UniqueFd& operator=(const UniqueFd&) = delete;
+    UniqueFd(UniqueFd&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
+    UniqueFd& operator=(UniqueFd&& other) noexcept {
+        if (this != &other) {
+            reset();
+            fd_ = std::exchange(other.fd_, -1);
+        }
+        return *this;
     }
-    const uid_t self_uid = ::geteuid();
-    struct stat st{};
-    if (::lstat(parent.c_str(), &st) == 0) {
-        return S_ISDIR(st.st_mode) && st.st_uid == self_uid;
+
+    int get() const noexcept { return fd_; }
+    explicit operator bool() const noexcept { return fd_ >= 0; }
+    int release() noexcept { return std::exchange(fd_, -1); }
+    void reset(int fd = -1) noexcept {
+        if (fd_ >= 0) {
+            (void)::close(fd_);
+        }
+        fd_ = fd;
     }
-    if (!create_missing || errno != ENOENT) {
-        return false;
+
+private:
+    int fd_{-1};
+};
+
+inline bool write_all_fd(int fd, const void* buf, std::size_t len) noexcept {
+    const auto* ptr = static_cast<const uint8_t*>(buf);
+    std::size_t rem = len;
+    while (rem > 0u) {
+        const ssize_t n = ::write(fd, ptr, rem);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return false;
+        }
+        if (n == 0) {
+            return false;
+        }
+        ptr += static_cast<std::size_t>(n);
+        rem -= static_cast<std::size_t>(n);
     }
-    std::error_code ec;
-    std::filesystem::create_directories(parent, ec);
-    if (ec) {
-        return false;
-    }
-    if (::lstat(parent.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != self_uid) {
-        return false;
-    }
-    std::filesystem::permissions(
-        parent,
-        std::filesystem::perms::owner_all,
-        std::filesystem::perm_options::replace,
-        ec);
-    return !ec;
+    return true;
 }
 
-inline bool verify_safe_cache_file(const std::filesystem::path& path, bool must_exist) {
-    if (path.empty() || !path.is_absolute()) {
-        return false;
+inline bool read_exact_fd(int fd, void* buf, std::size_t len) noexcept {
+    auto* ptr = static_cast<uint8_t*>(buf);
+    std::size_t rem = len;
+    while (rem > 0u) {
+        const ssize_t n = ::read(fd, ptr, rem);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return false;
+        }
+        if (n == 0) {
+            return false;
+        }
+        ptr += static_cast<std::size_t>(n);
+        rem -= static_cast<std::size_t>(n);
+    }
+    return true;
+}
+
+inline bool is_safe_cache_filename(const std::string& name) noexcept {
+    return !name.empty() && name != "." && name != ".." && name.find('/') == std::string::npos;
+}
+
+inline UniqueFd open_verified_cache_dir(const std::filesystem::path& dir, bool create_missing) {
+    if (dir.empty() || !dir.is_absolute()) {
+        return {};
     }
     const uid_t self_uid = ::geteuid();
-    struct stat st{};
-    if (::lstat(path.c_str(), &st) == 0) {
-        return S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode) && st.st_uid == self_uid;
+    auto open_dir_once = [&]() -> UniqueFd {
+        return UniqueFd(::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    };
+
+    UniqueFd dir_fd = open_dir_once();
+    if (!dir_fd) {
+        if (!create_missing || errno != ENOENT) {
+            return {};
+        }
+        if (dir.has_parent_path() && dir.parent_path() != dir) {
+            std::error_code ec;
+            std::filesystem::create_directories(dir.parent_path(), ec);
+            if (ec) {
+                return {};
+            }
+        }
+        if (::mkdir(dir.c_str(), 0700) != 0 && errno != EEXIST) {
+            return {};
+        }
+        dir_fd = open_dir_once();
+        if (!dir_fd) {
+            return {};
+        }
     }
-    return !must_exist && errno == ENOENT;
+
+    struct stat st{};
+    if (::fstat(dir_fd.get(), &st) != 0 ||
+        !S_ISDIR(st.st_mode) ||
+        st.st_uid != self_uid ||
+        (st.st_mode & (S_IWGRP | S_IWOTH)) != 0u) {
+        return {};
+    }
+    return dir_fd;
 }
 
 struct PcbCacheHeaderV2 {
@@ -1354,7 +1430,11 @@ inline uint64_t pcb_base_payload_hash(
 } // namespace detail
 
 inline bool save_pcb_cache(const PcbTextureSet& tex, const std::filesystem::path& path) {
-    if (path.empty() || !path.is_absolute()) {
+    if (path.empty() || !path.is_absolute() || !path.has_parent_path()) {
+        return false;
+    }
+    const std::string filename = path.filename().string();
+    if (!detail::is_safe_cache_filename(filename)) {
         return false;
     }
     const std::size_t expected_bytes = static_cast<std::size_t>(tex.width) * tex.height * 4u;
@@ -1364,10 +1444,8 @@ inline bool save_pcb_cache(const PcbTextureSet& tex, const std::filesystem::path
         return false;
     }
 
-    if (path.has_parent_path() && !detail::verify_safe_cache_parent(path.parent_path(), true)) {
-        return false;
-    }
-    if (!detail::verify_safe_cache_file(path, false)) {
+    detail::UniqueFd dir_fd = detail::open_verified_cache_dir(path.parent_path(), true);
+    if (!dir_fd) {
         return false;
     }
 
@@ -1378,48 +1456,83 @@ inline bool save_pcb_cache(const PcbTextureSet& tex, const std::filesystem::path
         tex.width, tex.height, tex.albedo_ao_rgba, tex.material_normal_rgba);
     hdr.byte_len = static_cast<uint64_t>(expected_bytes);
 
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) {
+    static std::atomic<uint64_t> tmp_seq{0u};
+    std::string tmp_name;
+    detail::UniqueFd tmp_fd;
+    for (int attempt = 0; attempt < 64; ++attempt) {
+        const uint64_t seq = tmp_seq.fetch_add(1u, std::memory_order_relaxed);
+        tmp_name = "." + filename + ".tmp." + std::to_string(static_cast<long long>(::getpid())) + "." + std::to_string(seq);
+        const int fd = ::openat(
+            dir_fd.get(),
+            tmp_name.c_str(),
+            O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+            0600);
+        if (fd >= 0) {
+            tmp_fd.reset(fd);
+            break;
+        }
+        if (errno != EEXIST) {
+            return false;
+        }
+    }
+    if (!tmp_fd) {
         return false;
     }
-    out.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
-    out.write(reinterpret_cast<const char*>(tex.albedo_ao_rgba.data()), static_cast<std::streamsize>(expected_bytes));
-    out.write(reinterpret_cast<const char*>(tex.material_normal_rgba.data()), static_cast<std::streamsize>(expected_bytes));
-    out.flush();
-    if (!out.good()) {
+
+    const bool write_ok =
+        detail::write_all_fd(tmp_fd.get(), &hdr, sizeof(hdr)) &&
+        detail::write_all_fd(tmp_fd.get(), tex.albedo_ao_rgba.data(), expected_bytes) &&
+        detail::write_all_fd(tmp_fd.get(), tex.material_normal_rgba.data(), expected_bytes);
+    const int raw_fd = tmp_fd.release();
+    const bool close_ok = (::close(raw_fd) == 0);
+    if (!write_ok || !close_ok) {
+        (void)::unlinkat(dir_fd.get(), tmp_name.c_str(), 0);
         return false;
     }
-    std::error_code ec;
-    std::filesystem::permissions(
-        path,
-        std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
-        std::filesystem::perm_options::replace,
-        ec);
-    return !ec;
+
+    if (::renameat(dir_fd.get(), tmp_name.c_str(), dir_fd.get(), filename.c_str()) != 0) {
+        (void)::unlinkat(dir_fd.get(), tmp_name.c_str(), 0);
+        return false;
+    }
+    return true;
 }
 
 inline std::optional<PcbTextureSet> load_pcb_cache(const std::filesystem::path& path, uint32_t expected_size) {
-    if (path.empty() || !path.is_absolute()) {
+    if (path.empty() || !path.is_absolute() || !path.has_parent_path()) {
         return std::nullopt;
     }
-    if (path.has_parent_path() && !detail::verify_safe_cache_parent(path.parent_path(), false)) {
+    const std::string filename = path.filename().string();
+    if (!detail::is_safe_cache_filename(filename)) {
         return std::nullopt;
     }
-    if (!detail::verify_safe_cache_file(path, true)) {
+
+    detail::UniqueFd dir_fd = detail::open_verified_cache_dir(path.parent_path(), false);
+    if (!dir_fd) {
+        return std::nullopt;
+    }
+
+    detail::UniqueFd file_fd(::openat(dir_fd.get(), filename.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+    if (!file_fd) {
+        return std::nullopt;
+    }
+    struct stat st{};
+    if (::fstat(file_fd.get(), &st) != 0 ||
+        !S_ISREG(st.st_mode) ||
+        st.st_uid != ::geteuid()) {
         return std::nullopt;
     }
 
     const uint32_t s = detail::normalize_tex_size(expected_size);
-    std::ifstream in(path, std::ios::binary);
-    if (!in.is_open()) {
-        return std::nullopt;
-    }
-    detail::PcbCacheHeaderV2 hdr{};
-    in.read(reinterpret_cast<char*>(&hdr), sizeof(hdr));
-    if (!in.good()) {
-        return std::nullopt;
-    }
     const std::size_t expected_bytes = static_cast<std::size_t>(s) * s * 4u;
+    const std::size_t expected_total = sizeof(detail::PcbCacheHeaderV2) + expected_bytes * 2u;
+    if (st.st_size < 0 || static_cast<std::size_t>(st.st_size) != expected_total) {
+        return std::nullopt;
+    }
+
+    detail::PcbCacheHeaderV2 hdr{};
+    if (!detail::read_exact_fd(file_fd.get(), &hdr, sizeof(hdr))) {
+        return std::nullopt;
+    }
     if (hdr.magic != kPcbCacheMagicV2 ||
         hdr.version != kPcbCacheVersionV2 ||
         hdr.size != s ||
@@ -1433,9 +1546,8 @@ inline std::optional<PcbTextureSet> load_pcb_cache(const std::filesystem::path& 
     tex.height = s;
     tex.albedo_ao_rgba.resize(expected_bytes);
     tex.material_normal_rgba.resize(expected_bytes);
-    in.read(reinterpret_cast<char*>(tex.albedo_ao_rgba.data()), static_cast<std::streamsize>(expected_bytes));
-    in.read(reinterpret_cast<char*>(tex.material_normal_rgba.data()), static_cast<std::streamsize>(expected_bytes));
-    if (!in.good()) {
+    if (!detail::read_exact_fd(file_fd.get(), tex.albedo_ao_rgba.data(), expected_bytes) ||
+        !detail::read_exact_fd(file_fd.get(), tex.material_normal_rgba.data(), expected_bytes)) {
         return std::nullopt;
     }
     if (detail::pcb_base_payload_hash(tex.width, tex.height, tex.albedo_ao_rgba, tex.material_normal_rgba) !=

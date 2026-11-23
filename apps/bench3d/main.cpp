@@ -8,7 +8,7 @@
 #include "bench/pmod_widgets.hpp"
 #include "bench/waveform.hpp"
 #include "bench/workspace.hpp"
-#include "control/client.hpp"
+#include "ipc/transport.hpp"
 #include "trace/analyzer.hpp"
 #include "trace/decoder.hpp"
 #include "ui_widgets.hpp"
@@ -611,6 +611,53 @@ bool write_ppm_from_rgba(
     return write_ppm_fd(fd, w, h, rgba);
 }
 
+class VerifiedControlClient {
+public:
+    explicit VerifiedControlClient(const std::filesystem::path& path)
+        : socket_(ipc::connect(path)) {
+        struct ucred cred{};
+        socklen_t len = sizeof(cred);
+        if (::getsockopt(socket_.value, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 ||
+            len != sizeof(cred) ||
+            cred.uid != ::geteuid()) {
+            throw ipc::Error("untrusted socket peer UID");
+        }
+        ipc::Message hello{};
+        shared_ = ipc::receive_shared(socket_.value, 2, hello);
+    }
+
+    uint64_t generation() const { return shared_.region().header.generation; }
+    int socket_fd() const { return socket_.value; }
+    int event_fd() const { return shared_.notify.value; }
+    ipc::Region& region() { return shared_.region(); }
+
+    bool send(ipc::Message message) {
+        message.generation = generation();
+        return ipc::send(socket_.value, message);
+    }
+
+    std::vector<ipc::Message> receive() {
+        std::vector<ipc::Message> messages;
+        ipc::Message message{};
+        while (ipc::receive(socket_.value, message)) {
+            if (message.generation != generation()) {
+                throw ipc::Error("stale acknowledgement generation");
+            }
+            messages.push_back(message);
+        }
+        return messages;
+    }
+
+    bool snapshot(ipc::Snapshot& out) {
+        ipc::drain(event_fd());
+        return ipc::latest(region(), generation(), out);
+    }
+
+private:
+    ipc::Fd socket_;
+    ipc::Shared shared_;
+};
+
 class Bench3dApp {
 public:
     struct Options {
@@ -709,6 +756,10 @@ public:
         const auto now = monotonic_ns();
         bool changed = false;
 
+        if (!layout_.right_open || active_right_tab_ != 0) {
+            release_ui_held_buttons();
+        }
+
         if (toast_remaining_s_ > 0.0f) {
             toast_remaining_s_ = std::max(0.0f, toast_remaining_s_ - dt_s);
             changed = true;
@@ -740,15 +791,7 @@ public:
                 if (!verify_trusted_socket_path(path, reason)) {
                     throw ipc::Error("untrusted or missing socket: " + reason);
                 }
-                auto c = std::make_unique<control::Client>(path);
-                struct ucred cred{};
-                socklen_t len = sizeof(cred);
-                if (::getsockopt(c->socket(), SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 ||
-                    len != sizeof(cred) ||
-                    cred.uid != ::geteuid()) {
-                    throw ipc::Error("untrusted socket peer UID");
-                }
-                return c;
+                return std::make_unique<VerifiedControlClient>(path);
             });
         }
         if (connecting_.valid() && connecting_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -756,10 +799,12 @@ public:
                 client_ = connecting_.get();
                 reset_session_state();
                 status_message_ = "Connected; awaiting settled worker snapshot";
+                status_is_error_ = false;
                 changed = true;
             } catch (const std::exception& e) {
                 reset_session_state();
                 status_message_ = e.what();
+                status_is_error_ = true;
                 retry_connect_ns_ = now + 500'000'000ULL;
                 changed = true;
             }
@@ -800,6 +845,7 @@ public:
                             action.message.request_id = 0;
                             retry_send_ns_ = now + 10'000'000ULL;
                             status_message_ = "Worker queue full: pending command retained";
+                            status_is_error_ = false;
                         } else if (reply.status) {
                             if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
                                 pending_arm_req_id_.reset();
@@ -807,6 +853,8 @@ public:
                             }
                             ++controls_.rejected;
                             status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
+                            status_is_error_ = true;
+                            show_toast(status_message_, true);
                             controls_.queue.pop_front();
                         } else {
                             const bool trigger_arm =
@@ -820,6 +868,7 @@ public:
                             action.snapshot_serial = reply.value;
                             status_message_ = "Confirmed cmd " + std::to_string(reply.command_id) +
                                               " @ " + std::to_string(reply.time_ps) + " ps";
+                            status_is_error_ = false;
                             if (trigger_arm) {
                                 controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_));
                             }
@@ -861,6 +910,7 @@ public:
                 controls_.lost += controls_.queue.size();
                 reset_session_state();
                 status_message_ = std::string(e.what()) + "; pending actions discarded";
+                status_is_error_ = true;
                 client_.reset();
                 retry_connect_ns_ = now + 100'000'000ULL;
                 changed = true;
@@ -871,10 +921,10 @@ public:
 
     void handle_sdl_event(const SDL_Event& ev) {
         if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+            release_ui_held_buttons();
             keyboard_mask_ = 0u;
             mouse_mask_ = 0u;
             accepted_key_buttons_.fill(false);
-            ui_btn_held_.fill(false);
             controls_.release();
             if (held_3d_button_.has_value()) {
                 press_button(*held_3d_button_, false, false);
@@ -887,6 +937,10 @@ public:
             } else {
                 demo_buttons_ = 0u;
             }
+            return;
+        }
+        if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT) {
+            release_ui_held_buttons();
             return;
         }
         if (ev.type != SDL_EVENT_KEY_DOWN && ev.type != SDL_EVENT_KEY_UP) {
@@ -915,7 +969,10 @@ public:
 
         constexpr std::array<SDL_Keycode, 5> kBtnKeys{SDLK_Q, SDLK_W, SDLK_E, SDLK_R, SDLK_T};
 
-        if (ImGui::GetIO().WantTextInput || palette_open_) {
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool popup_open = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+        const bool item_owns_kb = io.WantTextInput || palette_open_ || popup_open;
+        if (item_owns_kb) {
             if (!down) {
                 for (unsigned n = 0u; n < 5u; ++n) {
                     if (key == kBtnKeys[n] && accepted_key_buttons_[n]) {
@@ -927,6 +984,8 @@ public:
             }
             return;
         }
+
+        const bool nav_focused_item = io.NavVisible || ImGui::IsAnyItemActive() || ImGui::IsAnyItemFocused();
 
         if (down && key == SDLK_F3) {
             show_telemetry_ = !show_telemetry_;
@@ -958,8 +1017,10 @@ public:
             return;
         }
         if (down && key == SDLK_SPACE) {
-            analyzer_paused_ = !analyzer_paused_;
-            external_dirty_ = true;
+            if (!nav_focused_item) {
+                analyzer_paused_ = !analyzer_paused_;
+                external_dirty_ = true;
+            }
             return;
         }
         if (down && ctrl && key == SDLK_R) {
@@ -1068,6 +1129,16 @@ public:
         if (!same_rect(rects.safe_viewport, last_safe_viewport_)) {
             last_safe_viewport_ = rects.safe_viewport;
             external_dirty_ = true;
+        }
+
+        const bool inspector_visible = layout_.right_open && (rects.right_drawer.w > 0.0f) && (active_right_tab_ == 0);
+        const bool any_hold_activator =
+            ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
+            ImGui::IsKeyDown(ImGuiKey_Space) ||
+            ImGui::IsKeyDown(ImGuiKey_Enter) ||
+            ImGui::IsKeyDown(ImGuiKey_KeypadEnter);
+        if (!inspector_visible || !any_hold_activator) {
+            release_ui_held_buttons();
         }
 
         const uint32_t target_fbo_w = static_cast<uint32_t>(std::max(64L, std::lround(rects.viewport.w * px_scale_x)));
@@ -1301,6 +1372,15 @@ private:
         }
     }
 
+    void release_ui_held_buttons() {
+        for (unsigned bit = 0u; bit < ui_btn_held_.size(); ++bit) {
+            if (ui_btn_held_[bit]) {
+                ui_btn_held_[bit] = false;
+                press_button(bit, false, false);
+            }
+        }
+    }
+
     void reset_session_state() noexcept {
         controls_.reset();
         has_snapshot_ = false;
@@ -1315,6 +1395,7 @@ private:
         keyboard_mask_ = 0u;
         mouse_mask_ = 0u;
         accepted_key_buttons_.fill(false);
+        ui_btn_held_.fill(false);
         external_dirty_ = true;
     }
 
@@ -1658,15 +1739,19 @@ private:
         if (show_cmd_field) {
             const ImVec2 fp0(rx, ctrl_y);
             const ImVec2 fp1(rx + cmd_w, ctrl_y + ctrl_h);
-            const bool clicked = ImGui::InvisibleButton("##TopCmdTrigger", ImVec2(cmd_w, ctrl_h));
+            const bool clicked = ImGui::InvisibleButton("##TopCmdTrigger", ImVec2(cmd_w, ctrl_h), ImGuiButtonFlags_EnableNav);
             const bool hovered = ImGui::IsItemHovered();
+            const bool focus_ring = ui::show_keyboard_focus_ring();
             if (hovered) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             }
-            const float ht = ui_ctx_.animate_id(ImGui::GetID("##TopCmdTrigger"), hovered, 0.14f);
+            const float ht = ui_ctx_.animate_id(ImGui::GetID("##TopCmdTrigger"), hovered || focus_ring, 0.14f);
             const ColorRgba fbg = ui::lerp_rgba(t.surface2, t.surface3, ht);
             dl->AddRectFilled(fp0, fp1, ui::to_imu32(fbg), ui_ctx_.px(7.0f));
             dl->AddRect(fp0, fp1, ui::to_imu32(hovered ? t.text_muted : t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+            if (focus_ring) {
+                ui::draw_focus_ring(ui_ctx_, dl, fp0, fp1, ui_ctx_.px(7.0f));
+            }
 
             const float s_icon = ui_ctx_.px(14.0f);
             ui::draw_vector_icon(
@@ -1968,6 +2053,7 @@ private:
             if (io.KeyShift) {
                 const float pan_s = scene_.camera().distance_mm * 0.0014f;
                 scene_.camera().pan(-d.x * pan_s, -d.y * pan_s);
+                external_dirty_ = true;
             } else {
                 scene_.camera().orbit(-d.x * 0.34f, d.y * 0.34f, std::max(dt_s, 1e-3f));
             }
@@ -2004,6 +2090,7 @@ private:
             if (io.KeyShift || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 1.0f)) {
                 const float pan_s = scene_.camera().distance_mm * 0.0014f;
                 scene_.camera().pan(-d.x * pan_s, -d.y * pan_s);
+                external_dirty_ = true;
             } else {
                 scene_.camera().orbit(-d.x * 0.34f, d.y * 0.34f, std::max(dt_s, 1e-3f));
             }
@@ -2017,9 +2104,10 @@ private:
         ImGui::PopStyleVar(2);
     }
 
-    void show_toast(std::string message, float duration_s = 2.5f) {
+    void show_toast(std::string message, bool is_error = false, float duration_s = 2.5f) {
         toast_msg_ = std::move(message);
-        toast_remaining_s_ = duration_s;
+        toast_is_error_ = is_error;
+        toast_remaining_s_ = is_error ? std::max(duration_s, 4.5f) : duration_s;
         external_dirty_ = true;
     }
 
@@ -2028,12 +2116,12 @@ private:
         uint32_t h = 0u;
         std::vector<uint8_t> rgba;
         if (!renderer_.read_rgba_pixels(w, h, rgba) || w == 0u || h == 0u) {
-            show_toast("Screenshot export failed (viewport unavailable)");
+            show_toast("Screenshot export failed (viewport unavailable)", true);
             return;
         }
         const auto dir = ensure_private_screenshot_dir();
         if (!dir.has_value()) {
-            show_toast("Screenshot export failed (private cache directory unavailable)");
+            show_toast("Screenshot export failed (private cache directory unavailable)", true);
             return;
         }
         const std::time_t now_t = std::time(nullptr);
@@ -2046,7 +2134,7 @@ private:
         std::filesystem::path ppm_path;
         std::filesystem::path png_path;
         if (!create_unique_screenshot_ppm(*dir, base_name, w, h, rgba, ppm_path, png_path)) {
-            show_toast("Failed to save screenshot PPM");
+            show_toast("Failed to save screenshot PPM", true);
             return;
         }
 
@@ -2559,7 +2647,8 @@ private:
             const float t_pad_x = ui_ctx_.px(12.0f);
             const float t_icon_sz = ui_ctx_.px(14.0f);
             const float gap = ui_ctx_.px(7.0f);
-            const float tw = t_pad_x * 2.0f + t_icon_sz + gap + msg_sz.x;
+            const float max_tw = std::max(ui_ctx_.px(120.0f), safe_r.w - ui_ctx_.px(28.0f));
+            const float tw = std::min(max_tw, t_pad_x * 2.0f + t_icon_sz + gap + msg_sz.x);
             const float th = msg_sz.y + ui_ctx_.px(14.0f);
             const ImVec2 tp1(safe_r.x + safe_r.w - ui_ctx_.px(14.0f), safe_r.y + safe_r.h - ui_ctx_.px(16.0f));
             const ImVec2 tp0(tp1.x - tw, tp1.y - th);
@@ -2567,18 +2656,28 @@ private:
             ImDrawList* fg = ImGui::GetForegroundDrawList();
             ui::draw_soft_shadow(fg, tp0, tp1, ui_ctx_.px(8.0f), t.shadow_color.with_alpha(t.shadow_color.a * alpha), ui_ctx_.px(10.0f), ui_ctx_.px(2.0f));
             fg->AddRectFilled(tp0, tp1, ui::to_imu32(t.hud_glass.with_alpha(0.96f * alpha)), ui_ctx_.px(8.0f));
-            fg->AddRect(tp0, tp1, ui::to_imu32(t.border, alpha), ui_ctx_.px(8.0f), ImDrawFlags_None, 1.0f);
-            ui::draw_vector_icon(
-                fg,
-                ui::IconId::Check,
-                ImVec2(tp0.x + t_pad_x + t_icon_sz * 0.5f, tp0.y + th * 0.5f),
-                t_icon_sz,
-                ui::to_imu32(t.accent_live, alpha));
+            const ColorRgba border_col = toast_is_error_ ? t.accent_danger : t.border;
+            fg->AddRect(tp0, tp1, ui::to_imu32(border_col, alpha), ui_ctx_.px(8.0f), ImDrawFlags_None, toast_is_error_ ? 1.5f : 1.0f);
+
+            const ImVec2 icon_c(tp0.x + t_pad_x + t_icon_sz * 0.5f, tp0.y + th * 0.5f);
+            if (toast_is_error_) {
+                fg->AddCircleFilled(icon_c, t_icon_sz * 0.52f, ui::to_imu32(t.accent_danger, alpha), 16);
+                const float r = t_icon_sz * 0.28f;
+                const float stroke = std::max(1.5f, ui_ctx_.px(1.6f));
+                const ImU32 bang_col = ui::to_imu32(t.text_on_danger, alpha);
+                fg->AddLine(ImVec2(icon_c.x, icon_c.y - r), ImVec2(icon_c.x, icon_c.y + r * 0.25f), bang_col, stroke);
+                fg->AddCircleFilled(ImVec2(icon_c.x, icon_c.y + r * 0.85f), std::max(1.0f, stroke * 0.62f), bang_col, 10);
+            } else {
+                ui::draw_vector_icon(fg, ui::IconId::Check, icon_c, t_icon_sz, ui::to_imu32(t.accent_live, alpha));
+            }
             ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+            const float text_x = std::round(tp0.x + t_pad_x + t_icon_sz + gap);
+            fg->PushClipRect(ImVec2(text_x, tp0.y), ImVec2(tp1.x - t_pad_x, tp1.y), true);
             fg->AddText(
-                ImVec2(std::round(tp0.x + t_pad_x + t_icon_sz + gap), std::round(tp0.y + (th - msg_sz.y) * 0.5f)),
+                ImVec2(text_x, std::round(tp0.y + (th - msg_sz.y) * 0.5f)),
                 ui::to_imu32(t.text_primary, alpha),
                 toast_msg_.c_str());
+            fg->PopClipRect();
             ImGui::PopFont();
         }
     }
@@ -2774,12 +2873,14 @@ private:
             fit_waveform_requested_ = false;
         }
 
-        // ---- 44 px Logic Analyzer Toolbar (Left: Trigger Group | Right: View Group) ----
+        // ---- 44 px Logic Analyzer Toolbar (Left: Trigger Group | Right: View Group, responsive flow-wrap) ----
         const ImVec2 tb_org = ImGui::GetCursorScreenPos();
-        const float tb_w = std::max(ui_ctx_.px(300.0f), ImGui::GetContentRegionAvail().x);
+        const float tb_w = std::max(ui_ctx_.px(160.0f), ImGui::GetContentRegionAvail().x);
         const float tb_h = ui_ctx_.px(36.0f);
-        const float tb_mid_y = tb_org.y + tb_h * 0.5f;
-        const float ctrl_y = std::round(tb_mid_y - ui_ctx_.px(15.0f)); // 30 px tall controls
+        const float ctrl_h = ui_ctx_.px(30.0f);
+        const float row_step = ui_ctx_.px(36.0f);
+        const float tb_mid_offset = tb_h * 0.5f;
+        const float ctrl_y0 = std::round(tb_org.y + tb_mid_offset - ctrl_h * 0.5f);
 
         const bool is_live = live();
         const bool is_armed = opts_.demo_mode
@@ -2806,115 +2907,185 @@ private:
             }
         }
 
-        float tx = tb_org.x;
-        ImGui::SetCursorScreenPos(ImVec2(tx, std::round(tb_mid_y - ui_ctx_.px(11.0f))));
-        ui::status_chip(ui_ctx_, st_badge, st_dot);
-        tx = ImGui::GetItemRectMax().x + ui_ctx_.px(8.0f);
-
-        // Single | Free-run segmented toggle
         static constexpr std::array<const char*, 2> kCapModeLabels{"Single", "Free-run"};
         static constexpr std::array<const char*, 2> kCapModeTips{
             "Single-shot capture on trigger",
             "Continuous free-run waveform streaming",
         };
-        ImGui::SetCursorScreenPos(ImVec2(tx, ctrl_y));
-        if (const int mclk = ui::segmented_pills(
-                ui_ctx_, "##AnMode", kCapModeLabels.data(), 2, is_freerun ? 1 : 0,
-                30.0f, false, false, kCapModeTips.data());
-            mclk >= 0) {
-            if (opts_.demo_mode) {
-                demo_freerun_ = (mclk == 1);
-                if (demo_freerun_) {
-                    demo_armed_ = false;
-                }
-                external_dirty_ = true;
-            } else if (is_live) {
-                pending_arm_req_id_.reset();
-                pending_arm_retrying_ = false;
-                if (mclk == 1) {
-                    controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, 0xFFFFFFFFFFFFFFFFULL));
-                } else {
-                    controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
-                }
-            }
-        }
-        tx = ImGui::GetItemRectMax().x + ui_ctx_.px(8.0f);
-
-        // Arm / Armed · Disarm primary button
-        ImGui::SetCursorScreenPos(ImVec2(tx, ctrl_y));
         const char* arm_lbl = is_armed ? "Armed \xC2\xB7 Disarm" : "Arm";
         const char* arm_tip = is_armed ? "Disarm active trigger (A)" : "Arm trigger capture (A)";
-        if (ui::pill_button(
-                ui_ctx_,
-                "##AnArm",
-                arm_lbl,
-                is_armed,
-                std::nullopt,
-                !is_armed,
-                !opts_.demo_mode && !is_live,
-                arm_tip,
-                30.0f)) {
-            if (opts_.demo_mode) {
-                demo_armed_ = !demo_armed_;
-                if (demo_armed_) {
-                    demo_freerun_ = false;
-                }
-                external_dirty_ = true;
-            } else if (is_live) {
-                if (is_armed) {
+
+        // Measure trigger-group and view-group controls accurately so narrow drawers never clip
+        ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
+        ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
+        const float chip_w = ui_ctx_.px(18.0f + 6.4f + 6.0f) + ImGui::CalcTextSize(st_badge).x;
+        ImGui::PopFont();
+
+        ImGui::PushFont(f_semi, ui_ctx_.font_px(13));
+        const float mode_w = ui_ctx_.px(6.0f) +
+                             (ImGui::CalcTextSize(kCapModeLabels[0]).x + ui_ctx_.px(24.0f)) +
+                             (ImGui::CalcTextSize(kCapModeLabels[1]).x + ui_ctx_.px(24.0f));
+        const float arm_w = ui_ctx_.px(24.0f) + ImGui::CalcTextSize(arm_lbl).x;
+        ImGui::PopFont();
+
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+        const ImVec2 on_sz = ImGui::CalcTextSize("on");
+        const float pause_w = ui_ctx_.px(24.0f + 14.0f + 6.0f) + ImGui::CalcTextSize("Pause").x;
+        const float fit_w = ui_ctx_.px(24.0f) + ImGui::CalcTextSize("Fit").x;
+        const float clear_w = ui_ctx_.px(24.0f + 14.0f + 6.0f) + ImGui::CalcTextSize("Clear").x;
+        ImGui::PopFont();
+
+        const bool compact_combos = (tb_w < ui_ctx_.px(980.0f));
+        const float combo_gap = ui_ctx_.px(7.0f);
+        float sig_combo_w = ui_ctx_.px(compact_combos ? 132.0f : 180.0f);
+        float edge_combo_w = ui_ctx_.px(compact_combos ? 100.0f : 130.0f);
+        const float on_block_w = combo_gap + on_sz.x + combo_gap;
+        if (sig_combo_w + on_block_w + edge_combo_w > tb_w) {
+            const float budget = std::max(ui_ctx_.px(128.0f), tb_w - on_block_w);
+            sig_combo_w = std::max(ui_ctx_.px(64.0f), std::floor(budget * 0.56f));
+            edge_combo_w = std::max(ui_ctx_.px(64.0f), budget - sig_combo_w);
+        }
+        const float trig_pair_w = sig_combo_w + on_block_w + edge_combo_w;
+
+        const float l_gap = ui_ctx_.px(8.0f);
+        const float r_gap = ui_ctx_.px(6.0f);
+        const float zoom_btn_w = ui_ctx_.px(32.0f);
+        const float zoom_mid_w = ui_ctx_.px(compact_combos ? 46.0f : 52.0f);
+        const float zoom_grp_w = zoom_btn_w * 2.0f + zoom_mid_w;
+
+        const float left_single_w = chip_w + l_gap + mode_w + l_gap + arm_w + l_gap + trig_pair_w;
+        const float right_single_w = pause_w + r_gap + zoom_grp_w + r_gap + fit_w + r_gap + clear_w;
+        const bool single_row = (left_single_w + ui_ctx_.px(10.0f) + right_single_w <= tb_w + 0.5f);
+
+        float fx = tb_org.x;
+        float fy = ctrl_y0;
+        int row_count = 1;
+        auto flow_next = [&](float item_w, float item_gap) -> ImVec2 {
+            if (!single_row && fx > tb_org.x + 0.5f && (fx + item_w) > (tb_org.x + tb_w + 0.5f)) {
+                fx = tb_org.x;
+                fy += row_step;
+                ++row_count;
+            }
+            const ImVec2 pos(fx, fy);
+            fx += item_w + item_gap;
+            return pos;
+        };
+
+        // 1. Status chip
+        {
+            const ImVec2 pos = flow_next(chip_w, l_gap);
+            ImGui::SetCursorScreenPos(ImVec2(pos.x, std::round(pos.y + (ctrl_h - ui_ctx_.px(22.0f)) * 0.5f)));
+            ui::status_chip(ui_ctx_, st_badge, st_dot);
+        }
+
+        // 2. Single | Free-run segmented toggle
+        {
+            const ImVec2 pos = flow_next(mode_w, l_gap);
+            ImGui::SetCursorScreenPos(pos);
+            if (const int mclk = ui::segmented_pills(
+                    ui_ctx_, "##AnMode", kCapModeLabels.data(), 2, is_freerun ? 1 : 0,
+                    30.0f, false, false, kCapModeTips.data());
+                mclk >= 0) {
+                if (opts_.demo_mode) {
+                    demo_freerun_ = (mclk == 1);
+                    if (demo_freerun_) {
+                        demo_armed_ = false;
+                    }
+                    external_dirty_ = true;
+                } else if (is_live) {
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
-                    controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
-                } else {
-                    TriggerConfig cfg{};
-                    cfg.kind = static_cast<TriggerKind>(selected_kind_);
-                    cfg.net_id = static_cast<uint32_t>(selected_net_);
-                    cfg.mask = 1;
-                    cfg.expected = 1;
-                    cfg.channel_mask = 0xFFFFFFFFFFFFFFFFULL;
-                    cfg.post_trigger_limit = 4096;
-                    cfg.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
-                    Message msg{};
-                    pack_analyzer_configure(msg, cfg);
-                    msg.request_id = next_req_id_++;
-                    if (controls_.command(msg)) {
-                        pending_arm_req_id_ = msg.request_id;
-                        pending_arm_channel_mask_ = cfg.channel_mask;
-                        pending_arm_retrying_ = false;
+                    if (mclk == 1) {
+                        controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_));
+                    } else {
+                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
                     }
                 }
             }
         }
-        tx = ImGui::GetItemRectMax().x + ui_ctx_.px(8.0f);
 
-        // Signal combo (180 px) + "on" + Edge combo (130 px)
-        const bool compact_combos = (tb_w < ui_ctx_.px(980.0f));
-        const float sig_combo_w = ui_ctx_.px(compact_combos ? 136.0f : 180.0f);
-        const float edge_combo_w = ui_ctx_.px(compact_combos ? 104.0f : 130.0f);
+        // 3. Arm / Armed · Disarm primary button
+        {
+            const ImVec2 pos = flow_next(arm_w, l_gap);
+            ImGui::SetCursorScreenPos(pos);
+            if (ui::pill_button(
+                    ui_ctx_,
+                    "##AnArm",
+                    arm_lbl,
+                    is_armed,
+                    std::nullopt,
+                    !is_armed,
+                    !opts_.demo_mode && !is_live,
+                    arm_tip,
+                    30.0f)) {
+                if (opts_.demo_mode) {
+                    demo_armed_ = !demo_armed_;
+                    if (demo_armed_) {
+                        demo_freerun_ = false;
+                    }
+                    external_dirty_ = true;
+                } else if (is_live) {
+                    if (is_armed) {
+                        pending_arm_req_id_.reset();
+                        pending_arm_retrying_ = false;
+                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+                    } else {
+                        TriggerConfig cfg{};
+                        cfg.kind = static_cast<TriggerKind>(selected_kind_);
+                        cfg.net_id = static_cast<uint32_t>(selected_net_);
+                        if (workspace_cfg_.trigger.mask != 0ULL) {
+                            cfg.mask = workspace_cfg_.trigger.mask;
+                            cfg.expected = workspace_cfg_.trigger.expected;
+                        } else {
+                            cfg.mask = 1ULL;
+                            cfg.expected = 1ULL;
+                        }
+                        cfg.qual_enabled = workspace_cfg_.trigger.qual_enabled;
+                        cfg.qual_net_id = workspace_cfg_.trigger.qual_net_id;
+                        cfg.qual_mask = workspace_cfg_.trigger.qual_mask;
+                        cfg.qual_expected = workspace_cfg_.trigger.qual_expected;
+                        cfg.channel_mask = analyzer_channel_mask_;
+                        cfg.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
+                        cfg.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
+                        Message msg{};
+                        pack_analyzer_configure(msg, cfg);
+                        msg.request_id = next_req_id_++;
+                        if (controls_.command(msg)) {
+                            pending_arm_req_id_ = msg.request_id;
+                            pending_arm_channel_mask_ = cfg.channel_mask;
+                            pending_arm_retrying_ = false;
+                        }
+                    }
+                }
+            }
+        }
 
-        ImGui::SetCursorScreenPos(ImVec2(tx, ctrl_y));
-        ui::studio_combo(
-            ui_ctx_, "##TrigNet", selected_net_, kCanonicalNetItems, IM_ARRAYSIZE(kCanonicalNetItems),
-            sig_combo_w, "Trigger source signal net");
-        tx = ImGui::GetItemRectMax().x + ui_ctx_.px(7.0f);
+        // 4. Signal combo + "on" + Edge combo (cohesive condition group, reflows cleanly when narrow)
+        {
+            const ImVec2 pos = flow_next(trig_pair_w, l_gap);
+            float cx = pos.x;
+            ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
+            ui::studio_combo(
+                ui_ctx_, "##TrigNet", selected_net_, kCanonicalNetItems, IM_ARRAYSIZE(kCanonicalNetItems),
+                sig_combo_w, "Trigger source signal net");
+            cx += sig_combo_w + combo_gap;
 
-        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-        const ImVec2 on_sz = ImGui::CalcTextSize("on");
-        win_dl->AddText(
-            ImVec2(std::round(tx), std::round(tb_mid_y - on_sz.y * 0.5f)),
-            ui::to_imu32(t.text_muted),
-            "on");
-        ImGui::PopFont();
-        tx += on_sz.x + ui_ctx_.px(7.0f);
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+            win_dl->AddText(
+                ImVec2(std::round(cx), std::round(pos.y + (ctrl_h - on_sz.y) * 0.5f)),
+                ui::to_imu32(t.text_muted),
+                "on");
+            ImGui::PopFont();
+            cx += on_sz.x + combo_gap;
 
-        static constexpr const char* kKindItems[] = {
-            "none", "rising_edge", "falling_edge", "any_edge", "value_eq", "has_x", "has_z"
-        };
-        ImGui::SetCursorScreenPos(ImVec2(tx, ctrl_y));
-        ui::studio_combo(
-            ui_ctx_, "##TrigKind", selected_kind_, kKindItems, IM_ARRAYSIZE(kKindItems),
-            edge_combo_w, "Trigger edge or bus condition");
-        const float left_tb_end = ImGui::GetItemRectMax().x + ui_ctx_.px(10.0f);
+            static constexpr const char* kKindItems[] = {
+                "none", "rising_edge", "falling_edge", "any_edge", "value_eq", "has_x", "has_z"
+            };
+            ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
+            ui::studio_combo(
+                ui_ctx_, "##TrigKind", selected_kind_, kKindItems, IM_ARRAYSIZE(kKindItems),
+                edge_combo_w, "Trigger edge or bus condition");
+        }
 
         // ---- Right View Group: Pause | - 100% + | Fit | Clear ----
         uint64_t span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 100'000ULL;
@@ -2924,59 +3095,58 @@ private:
         char zoom_buf[16];
         std::snprintf(zoom_buf, sizeof(zoom_buf), "%d%%", zoom_pct);
 
-        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-        const float pause_w = ui_ctx_.px(24.0f + 14.0f + 6.0f) + ImGui::CalcTextSize("Pause").x;
-        const float fit_w = ui_ctx_.px(24.0f) + ImGui::CalcTextSize("Fit").x;
-        const float clear_w = ui_ctx_.px(24.0f + 14.0f + 6.0f) + ImGui::CalcTextSize("Clear").x;
-        ImGui::PopFont();
-        const float zoom_btn_w = ui_ctx_.px(32.0f);
-        const float zoom_mid_w = ui_ctx_.px(52.0f);
-        const float zoom_grp_w = zoom_btn_w * 2.0f + zoom_mid_w;
-        const float r_gap = ui_ctx_.px(6.0f);
-        const float right_tb_w = pause_w + r_gap + zoom_grp_w + r_gap + fit_w + r_gap + clear_w;
-
-        const bool wrap_toolbar = (left_tb_end + right_tb_w > tb_org.x + tb_w);
-        float rx = wrap_toolbar ? tb_org.x : (tb_org.x + tb_w - right_tb_w);
-        const float r_ctrl_y = wrap_toolbar ? (ctrl_y + ui_ctx_.px(36.0f)) : ctrl_y;
-
-        ImGui::SetCursorScreenPos(ImVec2(rx, r_ctrl_y));
-        if (ui::pill_button(
-                ui_ctx_,
-                "##AnPauseCap",
-                "Pause",
-                analyzer_paused_,
-                ui::IconId::Pause,
-                false,
-                false,
-                "Freeze waveform capture (Space)",
-                30.0f)) {
-            analyzer_paused_ = !analyzer_paused_;
-            external_dirty_ = true;
+        if (single_row) {
+            fx = tb_org.x + tb_w - right_single_w;
+        } else if (fx > tb_org.x + 0.5f && (fx + right_single_w) > (tb_org.x + tb_w + 0.5f)) {
+            fx = tb_org.x;
+            fy += row_step;
+            ++row_count;
         }
-        rx = ImGui::GetItemRectMax().x + r_gap;
+
+        {
+            const ImVec2 pos = flow_next(pause_w, r_gap);
+            ImGui::SetCursorScreenPos(pos);
+            if (ui::pill_button(
+                    ui_ctx_,
+                    "##AnPauseCap",
+                    "Pause",
+                    analyzer_paused_,
+                    ui::IconId::Pause,
+                    false,
+                    false,
+                    "Freeze waveform capture (Space)",
+                    30.0f)) {
+                analyzer_paused_ = !analyzer_paused_;
+                external_dirty_ = true;
+            }
+        }
 
         // Unified Zoom Segmented Group: −  100%  +
         {
-            const ImVec2 zp0(rx, r_ctrl_y);
-            const ImVec2 zp1(rx + zoom_grp_w, r_ctrl_y + ui_ctx_.px(30.0f));
+            const ImVec2 zp0 = flow_next(zoom_grp_w, r_gap);
+            const ImVec2 zp1(zp0.x + zoom_grp_w, zp0.y + ctrl_h);
             const float zr = ui_ctx_.px(7.0f);
             win_dl->AddRectFilled(zp0, zp1, ui::to_imu32(t.surface3), zr);
             win_dl->AddRect(zp0, zp1, ui::to_imu32(t.border), zr, ImDrawFlags_None, 1.0f);
 
             // Minus button (min width 32 px)
             ImGui::SetCursorScreenPos(zp0);
-            const bool zout_clk = ImGui::InvisibleButton("##AnZoomOut", ImVec2(zoom_btn_w, ui_ctx_.px(30.0f)));
+            const bool zout_clk = ImGui::InvisibleButton("##AnZoomOut", ImVec2(zoom_btn_w, ctrl_h), ImGuiButtonFlags_EnableNav);
             const bool zout_hov = ImGui::IsItemHovered();
+            const bool zout_focus = ui::show_keyboard_focus_ring();
             if (zout_hov) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 win_dl->AddRectFilled(zp0, ImVec2(zp0.x + zoom_btn_w, zp1.y), ui::to_imu32(t.surface_hover), zr, ImDrawFlags_RoundCornersLeft);
                 ui::studio_tooltip(ui_ctx_, "Zoom out (-)");
             }
+            if (zout_focus) {
+                ui::draw_focus_ring(ui_ctx_, win_dl, zp0, ImVec2(zp0.x + zoom_btn_w, zp1.y), zr);
+            }
             ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(13));
             const char* minus_glyph = "\xE2\x88\x92";
             const ImVec2 msz = ImGui::CalcTextSize(minus_glyph);
             win_dl->AddText(
-                ImVec2(std::round(zp0.x + (zoom_btn_w - msz.x) * 0.5f), std::round(zp0.y + (ui_ctx_.px(30.0f) - msz.y) * 0.5f)),
+                ImVec2(std::round(zp0.x + (zoom_btn_w - msz.x) * 0.5f), std::round(zp0.y + (ctrl_h - msz.y) * 0.5f)),
                 ui::to_imu32(t.text_primary),
                 minus_glyph);
             ImGui::PopFont();
@@ -2993,7 +3163,7 @@ private:
             ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
             const ImVec2 pct_sz = ImGui::CalcTextSize(zoom_buf);
             win_dl->AddText(
-                ImVec2(std::round(zp0.x + zoom_btn_w + (zoom_mid_w - pct_sz.x) * 0.5f), std::round(zp0.y + (ui_ctx_.px(30.0f) - pct_sz.y) * 0.5f)),
+                ImVec2(std::round(zp0.x + zoom_btn_w + (zoom_mid_w - pct_sz.x) * 0.5f), std::round(zp0.y + (ctrl_h - pct_sz.y) * 0.5f)),
                 ui::to_imu32(t.text_secondary),
                 zoom_buf);
             ImGui::PopFont();
@@ -3001,17 +3171,21 @@ private:
             // Plus button (min width 32 px)
             const ImVec2 pp0(zp1.x - zoom_btn_w, zp0.y);
             ImGui::SetCursorScreenPos(pp0);
-            const bool zin_clk = ImGui::InvisibleButton("##AnZoomIn", ImVec2(zoom_btn_w, ui_ctx_.px(30.0f)));
+            const bool zin_clk = ImGui::InvisibleButton("##AnZoomIn", ImVec2(zoom_btn_w, ctrl_h), ImGuiButtonFlags_EnableNav);
             const bool zin_hov = ImGui::IsItemHovered();
+            const bool zin_focus = ui::show_keyboard_focus_ring();
             if (zin_hov) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 win_dl->AddRectFilled(pp0, zp1, ui::to_imu32(t.surface_hover), zr, ImDrawFlags_RoundCornersRight);
                 ui::studio_tooltip(ui_ctx_, "Zoom in (+)");
             }
+            if (zin_focus) {
+                ui::draw_focus_ring(ui_ctx_, win_dl, pp0, zp1, zr);
+            }
             ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(13));
             const ImVec2 psz = ImGui::CalcTextSize("+");
             win_dl->AddText(
-                ImVec2(std::round(pp0.x + (zoom_btn_w - psz.x) * 0.5f), std::round(pp0.y + (ui_ctx_.px(30.0f) - psz.y) * 0.5f)),
+                ImVec2(std::round(pp0.x + (zoom_btn_w - psz.x) * 0.5f), std::round(pp0.y + (ctrl_h - psz.y) * 0.5f)),
                 ui::to_imu32(t.text_primary),
                 "+");
             ImGui::PopFont();
@@ -3020,43 +3194,47 @@ private:
                 const uint64_t next_start = (mid > next_span / 2ULL) ? (mid - next_span / 2ULL) : 0ULL;
                 apply_view_range(next_start, next_span);
             }
-            rx = zp1.x + r_gap;
         }
 
-        ImGui::SetCursorScreenPos(ImVec2(rx, r_ctrl_y));
-        if (ui::pill_button(ui_ctx_, "##AnFit", "Fit", false, std::nullopt, false, false, "Fit waveform to window (F)", 30.0f)) {
-            fit_waveform();
-        }
-        rx = ImGui::GetItemRectMax().x + r_gap;
-
-        ImGui::SetCursorScreenPos(ImVec2(rx, r_ctrl_y));
-        if (ui::pill_button(
-                ui_ctx_,
-                "##AnClear",
-                "Clear",
-                false,
-                ui::IconId::Clear,
-                false,
-                !opts_.demo_mode && !is_live,
-                "Clear captured events",
-                30.0f,
-                0.0f,
-                false,
-                true)) {
-            frozen_trigger_ps_.reset();
-            if (opts_.demo_mode) {
-                demo_events_.clear();
-                demo_armed_ = false;
-                external_dirty_ = true;
-            } else if (is_live) {
-                pending_arm_req_id_.reset();
-                pending_arm_retrying_ = false;
-                controls_.command(pack_analyzer_control(AnalyzerSubop::clear));
+        {
+            const ImVec2 pos = flow_next(fit_w, r_gap);
+            ImGui::SetCursorScreenPos(pos);
+            if (ui::pill_button(ui_ctx_, "##AnFit", "Fit", false, std::nullopt, false, false, "Fit waveform to window (F)", 30.0f)) {
+                fit_waveform();
             }
         }
 
-        // Advance cursor below the toolbar row (44 px single row, or 80 px when wrapped on narrow windows)
-        ImGui::SetCursorScreenPos(ImVec2(tb_org.x, tb_org.y + ui_ctx_.px(wrap_toolbar ? 80.0f : 44.0f)));
+        {
+            const ImVec2 pos = flow_next(clear_w, 0.0f);
+            ImGui::SetCursorScreenPos(pos);
+            if (ui::pill_button(
+                    ui_ctx_,
+                    "##AnClear",
+                    "Clear",
+                    false,
+                    ui::IconId::Clear,
+                    false,
+                    !opts_.demo_mode && !is_live,
+                    "Clear captured events",
+                    30.0f,
+                    0.0f,
+                    false,
+                    true)) {
+                frozen_trigger_ps_.reset();
+                if (opts_.demo_mode) {
+                    demo_events_.clear();
+                    demo_armed_ = false;
+                    external_dirty_ = true;
+                } else if (is_live) {
+                    pending_arm_req_id_.reset();
+                    pending_arm_retrying_ = false;
+                    controls_.command(pack_analyzer_control(AnalyzerSubop::clear));
+                }
+            }
+        }
+
+        // Advance cursor below the toolbar rows (44 px single row, +36 px per wrapped row)
+        ImGui::SetCursorScreenPos(ImVec2(tb_org.x, tb_org.y + ui_ctx_.px(44.0f) + static_cast<float>(row_count - 1) * row_step));
 
         // ---- Waveform Canvas (Sticky 24 px Time Ruler + Compact 23/26 px 8-Lane Fit) ----
         struct ChannelInfo {
@@ -3700,25 +3878,36 @@ private:
         }
         ui::end_studio_card(ui_ctx_);
 
-        // ---- 2. BOARD I/O Card (Unified 8-Column Grid: LD7..LD0 directly above SW7..SW0 + Pin Badges) ----
+        // ---- 2. BOARD I/O Card (Responsive 8x1 or 4x2 Grid: LD7..LD0 directly above SW7..SW0 + Pin Badges) ----
         ui::section_label(ui_ctx_, "BOARD I/O");
         ui::begin_studio_card(ui_ctx_, "##CardBoardIo", 10.0f);
         static constexpr std::array<const char*, 8> kSwPins{"F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"};
         static constexpr std::array<const char*, 8> kLdPins{"T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"};
         const bool led_fault = (sin.fault_mask_64 & (1ULL << 18u)) != 0u;
-        const float grid_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
-        const float col_w = std::max(ui_ctx_.px(31.0f), grid_w / 8.0f);
+        const float grid_w = std::max(ui_ctx_.px(120.0f), ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f);
+        const float col_min_w = ui_ctx_.px(31.0f);
+        const bool two_rows = (grid_w < 8.0f * col_min_w);
+        const int cols_per_row = two_rows ? 4 : 8;
+        const float col_w = grid_w / static_cast<float>(cols_per_row);
         const ImVec2 io_org = ImGui::GetCursorScreenPos();
-        const float y_led = io_org.y;
-        const float y_sw = y_led + ui_ctx_.px(42.0f);
-        const float y_sw_lbl = y_sw + ui_ctx_.px(38.0f);
-        const float y_pin = y_sw_lbl + ui_ctx_.px(17.0f);
-        const float total_io_h = (y_pin - io_org.y) + ui_ctx_.px(19.0f);
+        const float row_h = ui_ctx_.px(116.0f);
+        const float row_gap = ui_ctx_.px(10.0f);
+        const float total_io_h = two_rows ? (row_h * 2.0f + row_gap) : row_h;
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (two_rows) {
+            const float div_y = std::round(io_org.y + row_h + row_gap * 0.5f);
+            dl->AddLine(ImVec2(io_org.x, div_y), ImVec2(io_org.x + grid_w, div_y), ui::to_imu32(t.border, 0.75f), 1.0f);
+        }
         for (int idx = 0; idx < 8; ++idx) {
-            const int b = 7 - idx; // Left-to-right 7..0 matching physical ZedBoard
-            const float cx = io_org.x + static_cast<float>(idx) * col_w;
+            const int b = 7 - idx; // Left-to-right 7..0 matching physical ZedBoard (row 1: 7..4, row 2: 3..0)
+            const int row = idx / cols_per_row;
+            const int col = idx % cols_per_row;
+            const float cx = io_org.x + static_cast<float>(col) * col_w;
+            const float y_led = io_org.y + static_cast<float>(row) * (row_h + row_gap);
+            const float y_sw = y_led + ui_ctx_.px(42.0f);
+            const float y_sw_lbl = y_sw + ui_ctx_.px(38.0f);
+            const float y_pin = y_sw_lbl + ui_ctx_.px(17.0f);
             const bool is_x = ((sin.leds_x >> b) & 1u) != 0u;
             const bool is_z = ((sin.leds_z >> b) & 1u) != 0u;
             const bool ld_on = ((sin.leds_val >> b) & 1u) != 0u;
@@ -3932,6 +4121,35 @@ private:
             std::snprintf(tier_buf, sizeof(tier_buf), "SW FXAA \xC2\xB7 %.0f fps", fps);
         }
         draw_metric_row("Render Tier", tier_buf);
+
+        if ((!opts_.demo_mode || status_is_error_) && !status_message_.empty()) {
+            ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+            const ImVec2 sp = ImGui::GetCursorScreenPos();
+            dl->AddLine(sp, ImVec2(sp.x + tel_w, sp.y), ui::to_imu32(t.border, 0.75f), 1.0f);
+            ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+
+            ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
+            ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
+            ImGui::TextColored(
+                ui::to_imvec4(status_is_error_ ? t.accent_danger : t.text_muted),
+                "%s",
+                status_is_error_ ? "WORKER DIAGNOSTIC" : "WORKER STATUS");
+            ImGui::PopFont();
+            if (status_is_error_) {
+                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+                if (ui::pill_button(ui_ctx_, "##ClrWorkerDiag", "Dismiss", false, std::nullopt, false, false, "Clear diagnostic message", 22.0f, 0.0f, false, true)) {
+                    status_message_.clear();
+                    status_is_error_ = false;
+                }
+            }
+            if (!status_message_.empty()) {
+                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(status_is_error_ ? t.text_primary : t.text_secondary));
+                ImGui::TextWrapped("%s", status_message_.c_str());
+                ImGui::PopStyleColor();
+                ImGui::PopFont();
+            }
+        }
 
         ui::end_studio_card(ui_ctx_);
     }
@@ -4214,11 +4432,24 @@ private:
                     }
                 }
                 cfg.trigger = analyzer_status_.active_config;
-                cfg.channel_mask = analyzer_status_.active_config.channel_mask;
+                cfg.channel_mask = (analyzer_status_.active_config.channel_mask != 0ULL)
+                    ? analyzer_status_.active_config.channel_mask
+                    : analyzer_channel_mask_;
                 cfg.analyzer_freerun = (analyzer_status_.state == AnalyzerState::freerun);
                 cfg.analyzer_armed =
                     (analyzer_status_.state == AnalyzerState::armed ||
                      analyzer_status_.state == AnalyzerState::triggered);
+            } else {
+                cfg.trigger.kind = static_cast<TriggerKind>(std::clamp(selected_kind_, 0, 6));
+                cfg.trigger.net_id = static_cast<uint32_t>(std::clamp(selected_net_, 0, static_cast<int>(IM_ARRAYSIZE(kCanonicalNetItems)) - 1));
+                cfg.trigger.mask = workspace_cfg_.trigger.mask ? workspace_cfg_.trigger.mask : 1ULL;
+                cfg.trigger.expected = workspace_cfg_.trigger.mask ? workspace_cfg_.trigger.expected : 1ULL;
+                cfg.trigger.channel_mask = analyzer_channel_mask_;
+                cfg.trigger.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
+                cfg.trigger.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
+                cfg.channel_mask = analyzer_channel_mask_;
+                cfg.analyzer_freerun = demo_freerun_;
+                cfg.analyzer_armed = demo_armed_;
             }
             std::string err;
             if (bench::save_workspace_file(workspace_path_buf_, cfg, err)) {
@@ -4232,15 +4463,57 @@ private:
             bench::WorkspaceConfig cfg{};
             std::string err;
             if (bench::load_workspace_file(workspace_path_buf_, cfg, err)) {
+                selected_net_ = std::clamp(
+                    static_cast<int>(cfg.trigger.net_id),
+                    0,
+                    static_cast<int>(IM_ARRAYSIZE(kCanonicalNetItems)) - 1);
+                selected_kind_ = std::clamp(static_cast<int>(cfg.trigger.kind), 0, 6);
+                pause_on_trigger_ = (cfg.trigger.pause_on_trigger != 0u);
+                const uint64_t loaded_ch_mask =
+                    (cfg.channel_mask != 0ULL)
+                        ? cfg.channel_mask
+                        : ((cfg.trigger.channel_mask != 0ULL) ? cfg.trigger.channel_mask : 0xFFFFFFFFFFFFFFFFULL);
+                analyzer_channel_mask_ = loaded_ch_mask;
+
                 if (opts_.demo_mode) {
                     demo_switches_ = cfg.switches;
                     demo_buttons_ = cfg.buttons;
+                    demo_freerun_ = cfg.analyzer_freerun;
+                    demo_armed_ = cfg.analyzer_armed && !cfg.analyzer_freerun;
                     external_dirty_ = true;
                 } else if (live()) {
+                    pending_arm_req_id_.reset();
+                    pending_arm_retrying_ = false;
                     controls_.inputs(cfg.switches, cfg.buttons);
                     controls_.command(pack_fault_clear(0xFFFFFFFFu));
                     for (const auto& f : cfg.faults) {
                         controls_.command(pack_fault_inject({f.net_id, f.kind, f.bit_mask}));
+                    }
+
+                    TriggerConfig trig_cfg = cfg.trigger;
+                    trig_cfg.net_id = static_cast<uint32_t>(selected_net_);
+                    trig_cfg.kind = static_cast<TriggerKind>(selected_kind_);
+                    trig_cfg.channel_mask = loaded_ch_mask;
+                    trig_cfg.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
+                    if (trig_cfg.post_trigger_limit == 0u) {
+                        trig_cfg.post_trigger_limit = 4096u;
+                    }
+                    Message trig_msg{};
+                    pack_analyzer_configure(trig_msg, trig_cfg);
+
+                    if (cfg.analyzer_freerun) {
+                        controls_.command(trig_msg);
+                        controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask));
+                    } else if (cfg.analyzer_armed) {
+                        trig_msg.request_id = next_req_id_++;
+                        if (controls_.command(trig_msg)) {
+                            pending_arm_req_id_ = trig_msg.request_id;
+                            pending_arm_channel_mask_ = loaded_ch_mask;
+                            pending_arm_retrying_ = false;
+                        }
+                    } else {
+                        controls_.command(trig_msg);
+                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
                     }
                 }
                 constexpr uint64_t kMaxSpan = 100'000'000'000'000ULL;
@@ -4565,8 +4838,8 @@ private:
     float last_dpi_scale_{1.0f};
     Rect last_safe_viewport_{};
 
-    std::unique_ptr<control::Client> client_{};
-    std::future<std::unique_ptr<control::Client>> connecting_{};
+    std::unique_ptr<VerifiedControlClient> client_{};
+    std::future<std::unique_ptr<VerifiedControlClient>> connecting_{};
     bench::Controls controls_{};
     Snapshot snapshot_{};
     bool has_snapshot_{false};
@@ -4575,6 +4848,7 @@ private:
     uint64_t next_req_id_{1u};
     double throughput_{0.0};
     std::string status_message_{"Disconnected"};
+    bool status_is_error_{false};
 
     uint32_t keyboard_mask_{0u};
     uint32_t mouse_mask_{0u};
@@ -4603,6 +4877,7 @@ private:
     std::optional<std::pair<uint64_t, uint64_t>> pending_view_range_{};
     int selected_net_{16};
     int selected_kind_{1};
+    uint64_t analyzer_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
     bool pause_on_trigger_{false};
     bool analyzer_paused_{false};
     bool fit_waveform_requested_{false};
@@ -4629,6 +4904,7 @@ private:
     char palette_query_[128]{};
     int palette_sel_{0};
     std::string toast_msg_{};
+    bool toast_is_error_{false};
     float toast_remaining_s_{0.0f};
     std::atomic<bool> export_cancel_{false};
     std::future<std::optional<std::string>> png_export_future_{};
@@ -4806,7 +5082,9 @@ int main(int argc, char** argv) {
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         cleanup.imgui_ctx = true;
-        ImGui::GetIO().IniFilename = nullptr;
+        ImGuiIO& imgui_io = ImGui::GetIO();
+        imgui_io.IniFilename = nullptr;
+        imgui_io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         const StudioFonts fonts = load_studio_fonts(dpi_scale, opts.builtin_font);
         ui::apply_studio_theme(theme_tokens(opts.initial_theme), dpi_scale);
 

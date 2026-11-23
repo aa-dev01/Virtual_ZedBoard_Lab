@@ -503,6 +503,31 @@ inline void status_chip(
     ImGui::PopFont();
 }
 
+inline bool show_keyboard_focus_ring() noexcept {
+    return ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
+}
+
+inline void draw_focus_ring(
+    StudioUiContext& ctx,
+    ImDrawList* dl,
+    ImVec2 p0,
+    ImVec2 p1,
+    float rounding) {
+    if (dl == nullptr) {
+        return;
+    }
+    const ThemeTokens& t = *ctx.theme;
+    const float outset = ctx.px(1.5f);
+    const float stroke = std::max(1.5f, ctx.px(1.5f));
+    dl->AddRect(
+        ImVec2(p0.x - outset, p0.y - outset),
+        ImVec2(p1.x + outset, p1.y + outset),
+        to_imu32(t.accent_primary, 0.92f),
+        rounding + outset,
+        ImDrawFlags_None,
+        stroke);
+}
+
 inline bool icon_button(
     StudioUiContext& ctx,
     const char* id_str,
@@ -516,18 +541,19 @@ inline bool icon_button(
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 p1(p0.x + sz, p0.y + sz);
 
-    const bool clicked = !disabled && ImGui::InvisibleButton(id_str, ImVec2(sz, sz));
+    const bool clicked = !disabled && ImGui::InvisibleButton(id_str, ImVec2(sz, sz), ImGuiButtonFlags_EnableNav);
     if (disabled) {
         ImGui::Dummy(ImVec2(sz, sz));
     }
     const ImGuiID id = ImGui::GetID(id_str);
     const bool hovered = !disabled && ImGui::IsItemHovered();
     const bool held = !disabled && ImGui::IsItemActive();
+    const bool focus_ring = !disabled && show_keyboard_focus_ring();
     if (hovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
 
-    const float hover_t = ctx.animate_id(id, hovered || held, 0.14f);
+    const float hover_t = ctx.animate_id(id, hovered || held || focus_ring, 0.14f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float radius = ctx.px(7.0f);
 
@@ -536,6 +562,9 @@ inline bool icon_button(
         dl->AddRect(p0, p1, to_imu32(t.accent_primary, 0.45f), radius, ImDrawFlags_None, 1.0f);
     } else if (hover_t > 0.01f) {
         dl->AddRectFilled(p0, p1, to_imu32(t.surface3, hover_t), radius);
+    }
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, p0, p1, radius);
     }
 
     const ColorRgba base_fg = disabled
@@ -580,18 +609,19 @@ inline bool pill_button(
     const ImVec2 p1(p0.x + w, p0.y + h);
     bool clicked = false;
     if (!disabled) {
-        clicked = ImGui::InvisibleButton(id_str, ImVec2(w, h));
+        clicked = ImGui::InvisibleButton(id_str, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
     } else {
         ImGui::Dummy(ImVec2(w, h));
     }
     const ImGuiID id = ImGui::GetID(id_str);
     const bool hovered = !disabled && ImGui::IsItemHovered();
     const bool held = !disabled && ImGui::IsItemActive();
+    const bool focus_ring = !disabled && show_keyboard_focus_ring();
     if (hovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
 
-    const float hover_t = ctx.animate_id(id, hovered || held, 0.14f);
+    const float hover_t = ctx.animate_id(id, hovered || held || focus_ring, 0.14f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float radius = ctx.px(7.0f);
 
@@ -638,6 +668,9 @@ inline bool pill_button(
     }
     if (draw_bdr) {
         dl->AddRect(p0, p1, to_imu32(bdr), radius, ImDrawFlags_None, 1.0f);
+    }
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, p0, p1, radius);
     }
 
     float cx = p0.x + (w - content_w) * 0.5f;
@@ -727,11 +760,11 @@ inline int segmented_pills(
         }
         const ImGuiID sid = ImGui::GetID("##Seg");
         const bool hovered = ImGui::IsItemHovered();
-        const bool focused = ImGui::IsItemFocused();
+        const bool focus_ring = show_keyboard_focus_ring();
         if (hovered) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
-        const float ht = ctx.animate_id(sid, hovered || focused, 0.14f);
+        const float ht = ctx.animate_id(sid, hovered || focus_ring, 0.14f);
         const bool is_active = (i == active_idx);
 
         if (is_active) {
@@ -746,6 +779,9 @@ inline int segmented_pills(
         } else if (ht > 0.01f) {
             const ColorRgba hov_bg = t.is_dark ? t.surface3 : t.surface_hover;
             dl->AddRectFilled(sp0, sp1, to_imu32(hov_bg, ht * 0.70f), seg_r);
+        }
+        if (focus_ring) {
+            draw_focus_ring(ctx, dl, sp0, sp1, seg_r);
         }
 
         ImGui::PushFont(is_active ? f_semi : f_norm, font_sz);
@@ -829,11 +865,11 @@ inline int segmented_multi_pills(
         }
         const ImGuiID sid = ImGui::GetID("##MSeg");
         const bool hovered = ImGui::IsItemHovered();
-        const bool focused = ImGui::IsItemFocused();
+        const bool focus_ring = show_keyboard_focus_ring();
         if (hovered) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
-        const float ht = ctx.animate_id(sid, hovered || focused, 0.14f);
+        const float ht = ctx.animate_id(sid, hovered || focus_ring, 0.14f);
         const bool is_active = active_flags[i];
 
         if (is_active) {
@@ -841,6 +877,9 @@ inline int segmented_multi_pills(
             dl->AddRect(sp0, sp1, to_imu32(t.accent_primary, 0.45f), seg_r, ImDrawFlags_None, 1.0f);
         } else if (ht > 0.01f) {
             dl->AddRectFilled(sp0, sp1, to_imu32(t.surface_hover, ht * 0.75f), seg_r);
+        }
+        if (focus_ring) {
+            draw_focus_ring(ctx, dl, sp0, sp1, seg_r);
         }
 
         ImGui::PushFont(is_active ? f_semi : f_norm, font_sz);
@@ -890,17 +929,18 @@ inline bool studio_combo(
     ImGui::PushID(id_str);
     bool clicked = false;
     if (!disabled) {
-        clicked = ImGui::InvisibleButton("##ComboBtn", ImVec2(w, h));
+        clicked = ImGui::InvisibleButton("##ComboBtn", ImVec2(w, h), ImGuiButtonFlags_EnableNav);
     } else {
         ImGui::Dummy(ImVec2(w, h));
     }
     const ImGuiID btn_id = ImGui::GetID("##ComboBtn");
     const bool hovered = !disabled && ImGui::IsItemHovered();
+    const bool focus_ring = !disabled && show_keyboard_focus_ring();
     if (hovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
     const bool popup_open = ImGui::IsPopupOpen("##ComboPop");
-    const float ht = ctx.animate_id(btn_id, hovered || popup_open, 0.14f);
+    const float ht = ctx.animate_id(btn_id, hovered || popup_open || focus_ring, 0.14f);
 
     if (clicked) {
         ImGui::OpenPopup("##ComboPop");
@@ -914,6 +954,9 @@ inline bool studio_combo(
 
     dl->AddRectFilled(p0, p1, to_imu32(bg), radius);
     dl->AddRect(p0, p1, to_imu32(bdr), radius, ImDrawFlags_None, 1.0f);
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, p0, p1, radius);
+    }
 
     const float pad_l = ctx.px(10.0f);
     const float chev_zone = ctx.px(24.0f);
@@ -1001,12 +1044,13 @@ inline bool studio_toggle(
 
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     bool toggled = false;
-    if (ImGui::InvisibleButton(id_str, ImVec2(total_w, h))) {
+    if (ImGui::InvisibleButton(id_str, ImVec2(total_w, h), ImGuiButtonFlags_EnableNav)) {
         value = !value;
         toggled = true;
     }
     const ImGuiID id = ImGui::GetID(id_str);
     const bool hovered = ImGui::IsItemHovered();
+    const bool focus_ring = show_keyboard_focus_ring();
     if (hovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
@@ -1022,6 +1066,9 @@ inline bool studio_toggle(
     dl->AddRectFilled(tp0, tp1, to_imu32(track_col), track_h * 0.5f);
     if (!value) {
         dl->AddRect(tp0, tp1, to_imu32(t.border), track_h * 0.5f, ImDrawFlags_None, 1.0f);
+    }
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, tp0, tp1, track_h * 0.5f);
     }
 
     const float thumb_r = track_h * 0.36f;
@@ -1148,9 +1195,10 @@ inline bool vertical_slide_switch(
     const float hit_h = sw_h + ctx.px(4.0f);
 
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(id_str, ImVec2(hit_w, hit_h));
+    const bool clicked = ImGui::InvisibleButton(id_str, ImVec2(hit_w, hit_h), ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(id_str);
     const bool hovered = ImGui::IsItemHovered();
+    const bool focus_ring = show_keyboard_focus_ring();
     if (hovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
@@ -1166,6 +1214,9 @@ inline bool vertical_slide_switch(
     const ColorRgba track_col = lerp_rgba(off_bg, t.accent_live, anim_t);
     dl->AddRectFilled(tp0, tp1, to_imu32(track_col), r);
     dl->AddRect(tp0, tp1, to_imu32(on ? t.accent_live : (hovered ? t.text_muted : t.border)), r, ImDrawFlags_None, 1.0f);
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, tp0, tp1, r);
+    }
 
     const float knob_r = sw_w * 0.34f;
     const float y_off = tp1.y - sw_w * 0.5f;
@@ -1202,16 +1253,22 @@ inline bool dpad_button(
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 p1(p0.x + w, p0.y + h);
 
-    ImGui::InvisibleButton(id_str, ImVec2(w, h));
+    ImGui::InvisibleButton(id_str, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(id_str);
     const bool hovered = ImGui::IsItemHovered();
-    const bool held = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    const bool focus_ring = show_keyboard_focus_ring();
+    const bool mouse_held = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    const bool key_held = ImGui::IsItemFocused() &&
+                          (ImGui::IsKeyDown(ImGuiKey_Space) ||
+                           ImGui::IsKeyDown(ImGuiKey_Enter) ||
+                           ImGui::IsKeyDown(ImGuiKey_KeypadEnter));
+    const bool held = mouse_held || key_held;
     if (hovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
 
     const bool is_down = pressed_visual || held;
-    const float ht = ctx.animate_id(id, hovered, 0.12f);
+    const float ht = ctx.animate_id(id, hovered || focus_ring, 0.12f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float r = ctx.px(7.0f);
 
@@ -1223,6 +1280,9 @@ inline bool dpad_button(
 
     dl->AddRectFilled(p0, p1, to_imu32(bg), r);
     dl->AddRect(p0, p1, to_imu32(bdr), r, ImDrawFlags_None, 1.0f);
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, p0, p1, r);
+    }
 
     ImFont* fm = ctx.font_mono_bold ? ctx.font_mono_bold : (ctx.font_semibold ? ctx.font_semibold : ctx.font_sans);
     ImGui::PushFont(fm, ctx.font_px(12));

@@ -292,6 +292,25 @@ void test_silkscreen_golden() {
 
     const PcbTextureSet rebaked = load_or_bake_pcb_textures(512u, tmp_dir);
     require(rebaked.hash() == ha, "rebaked cache hash mismatch");
+
+    // Verify group/world-writable cache directories and symlinked cache files are rejected
+    {
+        const auto unsafe_dir = std::filesystem::temp_directory_path() / "vzlab_bench3d_test_unsafe_dir";
+        std::filesystem::remove_all(unsafe_dir, ec);
+        std::filesystem::create_directories(unsafe_dir, ec);
+        require(::chmod(unsafe_dir.c_str(), 0777) == 0, "failed to chmod unsafe test dir");
+        const auto unsafe_cache = cache_file_path(512u, unsafe_dir);
+        require(!save_pcb_cache(tex_a, unsafe_cache), "save_pcb_cache must reject group/world-writable dir");
+        require(!load_pcb_cache(unsafe_cache, 512u).has_value(), "load_pcb_cache must reject group/world-writable dir");
+        std::filesystem::remove_all(unsafe_dir, ec);
+
+        const auto sym_path = tmp_dir / "symlink_cache.vzp";
+        std::filesystem::remove(sym_path, ec);
+        std::filesystem::create_symlink(cache_path, sym_path, ec);
+        if (!ec) {
+            require(!load_pcb_cache(sym_path, 512u).has_value(), "load_pcb_cache must reject symlinked cache files");
+        }
+    }
     std::filesystem::remove_all(tmp_dir, ec);
 
     // Verify cache_file_path never falls back to /tmp when XDG_CACHE_HOME and HOME are unset or relative
@@ -410,6 +429,13 @@ void test_scene_picking() {
     require(approx(scene.camera().pitch_deg, 35.0f, 0.2f), "camera did not settle at IsometricDesk pitch");
     require(approx(scene.camera().fov_deg, 27.0f, 0.2f), "camera did not settle at IsometricDesk fov");
 
+    // Verify panning a settled camera invalidates the frame and then re-settles cleanly
+    scene.camera().pan(12.0f, -8.0f);
+    SceneFrame pan_f = scene.step(in, vp, 0.016f, false);
+    require(pan_f.needs_redraw, "panning a settled camera must request redraw");
+    SceneFrame post_pan_f = scene.step(in, vp, 0.016f, false);
+    require(!post_pan_f.needs_redraw, "scene should settle immediately on the frame after pan");
+
     // Verify orthographic mode projection still allows picking
     scene.camera().ortho_mode = true;
     SceneFrame ortho_f = scene.step(in, vp, 0.016f, true);
@@ -509,6 +535,18 @@ void test_workbench_layout() {
         WorkbenchLayoutState st{};
         const WorkbenchRects r = compute_workbench_rects(st, 400.0f, 300.0f, 1.0f);
         require(r.safe_viewport.w >= 320.0f && r.safe_viewport.h >= 220.0f, "400x300 safe_viewport violated 320x220 floor");
+    }
+
+    // 960x620 @ 2.0x DPI has max_right (310px) < kMinDrawerW (600px), so right drawer collapses cleanly
+    {
+        WorkbenchLayoutState st{};
+        const WorkbenchRects r = compute_workbench_rects(st, 960.0f, 620.0f, 2.0f);
+        require(r.right_drawer.w == 0.0f && r.right_splitter.w == 0.0f,
+                "960x620 @ 2.0x DPI must collapse right_drawer when max_right < kMinDrawerW");
+        require(approx(r.safe_viewport.w, 960.0f, 0.5f),
+                "collapsed right_drawer must give full width back to safe_viewport");
+        require(approx(st.right_px, 360.0f, 1e-3f),
+                "collapsing right_drawer must not overwrite requested right_px");
     }
 
     // Closed drawers give full safe area below top_bar

@@ -32,6 +32,7 @@ struct OrbitCamera {
     float yaw_vel_deg_s{0.0f};
     float pitch_vel_deg_s{0.0f};
     float zoom_vel{0.0f};
+    bool target_dirty{false};
 
     bool transitioning{false};
     float transition_elapsed{0.0f};
@@ -108,6 +109,7 @@ struct OrbitCamera {
             fov_deg = gf;
             transitioning = false;
             transition_elapsed = 0.0f;
+            target_dirty = true;
             return;
         }
         start_target = target;
@@ -138,12 +140,18 @@ struct OrbitCamera {
 
     void pan(float dx_right_mm, float dz_forward_mm) noexcept {
         transitioning = false;
+        const Vec3 prev_target = target;
         const float yr = yaw_deg * kDegToRad;
         const Vec3 right{std::cos(yr), 0.0f, -std::sin(yr)};
         const Vec3 forward{-std::sin(yr), 0.0f, -std::cos(yr)};
         target += right * dx_right_mm + forward * dz_forward_mm;
         target.x = std::clamp(target.x, -140.0f, 140.0f);
         target.z = std::clamp(target.z, -120.0f, 120.0f);
+        if (std::abs(target.x - prev_target.x) > 1e-6f ||
+            std::abs(target.y - prev_target.y) > 1e-6f ||
+            std::abs(target.z - prev_target.z) > 1e-6f) {
+            target_dirty = true;
+        }
     }
 
     void zoom(float wheel_steps) noexcept {
@@ -177,14 +185,17 @@ struct OrbitCamera {
     }
 
     bool step(float dt_s) noexcept {
+        const bool was_target_dirty = target_dirty;
+        target_dirty = false;
         if (dt_s <= 0.0f) {
-            return transitioning ||
+            return was_target_dirty ||
+                   transitioning ||
                    std::abs(yaw_vel_deg_s) > 0.05f ||
                    std::abs(pitch_vel_deg_s) > 0.05f ||
                    std::abs(zoom_vel) > 0.05f;
         }
         const float dt = std::min(dt_s, 0.25f);
-        bool moving = false;
+        bool moving = was_target_dirty;
 
         if (transitioning) {
             transition_elapsed += dt;
