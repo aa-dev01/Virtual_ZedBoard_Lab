@@ -1033,10 +1033,7 @@ public:
             return;
         }
         if (down && !ctrl && key == SDLK_A) {
-            if (opts_.demo_mode) {
-                demo_armed_ = !demo_armed_;
-                external_dirty_ = true;
-            }
+            trigger_arm_or_disarm();
             return;
         }
 
@@ -1132,12 +1129,7 @@ public:
         }
 
         const bool inspector_visible = layout_.right_open && (rects.right_drawer.w > 0.0f) && (active_right_tab_ == 0);
-        const bool any_hold_activator =
-            ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
-            ImGui::IsKeyDown(ImGuiKey_Space) ||
-            ImGui::IsKeyDown(ImGuiKey_Enter) ||
-            ImGui::IsKeyDown(ImGuiKey_KeypadEnter);
-        if (!inspector_visible || !any_hold_activator) {
+        if (!inspector_visible || !ImGui::IsAnyItemActive()) {
             release_ui_held_buttons();
         }
 
@@ -1509,6 +1501,54 @@ private:
         } else if (live()) {
             const bool is_running = (snapshot_.state == State::running);
             controls_.command(is_running ? Op::pause : Op::resume);
+        }
+    }
+
+    void trigger_arm_or_disarm() {
+        if (opts_.demo_mode) {
+            demo_armed_ = !demo_armed_;
+            if (demo_armed_) {
+                demo_freerun_ = false;
+            }
+            external_dirty_ = true;
+            return;
+        }
+        if (!live()) {
+            return;
+        }
+        const bool is_armed =
+            (analyzer_status_.state == AnalyzerState::armed ||
+             analyzer_status_.state == AnalyzerState::triggered);
+        if (is_armed) {
+            pending_arm_req_id_.reset();
+            pending_arm_retrying_ = false;
+            controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+            return;
+        }
+        TriggerConfig cfg{};
+        cfg.kind = static_cast<TriggerKind>(selected_kind_);
+        cfg.net_id = static_cast<uint32_t>(selected_net_);
+        if (workspace_cfg_.trigger.mask != 0ULL) {
+            cfg.mask = workspace_cfg_.trigger.mask;
+            cfg.expected = workspace_cfg_.trigger.expected;
+        } else {
+            cfg.mask = 1ULL;
+            cfg.expected = 1ULL;
+        }
+        cfg.qual_enabled = workspace_cfg_.trigger.qual_enabled;
+        cfg.qual_net_id = workspace_cfg_.trigger.qual_net_id;
+        cfg.qual_mask = workspace_cfg_.trigger.qual_mask;
+        cfg.qual_expected = workspace_cfg_.trigger.qual_expected;
+        cfg.channel_mask = analyzer_channel_mask_;
+        cfg.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
+        cfg.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
+        Message msg{};
+        pack_analyzer_configure(msg, cfg);
+        msg.request_id = next_req_id_++;
+        if (controls_.command(msg)) {
+            pending_arm_req_id_ = msg.request_id;
+            pending_arm_channel_mask_ = cfg.channel_mask;
+            pending_arm_retrying_ = false;
         }
     }
 
@@ -2822,65 +2862,13 @@ private:
                 -ui_ctx_.px(2.0f));
         }
 
-        ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
-        ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(12.0f), ui_ctx_.px(12.0f)));
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 0.98f));
-        ImGui::Begin(
-            "##BottomAnalyzer", nullptr,
-            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
-            ImGuiWindowFlags_NoScrollWithMouse);
-
-        ImDrawList* win_dl = ImGui::GetWindowDrawList();
-        // Crisp structural top & right hairlines flush to viewport and right sidebar
-        win_dl->AddLine(ImVec2(r.x, r.y + 0.5f), ImVec2(r.x + r.w, r.y + 0.5f), ui::to_imu32(t.border), 1.0f);
-        if (layout_.right_open) {
-            win_dl->AddLine(ImVec2(r.x + r.w - 0.5f, r.y), ImVec2(r.x + r.w - 0.5f, r.y + r.h), ui::to_imu32(t.border), 1.0f);
-        }
-
-        const auto& events = opts_.demo_mode ? demo_events_ : analyzer_events_;
-
-        constexpr uint64_t kMaxViewSpanPs = 100'000'000'000'000ULL;
-        constexpr uint64_t kMaxU64 = std::numeric_limits<uint64_t>::max();
-        auto apply_view_range = [&](uint64_t start_ps, uint64_t new_span) {
-            const uint64_t clamped_span = std::clamp<uint64_t>(new_span, 1000ULL, kMaxViewSpanPs);
-            view_start_ps_ = std::min(start_ps, kMaxU64 - clamped_span);
-            view_end_ps_ = view_start_ps_ + clamped_span;
-        };
-
-        auto fit_waveform = [&]() {
-            if (!events.empty()) {
-                uint64_t mn = events.front().time_ps;
-                uint64_t mx = events.back().time_ps;
-                for (const auto& ev : events) {
-                    mn = std::min(mn, ev.time_ps);
-                    mx = std::max(mx, ev.time_ps);
-                }
-                const uint64_t min_end = (mn <= kMaxU64 - 100'000ULL) ? (mn + 100'000ULL) : kMaxU64;
-                view_start_ps_ = mn;
-                view_end_ps_ = std::max<uint64_t>(mx, min_end);
-                base_span_ps_ = std::max<uint64_t>(1000ULL, view_end_ps_ - view_start_ps_);
-            }
-        };
-        if (pending_view_range_.has_value()) {
-            apply_view_range(pending_view_range_->first, pending_view_range_->second);
-            pending_view_range_.reset();
-        }
-        if (fit_waveform_requested_) {
-            fit_waveform();
-            fit_waveform_requested_ = false;
-        }
-
-        // ---- 44 px Logic Analyzer Toolbar (Left: Trigger Group | Right: View Group, responsive flow-wrap) ----
-        const ImVec2 tb_org = ImGui::GetCursorScreenPos();
-        const float tb_w = std::max(ui_ctx_.px(160.0f), ImGui::GetContentRegionAvail().x);
+        const float pad = ui_ctx_.px(12.0f);
         const float tb_h = ui_ctx_.px(36.0f);
         const float ctrl_h = ui_ctx_.px(30.0f);
         const float row_step = ui_ctx_.px(36.0f);
         const float tb_mid_offset = tb_h * 0.5f;
-        const float ctrl_y0 = std::round(tb_org.y + tb_mid_offset - ctrl_h * 0.5f);
+        const float ruler_h = ui_ctx_.px(24.0f);
+        const float min_wave_h = ruler_h + ui_ctx_.px(96.0f);
 
         const bool is_live = live();
         const bool is_armed = opts_.demo_mode
@@ -2935,27 +2923,145 @@ private:
         const float clear_w = ui_ctx_.px(24.0f + 14.0f + 6.0f) + ImGui::CalcTextSize("Clear").x;
         ImGui::PopFont();
 
-        const bool compact_combos = (tb_w < ui_ctx_.px(980.0f));
         const float combo_gap = ui_ctx_.px(7.0f);
-        float sig_combo_w = ui_ctx_.px(compact_combos ? 132.0f : 180.0f);
-        float edge_combo_w = ui_ctx_.px(compact_combos ? 100.0f : 130.0f);
         const float on_block_w = combo_gap + on_sz.x + combo_gap;
-        if (sig_combo_w + on_block_w + edge_combo_w > tb_w) {
-            const float budget = std::max(ui_ctx_.px(128.0f), tb_w - on_block_w);
-            sig_combo_w = std::max(ui_ctx_.px(64.0f), std::floor(budget * 0.56f));
-            edge_combo_w = std::max(ui_ctx_.px(64.0f), budget - sig_combo_w);
-        }
-        const float trig_pair_w = sig_combo_w + on_block_w + edge_combo_w;
-
         const float l_gap = ui_ctx_.px(8.0f);
         const float r_gap = ui_ctx_.px(6.0f);
         const float zoom_btn_w = ui_ctx_.px(32.0f);
-        const float zoom_mid_w = ui_ctx_.px(compact_combos ? 46.0f : 52.0f);
-        const float zoom_grp_w = zoom_btn_w * 2.0f + zoom_mid_w;
 
-        const float left_single_w = chip_w + l_gap + mode_w + l_gap + arm_w + l_gap + trig_pair_w;
-        const float right_single_w = pause_w + r_gap + zoom_grp_w + r_gap + fit_w + r_gap + clear_w;
-        const bool single_row = (left_single_w + ui_ctx_.px(10.0f) + right_single_w <= tb_w + 0.5f);
+        struct ToolbarLayoutMetrics {
+            float sig_combo_w{0.0f};
+            float edge_combo_w{0.0f};
+            float trig_pair_w{0.0f};
+            float zoom_mid_w{0.0f};
+            float zoom_grp_w{0.0f};
+            float right_single_w{0.0f};
+            bool single_row{false};
+            int row_count{1};
+        };
+        auto measure_toolbar_layout = [&](float avail_w) -> ToolbarLayoutMetrics {
+            ToolbarLayoutMetrics m{};
+            const bool compact_combos = (avail_w < ui_ctx_.px(980.0f));
+            m.sig_combo_w = ui_ctx_.px(compact_combos ? 132.0f : 180.0f);
+            m.edge_combo_w = ui_ctx_.px(compact_combos ? 100.0f : 130.0f);
+            if (m.sig_combo_w + on_block_w + m.edge_combo_w > avail_w) {
+                const float budget = std::max(ui_ctx_.px(128.0f), avail_w - on_block_w);
+                m.sig_combo_w = std::max(ui_ctx_.px(64.0f), std::floor(budget * 0.56f));
+                m.edge_combo_w = std::max(ui_ctx_.px(64.0f), budget - m.sig_combo_w);
+            }
+            m.trig_pair_w = m.sig_combo_w + on_block_w + m.edge_combo_w;
+            m.zoom_mid_w = ui_ctx_.px(compact_combos ? 46.0f : 52.0f);
+            m.zoom_grp_w = zoom_btn_w * 2.0f + m.zoom_mid_w;
+
+            const float left_single_w = chip_w + l_gap + mode_w + l_gap + arm_w + l_gap + m.trig_pair_w;
+            m.right_single_w = pause_w + r_gap + m.zoom_grp_w + r_gap + fit_w + r_gap + clear_w;
+            m.single_row = (left_single_w + ui_ctx_.px(10.0f) + m.right_single_w <= avail_w + 0.5f);
+            if (m.single_row) {
+                m.row_count = 1;
+                return m;
+            }
+
+            float sim_x = 0.0f;
+            int rows = 1;
+            auto sim_next = [&](float item_w, float item_gap) {
+                if (sim_x > 0.5f && (sim_x + item_w) > (avail_w + 0.5f)) {
+                    sim_x = 0.0f;
+                    ++rows;
+                }
+                sim_x += item_w + item_gap;
+            };
+            sim_next(chip_w, l_gap);
+            sim_next(mode_w, l_gap);
+            sim_next(arm_w, l_gap);
+            sim_next(m.trig_pair_w, l_gap);
+            if (sim_x > 0.5f && (sim_x + m.right_single_w) > (avail_w + 0.5f)) {
+                sim_x = 0.0f;
+                ++rows;
+            }
+            sim_next(pause_w, r_gap);
+            sim_next(m.zoom_grp_w, r_gap);
+            sim_next(fit_w, r_gap);
+            sim_next(clear_w, 0.0f);
+            m.row_count = rows;
+            return m;
+        };
+
+        const float inner_h = r.h - 2.0f * pad;
+        const float no_sb_tb_w = std::max(ui_ctx_.px(160.0f), r.w - 2.0f * pad);
+        const ToolbarLayoutMetrics est_tb = measure_toolbar_layout(no_sb_tb_w);
+        const float est_toolbar_h = ui_ctx_.px(44.0f) + static_cast<float>(est_tb.row_count - 1) * row_step;
+        const bool drawer_cramped = (inner_h - est_toolbar_h) < min_wave_h;
+
+        ImGuiWindowFlags drawer_flags =
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+        if (!drawer_cramped) {
+            drawer_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+        } else if (analyzer_wave_track_hovered_) {
+            drawer_flags |= ImGuiWindowFlags_NoScrollWithMouse;
+        }
+
+        ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
+        ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 0.98f));
+        ImGui::Begin("##BottomAnalyzer", nullptr, drawer_flags);
+        if (!drawer_cramped && ImGui::GetScrollY() != 0.0f) {
+            ImGui::SetScrollY(0.0f);
+        }
+
+        ImDrawList* win_dl = ImGui::GetWindowDrawList();
+        // Crisp structural top & right hairlines flush to viewport and right sidebar
+        win_dl->AddLine(ImVec2(r.x, r.y + 0.5f), ImVec2(r.x + r.w, r.y + 0.5f), ui::to_imu32(t.border), 1.0f);
+        if (layout_.right_open) {
+            win_dl->AddLine(ImVec2(r.x + r.w - 0.5f, r.y), ImVec2(r.x + r.w - 0.5f, r.y + r.h), ui::to_imu32(t.border), 1.0f);
+        }
+
+        const auto& events = opts_.demo_mode ? demo_events_ : analyzer_events_;
+
+        constexpr uint64_t kMaxViewSpanPs = 100'000'000'000'000ULL;
+        constexpr uint64_t kMaxU64 = std::numeric_limits<uint64_t>::max();
+        auto apply_view_range = [&](uint64_t start_ps, uint64_t new_span) {
+            const uint64_t clamped_span = std::clamp<uint64_t>(new_span, 1000ULL, kMaxViewSpanPs);
+            view_start_ps_ = std::min(start_ps, kMaxU64 - clamped_span);
+            view_end_ps_ = view_start_ps_ + clamped_span;
+        };
+
+        auto fit_waveform = [&]() {
+            if (!events.empty()) {
+                uint64_t mn = events.front().time_ps;
+                uint64_t mx = events.back().time_ps;
+                for (const auto& ev : events) {
+                    mn = std::min(mn, ev.time_ps);
+                    mx = std::max(mx, ev.time_ps);
+                }
+                const uint64_t min_end = (mn <= kMaxU64 - 100'000ULL) ? (mn + 100'000ULL) : kMaxU64;
+                view_start_ps_ = mn;
+                view_end_ps_ = std::max<uint64_t>(mx, min_end);
+                base_span_ps_ = std::max<uint64_t>(1000ULL, view_end_ps_ - view_start_ps_);
+            }
+        };
+        if (pending_view_range_.has_value()) {
+            apply_view_range(pending_view_range_->first, pending_view_range_->second);
+            pending_view_range_.reset();
+        }
+        if (fit_waveform_requested_) {
+            fit_waveform();
+            fit_waveform_requested_ = false;
+        }
+
+        // ---- 44 px Logic Analyzer Toolbar (Left: Trigger Group | Right: View Group, responsive flow-wrap) ----
+        const ImVec2 tb_org = ImGui::GetCursorScreenPos();
+        const float tb_w = std::max(ui_ctx_.px(160.0f), ImGui::GetContentRegionAvail().x);
+        const float ctrl_y0 = std::round(tb_org.y + tb_mid_offset - ctrl_h * 0.5f);
+        const ToolbarLayoutMetrics tb_m = measure_toolbar_layout(tb_w);
+        const float sig_combo_w = tb_m.sig_combo_w;
+        const float edge_combo_w = tb_m.edge_combo_w;
+        const float trig_pair_w = tb_m.trig_pair_w;
+        const float zoom_mid_w = tb_m.zoom_mid_w;
+        const float zoom_grp_w = tb_m.zoom_grp_w;
+        const float right_single_w = tb_m.right_single_w;
+        const bool single_row = tb_m.single_row;
 
         float fx = tb_org.x;
         float fy = ctrl_y0;
@@ -3018,45 +3124,7 @@ private:
                     !opts_.demo_mode && !is_live,
                     arm_tip,
                     30.0f)) {
-                if (opts_.demo_mode) {
-                    demo_armed_ = !demo_armed_;
-                    if (demo_armed_) {
-                        demo_freerun_ = false;
-                    }
-                    external_dirty_ = true;
-                } else if (is_live) {
-                    if (is_armed) {
-                        pending_arm_req_id_.reset();
-                        pending_arm_retrying_ = false;
-                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
-                    } else {
-                        TriggerConfig cfg{};
-                        cfg.kind = static_cast<TriggerKind>(selected_kind_);
-                        cfg.net_id = static_cast<uint32_t>(selected_net_);
-                        if (workspace_cfg_.trigger.mask != 0ULL) {
-                            cfg.mask = workspace_cfg_.trigger.mask;
-                            cfg.expected = workspace_cfg_.trigger.expected;
-                        } else {
-                            cfg.mask = 1ULL;
-                            cfg.expected = 1ULL;
-                        }
-                        cfg.qual_enabled = workspace_cfg_.trigger.qual_enabled;
-                        cfg.qual_net_id = workspace_cfg_.trigger.qual_net_id;
-                        cfg.qual_mask = workspace_cfg_.trigger.qual_mask;
-                        cfg.qual_expected = workspace_cfg_.trigger.qual_expected;
-                        cfg.channel_mask = analyzer_channel_mask_;
-                        cfg.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
-                        cfg.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
-                        Message msg{};
-                        pack_analyzer_configure(msg, cfg);
-                        msg.request_id = next_req_id_++;
-                        if (controls_.command(msg)) {
-                            pending_arm_req_id_ = msg.request_id;
-                            pending_arm_channel_mask_ = cfg.channel_mask;
-                            pending_arm_retrying_ = false;
-                        }
-                    }
-                }
+                trigger_arm_or_disarm();
             }
         }
 
@@ -3234,7 +3302,8 @@ private:
         }
 
         // Advance cursor below the toolbar rows (44 px single row, +36 px per wrapped row)
-        ImGui::SetCursorScreenPos(ImVec2(tb_org.x, tb_org.y + ui_ctx_.px(44.0f) + static_cast<float>(row_count - 1) * row_step));
+        const float toolbar_h = ui_ctx_.px(44.0f) + static_cast<float>(row_count - 1) * row_step;
+        ImGui::SetCursorScreenPos(ImVec2(tb_org.x, tb_org.y + toolbar_h));
 
         // ---- Waveform Canvas (Sticky 24 px Time Ruler + Compact 23/26 px 8-Lane Fit) ----
         struct ChannelInfo {
@@ -3255,8 +3324,10 @@ private:
 
         const ImVec2 canvas_avail = ImGui::GetContentRegionAvail();
         const float canvas_w = std::max(ui_ctx_.px(260.0f), canvas_avail.x);
-        const float canvas_h = std::max(ui_ctx_.px(84.0f), canvas_avail.y);
-        const float ruler_h = ui_ctx_.px(24.0f);
+        const float unscrolled_avail_h = inner_h - toolbar_h;
+        const float canvas_h = drawer_cramped
+            ? std::max(unscrolled_avail_h, min_wave_h)
+            : std::max(ui_ctx_.px(84.0f), unscrolled_avail_h);
         const float label_w = ui_ctx_.px(150.0f);
         const float wave_w = std::max(ui_ctx_.px(64.0f), canvas_w - label_w);
         const float lanes_viewport_h = std::max(ui_ctx_.px(48.0f), canvas_h - ruler_h);
@@ -3341,9 +3412,14 @@ private:
         // Scrollable Waveform Lanes Child
         ImGui::SetCursorScreenPos(ImVec2(p0.x + 1.0f, y_lanes + 1.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        const float wave_vis_y0 = std::max(y_lanes, r.y);
+        const float wave_vis_y1 = std::min(p0.y + canvas_h, r.y + r.h);
         const bool mouse_in_wave_track =
+            ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
             io.MousePos.x >= x_start && io.MousePos.x <= p0.x + canvas_w &&
-            io.MousePos.y >= y_lanes && io.MousePos.y <= p0.y + canvas_h;
+            wave_vis_y1 > wave_vis_y0 &&
+            io.MousePos.y >= wave_vis_y0 && io.MousePos.y <= wave_vis_y1;
+        analyzer_wave_track_hovered_ = mouse_in_wave_track;
         const ImGuiWindowFlags scroll_flags =
             ImGuiWindowFlags_NoBackground |
             (mouse_in_wave_track ? ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None);
@@ -3742,6 +3818,11 @@ private:
         }
         ImGui::EndChild();
         ImGui::PopStyleVar(1);
+
+        if (drawer_cramped) {
+            ImGui::SetCursorScreenPos(ImVec2(p0.x, p0.y + canvas_h));
+            ImGui::Dummy(ImVec2(canvas_w, 0.0f));
+        }
 
         ImGui::End();
         ImGui::PopStyleColor();
@@ -4878,6 +4959,7 @@ private:
     int selected_net_{16};
     int selected_kind_{1};
     uint64_t analyzer_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
+    bool analyzer_wave_track_hovered_{false};
     bool pause_on_trigger_{false};
     bool analyzer_paused_{false};
     bool fit_waveform_requested_{false};

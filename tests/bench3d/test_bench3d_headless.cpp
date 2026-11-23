@@ -19,6 +19,8 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 
@@ -233,10 +235,26 @@ void test_silkscreen_golden() {
     require(saw_ao_dark, "missing contact AO darkening");
     require(saw_normal_slope, "missing normal map slope variation");
 
-    // Cache save/load & corruption rejection in isolated temp dir
-    const auto tmp_dir = std::filesystem::temp_directory_path() / "vzlab_bench3d_test_cache";
-    std::error_code ec;
-    std::filesystem::remove_all(tmp_dir, ec);
+    // Cache save/load & corruption rejection in unique per-process temp root with RAII cleanup
+    struct TempDirGuard {
+        std::filesystem::path path;
+        TempDirGuard() {
+            std::string tmpl = (std::filesystem::temp_directory_path() / "vzlab_bench3d_test_XXXXXX").string();
+            char* created = ::mkdtemp(tmpl.data());
+            require(created != nullptr, "mkdtemp failed for silkscreen cache test root");
+            path = created;
+        }
+        ~TempDirGuard() {
+            if (!path.empty()) {
+                std::error_code rm_ec;
+                std::filesystem::remove_all(path, rm_ec);
+            }
+        }
+        TempDirGuard(const TempDirGuard&) = delete;
+        TempDirGuard& operator=(const TempDirGuard&) = delete;
+    } tmp_root;
+
+    const auto tmp_dir = tmp_root.path / "cache";
     const auto cache_path = cache_file_path(512u, tmp_dir);
     require(save_pcb_cache(tex_a, cache_path), "save_pcb_cache failed");
     const auto loaded = load_pcb_cache(cache_path, 512u);
@@ -293,25 +311,40 @@ void test_silkscreen_golden() {
     const PcbTextureSet rebaked = load_or_bake_pcb_textures(512u, tmp_dir);
     require(rebaked.hash() == ha, "rebaked cache hash mismatch");
 
-    // Verify group/world-writable cache directories and symlinked cache files are rejected
+    // Verify group/world-writable cache files, unsafe cache directories, and symlinked cache files are rejected
     {
-        const auto unsafe_dir = std::filesystem::temp_directory_path() / "vzlab_bench3d_test_unsafe_dir";
-        std::filesystem::remove_all(unsafe_dir, ec);
-        std::filesystem::create_directories(unsafe_dir, ec);
-        require(::chmod(unsafe_dir.c_str(), 0777) == 0, "failed to chmod unsafe test dir");
-        const auto unsafe_cache = cache_file_path(512u, unsafe_dir);
-        require(!save_pcb_cache(tex_a, unsafe_cache), "save_pcb_cache must reject group/world-writable dir");
-        require(!load_pcb_cache(unsafe_cache, 512u).has_value(), "load_pcb_cache must reject group/world-writable dir");
-        std::filesystem::remove_all(unsafe_dir, ec);
+        const auto perm_dir = tmp_root.path / "perm_dir";
+        require(::mkdir(perm_dir.c_str(), 0700) == 0, "failed to create private 0700 perm_dir");
+        const auto perm_cache = cache_file_path(512u, perm_dir);
+        require(save_pcb_cache(tex_a, perm_cache), "save_pcb_cache failed in private 0700 dir");
+        const auto perm_loaded = load_pcb_cache(perm_cache, 512u);
+        require(perm_loaded.has_value() && perm_loaded->hash() == ha,
+                "load_pcb_cache failed on valid 0600 cache in 0700 dir");
 
-        const auto sym_path = tmp_dir / "symlink_cache.vzp";
-        std::filesystem::remove(sym_path, ec);
-        std::filesystem::create_symlink(cache_path, sym_path, ec);
-        if (!ec) {
-            require(!load_pcb_cache(sym_path, 512u).has_value(), "load_pcb_cache must reject symlinked cache files");
-        }
+        require(::chmod(perm_cache.c_str(), 0664) == 0, "failed to chmod cache file to 0664");
+        require(!load_pcb_cache(perm_cache, 512u).has_value(),
+                "load_pcb_cache must reject group/world-writable cache file");
+        require(::chmod(perm_cache.c_str(), 0600) == 0, "failed to restore cache file mode to 0600");
+        const auto restored_loaded = load_pcb_cache(perm_cache, 512u);
+        require(restored_loaded.has_value() && restored_loaded->hash() == ha,
+                "load_pcb_cache failed after restoring cache file mode to 0600");
+
+        require(::chmod(perm_dir.c_str(), 0777) == 0, "failed to chmod perm_dir to 0777");
+        require(!load_pcb_cache(perm_cache, 512u).has_value(),
+                "load_pcb_cache must reject existing cache file in group/world-writable dir");
+        require(!save_pcb_cache(tex_a, perm_cache),
+                "save_pcb_cache must reject group/world-writable dir");
+        require(::chmod(perm_dir.c_str(), 0700) == 0, "failed to restore perm_dir mode to 0700");
+
+        const auto sym_dir = tmp_root.path / "sym_dir";
+        require(::mkdir(sym_dir.c_str(), 0700) == 0, "failed to create private 0700 sym_dir");
+        const auto sym_cache = cache_file_path(512u, sym_dir);
+        std::error_code sym_ec;
+        std::filesystem::create_symlink(cache_path, sym_cache, sym_ec);
+        require(!sym_ec, "failed to create symlink cache fixture");
+        require(!load_pcb_cache(sym_cache, 512u).has_value(),
+                "load_pcb_cache must reject symlinked cache files");
     }
-    std::filesystem::remove_all(tmp_dir, ec);
 
     // Verify cache_file_path never falls back to /tmp when XDG_CACHE_HOME and HOME are unset or relative
     {

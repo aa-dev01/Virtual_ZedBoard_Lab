@@ -1257,12 +1257,7 @@ inline bool dpad_button(
     const ImGuiID id = ImGui::GetID(id_str);
     const bool hovered = ImGui::IsItemHovered();
     const bool focus_ring = show_keyboard_focus_ring();
-    const bool mouse_held = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-    const bool key_held = ImGui::IsItemFocused() &&
-                          (ImGui::IsKeyDown(ImGuiKey_Space) ||
-                           ImGui::IsKeyDown(ImGuiKey_Enter) ||
-                           ImGui::IsKeyDown(ImGuiKey_KeypadEnter));
-    const bool held = mouse_held || key_held;
+    const bool held = ImGui::IsItemActive();
     if (hovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }

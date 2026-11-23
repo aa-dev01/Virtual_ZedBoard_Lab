@@ -1511,14 +1511,15 @@ inline std::optional<PcbTextureSet> load_pcb_cache(const std::filesystem::path& 
         return std::nullopt;
     }
 
-    detail::UniqueFd file_fd(::openat(dir_fd.get(), filename.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+    detail::UniqueFd file_fd(::openat(dir_fd.get(), filename.c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC));
     if (!file_fd) {
         return std::nullopt;
     }
     struct stat st{};
     if (::fstat(file_fd.get(), &st) != 0 ||
         !S_ISREG(st.st_mode) ||
-        st.st_uid != ::geteuid()) {
+        st.st_uid != ::geteuid() ||
+        (st.st_mode & (S_IWGRP | S_IWOTH)) != 0u) {
         return std::nullopt;
     }
 
