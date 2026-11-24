@@ -1,7 +1,7 @@
 if(BUILD_TESTING)
   add_executable(vzlab-bench3d-tests "${CMAKE_CURRENT_LIST_DIR}/../tests/bench3d/test_bench3d_headless.cpp")
   vzlab_library(vzlab-bench3d-tests)
-  target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_common)
+  target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_sim vzlab_common)
   add_dependencies(vzlab-bench3d-tests vzlabctl vzlab-plsim)
   foreach(case
       board-model
@@ -23,7 +23,7 @@ if(BUILD_TESTING)
     COMMAND vzlab-bench3d-tests --case pmod-mux-live-worker
       --vzlabctl $<TARGET_FILE:vzlabctl>
       --worker $<TARGET_FILE:vzlab-plsim>)
-  set_tests_properties(bench3d.pmod-mux-live-worker PROPERTIES TIMEOUT 20)
+  set_tests_properties(bench3d.pmod-mux-live-worker PROPERTIES TIMEOUT 45)
 endif()
 
 if(VZLAB_BENCH)

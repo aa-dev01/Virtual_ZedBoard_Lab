@@ -62,7 +62,10 @@ inline Logic open_drain_drive_from_logic(const Logic& src, unsigned bit_idx = 0u
     const bool is_x = (src.x & mask) != 0ULL;
     const bool is_z = (src.z & mask) != 0ULL;
     const bool is_one = (src.bits & mask) != 0ULL;
-    if (!is_x && !is_z && !is_one) {
+    if (is_x) {
+        return Logic::unknown(1);
+    }
+    if (!is_z && !is_one) {
         return Logic::known(0, 1);
     }
     return Logic::released(1);
@@ -151,12 +154,14 @@ public:
             }
         }
 
-        // JC1..JC2 (indices 16..17, nets 43..44): I2C SCL/SDA (open-drain with pull-up)
+        // JC1..JC2 (indices 16..17, nets 43..44): I2C SCL/SDA (open-drain semantics with pull-up).
+        // Bound with DriveMode::push_pull so upstream X can propagate without Net::validate_value
+        // rejecting open-drain X; open_drain_drive_from_logic never emits strong 1 (only 0, X, or Z).
         if (wiring_.i2c_scl != nullptr) {
-            bind_pin(16u, DriveMode::open_drain, Logic::released(1), ipc::PmodPinDir::kOpenDrain);
+            bind_pin(16u, DriveMode::push_pull, Logic::released(1), ipc::PmodPinDir::kOpenDrain);
         }
         if (wiring_.i2c_sda != nullptr) {
-            bind_pin(17u, DriveMode::open_drain, Logic::released(1), ipc::PmodPinDir::kOpenDrain);
+            bind_pin(17u, DriveMode::push_pull, Logic::released(1), ipc::PmodPinDir::kOpenDrain);
         }
 
         SC_METHOD(on_sources_changed);

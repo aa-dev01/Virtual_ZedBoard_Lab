@@ -2459,10 +2459,11 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
     // Note: Legacy mode 0 circular LED glow billboards are retired; all 12 LEDs now emit pure linear HDR
     // radiance from their physical 3D LedLens geometry + PCB point-light spill + 4-level HDR Dual-Kawase bloom.
     const bool draw_pmod_overlays = frame.has_pmod_visual && frame.show_pin_overlays;
+    const bool draw_probe_rings = frame.show_pin_overlays && (frame.probed_pmod_mask != 0u);
     bool any_indicator_ring =
         draw_pmod_overlays ||
+        draw_probe_rings ||
         frame.cross_highlight_pmod_index.has_value() ||
-        (frame.probed_pmod_mask != 0u) ||
         (frame.hovered && frame.hovered->kind == PickHit::Kind::PmodPin) ||
         (frame.selected && frame.selected->kind == PickHit::Kind::PmodPin);
     if (!any_indicator_ring) {
@@ -2514,7 +2515,7 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
         const auto pins = pmod_pin_specs();
 
         // Alpha-blended crisp Pmod pin logic beads (mode 3) + compact Z/probe/fault/cross-highlight rings (mode 2)
-        if (draw_pmod_overlays || frame.cross_highlight_pmod_index.has_value() || frame.probed_pmod_mask != 0u) {
+        if (draw_pmod_overlays || draw_probe_rings || frame.cross_highlight_pmod_index.has_value()) {
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             const Vec3 col_high = srgb_u8_to_linear(0x22u, 0xD4u, 0x7Eu);
             const Vec3 col_low  = srgb_u8_to_linear(0x52u, 0x60u, 0x71u);
@@ -2538,7 +2539,7 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
                 const Vec3 to_cam = normalized(frame.camera_pos - pin.pin_tip_mm);
                 const Vec3 base_pos = Vec3{pin.pin_tip_mm.x, pin.pin_tip_mm.y + 0.50f, pin.pin_tip_mm.z} + to_cam * 0.55f;
                 const auto& pv = frame.pmod_pins[i];
-                const bool is_probed = ((frame.probed_pmod_mask >> i) & 1u) != 0u;
+                const bool is_probed = frame.show_pin_overlays && (((frame.probed_pmod_mask >> i) & 1u) != 0u);
                 const bool is_faulted = draw_pmod_overlays && (pv.fault != ipc::PmodPinFault::kNone);
                 const bool is_cross = frame.cross_highlight_pmod_index.has_value() &&
                                       (*frame.cross_highlight_pmod_index == static_cast<uint8_t>(i));
