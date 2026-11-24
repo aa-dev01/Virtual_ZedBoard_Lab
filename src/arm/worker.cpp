@@ -1,5 +1,6 @@
 #include "arm/worker.hpp"
 #include "arm/platform.hpp"
+#include "worker/pmod_visual_bridge.hpp"
 #include "trace/analyzer.hpp"
 #include "sim/net.hpp"
 #include "ipc/transport.hpp"
@@ -164,6 +165,24 @@ struct Inputs:sc_module {
     }
     void update(){platform.switches=sw.binary();platform.buttons=buttons.binary();}
 };
+
+struct ArmGpioPmodNotifier final : sc_core::sc_module {
+    SC_HAS_PROCESS(ArmGpioPmodNotifier);
+    ArmGpioPmodNotifier(sc_core::sc_module_name name, const Platform& platform, worker::PmodVisualBridge& bridge)
+        : sc_module(name), bridge_(bridge) {
+        SC_METHOD(on_eval_edge);
+        sensitive << platform.fclk0
+                  << platform.fabric_reset[0]
+                  << platform.pins.awvalid
+                  << platform.pins.wvalid
+                  << platform.pins.bvalid
+                  << platform.pins.wready;
+        dont_initialize();
+    }
+private:
+    void on_eval_edge() { bridge_.notify_async_source(); }
+    worker::PmodVisualBridge& bridge_;
+};
 void settle(Platform* platform=nullptr){
     for(;;){while(sc_pending_activity_at_current_time())sc_start(SC_ZERO_TIME);
 #ifdef VZLAB_SPI_ENABLED
@@ -211,6 +230,28 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
     const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
+    worker::PmodSourceWiring pmod_wiring{};
+    pmod_wiring.leds_override = [&platform, &analyzer]() -> Logic {
+        return apply_arm_gpio_fault(platform, analyzer);
+    };
+    pmod_wiring.buttons_net = &buttons;
+#ifdef VZLAB_SPI_ENABLED
+    if(platform.spi){
+        pmod_wiring.spi_cs_n = &platform.spi->cs;
+        pmod_wiring.spi_mosi = &platform.spi->mosi;
+        pmod_wiring.spi_miso = &platform.spi->miso;
+        pmod_wiring.spi_sclk = &platform.spi->sclk;
+    }
+#endif
+#ifdef VZLAB_I2C_ENABLED
+    if(platform.i2c){
+        pmod_wiring.i2c_scl = &platform.i2c->scl;
+        pmod_wiring.i2c_sda = &platform.i2c->sda;
+    }
+#endif
+    sim::PmodMux pmod_mux(guard, capture, worker::pmod_pulls_for_wiring(pmod_wiring));
+    worker::PmodVisualBridge pmod_bridge("arm_pmod_bridge", pmod_mux, pmod_wiring);
+    ArmGpioPmodNotifier pmod_gpio_notifier("arm_gpio_pmod_notifier", platform, pmod_bridge);
     std::unique_ptr<ArmLedPwmObserver> led_pwm_observer;
     if(visual_mapping.region!=nullptr){
         led_pwm_observer=std::make_unique<ArmLedPwmObserver>("arm_led_pwm_observer",platform,analyzer);
@@ -223,7 +264,9 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
 #ifdef VZLAB_I2C_ENABLED
     if(platform.i2c){settle(&platform);platform.i2c->cold_start();settle(&platform);}
 #endif
-    platform.endpoint_reset=false;sc_start(320,SC_NS);settle(&platform);
+    platform.endpoint_reset=false;sc_start(320,SC_NS);pmod_bridge.sync_now();settle(&platform);
+    pmod_bridge.reset_activity();
+    pmod_mux.seed_analyzer(analyzer);
     if(led_pwm_observer){led_pwm_observer->sync_to(sc_time_stamp().value());}
     bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=dma_model && *dma_model?2:1;
     const char* cpus=std::getenv("VZLAB_ARM_CPUS");
@@ -231,6 +274,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     if(cpus && std::string(cpus)=="2"){if(snapshot.mode!=2)throw ipc::Error("SMP requires managed DMA profile");snapshot.mode=3;}
     uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
     ipc::OledVisualFrame disp1_oled{};
+    ipc::PmodPinActivityTracker pmod_activity_tracker{};
     uint64_t last_visual_time_ps=sc_time_stamp().value();
     uint64_t phy_tx_frames=0u,phy_rx_frames=0u;
     uint8_t phy_activity_q8=0u;
@@ -242,7 +286,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     bool pending_gem_activity=false;
 #endif
     auto publish=[&](bool force_visual=false){
-        guard.check_owner();settle(&platform);capture.commit();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
+        guard.check_owner();pmod_bridge.sync_now();settle(&platform);capture.commit();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
         snapshot.delta=sc_delta_count_at_current_time();snapshot.state=running?ipc::running:ipc::paused;
         snapshot.cycles=snapshot.time_ps/10000;snapshot.wall_ns=ipc::monotonic_ns()-start;
         auto signal=[&](unsigned n,uint64_t value,unsigned width){snapshot.signals[n]={value,0,0,width,0};};
@@ -387,7 +431,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
             vst.sim_cycles=snapshot.cycles;
             vst.generation=visual_gen;
             vst.mode=snapshot.mode;
-            vst.flags=ipc::kVisualFlagValid|ipc::kVisualFlagPwmActive|ipc::kVisualFlagPhyValid|ipc::kVisualFlagOled0Valid;
+            vst.flags=ipc::kVisualFlagValid|ipc::kVisualFlagPwmActive|ipc::kVisualFlagPhyValid|ipc::kVisualFlagOled0Valid|ipc::kVisualFlagPmodValid;
             vst.led_x_mask=static_cast<uint16_t>(snapshot.signals[18].x & 0xFFu);
             vst.led_z_mask=static_cast<uint16_t>(snapshot.signals[18].z & 0xFFu);
             vst.led_fault_mask=(analyzer.net_fault_kind(18u)!=ipc::FaultKind::none)
@@ -401,6 +445,8 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
             vst.phy_tx_frames=phy_tx_frames;
             vst.phy_rx_frames=phy_rx_frames;
             vst.oled[0]=disp1_oled;
+            vst.pmod_pins=pmod_bridge.sample_visual();
+            pmod_activity_tracker.update(vst.pmod_pins,dt_ps>0u,pmod_bridge.consume_toggled_mask());
             ipc::publish_board_visual(*visual_mapping.region,vst,force_visual);
         }
         ipc::publish(region,snapshot);ipc::notify(shared.response.value);
@@ -431,11 +477,13 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                         std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"pause_on_trigger is not supported in ARM asynchronous mode");
                         break;
                     }
+                    pmod_mux.seed_analyzer(analyzer);
                     analyzer.configure(cfg);
                     break;
                 }
                 case ipc::Op::analyzer_control: {
                     const auto [subop,ch_mask]=ipc::unpack_analyzer_control(command);
+                    pmod_mux.seed_analyzer(analyzer);
                     if(subop==ipc::AnalyzerSubop::clear){
                         analyzer.control(subop,ch_mask);
                         ipc::clear_analyzer_events(region);
@@ -447,15 +495,23 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                 case ipc::Op::fault_inject: {
                     const auto cfg=ipc::unpack_fault_inject(command);
                     const uint16_t prev_led_fault_mask=current_arm_led_fault_mask(analyzer);
-                    if(!platform.inject_fault(cfg.net_id,cfg.kind,cfg.bit_mask)){
-                        ack.status=ipc::invalid;
-                        break;
+                    if(worker::is_pmod_canonical_net(cfg.net_id)){
+                        if(!pmod_mux.inject_fault(cfg.net_id,cfg.kind,cfg.bit_mask,&analyzer)){
+                            ack.status=ipc::invalid;
+                            break;
+                        }
+                    } else {
+                        if(!platform.inject_fault(cfg.net_id,cfg.kind,cfg.bit_mask)){
+                            ack.status=ipc::invalid;
+                            break;
+                        }
+                        analyzer.set_fault_state(cfg.net_id,cfg.kind,cfg.bit_mask);
                     }
-                    analyzer.set_fault_state(cfg.net_id,cfg.kind,cfg.bit_mask);
                     const uint16_t new_led_fault_mask=current_arm_led_fault_mask(analyzer);
                     const uint16_t affected_fault_bits=static_cast<uint16_t>(
                         ((prev_led_fault_mask ^ new_led_fault_mask) |
                          (cfg.net_id==18u ? new_led_fault_mask : 0u)) & 0xFFu);
+                    pmod_bridge.sync_now();
                     settle(&platform);
                     if(led_pwm_observer){
                         const Logic faulted_gpio=apply_arm_gpio_fault(platform,analyzer);
@@ -469,14 +525,26 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                 case ipc::Op::fault_clear: {
                     const auto net_id=ipc::unpack_fault_clear(command);
                     const uint16_t prev_led_fault_mask=current_arm_led_fault_mask(analyzer);
-                    if(!platform.clear_fault(net_id)){
-                        ack.status=ipc::invalid;
-                        break;
+                    if(net_id==0xFFFFFFFFu){
+                        (void)platform.clear_fault(0xFFFFFFFFu);
+                        (void)pmod_mux.clear_fault(0xFFFFFFFFu,nullptr);
+                        analyzer.clear_fault_state(0xFFFFFFFFu);
+                    } else if(worker::is_pmod_canonical_net(net_id)){
+                        if(!pmod_mux.clear_fault(net_id,&analyzer)){
+                            ack.status=ipc::invalid;
+                            break;
+                        }
+                    } else {
+                        if(!platform.clear_fault(net_id)){
+                            ack.status=ipc::invalid;
+                            break;
+                        }
+                        analyzer.clear_fault_state(net_id);
                     }
-                    analyzer.clear_fault_state(net_id);
                     const uint16_t new_led_fault_mask=current_arm_led_fault_mask(analyzer);
                     const uint16_t affected_fault_bits=static_cast<uint16_t>(
                         (prev_led_fault_mask ^ new_led_fault_mask) & 0xFFu);
+                    pmod_bridge.sync_now();
                     settle(&platform);
                     if(led_pwm_observer){
                         const Logic faulted_gpio=apply_arm_gpio_fault(platform,analyzer);

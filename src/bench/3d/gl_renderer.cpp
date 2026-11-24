@@ -587,7 +587,7 @@ in vec2 v_quad_uv;
 
 uniform vec3 u_glow_color;
 uniform float u_intensity;
-uniform int u_ring_mode; // 0=LED core+halo, 1=X/Z/fault halo ring, 2=pin selection ring
+uniform int u_ring_mode; // 0=LED core+halo, 1=X/Z/fault halo ring, 2=pin ring, 3=pin logic disc w/ bezel
 
 layout(location = 0) out vec4 frag_color;
 
@@ -601,14 +601,25 @@ void main() {
         float core = exp(-r * r * 20.0);
         float halo = 0.28 * exp(-r * r * 4.5);
         emit = u_glow_color * (u_intensity * (core * 3.1 + halo));
+        frag_color = vec4(emit, 1.0);
     } else if (u_ring_mode == 1) {
         float ring = 1.0 - smoothstep(0.03, 0.14, abs(r - 0.72));
         emit = u_glow_color * (ring * 1.65);
+        frag_color = vec4(emit, clamp(ring, 0.0, 1.0));
+    } else if (u_ring_mode == 2) {
+        float ring = 1.0 - smoothstep(0.04, 0.18, abs(r - 0.72));
+        emit = u_glow_color * (ring * 1.40 * u_intensity);
+        frag_color = vec4(emit, clamp(ring, 0.0, 1.0));
     } else {
-        float ring = 1.0 - smoothstep(0.03, 0.16, abs(r - 0.68));
-        emit = u_glow_color * (ring * 1.40);
+        // Crisp anti-aliased logic disc with subtle dark outer bezel (strictly monotonic smoothstep)
+        float outer_a = 1.0 - smoothstep(0.84, 0.98, r);
+        float core_m = 1.0 - smoothstep(0.56, 0.70, r);
+        float center_hi = 1.0 - smoothstep(0.0, 0.48, r);
+        vec3 bezel = vec3(0.020, 0.024, 0.032);
+        vec3 fill = u_glow_color * (u_intensity * (0.90 + 0.18 * center_hi));
+        vec3 col = mix(bezel, fill, core_m);
+        frag_color = vec4(col, outer_a * 0.96);
     }
-    frag_color = vec4(emit, 1.0);
 }
 )GLSL";
 
@@ -786,8 +797,11 @@ uniform float u_bloom_strength;
 uniform int u_has_id;
 uniform uint u_hovered_id;
 uniform uint u_selected_id;
+uniform uint u_cross_id_min;
+uniform uint u_cross_id_max;
 uniform vec3 u_outline_color_hover;
 uniform vec3 u_outline_color_select;
+uniform vec3 u_outline_color_cross;
 
 out vec4 frag_color;
 
@@ -826,13 +840,13 @@ vec3 sample_tonemapped_srgb(vec2 uv) {
     return linear_to_srgb(pbr_neutral_tonemap(hdr));
 }
 
-float eval_silhouette_outline(ivec2 p, ivec2 tex_sz, uint target_id) {
-    if (target_id == 0u) {
+float eval_silhouette_outline_range(ivec2 p, ivec2 tex_sz, uint id_min, uint id_max) {
+    if (id_min == 0u || id_min > id_max) {
         return 0.0;
     }
     ivec2 max_p = tex_sz - ivec2(1);
     uint center_id = texelFetch(u_id_tex, clamp(p, ivec2(0), max_p), 0).r;
-    if (center_id == target_id) {
+    if (center_id >= id_min && center_id <= id_max) {
         return 0.0;
     }
     int ring1 = 0;
@@ -844,7 +858,8 @@ float eval_silhouette_outline(ivec2 p, ivec2 tex_sz, uint target_id) {
                 continue;
             }
             ivec2 sp = clamp(p + ivec2(dx, dy), ivec2(0), max_p);
-            if (texelFetch(u_id_tex, sp, 0).r == target_id) {
+            uint sid = texelFetch(u_id_tex, sp, 0).r;
+            if (sid >= id_min && sid <= id_max) {
                 if (r2 <= 2) {
                     ++ring1;
                 } else {
@@ -860,6 +875,10 @@ float eval_silhouette_outline(ivec2 p, ivec2 tex_sz, uint target_id) {
         return clamp(float(ring2) / 5.0, 0.0, 1.0) * 0.65;
     }
     return 0.0;
+}
+
+float eval_silhouette_outline(ivec2 p, ivec2 tex_sz, uint target_id) {
+    return eval_silhouette_outline_range(p, tex_sz, target_id, target_id);
 }
 
 float ign(vec2 px) {
@@ -914,9 +933,14 @@ void main() {
         }
     }
 
-    if (u_has_id != 0 && (u_hovered_id != 0u || u_selected_id != 0u)) {
+    bool has_cross_range = (u_cross_id_min != 0u && u_cross_id_min <= u_cross_id_max);
+    if (u_has_id != 0 && (u_hovered_id != 0u || u_selected_id != 0u || has_cross_range)) {
         ivec2 px = ivec2(gl_FragCoord.xy);
         ivec2 tex_sz = textureSize(u_id_tex, 0);
+        if (has_cross_range) {
+            float cross_a = eval_silhouette_outline_range(px, tex_sz, u_cross_id_min, u_cross_id_max);
+            out_srgb = mix(out_srgb, u_outline_color_cross, cross_a);
+        }
         if (u_selected_id != 0u && u_selected_id != u_hovered_id) {
             float sel_a = eval_silhouette_outline(px, tex_sz, u_selected_id);
             out_srgb = mix(out_srgb, u_outline_color_select, sel_a);
@@ -1832,8 +1856,11 @@ struct GlRenderer::Impl {
     GLint cmp_has_id{-1};
     GLint cmp_hovered_id{-1};
     GLint cmp_selected_id{-1};
+    GLint cmp_cross_id_min{-1};
+    GLint cmp_cross_id_max{-1};
     GLint cmp_outline_hover{-1};
     GLint cmp_outline_select{-1};
+    GLint cmp_outline_cross{-1};
 
     GLuint mesh_vao{0u};
     GLuint mesh_vbo{0u};
@@ -1993,8 +2020,11 @@ void GlRenderer::init() {
         impl_->cmp_has_id = gl.GetUniformLocation(impl_->composite_prog, "u_has_id");
         impl_->cmp_hovered_id = gl.GetUniformLocation(impl_->composite_prog, "u_hovered_id");
         impl_->cmp_selected_id = gl.GetUniformLocation(impl_->composite_prog, "u_selected_id");
+        impl_->cmp_cross_id_min = gl.GetUniformLocation(impl_->composite_prog, "u_cross_id_min");
+        impl_->cmp_cross_id_max = gl.GetUniformLocation(impl_->composite_prog, "u_cross_id_max");
         impl_->cmp_outline_hover = gl.GetUniformLocation(impl_->composite_prog, "u_outline_color_hover");
         impl_->cmp_outline_select = gl.GetUniformLocation(impl_->composite_prog, "u_outline_color_select");
+        impl_->cmp_outline_cross = gl.GetUniformLocation(impl_->composite_prog, "u_outline_color_cross");
 
         // Upload static ZedBoard + Desk mesh
         MeshData mesh = generate_zedboard_mesh();
@@ -2425,10 +2455,14 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
         }
     }
 
-    // ---- Pass 1b: Additive HDR Indicator Rings ONLY (mode 1 X/Z/fault rings & mode 2 Pmod pin rings) ----
+    // ---- Pass 1b: HDR Indicator Rings & 3D Pmod Pin Logic Overlays ----
     // Note: Legacy mode 0 circular LED glow billboards are retired; all 12 LEDs now emit pure linear HDR
     // radiance from their physical 3D LedLens geometry + PCB point-light spill + 4-level HDR Dual-Kawase bloom.
+    const bool draw_pmod_overlays = frame.has_pmod_visual && frame.show_pin_overlays;
     bool any_indicator_ring =
+        draw_pmod_overlays ||
+        frame.cross_highlight_pmod_index.has_value() ||
+        (frame.probed_pmod_mask != 0u) ||
         (frame.hovered && frame.hovered->kind == PickHit::Kind::PmodPin) ||
         (frame.selected && frame.selected->kind == PickHit::Kind::PmodPin);
     if (!any_indicator_ring) {
@@ -2477,15 +2511,78 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
             glDrawArrays(GL_TRIANGLES, 0, 6);
         }
 
+        const auto pins = pmod_pin_specs();
+
+        // Alpha-blended crisp Pmod pin logic beads (mode 3) + compact Z/probe/fault/cross-highlight rings (mode 2)
+        if (draw_pmod_overlays || frame.cross_highlight_pmod_index.has_value() || frame.probed_pmod_mask != 0u) {
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            const Vec3 col_high = srgb_u8_to_linear(0x22u, 0xD4u, 0x7Eu);
+            const Vec3 col_low  = srgb_u8_to_linear(0x52u, 0x60u, 0x71u);
+            const Vec3 col_x    = srgb_u8_to_linear(0xF5u, 0xA5u, 0x24u);
+            const Vec3 col_z    = srgb_u8_to_linear(0x8Bu, 0x94u, 0x9Eu);
+            const Vec3 col_fault = srgb_u8_to_linear(0xEFu, 0x44u, 0x44u);
+            const Vec3 col_probe = srgb_u8_to_linear(0x38u, 0xBDu, 0xF8u);
+            const Vec3 col_cross = srgb_u8_to_linear(0xF5u, 0xA5u, 0x24u);
+
+            auto draw_bb = [&](const Vec3& center, float radius, const Vec3& col, float intensity, int mode) {
+                gl.Uniform3f(impl_->bb_center, center.x, center.y, center.z);
+                gl.Uniform1f(impl_->bb_radius, radius);
+                gl.Uniform3f(impl_->bb_glow_color, col.x, col.y, col.z);
+                gl.Uniform1f(impl_->bb_intensity, intensity);
+                gl.Uniform1i(impl_->bb_ring_mode, mode);
+                glDrawArrays(GL_TRIANGLES, 0, 6);
+            };
+
+            for (std::size_t i = 0u; i < pins.size(); ++i) {
+                const auto& pin = pins[i];
+                const Vec3 to_cam = normalized(frame.camera_pos - pin.pin_tip_mm);
+                const Vec3 base_pos = Vec3{pin.pin_tip_mm.x, pin.pin_tip_mm.y + 0.50f, pin.pin_tip_mm.z} + to_cam * 0.55f;
+                const auto& pv = frame.pmod_pins[i];
+                const bool is_probed = ((frame.probed_pmod_mask >> i) & 1u) != 0u;
+                const bool is_faulted = draw_pmod_overlays && (pv.fault != ipc::PmodPinFault::kNone);
+                const bool is_cross = frame.cross_highlight_pmod_index.has_value() &&
+                                      (*frame.cross_highlight_pmod_index == static_cast<uint8_t>(i));
+
+                if (draw_pmod_overlays) {
+                    switch (pv.level) {
+                    case ipc::PmodPinLevel::kHigh:
+                        draw_bb(base_pos, 0.72f, col_high, 1.12f, 3);
+                        break;
+                    case ipc::PmodPinLevel::kLow:
+                        draw_bb(base_pos, 0.70f, col_low, 1.00f, 3);
+                        break;
+                    case ipc::PmodPinLevel::kX:
+                        draw_bb(base_pos, 0.72f, col_x, 1.12f, 3);
+                        break;
+                    case ipc::PmodPinLevel::kZ:
+                    default:
+                        draw_bb(base_pos, 0.80f, col_z, 0.78f, 2);
+                        break;
+                    }
+                }
+                if (is_probed) {
+                    draw_bb(base_pos + to_cam * 0.04f, 1.06f, col_probe, 1.10f, 2);
+                }
+                if (is_faulted) {
+                    draw_bb(base_pos + to_cam * 0.08f, 1.24f, col_fault, 1.18f, 2);
+                }
+                if (is_cross) {
+                    draw_bb(base_pos + to_cam * 0.12f, 1.40f, col_cross, 1.22f, 2);
+                }
+            }
+            glBlendFunc(GL_ONE, GL_ONE);
+        }
+
         auto draw_pin_highlight = [&](const std::optional<PickHit>& hit, const Vec3& col) {
             if (!hit || hit->kind != PickHit::Kind::PmodPin) {
                 return;
             }
-            const auto pins = pmod_pin_specs();
             for (const auto& pin : pins) {
                 if (pin.net_id == hit->id) {
-                    gl.Uniform3f(impl_->bb_center, pin.pin_tip_mm.x, pin.pin_tip_mm.y, pin.pin_tip_mm.z);
-                    gl.Uniform1f(impl_->bb_radius, 2.2f);
+                    const Vec3 to_cam = normalized(frame.camera_pos - pin.pin_tip_mm);
+                    const Vec3 pos = Vec3{pin.pin_tip_mm.x, pin.pin_tip_mm.y + 0.50f, pin.pin_tip_mm.z} + to_cam * 0.65f;
+                    gl.Uniform3f(impl_->bb_center, pos.x, pos.y, pos.z);
+                    gl.Uniform1f(impl_->bb_radius, 1.65f);
                     gl.Uniform3f(impl_->bb_glow_color, col.x, col.y, col.z);
                     gl.Uniform1f(impl_->bb_intensity, 1.0f);
                     gl.Uniform1i(impl_->bb_ring_mode, 2);
@@ -2623,9 +2720,16 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
         (frame.selected && frame.selected->kind == PickHit::Kind::Part && frame.selected->id > 0u)
             ? (frame.selected->id + 1u)
             : 0u;
+    const bool has_cross_parts =
+        (frame.cross_highlight_part_min <= frame.cross_highlight_part_max) &&
+        (frame.cross_highlight_part_min > 0u);
+    const uint32_t cross_mrt_min = has_cross_parts ? (static_cast<uint32_t>(frame.cross_highlight_part_min) + 1u) : 0u;
+    const uint32_t cross_mrt_max = has_cross_parts ? (static_cast<uint32_t>(frame.cross_highlight_part_max) + 1u) : 0u;
     gl.Uniform1i(impl_->cmp_has_id, impl_->id_mrt_active ? 1 : 0);
     gl.Uniform1ui(impl_->cmp_hovered_id, hover_mrt_id);
     gl.Uniform1ui(impl_->cmp_selected_id, select_mrt_id);
+    gl.Uniform1ui(impl_->cmp_cross_id_min, cross_mrt_min);
+    gl.Uniform1ui(impl_->cmp_cross_id_max, cross_mrt_max);
 
     const ColorRgba hover_outline = tok.is_dark
         ? ColorRgba::from_hex_string("#FFB547")
@@ -2633,8 +2737,12 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
     const ColorRgba select_outline = tok.is_dark
         ? ColorRgba::from_hex_string("#3DDC97")
         : ColorRgba::from_hex_string("#047857");
+    const ColorRgba cross_outline = tok.is_dark
+        ? ColorRgba::from_hex_string("#F5A524")
+        : ColorRgba::from_hex_string("#D97706");
     gl.Uniform3f(impl_->cmp_outline_hover, hover_outline.r, hover_outline.g, hover_outline.b);
     gl.Uniform3f(impl_->cmp_outline_select, select_outline.r, select_outline.g, select_outline.b);
+    gl.Uniform3f(impl_->cmp_outline_cross, cross_outline.r, cross_outline.g, cross_outline.b);
 
     gl.BindVertexArray(impl_->quad_vao);
     glDrawArrays(GL_TRIANGLES, 0, 6);

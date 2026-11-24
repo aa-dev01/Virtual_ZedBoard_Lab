@@ -1,4 +1,5 @@
 #include "worker/worker.hpp"
+#include "worker/pmod_visual_bridge.hpp"
 #include "trace/analyzer.hpp"
 #include "ipc/transport.hpp"
 #include "plugin/host.hpp"
@@ -130,6 +131,13 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     };
     config.initialization=ModelInitialization{initialization("VZLAB_INIT_MODE",1),initialization("VZLAB_INIT_SEED",1)};
     Session session(model,config);
+    ActivityGuard pmod_guard(4096);
+    worker::PmodSourceWiring pmod_wiring{};
+    pmod_wiring.leds_net = &session.net(NetId::leds);
+    pmod_wiring.buttons_net = &session.net(NetId::buttons);
+    pmod_wiring.i2c_sda = &session.net(NetId::sda);
+    sim::PmodMux pmod_mux(pmod_guard, session.capture(), worker::pmod_pulls_for_wiring(pmod_wiring));
+    worker::PmodVisualBridge pmod_bridge("pl_pmod_bridge", pmod_mux, pmod_wiring);
     std::unique_ptr<PlLedPwmObserver> led_pwm_observer;
     if(visual_mapping.region!=nullptr) {
         led_pwm_observer=std::make_unique<PlLedPwmObserver>("pl_led_pwm_observer", session.net(NetId::leds));
@@ -140,13 +148,17 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     session.devices().add(rom,"",{{"addr",NetId::addr,VZLAB_READ|VZLAB_SUBSCRIBE},{"reset_n",NetId::reset_n,VZLAB_READ},{"rom_data",NetId::rom_data,VZLAB_DRIVE}});
     session.devices().add(od,"",{{"sda",NetId::sda,VZLAB_READ|VZLAB_SUBSCRIBE|VZLAB_DRIVE,VZLAB_OPEN_DRAIN}});
     auto boundary=session.initialize();
+    pmod_bridge.reset_activity();
     if(led_pwm_observer) {
         led_pwm_observer->sync_to(boundary.stamp.time_ps);
     }
     session.seed_analyzer(analyzer);
+    pmod_mux.seed_analyzer(analyzer);
     bool running=false; uint64_t serial=0; const auto start=ipc::monotonic_ns();
     ipc::Snapshot snapshot; snapshot.generation=hello.generation; snapshot.worker_pid=getpid();
     ipc::OledVisualFrame disp1_oled{};
+    ipc::PmodPinActivityTracker pmod_activity_tracker{};
+    uint64_t last_visual_time_ps=boundary.stamp.time_ps;
     auto publish=[&](bool force_visual=false) {
         snapshot.serial=++serial; snapshot.time_ps=boundary.stamp.time_ps; snapshot.delta=boundary.stamp.local_delta;
         snapshot.boundary=boundary.boundary; snapshot.state=session.faulted()?ipc::State::faulted:running?ipc::State::running:ipc::State::paused;
@@ -159,6 +171,10 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         }
         std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"%s",session.diagnostic().c_str());
         if(visual_mapping.region!=nullptr) {
+            const bool sim_progressed=snapshot.time_ps>last_visual_time_ps;
+            if(sim_progressed) {
+                last_visual_time_ps=snapshot.time_ps;
+            }
             uint16_t active_mask=static_cast<uint16_t>((snapshot.signals[18].bits & 0xFFu) | kPlStaticLedMask);
             const auto duty_q16=led_pwm_observer
                 ? led_pwm_observer->consume_window(snapshot.time_ps,active_mask)
@@ -183,7 +199,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
             vst.sim_cycles=snapshot.cycles;
             vst.generation=visual_gen;
             vst.mode=0u;
-            vst.flags=ipc::kVisualFlagValid|ipc::kVisualFlagPwmActive|ipc::kVisualFlagOled0Valid;
+            vst.flags=ipc::kVisualFlagValid|ipc::kVisualFlagPwmActive|ipc::kVisualFlagOled0Valid|ipc::kVisualFlagPmodValid;
             vst.led_x_mask=static_cast<uint16_t>(snapshot.signals[18].x & 0xFFu);
             vst.led_z_mask=static_cast<uint16_t>(snapshot.signals[18].z & 0xFFu);
             vst.led_fault_mask=(analyzer.net_fault_kind(18u)!=ipc::FaultKind::none)
@@ -191,6 +207,8 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                 : static_cast<uint16_t>(0u);
             vst.led_duty_q16=duty_q16;
             vst.oled[0]=disp1_oled;
+            vst.pmod_pins=pmod_bridge.sample_visual();
+            pmod_activity_tracker.update(vst.pmod_pins,sim_progressed,pmod_bridge.consume_toggled_mask());
             ipc::publish_board_visual(*visual_mapping.region,vst,force_visual);
         }
         ipc::publish(region,snapshot); ipc::notify(shared.response.value);
@@ -228,12 +246,14 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                     case ipc::Op::analyzer_configure: {
                         const auto cfg = ipc::unpack_analyzer_configure(command);
                         session.seed_analyzer(analyzer);
+                        pmod_mux.seed_analyzer(analyzer);
                         analyzer.configure(cfg);
                         break;
                     }
                     case ipc::Op::analyzer_control: {
                         const auto [subop, ch_mask] = ipc::unpack_analyzer_control(command);
                         session.seed_analyzer(analyzer);
+                        pmod_mux.seed_analyzer(analyzer);
                         if(subop == ipc::AnalyzerSubop::clear) {
                             analyzer.control(subop, ch_mask);
                             ipc::clear_analyzer_events(region);
@@ -245,11 +265,18 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                     case ipc::Op::fault_inject: {
                         const auto cfg = ipc::unpack_fault_inject(command);
                         const uint16_t prev_led_fault_mask = current_pl_led_fault_mask(analyzer);
-                        if (!session.inject_fault(cfg.net_id, cfg.kind, cfg.bit_mask)) {
-                            ack.status = ipc::Status::invalid;
-                            break;
+                        if (worker::is_pmod_canonical_net(cfg.net_id)) {
+                            if (!pmod_mux.inject_fault(cfg.net_id, cfg.kind, cfg.bit_mask, &analyzer)) {
+                                ack.status = ipc::Status::invalid;
+                                break;
+                            }
+                        } else {
+                            if (!session.inject_fault(cfg.net_id, cfg.kind, cfg.bit_mask)) {
+                                ack.status = ipc::Status::invalid;
+                                break;
+                            }
+                            analyzer.set_fault_state(cfg.net_id, cfg.kind, cfg.bit_mask);
                         }
-                        analyzer.set_fault_state(cfg.net_id, cfg.kind, cfg.bit_mask);
                         const uint16_t new_led_fault_mask = current_pl_led_fault_mask(analyzer);
                         const uint16_t affected_fault_bits = static_cast<uint16_t>(
                             ((prev_led_fault_mask ^ new_led_fault_mask) |
@@ -268,11 +295,22 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                     case ipc::Op::fault_clear: {
                         const auto net_id = ipc::unpack_fault_clear(command);
                         const uint16_t prev_led_fault_mask = current_pl_led_fault_mask(analyzer);
-                        if (!session.clear_fault(net_id)) {
-                            ack.status = ipc::Status::invalid;
-                            break;
+                        if (net_id == 0xFFFFFFFFu) {
+                            (void)session.clear_fault(0xFFFFFFFFu);
+                            (void)pmod_mux.clear_fault(0xFFFFFFFFu, nullptr);
+                            analyzer.clear_fault_state(0xFFFFFFFFu);
+                        } else if (worker::is_pmod_canonical_net(net_id)) {
+                            if (!pmod_mux.clear_fault(net_id, &analyzer)) {
+                                ack.status = ipc::Status::invalid;
+                                break;
+                            }
+                        } else {
+                            if (!session.clear_fault(net_id)) {
+                                ack.status = ipc::Status::invalid;
+                                break;
+                            }
+                            analyzer.clear_fault_state(net_id);
                         }
-                        analyzer.clear_fault_state(net_id);
                         const uint16_t new_led_fault_mask = current_pl_led_fault_mask(analyzer);
                         const uint16_t affected_fault_bits = static_cast<uint16_t>(
                             (prev_led_fault_mask ^ new_led_fault_mask) & 0xFFu);

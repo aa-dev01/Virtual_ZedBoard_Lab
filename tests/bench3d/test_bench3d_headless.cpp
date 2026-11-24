@@ -510,6 +510,76 @@ void test_scene_picking() {
         (void)scene.step(in, vp, 0.016f, false);
     }
 
+    // Verify Wave M3B: 32-pin Pmod visual propagation, probed mask, and cross-highlight net mapping
+    {
+        SceneInput m3_in = in;
+        m3_in.has_pmod_visual = true;
+        m3_in.show_pin_overlays = true;
+        m3_in.probed_pmod_mask = (1u << 0u) | (1u << 8u) | (1u << 24u);
+        for (std::size_t i = 0u; i < 32u; ++i) {
+            m3_in.pmod_pins[i].direction = (i < 16u) ? vzlab::ipc::PmodPinDir::kOutput : vzlab::ipc::PmodPinDir::kHiZ;
+            m3_in.pmod_pins[i].level = (i < 8u) ? ((i & 1u) ? vzlab::ipc::PmodPinLevel::kHigh : vzlab::ipc::PmodPinLevel::kLow) : vzlab::ipc::PmodPinLevel::kZ;
+            m3_in.pmod_pins[i].fault = (i == 24u) ? vzlab::ipc::PmodPinFault::kStuck1 : vzlab::ipc::PmodPinFault::kNone;
+            m3_in.pmod_pins[i].activity_q8 = static_cast<uint8_t>(i * 4u);
+        }
+
+        // Pmod net 27..58 -> cross_highlight_pmod_index 0..31
+        m3_in.cross_highlight_net = 27u;
+        SceneFrame f_ja1 = scene.step(m3_in, vp, 0.016f, false);
+        require(f_ja1.needs_redraw, "M3B pmod input change must request redraw");
+        require(f_ja1.has_pmod_visual && f_ja1.show_pin_overlays, "M3B pmod overlay flags mismatch");
+        require(f_ja1.probed_pmod_mask == m3_in.probed_pmod_mask, "M3B probed_pmod_mask mismatch");
+        require(f_ja1.pmod_pins == m3_in.pmod_pins, "M3B pmod_pins propagation mismatch");
+        require(f_ja1.cross_highlight_pmod_index.has_value() && *f_ja1.cross_highlight_pmod_index == 0u,
+                "Net 27 must cross-highlight Pmod pin index 0");
+        require(f_ja1.cross_highlight_part_min > f_ja1.cross_highlight_part_max,
+                "Pmod pin cross-highlight must not set board part range");
+
+        m3_in.cross_highlight_net = 58u;
+        SceneFrame f_jd10 = scene.step(m3_in, vp, 0.016f, false);
+        require(f_jd10.cross_highlight_pmod_index.has_value() && *f_jd10.cross_highlight_pmod_index == 31u,
+                "Net 58 must cross-highlight Pmod pin index 31");
+
+        // Board component nets -> exact kBoardParts ID ranges
+        m3_in.cross_highlight_net = 16u;
+        SceneFrame f_sw = scene.step(m3_in, vp, 0.016f, false);
+        require(!f_sw.cross_highlight_pmod_index.has_value() &&
+                f_sw.cross_highlight_part_min == 1u && f_sw.cross_highlight_part_max == 8u,
+                "Net 16 must cross-highlight SW7..SW0 (1..8)");
+
+        m3_in.cross_highlight_net = 18u;
+        SceneFrame f_ld = scene.step(m3_in, vp, 0.016f, false);
+        require(!f_ld.cross_highlight_pmod_index.has_value() &&
+                f_ld.cross_highlight_part_min == 9u && f_ld.cross_highlight_part_max == 16u,
+                "Net 18 must cross-highlight LD7..LD0 (9..16)");
+
+        m3_in.cross_highlight_net = 17u;
+        SceneFrame f_btn = scene.step(m3_in, vp, 0.016f, false);
+        require(!f_btn.cross_highlight_pmod_index.has_value() &&
+                f_btn.cross_highlight_part_min == 18u && f_btn.cross_highlight_part_max == 22u,
+                "Net 17 must cross-highlight BTNC..BTNU (18..22)");
+
+        m3_in.cross_highlight_net = 0u;
+        SceneFrame f_clk = scene.step(m3_in, vp, 0.016f, false);
+        require(!f_clk.cross_highlight_pmod_index.has_value() &&
+                f_clk.cross_highlight_part_min == 50u && f_clk.cross_highlight_part_max == 50u,
+                "Net 0 must cross-highlight ZYNQ heatsink (50)");
+
+        m3_in.cross_highlight_net = 21u;
+        SceneFrame f_spi = scene.step(m3_in, vp, 0.016f, false);
+        require(f_spi.cross_highlight_part_min == 29u && f_spi.cross_highlight_part_max == 29u,
+                "SPI net 21 must cross-highlight JB header (29)");
+
+        m3_in.cross_highlight_net = 10u;
+        SceneFrame f_i2c = scene.step(m3_in, vp, 0.016f, false);
+        require(f_i2c.cross_highlight_part_min == 30u && f_i2c.cross_highlight_part_max == 30u,
+                "I2C net 10 must cross-highlight JC header (30)");
+
+        // Restore settled input
+        (void)scene.step(in, vp, 0.016f, false);
+        (void)scene.step(in, vp, 0.016f, false);
+    }
+
     // Verify panning a settled camera invalidates the frame and then re-settles cleanly
     scene.camera().pan(12.0f, -8.0f);
     SceneFrame pan_f = scene.step(in, vp, 0.016f, false);
@@ -1347,6 +1417,61 @@ void test_board_visual_ipc() {
         }
     }
 
+    // 8. PmodPinVisual enum constants and PmodPinActivityTracker behavior
+    {
+        static_assert(PmodPinDir::kHiZ == 0u && PmodPinDir::kOutput == 1u &&
+                      PmodPinDir::kOpenDrain == 2u && PmodPinDir::kConflict == 3u);
+        static_assert(PmodPinLevel::kLow == 0u && PmodPinLevel::kHigh == 1u &&
+                      PmodPinLevel::kX == 2u && PmodPinLevel::kZ == 3u);
+        static_assert(PmodPinFault::kNone == 0u && PmodPinFault::kStuck0 == 1u &&
+                      PmodPinFault::kStuck1 == 2u && PmodPinFault::kOpen == 3u &&
+                      PmodPinFault::kStuckX == 4u);
+
+        PmodPinActivityTracker tracker{};
+        std::array<PmodPinVisual, kPmodPinCount> pins{};
+        for (auto& p : pins) {
+            p.direction = PmodPinDir::kHiZ;
+            p.level = PmodPinLevel::kZ;
+            p.fault = PmodPinFault::kNone;
+        }
+        pins[0].direction = PmodPinDir::kOutput;
+        pins[0].level = PmodPinLevel::kLow;
+
+        // First sample initializes baseline with activity_q8 == 0
+        tracker.update(pins, false);
+        require(pins[0].activity_q8 == 0u && pins[24].activity_q8 == 0u,
+                "initial PmodPinActivityTracker sample must yield 0 activity");
+
+        // Level change spikes activity_q8 to 255
+        pins[0].level = PmodPinLevel::kHigh;
+        tracker.update(pins, true);
+        require(pins[0].activity_q8 == 255u && pins[24].activity_q8 == 0u,
+                "level change must spike activity_q8 to 255");
+
+        // Paused status poll (simulation_progressed == false) must freeze activity_q8 (zero epoch churn)
+        tracker.update(pins, false);
+        require(pins[0].activity_q8 == 255u,
+                "paused update must not mutate activity_q8");
+
+        // Fault change spikes activity_q8 even when level is unchanged
+        pins[24].fault = PmodPinFault::kStuck1;
+        tracker.update(pins, false);
+        require(pins[24].activity_q8 == 255u,
+                "fault change must spike activity_q8 to 255");
+
+        // Advancing simulation decays smoothly to 0
+        for (int step = 0; step < 12; ++step) {
+            tracker.update(pins, true);
+        }
+        require(pins[0].activity_q8 == 0u && pins[24].activity_q8 == 0u,
+                "activity_q8 must decay cleanly to 0 when simulation progresses");
+
+        // Mid-window pulse via toggled_mask spikes activity_q8 even if final level matches baseline
+        tracker.update(pins, true, 1u << 3u);
+        require(pins[3].activity_q8 == 255u,
+                "toggled_mask bit must spike activity_q8 to 255");
+    }
+
     std::cout << "PASS bench3d.board-visual-ipc (sizeof_state=" << sizeof(BoardVisualState)
               << ", sizeof_region=" << sizeof(BoardVisualRegion) << ")\n";
 }
@@ -1875,6 +2000,420 @@ void test_ipc_v12_live_worker(
               << std::dec << ", epoch=" << st1.epoch << ", oled_seq=" << st1.oled[0].frame_seq << ")\n";
 }
 
+void test_pmod_mux_live_worker(
+    const std::string& vzlabctl_override,
+    const std::string& worker_override) {
+    using namespace vzlab::ipc;
+
+    auto resolve_bin = [](const std::string& override_path, std::string_view name) -> std::filesystem::path {
+        if (!override_path.empty()) {
+            return std::filesystem::path(override_path);
+        }
+        std::error_code ec;
+        const auto self = std::filesystem::read_symlink("/proc/self/exe", ec);
+        require(!ec && !self.empty(), "failed to resolve /proc/self/exe");
+        return self.parent_path() / name;
+    };
+
+    const auto vzlabctl_bin = resolve_bin(vzlabctl_override, "vzlabctl");
+    const auto worker_bin = resolve_bin(worker_override, "vzlab-plsim");
+    require(std::filesystem::exists(vzlabctl_bin), "vzlabctl binary not found: " + vzlabctl_bin.string());
+    require(std::filesystem::exists(worker_bin), "vzlab-plsim binary not found: " + worker_bin.string());
+
+    static std::atomic<uint32_t> pmod_dir_seq{0u};
+    struct TempDirGuard {
+        std::filesystem::path path;
+        TempDirGuard() {
+            const uint32_t seq = pmod_dir_seq.fetch_add(1u, std::memory_order_relaxed);
+            std::string tmpl = (std::filesystem::temp_directory_path() /
+                ("vzlab_pmod_" + std::to_string(::getpid()) + "_" + std::to_string(seq) + "_XXXXXX")).string();
+            char* created = ::mkdtemp(tmpl.data());
+            require(created != nullptr, "mkdtemp failed for pmod-mux-live-worker test");
+            path = created;
+        }
+        ~TempDirGuard() {
+            if (!path.empty()) {
+                std::error_code rm_ec;
+                std::filesystem::remove_all(path, rm_ec);
+            }
+        }
+        TempDirGuard(const TempDirGuard&) = delete;
+        TempDirGuard& operator=(const TempDirGuard&) = delete;
+    } tmp_dir;
+
+    const auto sock_path = tmp_dir.path / "ctl.sock";
+
+    struct ProcessGuard {
+        pid_t pid{-1};
+        ProcessGuard() = default;
+        ~ProcessGuard() { terminate(); }
+        ProcessGuard(const ProcessGuard&) = delete;
+        ProcessGuard& operator=(const ProcessGuard&) = delete;
+
+        bool reap_if_exited(int& out_status) noexcept {
+            if (pid <= 0) return true;
+            const pid_t r = ::waitpid(pid, &out_status, WNOHANG);
+            if (r == pid || (r < 0 && errno == ECHILD)) {
+                pid = -1;
+                return true;
+            }
+            return false;
+        }
+
+        bool wait_exit(int timeout_ms, int& out_status) {
+            if (pid <= 0) return true;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+            while (std::chrono::steady_clock::now() < deadline) {
+                const pid_t r = ::waitpid(pid, &out_status, WNOHANG);
+                if (r == pid) {
+                    pid = -1;
+                    return true;
+                }
+                if (r < 0 && errno != EINTR) {
+                    pid = -1;
+                    return false;
+                }
+                ::poll(nullptr, 0, 10);
+            }
+            return false;
+        }
+
+        void terminate() noexcept {
+            if (pid <= 0) return;
+            ::kill(pid, SIGTERM);
+            int status = 0;
+            for (int i = 0; i < 150; ++i) {
+                const pid_t r = ::waitpid(pid, &status, WNOHANG);
+                if (r == pid || (r < 0 && errno != EINTR)) {
+                    pid = -1;
+                    return;
+                }
+                ::poll(nullptr, 0, 10);
+            }
+            ::kill(pid, SIGKILL);
+            while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            pid = -1;
+        }
+    } proc;
+
+    const pid_t child = ::fork();
+    require(child >= 0, "fork failed for vzlabctl");
+    if (child == 0) {
+        const int devnull = ::open("/dev/null", O_WRONLY);
+        if (devnull >= 0) {
+            ::dup2(devnull, STDOUT_FILENO);
+            ::close(devnull);
+        }
+        std::string bin_s = vzlabctl_bin.string();
+        std::string sock_s = sock_path.string();
+        std::string work_s = worker_bin.string();
+        std::vector<char*> args{
+            bin_s.data(),
+            const_cast<char*>("--socket"),
+            sock_s.data(),
+            const_cast<char*>("--worker"),
+            work_s.data(),
+            const_cast<char*>("serve"),
+            nullptr,
+        };
+        ::execv(bin_s.c_str(), args.data());
+        ::_exit(127);
+    }
+    proc.pid = child;
+
+    Fd sock;
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(5000);
+        std::string last_connect_err;
+        while (std::chrono::steady_clock::now() < deadline) {
+            try {
+                sock = vzlab::ipc::connect(sock_path);
+                break;
+            } catch (const std::exception& e) {
+                last_connect_err = e.what();
+            }
+            int st = 0;
+            require(!proc.reap_if_exited(st), "vzlabctl exited prematurely before accepting connections");
+            ::poll(nullptr, 0, 10);
+        }
+        require(bool(sock), "timed out connecting to vzlabctl socket: " + last_connect_err);
+    }
+
+    Message hello{};
+    Shared shared = receive_shared(sock.value, 2u, hello);
+    const uint32_t visual_gen = visual_generation_tag(hello.generation);
+    require(visual_gen != 0u, "visual_generation_tag must be non-zero");
+
+    VisualMapping visual_mapping;
+    std::string err;
+    require(request_board_visual_shared(sock.value, visual_gen, visual_mapping, 2000, err),
+            "request_board_visual_shared failed: " + err);
+    require(visual_mapping.region != nullptr, "visual_mapping.region must be non-null");
+
+    auto send_v11_msg = [&](uint64_t& req_seq, Message req, int timeout_ms = 3000) -> Message {
+        req.kind = Kind::request;
+        req.generation = hello.generation;
+        req.request_id = req_seq++;
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+        while (!vzlab::ipc::send(sock.value, req)) {
+            require(std::chrono::steady_clock::now() < deadline, "timed out sending v11 command");
+            pollfd p{sock.value, POLLOUT, 0};
+            ::poll(&p, 1, 20);
+        }
+
+        for (;;) {
+            const auto now = std::chrono::steady_clock::now();
+            require(now < deadline, "timed out waiting for v11 command completion");
+            const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+            pollfd p{sock.value, POLLIN, 0};
+            int pr = 0;
+            do {
+                pr = ::poll(&p, 1, static_cast<int>(rem > 0 ? rem : 1));
+            } while (pr < 0 && errno == EINTR);
+            require(pr > 0, "poll failed waiting for v11 command reply");
+            Message rep{};
+            if (!vzlab::ipc::receive(sock.value, rep)) {
+                continue;
+            }
+            require(rep.generation == hello.generation, "v11 reply generation mismatch");
+            if (rep.request_id != req.request_id) {
+                continue;
+            }
+            if (rep.kind == Kind::accepted) {
+                continue;
+            }
+            require(rep.kind == Kind::completed, "unexpected v11 reply kind");
+            return rep;
+        }
+    };
+
+    auto send_v11_cmd = [&](uint64_t& req_seq, Op op, uint64_t value = 0u, uint64_t extra = 0u, int timeout_ms = 3000) -> Message {
+        Message req{};
+        req.op = op;
+        req.value = value;
+        req.extra = extra;
+        return send_v11_msg(req_seq, req, timeout_ms);
+    };
+
+    auto wait_visual = [&](auto&& pred, BoardVisualState& out, std::string_view label, int timeout_ms = 3000) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, out) && pred(out)) {
+                return;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(false, std::string("timed out waiting for BoardVisualState: ") + std::string(label));
+    };
+
+    // 1. Verify initial BoardVisualState has kVisualFlagPmodValid set
+    BoardVisualState st0{};
+    wait_visual(
+        [](const BoardVisualState& s) { return s.epoch >= 1u; },
+        st0,
+        "initial BoardVisualState");
+    require((st0.flags & kVisualFlagValid) != 0u, "initial BoardVisualState missing kVisualFlagValid");
+    require((st0.flags & kVisualFlagPmodValid) != 0u, "initial BoardVisualState missing kVisualFlagPmodValid");
+
+    // 2. Drive switches = 0xA5 + advance 4 cycles -> JA1..JA10 mirror LEDs 0..7, JD1..JD10 stay Z/HiZ/kNone
+    uint64_t next_req_id = 1u;
+    const Message inp_rep = send_v11_cmd(next_req_id, Op::inputs, 0xA5u, 0u);
+    require(inp_rep.status == Status::ok, "Op::inputs(0xA5) failed");
+    const Message adv_rep = send_v11_cmd(next_req_id, Op::advance, 4u, 0u);
+    require(adv_rep.status == Status::ok, "Op::advance(4) failed");
+
+    Snapshot snap{};
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_snap = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (latest(shared.region(), hello.generation, snap) &&
+                snap.serial >= adv_rep.value && snap.boundary >= adv_rep.boundary) {
+                got_snap = true;
+                break;
+            }
+            if (vzlab::ipc::wait(shared.notify.value, 20)) {
+                vzlab::ipc::drain(shared.notify.value);
+            }
+        }
+        require(got_snap, "timed out waiting for confirmed v11 Snapshot after advance");
+    }
+    const uint8_t expected_leds = static_cast<uint8_t>(snap.signals[18].bits & 0xFFu);
+    require(expected_leds == 0xA5u,
+            "expected LEDs == 0xA5 after switches=0xA5 + advance 4, got 0x" + std::to_string(expected_leds));
+
+    BoardVisualState st1{};
+    wait_visual(
+        [&](const BoardVisualState& s) { return s.epoch > st0.epoch && s.sim_time_ps >= snap.time_ps; },
+        st1,
+        "post-advance JA/JD Pmod state");
+
+    for (std::size_t bit = 0u; bit < 8u; ++bit) {
+        const uint8_t exp_lvl = (((expected_leds >> bit) & 1u) != 0u) ? PmodPinLevel::kHigh : PmodPinLevel::kLow;
+        require(st1.pmod_pins[bit].level == exp_lvl,
+                "JA pin[" + std::to_string(bit) + "] level mismatch");
+        require(st1.pmod_pins[bit].direction == PmodPinDir::kOutput,
+                "JA pin[" + std::to_string(bit) + "] direction must be kOutput");
+        require(st1.pmod_pins[bit].fault == PmodPinFault::kNone,
+                "JA pin[" + std::to_string(bit) + "] fault must be kNone");
+    }
+    for (std::size_t idx = 24u; idx < 32u; ++idx) {
+        require(st1.pmod_pins[idx].level == PmodPinLevel::kZ,
+                "JD pin[" + std::to_string(idx) + "] must be kZ");
+        require(st1.pmod_pins[idx].direction == PmodPinDir::kHiZ,
+                "JD pin[" + std::to_string(idx) + "] must be kHiZ");
+        require(st1.pmod_pins[idx].fault == PmodPinFault::kNone,
+                "JD pin[" + std::to_string(idx) + "] must have kNone fault");
+    }
+
+    // 3. Configure & Arm Analyzer for net 27 (JA1) & net 51 (JD1), inject stuck_0 on 27 and stuck_1 on 51, advance 2 cycles
+    {
+        const Message clr_rep = send_v11_msg(next_req_id, pack_analyzer_control(AnalyzerSubop::clear));
+        require(clr_rep.status == Status::ok, "analyzer clear failed");
+
+        TriggerConfig cfg{};
+        cfg.kind = TriggerKind::any_edge;
+        cfg.net_id = 27u; // JA1
+        cfg.mask = 1ULL;
+        cfg.expected = 0ULL;
+        cfg.post_trigger_limit = 64u;
+        cfg.pause_on_trigger = 0u;
+        cfg.channel_mask = (1ULL << 27u) | (1ULL << 51u);
+        const Message cfg_rep = send_v11_msg(next_req_id, pack_analyzer_configure(cfg));
+        require(cfg_rep.status == Status::ok, "analyzer_configure failed");
+
+        const Message flt27_rep = send_v11_msg(next_req_id, pack_fault_inject({27u, FaultKind::stuck_0, 1ULL}));
+        require(flt27_rep.status == Status::ok, "Op::fault_inject(27, stuck_0) failed");
+
+        const Message flt51_rep = send_v11_msg(next_req_id, pack_fault_inject({51u, FaultKind::stuck_1, 1ULL}));
+        require(flt51_rep.status == Status::ok, "Op::fault_inject(51, stuck_1) failed");
+
+        const Message adv2_rep = send_v11_cmd(next_req_id, Op::advance, 2u, 0u);
+        require(adv2_rep.status == Status::ok, "Op::advance(2) after fault_inject failed");
+
+        BoardVisualState st_flt{};
+        wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.sim_time_ps >= adv2_rep.time_ps &&
+                       s.pmod_pins[0].fault == PmodPinFault::kStuck0 &&
+                       s.pmod_pins[24].fault == PmodPinFault::kStuck1;
+            },
+            st_flt,
+            "faulted JA1/JD1 state");
+
+        require(st_flt.pmod_pins[0].level == PmodPinLevel::kLow, "JA1 stuck_0 must read kLow");
+        require(st_flt.pmod_pins[0].fault == PmodPinFault::kStuck0, "JA1 fault must be kStuck0");
+        require(st_flt.pmod_pins[24].level == PmodPinLevel::kHigh, "JD1 stuck_1 must read kHigh");
+        require(st_flt.pmod_pins[24].fault == PmodPinFault::kStuck1, "JD1 fault must be kStuck1");
+
+        // Confirm Analyzer EventSlot ring contains events for both net 27 and net 51
+        bool saw_27 = false;
+        bool saw_51 = false;
+        const auto ev_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        while (std::chrono::steady_clock::now() < ev_deadline && (!saw_27 || !saw_51)) {
+            std::vector<EventSlot> events;
+            (void)read_analyzer_events(shared.region(), events, 256u);
+            for (const auto& ev : events) {
+                if (ev.net_id == 27u && ev.value.bits == 0u && ev.value.x == 0u && ev.value.z == 0u) {
+                    saw_27 = true;
+                }
+                if (ev.net_id == 51u && ev.value.bits == 1u && ev.value.x == 0u && ev.value.z == 0u) {
+                    saw_51 = true;
+                }
+            }
+            if (!saw_27 || !saw_51) {
+                ::poll(nullptr, 0, 10);
+            }
+        }
+        require(saw_27, "Analyzer EventSlot ring missing net 27 (JA1) transition event");
+        require(saw_51, "Analyzer EventSlot ring missing net 51 (JD1) transition event");
+
+        // 4. Targeted Op::fault_clear(27): JA1 restores to kHigh/kNone while JD1 stays kHigh/kStuck1
+        const Message clr27_rep = send_v11_msg(next_req_id, pack_fault_clear(27u));
+        require(clr27_rep.status == Status::ok, "Op::fault_clear(27) failed");
+
+        BoardVisualState st_clr27{};
+        wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.epoch > st_flt.epoch &&
+                       s.pmod_pins[0].fault == PmodPinFault::kNone &&
+                       s.pmod_pins[0].level == PmodPinLevel::kHigh;
+            },
+            st_clr27,
+            "targeted fault_clear(27)");
+        require(st_clr27.pmod_pins[0].level == PmodPinLevel::kHigh && st_clr27.pmod_pins[0].fault == PmodPinFault::kNone,
+                "JA1 must restore to kHigh / kNone after targeted fault_clear(27)");
+        require(st_clr27.pmod_pins[24].level == PmodPinLevel::kHigh && st_clr27.pmod_pins[24].fault == PmodPinFault::kStuck1,
+                "JD1 must remain kHigh / kStuck1 after targeted fault_clear(27)");
+
+        // 5. Global Op::fault_clear(0xFFFFFFFFu): JD1 clears back to kZ / kNone
+        const Message clr_all_rep = send_v11_msg(next_req_id, pack_fault_clear(0xFFFFFFFFu));
+        require(clr_all_rep.status == Status::ok, "global Op::fault_clear(0xFFFFFFFFu) failed");
+
+        BoardVisualState st_clr_all{};
+        wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.epoch > st_clr27.epoch &&
+                       s.pmod_pins[24].fault == PmodPinFault::kNone &&
+                       s.pmod_pins[24].level == PmodPinLevel::kZ;
+            },
+            st_clr_all,
+            "global fault_clear(0xFFFFFFFFu)");
+        require(st_clr_all.pmod_pins[24].level == PmodPinLevel::kZ &&
+                st_clr_all.pmod_pins[24].direction == PmodPinDir::kHiZ &&
+                st_clr_all.pmod_pins[24].fault == PmodPinFault::kNone,
+                "JD1 must restore to kZ / kHiZ / kNone after global fault_clear");
+    }
+
+    // 6. Advance idle cycles until all activity_q8 decay to 0, then verify consecutive Op::status calls have 0 epoch churn
+    BoardVisualState st_idle{};
+    bool all_zero_activity = false;
+    for (int step = 0; step < 16; ++step) {
+        const Message idle_adv = send_v11_cmd(next_req_id, Op::advance, 1u, 0u);
+        require(idle_adv.status == Status::ok, "idle Op::advance(1) failed");
+        wait_visual(
+            [&](const BoardVisualState& s) { return s.sim_time_ps >= idle_adv.time_ps; },
+            st_idle,
+            "idle advance visual sync");
+        all_zero_activity = true;
+        for (const auto& pin : st_idle.pmod_pins) {
+            if (pin.activity_q8 != 0u) {
+                all_zero_activity = false;
+                break;
+            }
+        }
+        if (all_zero_activity) {
+            break;
+        }
+    }
+    require(all_zero_activity, "Pmod pin activity_q8 did not decay to 0 while idle");
+
+    const uint64_t stable_epoch = st_idle.epoch;
+    for (int poll_idx = 0; poll_idx < 3; ++poll_idx) {
+        const Message st_rep = send_v11_cmd(next_req_id, Op::status);
+        require(st_rep.status == Status::ok, "idle Op::status failed");
+        ::poll(nullptr, 0, 20);
+        BoardVisualState st_poll{};
+        require(read_board_visual(*visual_mapping.region, st_poll), "read_board_visual failed during idle status poll");
+        require(st_poll.epoch == stable_epoch,
+                "consecutive idle Op::status must keep vst.epoch unchanged (expected=" +
+                std::to_string(stable_epoch) + ", got=" + std::to_string(st_poll.epoch) + ")");
+    }
+
+    // 7. Clean supervisor + worker shutdown
+    const Message stop_rep = send_v11_cmd(next_req_id, Op::server_stop);
+    require(stop_rep.status == Status::ok, "Op::server_stop failed");
+    int exit_status = 0;
+    require(proc.wait_exit(3000, exit_status), "vzlabctl did not exit cleanly after server_stop");
+    require(WIFEXITED(exit_status) && WEXITSTATUS(exit_status) == 0,
+            "vzlabctl exited with non-zero status");
+    require(!std::filesystem::exists(sock_path), "vzlabctl did not clean up control socket");
+
+    std::cout << "PASS bench3d.pmod-mux-live-worker (leds=0x" << std::hex << static_cast<unsigned>(expected_leds)
+              << std::dec << ", stable_epoch=" << stable_epoch << ")\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1922,6 +2461,9 @@ int main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "ipc-v12-live-worker") {
             test_ipc_v12_live_worker(vzlabctl_path, worker_path);
         }
+        if (selected_case.empty() || selected_case == "pmod-mux-live-worker") {
+            test_pmod_mux_live_worker(vzlabctl_path, worker_path);
+        }
         if (!selected_case.empty() &&
             selected_case != "board-model" &&
             selected_case != "meshgen-golden" &&
@@ -1930,7 +2472,8 @@ int main(int argc, char** argv) {
             selected_case != "workbench-layout" &&
             selected_case != "theme-contrast" &&
             selected_case != "board-visual-ipc" &&
-            selected_case != "ipc-v12-live-worker") {
+            selected_case != "ipc-v12-live-worker" &&
+            selected_case != "pmod-mux-live-worker") {
             std::cerr << "Unknown test case: " << selected_case << "\n";
             return 2;
         }

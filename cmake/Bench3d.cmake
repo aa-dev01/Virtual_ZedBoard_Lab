@@ -19,6 +19,11 @@ if(BUILD_TESTING)
       --vzlabctl $<TARGET_FILE:vzlabctl>
       --worker $<TARGET_FILE:vzlab-plsim>)
   set_tests_properties(bench3d.ipc-v12-live-worker PROPERTIES TIMEOUT 20)
+  add_test(NAME bench3d.pmod-mux-live-worker
+    COMMAND vzlab-bench3d-tests --case pmod-mux-live-worker
+      --vzlabctl $<TARGET_FILE:vzlabctl>
+      --worker $<TARGET_FILE:vzlab-plsim>)
+  set_tests_properties(bench3d.pmod-mux-live-worker PROPERTIES TIMEOUT 20)
 endif()
 
 if(VZLAB_BENCH)
