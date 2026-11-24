@@ -40,6 +40,7 @@
 #include <future>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -1145,7 +1146,12 @@ public:
                     AnalyzerStatus next_analyzer_status{};
                     if (latest_analyzer_status(client_->region(), next_analyzer_status)) {
                         analyzer_status_ = next_analyzer_status;
-                        if (pending_probe_mask_sync_) {
+                        // A queued/in-flight analyzer command may still change the
+                        // worker's mask, so keep the sync pending until the queue
+                        // drains; the resync path re-sends/clears afterwards.
+                        // Capturing/armed state is intentionally not checked: a
+                        // satisfied mask is a no-op regardless of capture state.
+                        if (pending_probe_mask_sync_ && !has_pending_analyzer_command()) {
                             const uint64_t req_mask = required_probed_channel_mask();
                             if (req_mask == 0ULL ||
                                 (analyzer_status_.active_config.channel_mask & req_mask) == req_mask) {
@@ -2475,6 +2481,49 @@ private:
         base_span_ps_ = view_end_ps_ - view_start_ps_;
     }
 
+    // Drops the oldest `drop_count` demo events while preserving each channel's
+    // effective value at the new history boundary: any channel that would lose
+    // all samples at or before the boundary (e.g. a signal held since its seeded
+    // t=0 event) gets one baseline event re-inserted at the boundary timestamp.
+    // Baselines keep their original (smaller) sequence numbers, so ordering by
+    // (time, sequence) stays valid and back().sequence stays monotonic.
+    void trim_demo_history(std::size_t drop_count) {
+        if (drop_count == 0u || demo_events_.empty()) {
+            return;
+        }
+        if (drop_count >= demo_events_.size()) {
+            demo_events_.clear();
+            return;
+        }
+        const auto split = demo_events_.begin() + static_cast<std::ptrdiff_t>(drop_count);
+        const uint64_t boundary_ps = split->time_ps;
+
+        std::map<uint32_t, EventSlot> last_dropped;
+        for (auto it = demo_events_.begin(); it != split; ++it) {
+            last_dropped[it->net_id] = *it;
+        }
+        for (auto it = split; it != demo_events_.end() && !last_dropped.empty(); ++it) {
+            if (it->time_ps > boundary_ps) {
+                break;
+            }
+            last_dropped.erase(it->net_id);
+        }
+
+        std::vector<EventSlot> baselines;
+        baselines.reserve(last_dropped.size());
+        for (auto& [net_id, ev] : last_dropped) {
+            (void)net_id;
+            ev.time_ps = boundary_ps;
+            baselines.push_back(ev);
+        }
+        std::sort(baselines.begin(), baselines.end(), [](const EventSlot& a, const EventSlot& b) {
+            return a.sequence < b.sequence;
+        });
+
+        demo_events_.erase(demo_events_.begin(), split);
+        demo_events_.insert(demo_events_.begin(), baselines.begin(), baselines.end());
+    }
+
     void append_demo_event_at(uint64_t t_ps, uint32_t net_id, uint64_t bits, uint64_t x_m = 0ULL, uint64_t z_m = 0ULL) {
         if (analyzer_paused_) {
             return;
@@ -2489,7 +2538,7 @@ private:
         ev.value.z = z_m;
         demo_events_.push_back(ev);
         if (demo_events_.size() > 4096u) {
-            demo_events_.erase(demo_events_.begin(), demo_events_.begin() + 512);
+            trim_demo_history(512u);
         }
         if (t_ps > view_end_ps_) {
             view_end_ps_ = t_ps + 2'000'000ULL;
