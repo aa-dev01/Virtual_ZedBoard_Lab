@@ -65,8 +65,10 @@ private:
         {
             std::string visual_err;
             const uint32_t vgen=visual_generation_tag(generation_);
-            if(!create_board_visual_shared(vgen,kBoardVisualRoleWorker,worker_visual_,visual_err))
-                throw Error("create worker visual region failed: "+visual_err);
+            if(!create_board_visual_shared(vgen,kBoardVisualRoleWorker,worker_visual_,visual_err)) {
+                worker_visual_.reset();
+                std::cerr<<"vzlabctl: board visual region unavailable (continuing in IPC v11 mode): "<<visual_err<<'\n';
+            }
         }
         Fd remote; if(arm_) remote=arm_->start(generation_);
         int pair[2]; if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) throw Error("worker socketpair failed");
@@ -200,12 +202,16 @@ private:
             got=recvmsg(peer.socket.value,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
         } while(got<0 && errno==EINTR);
         std::vector<Fd> unexpected_fds;
-        if(got>0) {
+        if(got>=0) {
             for(auto* c=CMSG_FIRSTHDR(&packet);c!=nullptr;c=CMSG_NXTHDR(&packet,c)) {
                 if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_RIGHTS) {
                     const size_t count=(c->cmsg_len-CMSG_LEN(0))/sizeof(int);
-                    auto* fds=reinterpret_cast<int*>(CMSG_DATA(c));
-                    for(size_t i=0;i<count;++i) unexpected_fds.emplace_back(fds[i]);
+                    const auto* raw=reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
+                    for(size_t i=0;i<count;++i) {
+                        int rfd=-1;
+                        std::memcpy(&rfd,raw+i*sizeof(int),sizeof(int));
+                        if(rfd>=0) unexpected_fds.emplace_back(rfd);
+                    }
                 }
             }
         }
@@ -453,8 +459,18 @@ private:
             }
         }
     }
+    void invalidate_peer_visuals() noexcept {
+        for(auto& peer:peers_) if(peer && peer->visual_attached && peer->visual_shared.region!=nullptr) {
+            BoardVisualState cleared{};
+            cleared.generation=peer->visual_shared.region->header.generation;
+            cleared.flags=0u;
+            publish_board_visual(*peer->visual_shared.region,cleared,true);
+            peer->last_visual_epoch=peer->visual_shared.region->published_epoch.load(std::memory_order_acquire);
+        }
+    }
     void invalidate_clients() {
         for(auto& peer:peers_) if(peer) store(peer->shared.region().alive,0);
+        invalidate_peer_visuals();
     }
     void lose_clients(const std::string& why,bool close=true) {
         invalidate_clients();

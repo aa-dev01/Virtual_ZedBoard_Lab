@@ -82,10 +82,24 @@ struct VisualMapping {
     explicit operator bool() const noexcept { return fd >= 0 && region != nullptr; }
 };
 
+enum class BoardVisualAttachOutcome : uint8_t {
+    Attached = 0,
+    Rejected = 1,
+    PeerDisconnected = 2,
+    TimedOut = 3,
+    TransportError = 4,
+};
+
 bool create_board_visual_shared(uint32_t generation, uint32_t role, VisualMapping& out, std::string& error);
 // Validates seals, size, and header on `fd` and maps it into `out`.
 // Duplicates `fd` with FD_CLOEXEC on success; never closes the caller's `fd`.
 bool map_board_visual_fd(int fd, uint32_t expected_generation, uint32_t expected_role, VisualMapping& out, std::string& error);
 bool send_board_visual_attach_reply(int sock_fd, const BoardVisualAttachReply& reply, int visual_fd, std::string& error);
+BoardVisualAttachOutcome request_board_visual_shared_ex(
+    int sock_fd,
+    uint32_t generation,
+    VisualMapping& out,
+    int timeout_ms,
+    std::string& error);
 bool request_board_visual_shared(int sock_fd, uint32_t generation, VisualMapping& out, int timeout_ms, std::string& error);
 } // namespace vzlab::ipc

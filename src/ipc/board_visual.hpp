@@ -123,10 +123,12 @@ struct BoardVisualAttachReply {
     uint32_t reserved{0};
 };
 
+inline constexpr std::size_t kBoardVisualStateWords = sizeof(BoardVisualState) / sizeof(uint64_t);
+
 struct alignas(64) BoardVisualSlot {
     std::atomic<uint64_t> seq{0};
     uint8_t pad[56]{};
-    BoardVisualState state{};
+    std::atomic<uint64_t> words[kBoardVisualStateWords]{};
 };
 
 struct alignas(64) BoardVisualRegion {
@@ -139,11 +141,13 @@ struct alignas(64) BoardVisualRegion {
 static_assert(std::endian::native == std::endian::little);
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 static_assert(std::atomic<uint32_t>::is_always_lock_free);
+static_assert(sizeof(std::atomic<uint64_t>) == sizeof(uint64_t) && alignof(std::atomic<uint64_t>) == alignof(uint64_t));
 static_assert(sizeof(OledVisualFrame) == 520u);
 static_assert(std::is_standard_layout_v<OledVisualFrame> && std::is_trivially_copyable_v<OledVisualFrame>);
 static_assert(sizeof(PmodPinVisual) == 4u);
 static_assert(std::is_standard_layout_v<PmodPinVisual> && std::is_trivially_copyable_v<PmodPinVisual>);
 static_assert(sizeof(BoardVisualState) == 1280u && alignof(BoardVisualState) == 8u);
+static_assert(sizeof(BoardVisualState) % sizeof(uint64_t) == 0u && kBoardVisualStateWords == 160u);
 static_assert(offsetof(BoardVisualState, generation) == 24u);
 static_assert(offsetof(BoardVisualState, oled) == 88u);
 static_assert(offsetof(BoardVisualState, pmod_pins) == 1128u);
@@ -155,8 +159,9 @@ static_assert(std::is_standard_layout_v<BoardVisualAttachRequest> && std::is_tri
 static_assert(sizeof(BoardVisualAttachReply) == 24u);
 static_assert(std::is_standard_layout_v<BoardVisualAttachReply> && std::is_trivially_copyable_v<BoardVisualAttachReply>);
 static_assert(std::is_standard_layout_v<BoardVisualSlot> && alignof(BoardVisualSlot) == 64u);
-static_assert(offsetof(BoardVisualSlot, state) == 64u && sizeof(BoardVisualSlot) == 64u + sizeof(BoardVisualState));
+static_assert(offsetof(BoardVisualSlot, words) == 64u && sizeof(BoardVisualSlot) == 1344u);
 static_assert(std::is_standard_layout_v<BoardVisualRegion> && alignof(BoardVisualRegion) == 64u);
+static_assert(sizeof(BoardVisualRegion) == 4160u);
 static_assert(offsetof(BoardVisualRegion, active_slot) == 64u);
 static_assert(offsetof(BoardVisualRegion, slots) == 128u);
 
@@ -177,6 +182,9 @@ inline BoardVisualRegion* init_board_visual_region(void* mem, uint32_t generatio
     region->published_epoch.store(0u, std::memory_order_relaxed);
     for (uint32_t i = 0u; i < kBoardVisualSlotCount; ++i) {
         region->slots[i].seq.store(0u, std::memory_order_relaxed);
+        for (std::size_t w = 0u; w < kBoardVisualStateWords; ++w) {
+            region->slots[i].words[w].store(0u, std::memory_order_relaxed);
+        }
     }
     return region;
 }
@@ -212,29 +220,42 @@ inline bool publish_board_visual(
     bool force = false) noexcept {
     const uint64_t cur_epoch = region.published_epoch.load(std::memory_order_acquire);
     const uint32_t cur_slot = region.active_slot.load(std::memory_order_relaxed) % kBoardVisualSlotCount;
+
+    BoardVisualState candidate = next;
+    candidate.generation = region.header.generation;
+
     if (!force && cur_epoch > 0u) {
-        if (visual_payload_equal(region.slots[cur_slot].state, next)) {
+        uint64_t prev_buf[kBoardVisualStateWords]{};
+        const auto& prev_slot = region.slots[cur_slot];
+        for (std::size_t i = 0u; i < kBoardVisualStateWords; ++i) {
+            prev_buf[i] = prev_slot.words[i].load(std::memory_order_relaxed);
+        }
+        BoardVisualState prev{};
+        std::memcpy(&prev, prev_buf, sizeof(BoardVisualState));
+        if (visual_payload_equal(prev, candidate)) {
             return false;
         }
     }
+
     const uint32_t next_slot = (cur_epoch == 0u) ? 0u : ((cur_slot + 1u) % kBoardVisualSlotCount);
-    BoardVisualState copy = next;
-    copy.epoch = cur_epoch + 1u;
-    if (copy.generation == 0u) {
-        copy.generation = region.header.generation;
-    }
+    candidate.epoch = cur_epoch + 1u;
+
+    uint64_t next_buf[kBoardVisualStateWords]{};
+    std::memcpy(next_buf, &candidate, sizeof(BoardVisualState));
 
     auto& slot = region.slots[next_slot];
     const uint64_t prev_seq = slot.seq.load(std::memory_order_relaxed);
     const uint64_t odd_seq = (prev_seq + 1u) | 1ULL;
     slot.seq.store(odd_seq, std::memory_order_release);
     std::atomic_thread_fence(std::memory_order_acq_rel);
-    std::memcpy(&slot.state, &copy, sizeof(BoardVisualState));
+    for (std::size_t i = 0u; i < kBoardVisualStateWords; ++i) {
+        slot.words[i].store(next_buf[i], std::memory_order_relaxed);
+    }
     std::atomic_thread_fence(std::memory_order_release);
     slot.seq.store(odd_seq + 1u, std::memory_order_release);
 
     region.active_slot.store(next_slot, std::memory_order_release);
-    region.published_epoch.store(copy.epoch, std::memory_order_release);
+    region.published_epoch.store(candidate.epoch, std::memory_order_release);
     return true;
 }
 
@@ -249,43 +270,93 @@ inline bool read_board_visual(const BoardVisualRegion& region, BoardVisualState&
         if (seq1 == 0u || (seq1 & 1ULL) != 0u) {
             continue;
         }
-        BoardVisualState tmp{};
-        std::memcpy(&tmp, &slot.state, sizeof(BoardVisualState));
+        uint64_t buf[kBoardVisualStateWords]{};
+        for (std::size_t i = 0u; i < kBoardVisualStateWords; ++i) {
+            buf[i] = slot.words[i].load(std::memory_order_relaxed);
+        }
         std::atomic_thread_fence(std::memory_order_acquire);
         const uint64_t seq2 = slot.seq.load(std::memory_order_acquire);
-        if (seq1 == seq2 && tmp.epoch > 0u && tmp.generation == region.header.generation) {
-            out = tmp;
-            return true;
+        if (seq1 != seq2) {
+            continue;
         }
+        BoardVisualState tmp{};
+        std::memcpy(&tmp, buf, sizeof(BoardVisualState));
+        if (tmp.epoch == 0u || tmp.generation != region.header.generation) {
+            continue;
+        }
+        // Confirm publication order: because the writer stores active_slot before
+        // published_epoch with release semantics, requiring tmp.epoch <= pub_epoch
+        // guarantees no reader can observe a not-yet-published slot and then fall
+        // back to an earlier epoch on a subsequent read.
+        const uint64_t pub_epoch = region.published_epoch.load(std::memory_order_acquire);
+        if (tmp.epoch > pub_epoch) {
+            continue;
+        }
+        out = tmp;
+        return true;
     }
     return false;
 }
 
 class PwmDutyAccumulator {
 public:
+    struct U128 {
+        uint64_t hi{0};
+        uint64_t lo{0};
+
+        constexpr bool is_zero() const noexcept { return hi == 0u && lo == 0u; }
+
+        constexpr void add(uint64_t v) noexcept {
+            const uint64_t next_lo = lo + v;
+            if (next_lo < lo) {
+                ++hi;
+            }
+            lo = next_lo;
+        }
+
+        constexpr void shr(unsigned bits) noexcept {
+            if (bits == 0u) {
+                return;
+            }
+            if (bits >= 128u) {
+                hi = 0u;
+                lo = 0u;
+                return;
+            }
+            if (bits >= 64u) {
+                lo = hi >> (bits - 64u);
+                hi = 0u;
+                return;
+            }
+            lo = (lo >> bits) | (hi << (64u - bits));
+            hi >>= bits;
+        }
+
+        constexpr unsigned bit_width() const noexcept {
+            if (hi != 0u) {
+                return 64u + static_cast<unsigned>(std::bit_width(hi));
+            }
+            return static_cast<unsigned>(std::bit_width(lo));
+        }
+
+        constexpr bool ge(const U128& other) const noexcept {
+            return (hi > other.hi) || (hi == other.hi && lo >= other.lo);
+        }
+    };
+
     void reset() noexcept {
-        total_ps_ = 0u;
-        high_ps_.fill(0u);
+        total_ps_ = U128{};
+        high_ps_.fill(U128{});
     }
 
     void accumulate(uint64_t dt_ps, uint16_t on_mask) noexcept {
         if (dt_ps == 0u) {
             return;
         }
-        while (total_ps_ > (UINT64_MAX - dt_ps)) {
-            total_ps_ >>= 1u;
-            for (auto& h : high_ps_) {
-                h >>= 1u;
-            }
-            dt_ps >>= 1u;
-            if (dt_ps == 0u) {
-                return;
-            }
-        }
-        total_ps_ += dt_ps;
+        total_ps_.add(dt_ps);
         for (uint32_t ch = 0u; ch < kBoardLedCount; ++ch) {
             if (((on_mask >> ch) & 1u) != 0u) {
-                high_ps_[ch] += dt_ps;
+                high_ps_[ch].add(dt_ps);
             }
         }
     }
@@ -294,22 +365,21 @@ public:
         accumulate(dt_ps, on_mask);
     }
 
-    static uint16_t ratio_q16(uint64_t high_ps, uint64_t total_ps) noexcept {
-        if (total_ps == 0u || high_ps == 0u) {
+    static uint16_t ratio_q16_u128(U128 high_ps, U128 total_ps) noexcept {
+        if (total_ps.is_zero() || high_ps.is_zero()) {
             return 0u;
         }
-        if (high_ps >= total_ps) {
+        if (high_ps.ge(total_ps)) {
             return 65535u;
         }
-        // Pure ISO C++20 64-bit scaling: shift both operands down until total_ps <= 2^47
-        // so (num * 65535ULL + den / 2ULL) stays strictly below 2^63 with <= 1 LSB error.
-        constexpr uint64_t kMaxSafeDen = (1ULL << 47u);
-        uint64_t num = high_ps;
-        uint64_t den = total_ps;
-        while (den > kMaxSafeDen) {
-            num >>= 1u;
-            den >>= 1u;
-        }
+        // Pure ISO C++20 128-bit uniform scaling: shift both operands down by the same
+        // bit count so den <= 2^47 and (num * 65535ULL + den / 2ULL) stays < 2^63.
+        const unsigned width = total_ps.bit_width();
+        const unsigned shift = (width > 47u) ? (width - 47u) : 0u;
+        high_ps.shr(shift);
+        total_ps.shr(shift);
+        const uint64_t num = high_ps.lo;
+        const uint64_t den = total_ps.lo;
         if (den == 0u) {
             return 0u;
         }
@@ -317,16 +387,20 @@ public:
         return static_cast<uint16_t>(q > 65535ULL ? 65535ULL : q);
     }
 
+    static uint16_t ratio_q16(uint64_t high_ps, uint64_t total_ps) noexcept {
+        return ratio_q16_u128(U128{0u, high_ps}, U128{0u, total_ps});
+    }
+
     std::array<uint16_t, kBoardLedCount> compute_duty_q16(uint16_t fallback_mask = 0u) const noexcept {
         std::array<uint16_t, kBoardLedCount> out{};
-        if (total_ps_ == 0u) {
+        if (total_ps_.is_zero()) {
             for (uint32_t ch = 0u; ch < kBoardLedCount; ++ch) {
                 out[ch] = (((fallback_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
             }
             return out;
         }
         for (uint32_t ch = 0u; ch < kBoardLedCount; ++ch) {
-            out[ch] = ratio_q16(high_ps_[ch], total_ps_);
+            out[ch] = ratio_q16_u128(high_ps_[ch], total_ps_);
         }
         return out;
     }
@@ -337,14 +411,17 @@ public:
         return duty;
     }
 
-    uint64_t total_ps() const noexcept { return total_ps_; }
+    uint64_t total_ps() const noexcept { return total_ps_.hi != 0u ? UINT64_MAX : total_ps_.lo; }
     uint64_t high_ps(uint32_t ch) const noexcept {
-        return ch < kBoardLedCount ? high_ps_[ch] : 0u;
+        if (ch >= kBoardLedCount) {
+            return 0u;
+        }
+        return high_ps_[ch].hi != 0u ? UINT64_MAX : high_ps_[ch].lo;
     }
 
 private:
-    uint64_t total_ps_{0};
-    std::array<uint64_t, kBoardLedCount> high_ps_{};
+    U128 total_ps_{};
+    std::array<U128, kBoardLedCount> high_ps_{};
 };
 
 namespace detail {

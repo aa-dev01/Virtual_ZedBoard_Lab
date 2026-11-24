@@ -1,4 +1,5 @@
 #include "bench/3d/board_model.hpp"
+#include "bench/3d/control_client.hpp"
 #include "bench/3d/gl_renderer.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/scene.hpp"
@@ -611,138 +612,6 @@ bool write_ppm_from_rgba(
     return write_ppm_fd(fd, w, h, rgba);
 }
 
-class VerifiedControlClient {
-public:
-    explicit VerifiedControlClient(const std::filesystem::path& path)
-        : socket_(ipc::connect(path)) {
-        struct ucred cred{};
-        socklen_t len = sizeof(cred);
-        if (::getsockopt(socket_.value, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 ||
-            len != sizeof(cred) ||
-            cred.uid != ::geteuid()) {
-            throw ipc::Error("untrusted socket peer UID");
-        }
-        ipc::Message hello{};
-        shared_ = ipc::receive_shared(socket_.value, 2, hello);
-        std::string visual_err;
-        const uint32_t visual_gen = ipc::visual_generation_tag(hello.generation);
-        if (visual_gen != 0u &&
-            ipc::request_board_visual_shared(socket_.value, visual_gen, visual_mapping_, 250, visual_err)) {
-            visual_attached_ = true;
-        } else {
-            visual_mapping_.reset();
-            visual_attached_ = false;
-            if (!visual_err.empty()) {
-                std::cerr << "vzlab-bench-3d: IPC v12 visual channel unavailable ("
-                          << visual_err << "); falling back to IPC v11\n";
-            }
-        }
-    }
-
-    uint64_t generation() const { return shared_.region().header.generation; }
-    int socket_fd() const { return socket_.value; }
-    int event_fd() const { return shared_.notify.value; }
-    ipc::Region& region() { return shared_.region(); }
-
-    bool visual_attached() const noexcept {
-        return visual_attached_ && visual_mapping_.region != nullptr;
-    }
-
-    bool read_visual(ipc::BoardVisualState& out) const noexcept {
-        if (!visual_attached_ || visual_mapping_.region == nullptr) {
-            return false;
-        }
-        return ipc::read_board_visual(*visual_mapping_.region, out);
-    }
-
-    void close() noexcept {
-        visual_mapping_.reset();
-        visual_attached_ = false;
-        socket_ = ipc::Fd{};
-    }
-
-    bool send(ipc::Message message) {
-        message.generation = generation();
-        return ipc::send(socket_.value, message);
-    }
-
-    std::vector<ipc::Message> receive() {
-        std::vector<ipc::Message> messages;
-        ipc::Message message{};
-        for (;;) {
-            drain_late_visual_attach_replies();
-            if (!ipc::receive(socket_.value, message)) {
-                break;
-            }
-            if (message.generation != generation()) {
-                throw ipc::Error("stale acknowledgement generation");
-            }
-            messages.push_back(message);
-        }
-        return messages;
-    }
-
-    bool snapshot(ipc::Snapshot& out) {
-        ipc::drain(event_fd());
-        return ipc::latest(region(), generation(), out);
-    }
-
-private:
-    void drain_late_visual_attach_replies() const noexcept {
-        if (!socket_) {
-            return;
-        }
-        for (;;) {
-            ipc::BoardVisualAttachReply peek{};
-            ssize_t peek_n = -1;
-            do {
-                peek_n = ::recv(
-                    socket_.value,
-                    &peek,
-                    sizeof(peek),
-                    MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
-            } while (peek_n < 0 && errno == EINTR);
-            if (peek_n != static_cast<ssize_t>(sizeof(ipc::BoardVisualAttachReply)) ||
-                peek.magic_value != ipc::kBoardVisualAttachMagic) {
-                return;
-            }
-            ipc::BoardVisualAttachReply discard{};
-            iovec data{&discard, sizeof(discard)};
-            alignas(cmsghdr) char control[CMSG_SPACE(8 * sizeof(int))]{};
-            msghdr packet{};
-            packet.msg_iov = &data;
-            packet.msg_iovlen = 1;
-            packet.msg_control = control;
-            packet.msg_controllen = sizeof(control);
-            ssize_t got = -1;
-            do {
-                got = ::recvmsg(socket_.value, &packet, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
-            } while (got < 0 && errno == EINTR);
-            if (got <= 0) {
-                return;
-            }
-            for (auto* c = CMSG_FIRSTHDR(&packet); c != nullptr; c = CMSG_NXTHDR(&packet, c)) {
-                if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
-                    const std::size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
-                    const auto* raw = reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
-                    for (std::size_t i = 0u; i < count; ++i) {
-                        int fd = -1;
-                        std::memcpy(&fd, raw + i * sizeof(int), sizeof(int));
-                        if (fd >= 0) {
-                            ::close(fd);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    ipc::Fd socket_;
-    ipc::Shared shared_;
-    ipc::VisualMapping visual_mapping_{};
-    bool visual_attached_{false};
-};
-
 class Bench3dApp {
 public:
     struct Options {
@@ -1014,14 +883,20 @@ public:
                         changed = true;
                     }
                 }
-                if (client_->visual_attached()) {
+                if (!live()) {
+                    if (has_visual_state_) {
+                        visual_state_ = ipc::BoardVisualState{};
+                        has_visual_state_ = false;
+                        changed = true;
+                    }
+                } else if (client_->visual_attached()) {
                     ipc::BoardVisualState next_vis{};
                     if (client_->read_visual(next_vis)) {
                         const bool valid = (next_vis.flags & ipc::kVisualFlagValid) != 0u;
                         const bool epoch_changed = !has_visual_state_ || (next_vis.epoch != last_visual_epoch_);
                         visual_state_ = next_vis;
                         has_visual_state_ = valid;
-                        if (valid && epoch_changed) {
+                        if (epoch_changed) {
                             last_visual_epoch_ = next_vis.epoch;
                             changed = true;
                         }
@@ -1754,7 +1629,7 @@ private:
         in.leds_x = static_cast<uint8_t>(snapshot_.signals[18].x & 0xFFu);
         in.leds_z = static_cast<uint8_t>(snapshot_.signals[18].z & 0xFFu);
         in.fault_mask_64 = analyzer_status_.active_fault_mask;
-        if (has_visual_state_) {
+        if (has_visual_state_ && live()) {
             in.has_visual_state = true;
             const bool phy_valid = (visual_state_.flags & ipc::kVisualFlagPhyValid) != 0u;
             for (std::size_t i = 0u; i < ipc::kBoardLedCount; ++i) {
@@ -4486,7 +4361,7 @@ private:
         char phy_buf[64];
         if (opts_.demo_mode) {
             std::snprintf(phy_buf, sizeof(phy_buf), "%s", demo_eth_link_ ? "1000M FD (Demo)" : "No Link (Demo)");
-        } else if (has_visual_state_) {
+        } else if (has_visual_state_ && live()) {
             if ((visual_state_.flags & ipc::kVisualFlagPhyValid) != 0u) {
                 if (visual_state_.phy_link_up != 0u) {
                     const char* spd = (visual_state_.phy_speed_code >= 2u)
@@ -5597,8 +5472,12 @@ int main(int argc, char** argv) {
             }
 
             const bool live_ready_this_frame = !wait_for_live_window || app.is_live_ready();
-            if (wait_for_live_window && app.is_live_ready()) {
-                ++live_ready_frames;
+            if (wait_for_live_window) {
+                if (app.is_live_ready()) {
+                    ++live_ready_frames;
+                } else {
+                    live_ready_frames = 0u;
+                }
             }
 
             ImGui_ImplOpenGL3_NewFrame();

@@ -1,4 +1,5 @@
 #include "bench/3d/board_model.hpp"
+#include "bench/3d/control_client.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/scene.hpp"
@@ -822,6 +823,50 @@ void test_board_visual_ipc() {
             read_back.phy_tx_frames == 42u && read_back.oled[0].gddram[17] == 0xAAu,
             "read_board_visual payload mismatch");
 
+    // Default-zero generation normalization before payload equality check
+    {
+        VisualMapping zero_gen_vm;
+        require(create_board_visual_shared(kGen, kBoardVisualRoleWorker, zero_gen_vm, err),
+                "zero-gen visual region creation failed: " + err);
+        BoardVisualState zst{};
+        zst.generation = 0u;
+        zst.flags = kVisualFlagValid | kVisualFlagPwmActive;
+        zst.led_duty_q16[1] = 16384u;
+        require(publish_board_visual(*zero_gen_vm.region, zst, false),
+                "initial publish with default-zero generation must succeed");
+        require(zero_gen_vm.region->published_epoch.load(std::memory_order_acquire) == 1u,
+                "initial default-zero generation epoch must be 1");
+        zst.sim_time_ps = 123456u;
+        zst.sim_cycles = 12u;
+        require(!publish_board_visual(*zero_gen_vm.region, zst, false),
+                "second identical publish with generation==0 must not spuriously bump epoch");
+        require(zero_gen_vm.region->published_epoch.load(std::memory_order_acquire) == 1u,
+                "default-zero generation idempotence must keep epoch at 1");
+        BoardVisualState zread{};
+        require(read_board_visual(*zero_gen_vm.region, zread) && zread.generation == kGen && zread.epoch == 1u,
+                "default-zero generation readback mismatch");
+
+        // Premature slot publication guard: slot payload with epoch > published_epoch must be rejected
+        BoardVisualState premature = zread;
+        premature.epoch = 2u;
+        premature.led_duty_q16[1] = 49151u;
+        uint64_t words[kBoardVisualStateWords]{};
+        std::memcpy(words, &premature, sizeof(BoardVisualState));
+        auto& slot0 = zero_gen_vm.region->slots[0];
+        const uint64_t cur_seq = slot0.seq.load(std::memory_order_relaxed);
+        slot0.seq.store((cur_seq + 1u) | 1ULL, std::memory_order_release);
+        for (std::size_t i = 0u; i < kBoardVisualStateWords; ++i) {
+            slot0.words[i].store(words[i], std::memory_order_relaxed);
+        }
+        slot0.seq.store(((cur_seq + 1u) | 1ULL) + 1u, std::memory_order_release);
+        BoardVisualState rej{};
+        require(!read_board_visual(*zero_gen_vm.region, rej),
+                "read_board_visual must reject slot whose epoch exceeds published_epoch");
+        zero_gen_vm.region->published_epoch.store(2u, std::memory_order_release);
+        require(read_board_visual(*zero_gen_vm.region, rej) && rej.epoch == 2u && rej.led_duty_q16[1] == 49151u,
+                "read_board_visual must accept slot once published_epoch catches up");
+    }
+
     // 4. SOCK_SEQPACKET SCM_RIGHTS attach handshake (success + error rejection)
     {
         int socks[2]{-1, -1};
@@ -910,7 +955,7 @@ void test_board_visual_ipc() {
         require(near_u16(huge_d[3], 49151u), "huge PWM 75% mismatch");
         require(huge_d[4] == 65535u, "huge PWM 100% mismatch");
 
-        // Extreme near-UINT64_MAX accumulation guard
+        // Extreme near-UINT64_MAX accumulation guard (4 samples = 50% and 5 samples = exact 40%)
         acc.reset();
         acc.accumulate(1ULL << 62u, static_cast<uint16_t>(1u << 5u));
         acc.accumulate(1ULL << 62u, 0u);
@@ -918,6 +963,17 @@ void test_board_visual_ipc() {
         acc.accumulate(1ULL << 62u, 0u);
         const auto ext_d = acc.compute_duty_q16();
         require(near_u16(ext_d[5], 32768u), "extreme uint64 wrap-safe PWM 50% mismatch");
+
+        acc.reset();
+        acc.accumulate(1ULL << 62u, static_cast<uint16_t>(1u << 6u));
+        acc.accumulate(1ULL << 62u, 0u);
+        acc.accumulate(1ULL << 62u, static_cast<uint16_t>(1u << 6u));
+        acc.accumulate(1ULL << 62u, 0u);
+        acc.accumulate(1ULL << 62u, 0u);
+        const auto ext5_d = acc.compute_duty_q16();
+        require(near_u16(ext5_d[6], 26214u),
+                "5-sample 2^62 ps [HIGH,LOW,HIGH,LOW,LOW] must produce exact 40% (26214), got=" +
+                std::to_string(ext5_d[6]));
 
         // Mid-window pulse that transitions LOW -> HIGH -> LOW before window end (final level is LOW)
         acc.reset();
@@ -1055,6 +1111,166 @@ void test_board_visual_ipc() {
                 "final stress epoch mismatch");
     }
 
+    // 8. VerifiedControlClient IPC v11 fallback tests:
+    //    (a) older pre-M2 v11-only supervisor that drops connection on non-272-byte packet
+    //    (b) v12 supervisor that cleanly rejects visual attach while keeping v11 socket alive
+    {
+        auto run_v11_fallback_case = [&](bool pre_m2_drop) {
+            std::string tmpl = (std::filesystem::temp_directory_path() /
+                ("vzlab_v11fb_" + std::to_string(::getpid()) + (pre_m2_drop ? "_drop_" : "_rej_") + "XXXXXX")).string();
+            char* created = ::mkdtemp(tmpl.data());
+            require(created != nullptr, "mkdtemp failed for v11 fallback test");
+            const std::filesystem::path dir(created);
+            struct DirCleanup {
+                std::filesystem::path p;
+                ~DirCleanup() {
+                    std::error_code ec;
+                    std::filesystem::remove_all(p, ec);
+                }
+            } cleanup{dir};
+            const auto sock_path = dir / "ctl.sock";
+            Fd listener = vzlab::ipc::listen(sock_path);
+
+            constexpr uint64_t kFullGen = 0x1122334455667788ULL;
+            std::atomic<int> accept_count{0};
+            std::atomic<bool> status_handled{false};
+
+            std::thread mock_sup([&]() {
+                const int expected_accepts = pre_m2_drop ? 2 : 1;
+                for (int conn_idx = 0; conn_idx < expected_accepts; ++conn_idx) {
+                    pollfd lp{listener.value, POLLIN, 0};
+                    if (::poll(&lp, 1, 3000) <= 0) {
+                        return;
+                    }
+                    Fd peer(::accept4(listener.value, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
+                    if (!peer) {
+                        return;
+                    }
+                    accept_count.fetch_add(1, std::memory_order_relaxed);
+                    Shared peer_shared = create_shared(kFullGen, 2u);
+                    Snapshot snap{};
+                    snap.generation = kFullGen;
+                    snap.serial = 1u;
+                    snap.boundary = 1u;
+                    snap.state = State::paused;
+                    constexpr unsigned kPlWidths[signal_count]{
+                        1, 1, 8, 1, 1, 1, 1, 8, 8, 8, 1, 1, 1, 8, 1, 1, 8, 5, 8, 7, 7};
+                    for (std::size_t n = 0u; n < signal_count; ++n) {
+                        snap.signals[n].width = kPlWidths[n];
+                    }
+                    publish(peer_shared.region(), snap);
+
+                    Message hello{};
+                    hello.kind = Kind::hello;
+                    hello.generation = kFullGen;
+                    if (!vzlab::ipc::send(peer.value, hello, {peer_shared.memory.value, peer_shared.notify.value})) {
+                        return;
+                    }
+                    notify(peer_shared.notify.value);
+
+                    for (;;) {
+                        pollfd pp{peer.value, POLLIN, 0};
+                        const int pr = ::poll(&pp, 1, 3000);
+                        if (pr <= 0 || (pp.revents & (POLLERR | POLLHUP)) != 0) {
+                            break;
+                        }
+                        if (pre_m2_drop && conn_idx == 0) {
+                            // Simulate pre-M2 supervisor calling ipc::receive() which rejects any
+                            // packet != sizeof(Message) and closes the peer socket.
+                            char buf[sizeof(Message)]{};
+                            const ssize_t n = ::recv(peer.value, buf, sizeof(buf), MSG_DONTWAIT);
+                            if (n != static_cast<ssize_t>(sizeof(Message))) {
+                                store(peer_shared.region().alive, 0u);
+                                break; // drop socket
+                            }
+                        } else {
+                            BoardVisualAttachRequest peek{};
+                            const ssize_t peek_n = ::recv(peer.value, &peek, sizeof(peek), MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
+                            if (peek_n == static_cast<ssize_t>(sizeof(BoardVisualAttachRequest)) &&
+                                peek.magic_value == kBoardVisualAttachMagic) {
+                                BoardVisualAttachRequest req{};
+                                (void)::recv(peer.value, &req, sizeof(req), MSG_DONTWAIT);
+                                BoardVisualAttachReply rep{};
+                                rep.magic_value = kBoardVisualAttachMagic;
+                                rep.visual_version = kBoardVisualVersion;
+                                rep.generation = visual_generation_tag(kFullGen);
+                                rep.status = static_cast<uint32_t>(-Status::invalid);
+                                std::string serr;
+                                (void)send_board_visual_attach_reply(peer.value, rep, -1, serr);
+                                continue;
+                            }
+                        }
+
+                        Message req{};
+                        if (!vzlab::ipc::receive(peer.value, req)) {
+                            continue;
+                        }
+                        if (req.op == Op::status) {
+                            Message rep = req;
+                            rep.kind = Kind::completed;
+                            rep.status = Status::ok;
+                            rep.generation = kFullGen;
+                            rep.value = 1u;
+                            rep.boundary = 1u;
+                            (void)vzlab::ipc::send(peer.value, rep);
+                            status_handled.store(true, std::memory_order_release);
+                            break;
+                        }
+                    }
+                }
+            });
+            struct JoinGuard {
+                std::thread& t;
+                ~JoinGuard() {
+                    if (t.joinable()) {
+                        t.join();
+                    }
+                }
+            } join_guard{mock_sup};
+
+            VerifiedControlClient client(sock_path);
+            require(!client.visual_attached(),
+                    pre_m2_drop ? "pre-M2 fallback client must have visual_attached()==false"
+                                : "v12 rejection client must have visual_attached()==false");
+            Snapshot snap{};
+            require(client.snapshot(snap) && snap.boundary == 1u && snap.serial == 1u,
+                    "v11 fallback client must receive initial snapshot");
+
+            Message status_req{};
+            status_req.kind = Kind::request;
+            status_req.op = Op::status;
+            status_req.request_id = 77u;
+            require(client.send(status_req), "v11 fallback client failed to send Op::status");
+
+            bool got_reply = false;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+            while (std::chrono::steady_clock::now() < deadline && !got_reply) {
+                pollfd cp{client.socket_fd(), POLLIN, 0};
+                if (::poll(&cp, 1, 25) > 0) {
+                    for (const auto& msg : client.receive()) {
+                        if (msg.request_id == 77u && msg.kind == Kind::completed && msg.status == Status::ok) {
+                            got_reply = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            require(got_reply, "v11 fallback client did not receive Op::status completion");
+            client.close();
+            mock_sup.join();
+
+            require(status_handled.load(std::memory_order_acquire), "mock supervisor did not handle Op::status");
+            const int expected_accepts = pre_m2_drop ? 2 : 1;
+            require(accept_count.load(std::memory_order_relaxed) == expected_accepts,
+                    "unexpected accept_count for v11 fallback case: got=" +
+                    std::to_string(accept_count.load(std::memory_order_relaxed)) +
+                    " expected=" + std::to_string(expected_accepts));
+        };
+
+        run_v11_fallback_case(true);
+        run_v11_fallback_case(false);
+    }
+
     std::cout << "PASS bench3d.board-visual-ipc (sizeof_state=" << sizeof(BoardVisualState)
               << ", sizeof_region=" << sizeof(BoardVisualRegion) << ")\n";
 }
@@ -1108,6 +1324,22 @@ void test_ipc_v12_live_worker(
         ~ProcessGuard() { terminate(); }
         ProcessGuard(const ProcessGuard&) = delete;
         ProcessGuard& operator=(const ProcessGuard&) = delete;
+
+        bool reap_if_exited(int& out_status) noexcept {
+            if (pid <= 0) {
+                return true;
+            }
+            const pid_t r = ::waitpid(pid, &out_status, WNOHANG);
+            if (r == pid) {
+                pid = -1;
+                return true;
+            }
+            if (r < 0 && errno == ECHILD) {
+                pid = -1;
+                return true;
+            }
+            return false;
+        }
 
         bool wait_exit(int timeout_ms, int& out_status) {
             if (pid <= 0) {
@@ -1187,7 +1419,7 @@ void test_ipc_v12_live_worker(
                 last_connect_err = e.what();
             }
             int st = 0;
-            require(::waitpid(proc.pid, &st, WNOHANG) != proc.pid,
+            require(!proc.reap_if_exited(st),
                     "vzlabctl exited prematurely before accepting connections");
             ::poll(nullptr, 0, 10);
         }
