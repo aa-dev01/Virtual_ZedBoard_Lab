@@ -2,16 +2,23 @@ if(BUILD_TESTING)
   add_executable(vzlab-bench3d-tests "${CMAKE_CURRENT_LIST_DIR}/../tests/bench3d/test_bench3d_headless.cpp")
   vzlab_library(vzlab-bench3d-tests)
   target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_common)
+  add_dependencies(vzlab-bench3d-tests vzlabctl vzlab-plsim)
   foreach(case
       board-model
       meshgen-golden
       silkscreen-golden
       scene-picking
       workbench-layout
-      theme-contrast)
+      theme-contrast
+      board-visual-ipc)
     add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
     set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 15)
   endforeach()
+  add_test(NAME bench3d.ipc-v12-live-worker
+    COMMAND vzlab-bench3d-tests --case ipc-v12-live-worker
+      --vzlabctl $<TARGET_FILE:vzlabctl>
+      --worker $<TARGET_FILE:vzlab-plsim>)
+  set_tests_properties(bench3d.ipc-v12-live-worker PROPERTIES TIMEOUT 20)
 endif()
 
 if(VZLAB_BENCH)

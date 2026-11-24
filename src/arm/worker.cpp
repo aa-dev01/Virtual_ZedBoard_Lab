@@ -4,12 +4,158 @@
 #include "sim/net.hpp"
 #include "ipc/transport.hpp"
 #include <cstdlib>
+#include <iostream>
+#include <memory>
 #include <poll.h>
 #include <unistd.h>
 #include <cstdio>
 
 namespace vzlab::arm {
 namespace {
+constexpr uint16_t kArmStaticLedMask =
+    static_cast<uint16_t>((1u << ipc::kBoardLedPower) | (1u << ipc::kBoardLedDone));
+
+uint16_t current_arm_led_fault_mask(const trace::Analyzer& analyzer) noexcept {
+    return (analyzer.net_fault_kind(18u) != ipc::FaultKind::none)
+        ? static_cast<uint16_t>(analyzer.net_fault_mask(18u) & 0xFFu)
+        : static_cast<uint16_t>(0u);
+}
+
+Logic apply_arm_gpio_fault(const Platform& platform, const trace::Analyzer& analyzer) noexcept {
+    Logic gpio_logic = Logic::known(platform.values.gpio & 255u, 8);
+    if (analyzer.net_fault_kind(18) != ipc::FaultKind::none) {
+        const uint64_t mask = analyzer.net_fault_mask(18) & 0xFFu;
+        switch (analyzer.net_fault_kind(18)) {
+        case ipc::FaultKind::stuck_0:
+            gpio_logic.bits &= ~mask; gpio_logic.x &= ~mask; gpio_logic.z &= ~mask; break;
+        case ipc::FaultKind::stuck_1:
+            gpio_logic.bits |= mask; gpio_logic.x &= ~mask; gpio_logic.z &= ~mask; break;
+        case ipc::FaultKind::force_x:
+            gpio_logic.bits &= ~mask; gpio_logic.z &= ~mask; gpio_logic.x |= mask; break;
+        case ipc::FaultKind::open_z:
+            gpio_logic.bits &= ~mask; gpio_logic.x &= ~mask; gpio_logic.z |= mask; break;
+        case ipc::FaultKind::invert: {
+            const uint64_t known = ~(gpio_logic.x | gpio_logic.z) & mask;
+            gpio_logic.bits ^= known;
+            break;
+        }
+        default: break;
+        }
+    }
+    return gpio_logic;
+}
+
+struct ArmLedPwmObserver final : sc_core::sc_module {
+    SC_HAS_PROCESS(ArmLedPwmObserver);
+    ArmLedPwmObserver(sc_core::sc_module_name name, const Platform& platform, const trace::Analyzer& analyzer)
+        : sc_module(name), platform_(platform), analyzer_(analyzer) {
+        SC_METHOD(on_eval_edge);
+        sensitive << platform_.fclk0
+                  << platform_.fabric_reset[0]
+                  << platform_.pins.awvalid
+                  << platform_.pins.wvalid
+                  << platform_.pins.bvalid
+                  << platform_.pins.wready;
+        dont_initialize();
+
+        SC_METHOD(on_sample);
+        sensitive << sample_event_;
+        dont_initialize();
+    }
+
+    void sync_to(uint64_t time_ps) noexcept {
+        acc_.reset();
+        held_since_ps_ = time_ps;
+        held_mask_ = read_gpio_led_mask();
+        last_published_mask_ = held_mask_;
+        has_last_duty_.fill(false);
+    }
+
+    void update_after_fault(uint64_t time_ps, uint16_t faulted_led_mask, uint16_t affected_fault_bits = 0u) noexcept {
+        if (time_ps > held_since_ps_) {
+            acc_.accumulate(time_ps - held_since_ps_, held_mask_);
+            held_since_ps_ = time_ps;
+        }
+        const uint16_t next_mask = static_cast<uint16_t>((faulted_led_mask & 0xFFu) | kArmStaticLedMask);
+        const uint16_t refresh_mask = static_cast<uint16_t>(
+            ((next_mask ^ held_mask_) | (next_mask ^ last_published_mask_) | affected_fault_bits) & 0xFFu);
+        for (uint32_t ch = 0u; ch < 8u; ++ch) {
+            if (((refresh_mask >> ch) & 1u) != 0u) {
+                last_duty_q16_[ch] = (((next_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
+                has_last_duty_[ch] = true;
+            }
+        }
+        held_mask_ = next_mask;
+        last_published_mask_ = next_mask;
+    }
+
+    std::array<uint16_t, ipc::kBoardLedCount> consume_window(uint64_t time_ps, uint16_t full_active_mask) noexcept {
+        if (time_ps > held_since_ps_) {
+            acc_.accumulate(time_ps - held_since_ps_, held_mask_);
+            held_since_ps_ = time_ps;
+        }
+        const uint16_t next_gpio_mask = static_cast<uint16_t>((full_active_mask & 0xFFu) | kArmStaticLedMask);
+        std::array<uint16_t, ipc::kBoardLedCount> duty{};
+        if (acc_.total_ps() == 0u) {
+            for (uint32_t ch = 0u; ch < 8u; ++ch) {
+                const bool bit_now = (((next_gpio_mask >> ch) & 1u) != 0u);
+                const bool bit_prev = (((last_published_mask_ >> ch) & 1u) != 0u);
+                if (has_last_duty_[ch] && bit_now == bit_prev) {
+                    duty[ch] = last_duty_q16_[ch];
+                } else {
+                    duty[ch] = bit_now ? 65535u : 0u;
+                }
+            }
+            acc_.reset();
+        } else {
+            duty = acc_.consume_window_q16(next_gpio_mask);
+        }
+        // Static power/done and publish-sampled ETH link/activity indicators use the
+        // current publish mask directly while preserving accumulated PWM duty on LD0..LD7.
+        for (uint32_t ch = ipc::kBoardLedPower; ch < ipc::kBoardLedCount; ++ch) {
+            duty[ch] = (((full_active_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
+        }
+        held_mask_ = next_gpio_mask;
+        last_published_mask_ = next_gpio_mask;
+        last_duty_q16_ = duty;
+        has_last_duty_.fill(true);
+        return duty;
+    }
+
+private:
+    uint16_t read_gpio_led_mask() const noexcept {
+        const Logic g = apply_arm_gpio_fault(platform_, analyzer_);
+        return static_cast<uint16_t>((g.bits & 0xFFu) | kArmStaticLedMask);
+    }
+
+    void on_eval_edge() {
+        sample_event_.notify(sc_core::SC_ZERO_TIME);
+    }
+
+    void on_sample() {
+        const uint64_t t_ps = sc_time_stamp().value();
+        const uint16_t cur_mask = read_gpio_led_mask();
+        if (cur_mask == held_mask_) {
+            return;
+        }
+        if (t_ps > held_since_ps_) {
+            acc_.accumulate(t_ps - held_since_ps_, held_mask_);
+            held_since_ps_ = t_ps;
+        }
+        held_mask_ = cur_mask;
+    }
+
+    const Platform& platform_;
+    const trace::Analyzer& analyzer_;
+    sc_core::sc_event sample_event_{};
+    ipc::PwmDutyAccumulator acc_{};
+    uint64_t held_since_ps_{0};
+    uint16_t held_mask_{kArmStaticLedMask};
+    uint16_t last_published_mask_{kArmStaticLedMask};
+    std::array<uint16_t, ipc::kBoardLedCount> last_duty_q16_{};
+    std::array<bool, ipc::kBoardLedCount> has_last_duty_{};
+};
+
 struct Inputs:sc_module {
     Platform& platform;Net& sw;Net& buttons;
     SC_HAS_PROCESS(Inputs);
@@ -32,8 +178,17 @@ void settle(Platform* platform=nullptr){
     }
 }
 }
-int worker_main(int control,int remote,const std::filesystem::path& model){
-    ipc::Fd parent(control),rp_socket(remote);ipc::Message hello;auto shared=ipc::receive_shared(control,1,hello);auto& region=shared.region();
+int worker_main(int control,int remote,const std::filesystem::path& model,int visual_fd){
+    ipc::Fd parent(control),rp_socket(remote),raw_visual(visual_fd);ipc::Message hello;auto shared=ipc::receive_shared(control,1,hello);auto& region=shared.region();
+    const uint32_t visual_gen=ipc::visual_generation_tag(hello.generation);
+    ipc::VisualMapping visual_mapping;
+    if(raw_visual){
+        std::string visual_err;
+        if(!ipc::map_board_visual_fd(raw_visual.value,visual_gen,ipc::kBoardVisualRoleWorker,visual_mapping,visual_err)){
+            std::cerr<<"vzlab-plsim: ARM board visual map failed (continuing without visual telemetry): "<<visual_err<<'\n';
+        }
+        raw_visual=ipc::Fd{};
+    }
     tlm_utils::tlm_quantumkeeper::set_global_quantum(sc_time(1000,SC_NS));
     // Bus capture is opt-in and bounded by the fixture/evidence runner. The
     // production bench keeps it off; UART retention belongs to its supervisor.
@@ -56,6 +211,10 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
     const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
+    std::unique_ptr<ArmLedPwmObserver> led_pwm_observer;
+    if(visual_mapping.region!=nullptr){
+        led_pwm_observer=std::make_unique<ArmLedPwmObserver>("arm_led_pwm_observer",platform,analyzer);
+    }
     platform.register_input_nets(&switches, &buttons);
     platform.endpoint_reset=true;sc_start(1,SC_PS);
 #ifdef VZLAB_SPI_ENABLED
@@ -65,12 +224,24 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
     if(platform.i2c){settle(&platform);platform.i2c->cold_start();settle(&platform);}
 #endif
     platform.endpoint_reset=false;sc_start(320,SC_NS);settle(&platform);
+    if(led_pwm_observer){led_pwm_observer->sync_to(sc_time_stamp().value());}
     bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=dma_model && *dma_model?2:1;
     const char* cpus=std::getenv("VZLAB_ARM_CPUS");
     if(cpus && std::string(cpus)!="1" && std::string(cpus)!="2")throw ipc::Error("invalid configured ARM CPU count");
     if(cpus && std::string(cpus)=="2"){if(snapshot.mode!=2)throw ipc::Error("SMP requires managed DMA profile");snapshot.mode=3;}
     uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
-    auto publish=[&]{
+    ipc::OledVisualFrame disp1_oled{};
+    uint64_t last_visual_time_ps=sc_time_stamp().value();
+    uint64_t phy_tx_frames=0u,phy_rx_frames=0u;
+    uint8_t phy_activity_q8=0u;
+#ifdef VZLAB_GEM_ENABLED
+    uint64_t last_tap_tx_frames=0u,last_tap_rx_frames=0u;
+    ipc::GemNonTapTxCounter gem0_tx_counter{};
+    uint32_t last_gem0_rxsr=0u;
+    uint64_t pending_gem_rx_frames=0u;
+    bool pending_gem_activity=false;
+#endif
+    auto publish=[&](bool force_visual=false){
         guard.check_owner();settle(&platform);capture.commit();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
         snapshot.delta=sc_delta_count_at_current_time();snapshot.state=running?ipc::running:ipc::paused;
         snapshot.cycles=snapshot.time_ps/10000;snapshot.wall_ns=ipc::monotonic_ns()-start;
@@ -102,26 +273,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
         snapshot.signals[16] = {sw_val.bits, sw_val.x, sw_val.z, 8, 0};
         const auto btn_val = buttons.read();
         snapshot.signals[17] = {btn_val.bits, btn_val.x, btn_val.z, 5, 0};
-        Logic gpio_logic = Logic::known(platform.values.gpio & 255, 8);
-        if (analyzer.net_fault_kind(18) != ipc::FaultKind::none) {
-            const uint64_t mask = analyzer.net_fault_mask(18) & 0xFFu;
-            switch (analyzer.net_fault_kind(18)) {
-            case ipc::FaultKind::stuck_0:
-                gpio_logic.bits &= ~mask; gpio_logic.x &= ~mask; gpio_logic.z &= ~mask; break;
-            case ipc::FaultKind::stuck_1:
-                gpio_logic.bits |= mask; gpio_logic.x &= ~mask; gpio_logic.z &= ~mask; break;
-            case ipc::FaultKind::force_x:
-                gpio_logic.bits &= ~mask; gpio_logic.z &= ~mask; gpio_logic.x |= mask; break;
-            case ipc::FaultKind::open_z:
-                gpio_logic.bits &= ~mask; gpio_logic.x &= ~mask; gpio_logic.z |= mask; break;
-            case ipc::FaultKind::invert: {
-                uint64_t known = ~(gpio_logic.x | gpio_logic.z) & mask;
-                gpio_logic.bits ^= known;
-                break;
-            }
-            default: break;
-            }
-        }
+        const Logic gpio_logic = apply_arm_gpio_fault(platform, analyzer);
         snapshot.signals[18] = {gpio_logic.bits, gpio_logic.x, gpio_logic.z, 8, 0};
         #ifdef VZLAB_DMA_ENABLED
         if(platform.dma){signal(19,platform.dma->values.status|(platform.dma->active()?16:0)|(platform.dma->irq.read()?32:0),32);
@@ -137,8 +289,122 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
 #endif
         // Unconnected PL-only signals retain width=0: not fabricated zeros.
         std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"ARM/PL: fixed FCLK0 100 MHz; reset_seen=%d release_seen=%d; cold restart loses firmware/RAM",platform.reset_observed,platform.release_observed);
+        if(visual_mapping.region!=nullptr){
+            const uint64_t dt_ps=(snapshot.time_ps>last_visual_time_ps)?(snapshot.time_ps-last_visual_time_ps):0u;
+            if(dt_ps>0u){
+                last_visual_time_ps=snapshot.time_ps;
+            }
+            bool phy_link=false;
+            bool phy_act_now=false;
+#ifdef VZLAB_GEM_ENABLED
+            if(platform.gem0){
+                phy_link=platform.gem0->phy().link_up();
+                bool saw_tx=false;
+                bool saw_rx=false;
+                if(const auto* tb=platform.gem0->tap_bridge()){
+                    const uint64_t cur_tx=tb->tx_frames();
+                    const uint64_t cur_rx=tb->rx_frames();
+                    if(cur_tx>last_tap_tx_frames){
+                        phy_tx_frames+=(cur_tx-last_tap_tx_frames);
+                        last_tap_tx_frames=cur_tx;
+                        saw_tx=true;
+                    }
+                    if(cur_rx>last_tap_rx_frames){
+                        phy_rx_frames+=(cur_rx-last_tap_rx_frames);
+                        last_tap_rx_frames=cur_rx;
+                        saw_rx=true;
+                    }
+                } else {
+                    const uint32_t txsr=platform.gem0->read_reg(gem::reg::TXSR);
+                    const uint32_t rxsr=platform.gem0->read_reg(gem::reg::RXSR);
+                    const bool comp_now=(txsr & gem::txsr::COMP)!=0u;
+                    const bool tgo_now=(txsr & gem::txsr::TGO)!=0u;
+                    const bool prev_comp=gem0_tx_counter.prev_comp;
+                    if(gem0_tx_counter.sample(tgo_now,comp_now)){
+                        ++phy_tx_frames;
+                        saw_tx=true;
+                    } else if(tgo_now || (comp_now && !prev_comp)){
+                        saw_tx=true;
+                    }
+                    if((rxsr & gem::rxsr::REC)!=0u && (last_gem0_rxsr & gem::rxsr::REC)==0u){
+                        ++phy_rx_frames;
+                        saw_rx=true;
+                    }
+                    last_gem0_rxsr=rxsr;
+                    if(pending_gem_rx_frames>0u){
+                        phy_rx_frames+=pending_gem_rx_frames;
+                        saw_rx=true;
+                    }
+                }
+                if(pending_gem_rx_frames>0u){
+                    saw_rx=true;
+                }
+                if(saw_tx || saw_rx || pending_gem_activity || platform.gem0->has_pending_work()){
+                    phy_act_now=true;
+                }
+            }
+            pending_gem_rx_frames=0u;
+            pending_gem_activity=false;
+#endif
+            if(phy_act_now){
+                phy_activity_q8=255u;
+            } else if(dt_ps>0u && phy_activity_q8>0u){
+                phy_activity_q8=static_cast<uint8_t>((static_cast<unsigned>(phy_activity_q8)*3u)/4u);
+            }
+
+            uint16_t active_mask=static_cast<uint16_t>(snapshot.signals[18].bits & 0xFFu);
+            active_mask|=kArmStaticLedMask;
+            if(phy_link){
+                active_mask|=static_cast<uint16_t>(1u<<ipc::kBoardLedEthLink);
+            }
+            if(phy_act_now || phy_activity_q8>=64u){
+                active_mask|=static_cast<uint16_t>(1u<<ipc::kBoardLedEthAct);
+            }
+            const auto duty_q16=led_pwm_observer
+                ? led_pwm_observer->consume_window(snapshot.time_ps,active_mask)
+                : std::array<uint16_t,ipc::kBoardLedCount>{};
+
+            const uint8_t link_u8=phy_link?1u:0u;
+            const uint8_t speed_u8=phy_link?2u:0u;
+            const uint8_t duplex_u8=phy_link?1u:0u;
+
+            ipc::Disp1StatusInput oled_in{};
+            oled_in.mode=snapshot.mode;
+            oled_in.state=snapshot.state;
+            oled_in.cycles=snapshot.cycles;
+            oled_in.switches=static_cast<uint8_t>(snapshot.signals[16].bits & 0xFFu);
+            oled_in.leds=static_cast<uint8_t>(snapshot.signals[18].bits & 0xFFu);
+            oled_in.buttons=static_cast<uint8_t>(snapshot.signals[17].bits & 0x1Fu);
+            oled_in.phy_link_up=link_u8;
+            oled_in.phy_speed_code=speed_u8;
+            for(uint32_t i=0u;i<8u;++i){
+                oled_in.led_duty_q16[i]=duty_q16[i];
+            }
+            ipc::render_worker_disp1_oled(disp1_oled,oled_in);
+
+            ipc::BoardVisualState vst{};
+            vst.sim_time_ps=snapshot.time_ps;
+            vst.sim_cycles=snapshot.cycles;
+            vst.generation=visual_gen;
+            vst.mode=snapshot.mode;
+            vst.flags=ipc::kVisualFlagValid|ipc::kVisualFlagPwmActive|ipc::kVisualFlagPhyValid|ipc::kVisualFlagOled0Valid;
+            vst.led_x_mask=static_cast<uint16_t>(snapshot.signals[18].x & 0xFFu);
+            vst.led_z_mask=static_cast<uint16_t>(snapshot.signals[18].z & 0xFFu);
+            vst.led_fault_mask=(analyzer.net_fault_kind(18u)!=ipc::FaultKind::none)
+                ? static_cast<uint16_t>(analyzer.net_fault_mask(18u) & 0xFFu)
+                : static_cast<uint16_t>(0u);
+            vst.led_duty_q16=duty_q16;
+            vst.phy_link_up=link_u8;
+            vst.phy_speed_code=speed_u8;
+            vst.phy_full_duplex=duplex_u8;
+            vst.phy_activity_q8=phy_activity_q8;
+            vst.phy_tx_frames=phy_tx_frames;
+            vst.phy_rx_frames=phy_rx_frames;
+            vst.oled[0]=disp1_oled;
+            ipc::publish_board_visual(*visual_mapping.region,vst,force_visual);
+        }
         ipc::publish(region,snapshot);ipc::notify(shared.response.value);
-    };publish();
+    };publish(true);
     for(;;){
         ipc::Message command;
         while(!ipc::full(region.acks) && ipc::pop(region.commands,command)){
@@ -180,22 +446,45 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
                 }
                 case ipc::Op::fault_inject: {
                     const auto cfg=ipc::unpack_fault_inject(command);
+                    const uint16_t prev_led_fault_mask=current_arm_led_fault_mask(analyzer);
                     if(!platform.inject_fault(cfg.net_id,cfg.kind,cfg.bit_mask)){
                         ack.status=ipc::invalid;
                         break;
                     }
                     analyzer.set_fault_state(cfg.net_id,cfg.kind,cfg.bit_mask);
+                    const uint16_t new_led_fault_mask=current_arm_led_fault_mask(analyzer);
+                    const uint16_t affected_fault_bits=static_cast<uint16_t>(
+                        ((prev_led_fault_mask ^ new_led_fault_mask) |
+                         (cfg.net_id==18u ? new_led_fault_mask : 0u)) & 0xFFu);
                     settle(&platform);
+                    if(led_pwm_observer){
+                        const Logic faulted_gpio=apply_arm_gpio_fault(platform,analyzer);
+                        led_pwm_observer->update_after_fault(
+                            sc_time_stamp().value(),
+                            static_cast<uint16_t>(faulted_gpio.bits & 0xFFu),
+                            affected_fault_bits);
+                    }
                     break;
                 }
                 case ipc::Op::fault_clear: {
                     const auto net_id=ipc::unpack_fault_clear(command);
+                    const uint16_t prev_led_fault_mask=current_arm_led_fault_mask(analyzer);
                     if(!platform.clear_fault(net_id)){
                         ack.status=ipc::invalid;
                         break;
                     }
                     analyzer.clear_fault_state(net_id);
+                    const uint16_t new_led_fault_mask=current_arm_led_fault_mask(analyzer);
+                    const uint16_t affected_fault_bits=static_cast<uint16_t>(
+                        (prev_led_fault_mask ^ new_led_fault_mask) & 0xFFu);
                     settle(&platform);
+                    if(led_pwm_observer){
+                        const Logic faulted_gpio=apply_arm_gpio_fault(platform,analyzer);
+                        led_pwm_observer->update_after_fault(
+                            sc_time_stamp().value(),
+                            static_cast<uint16_t>(faulted_gpio.bits & 0xFFu),
+                            affected_fault_bits);
+                    }
                     break;
                 }
                 default:ack.status=ipc::invalid;std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"ARM/PL supports pause/resume and cold restart; PL-only step/advance/SDA controls are unavailable");break;
@@ -229,9 +518,13 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
 #ifdef VZLAB_GEM_ENABLED
             if(fds[5].revents && platform.gem_echo && platform.gem_echo->poll()>0){
                 gem_activity=true;
-                if(platform.gem0 && platform.gem0->rx_enabled())(void)platform.gem0->poll_host_rx();
+                pending_gem_activity=true;
+                if(platform.gem0 && platform.gem0->rx_enabled()) pending_gem_rx_frames+=platform.gem0->poll_host_rx();
             }
-            if(fds[3].revents && platform.gem0 && platform.gem0->poll_host_rx()>0)gem_activity=true;
+            if(fds[3].revents && platform.gem0){
+                const auto rx_n=platform.gem0->poll_host_rx();
+                if(rx_n>0){gem_activity=true;pending_gem_activity=true;pending_gem_rx_frames+=rx_n;}
+            }
             if(fds[4].revents && platform.gem1 && platform.gem1->poll_host_rx()>0)gem_activity=true;
 #endif
             if(platform.rp.waiting){
@@ -240,8 +533,11 @@ int worker_main(int control,int remote,const std::filesystem::path& model){
             }
             sc_start(320,SC_NS);
 #ifdef VZLAB_GEM_ENABLED
-            if(platform.gem_echo)(void)platform.gem_echo->poll();
-            if(platform.gem0 && platform.gem0->rx_enabled())(void)platform.gem0->poll_host_rx();
+            if(platform.gem_echo && platform.gem_echo->poll()>0) pending_gem_activity=true;
+            if(platform.gem0 && platform.gem0->rx_enabled()){
+                const auto rx_n=platform.gem0->poll_host_rx();
+                if(rx_n>0){pending_gem_activity=true;pending_gem_rx_frames+=rx_n;}
+            }
             if(platform.gem1 && platform.gem1->rx_enabled())(void)platform.gem1->poll_host_rx();
 #endif
             publish();

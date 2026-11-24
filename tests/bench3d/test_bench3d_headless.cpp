@@ -1,26 +1,39 @@
 #include "bench/3d/board_model.hpp"
+#include "bench/3d/control_client.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/silkscreen.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/workbench_layout.hpp"
+#include "ipc/board_visual.hpp"
+#include "ipc/transport.hpp"
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdint>
 #include <cstdlib>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <linux/memfd.h>
 #include <optional>
+#include <poll.h>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -459,8 +472,43 @@ void test_scene_picking() {
         settled = scene.step(in, vp, 0.016f, false);
     }
     require(!settled.needs_redraw, "scene should stop requesting redraw once settled");
+    require(approx(scene.camera().target.z, 4.0f, 0.2f), "camera did not settle at IsometricDesk target.z=4");
+    require(approx(scene.camera().distance_mm, 474.0f, 0.5f), "camera did not settle at IsometricDesk dist=474");
     require(approx(scene.camera().pitch_deg, 35.0f, 0.2f), "camera did not settle at IsometricDesk pitch");
     require(approx(scene.camera().fov_deg, 27.0f, 0.2f), "camera did not settle at IsometricDesk fov");
+
+    // Verify IPC v12 continuous 12-channel PWM LED intensities + X/Z/fault masks in BenchScene::step()
+    {
+        SceneInput vis_in = in;
+        vis_in.has_visual_state = true;
+        vis_in.leds_x = 0u;
+        vis_in.leds_z = 0u;
+        vis_in.fault_mask_64 = 0u;
+        vis_in.led_duty = {
+            0.0f, 0.25f, 0.50f, 0.75f, 1.0f, 0.0f, 0.0f, 0.80f,
+            1.0f, 0.60f, 0.90f, 0.35f,
+        };
+        vis_in.led_x_mask = static_cast<uint16_t>(1u << 5u);
+        vis_in.led_z_mask = static_cast<uint16_t>(1u << 6u);
+        vis_in.led_fault_mask = static_cast<uint16_t>(1u << 1u);
+        SceneFrame vis_f = scene.step(vis_in, vp, 0.016f, false);
+        require(vis_f.needs_redraw, "switching to visual state must request redraw");
+        require(approx(vis_f.leds[0].intensity, 0.0f, 1e-4f), "visual LD0 0% mismatch");
+        require(approx(vis_f.leds[1].intensity, 0.25f, 1e-4f) && vis_f.leds[1].fault, "visual LD1 25%+fault mismatch");
+        require(approx(vis_f.leds[2].intensity, 0.50f, 1e-4f), "visual LD2 50% mismatch");
+        require(approx(vis_f.leds[3].intensity, 0.75f, 1e-4f), "visual LD3 75% mismatch");
+        require(approx(vis_f.leds[4].intensity, 1.0f, 1e-4f), "visual LD4 100% mismatch");
+        require(vis_f.leds[5].unknown_x && !vis_f.leds[5].high_z, "visual LD5 X mask mismatch");
+        require(vis_f.leds[6].high_z && !vis_f.leds[6].unknown_x, "visual LD6 Z mask mismatch");
+        require(approx(vis_f.leds[7].intensity, 0.80f, 1e-4f), "visual LD7 80% mismatch");
+        require(approx(vis_f.leds[kEmissivePower].intensity, 1.0f, 1e-4f), "visual POWER duty mismatch");
+        require(approx(vis_f.leds[kEmissiveDone].intensity, 0.60f, 1e-4f), "visual DONE duty mismatch");
+        require(approx(vis_f.leds[kEmissiveEthLink].intensity, 0.90f, 1e-4f), "visual ETH_LINK duty mismatch");
+        require(approx(vis_f.leds[kEmissiveEthAct].intensity, 0.35f, 1e-4f), "visual ETH_ACT duty mismatch");
+        // Restore settled input so subsequent pan/settle check starts from a settled state
+        (void)scene.step(in, vp, 0.016f, false);
+        (void)scene.step(in, vp, 0.016f, false);
+    }
 
     // Verify panning a settled camera invalidates the frame and then re-settles cleanly
     scene.camera().pan(12.0f, -8.0f);
@@ -634,7 +682,1197 @@ void test_theme_contrast() {
         require(contrast_ratio(t.text_on_danger, t.accent_danger) >= 4.5f, "text_on_danger failed WCAG 4.5:1");
     }
 
+    require(lighting_rig_name(LightingRig::Studio) == "Studio", "Studio rig name mismatch");
+    require(lighting_rig_name(LightingRig::KeyShot) == "KeyShot", "KeyShot rig name mismatch");
+    require(lighting_rig_name(LightingRig::DarkLab) == "Low-Key", "DarkLab rig name must be Low-Key");
+
     std::cout << "PASS bench3d.theme-contrast\n";
+}
+
+void test_board_visual_ipc() {
+    using namespace vzlab::ipc;
+
+    // 1. Exact ABI layout & 12-LED channel order verification
+    require(sizeof(OledVisualFrame) == 520u, "OledVisualFrame size mismatch");
+    require(sizeof(PmodPinVisual) == 4u, "PmodPinVisual size mismatch");
+    require(sizeof(BoardVisualState) == 1280u, "BoardVisualState size mismatch");
+    require(sizeof(BoardVisualHeader) == 64u, "BoardVisualHeader size mismatch");
+    require(offsetof(BoardVisualState, oled) == 88u, "BoardVisualState oled offset mismatch");
+    require(offsetof(BoardVisualState, pmod_pins) == 1128u, "BoardVisualState pmod_pins offset mismatch");
+    require(static_cast<int>(kBoardLedLd0) == static_cast<int>(kEmissiveLd0) &&
+            static_cast<int>(kBoardLedLd7) == static_cast<int>(kEmissiveLd7) &&
+            static_cast<int>(kBoardLedPower) == static_cast<int>(kEmissivePower) &&
+            static_cast<int>(kBoardLedDone) == static_cast<int>(kEmissiveDone) &&
+            static_cast<int>(kBoardLedEthLink) == static_cast<int>(kEmissiveEthLink) &&
+            static_cast<int>(kBoardLedEthAct) == static_cast<int>(kEmissiveEthAct),
+            "12-LED channel order must match board_model.hpp EmissiveIdx");
+
+    // 2. Shared creation + negative validation
+    VisualMapping worker_vm;
+    std::string err;
+    constexpr uint32_t kGen = 0x12345678u;
+    require(create_board_visual_shared(kGen, kBoardVisualRoleWorker, worker_vm, err),
+            "create_board_visual_shared failed: " + err);
+    require(bool(worker_vm) && worker_vm.bytes == sizeof(BoardVisualRegion), "worker VisualMapping invalid");
+
+    {
+        VisualMapping mapped;
+        require(map_board_visual_fd(worker_vm.fd, kGen, kBoardVisualRoleWorker, mapped, err),
+                "map_board_visual_fd failed on valid fd: " + err);
+        require(bool(mapped) && mapped.fd != worker_vm.fd, "map_board_visual_fd must own a dup fd");
+    }
+
+    auto expect_map_fail = [&](int fd, uint32_t g, uint32_t role, std::string_view label) {
+        VisualMapping bad;
+        std::string e;
+        require(!map_board_visual_fd(fd, g, role, bad, e), std::string("expected rejection: ") + std::string(label));
+        require(!e.empty(), std::string("expected non-empty error string: ") + std::string(label));
+        require(!bool(bad), "failed map_board_visual_fd must leave VisualMapping empty");
+    };
+
+    expect_map_fail(-1, kGen, kBoardVisualRoleWorker, "invalid fd");
+    expect_map_fail(worker_vm.fd, 0u, kBoardVisualRoleWorker, "zero generation");
+    expect_map_fail(worker_vm.fd, kGen + 1u, kBoardVisualRoleWorker, "wrong generation");
+    expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleClient, "wrong role");
+
+    const BoardVisualHeader saved_hdr = worker_vm.region->header;
+    worker_vm.region->header.magic_value = 0ULL;
+    expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleWorker, "bad magic");
+    worker_vm.region->header = saved_hdr;
+
+    worker_vm.region->header.visual_version = 11u;
+    expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleWorker, "wrong version");
+    worker_vm.region->header = saved_hdr;
+
+    worker_vm.region->header.slot_count = 2u;
+    expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleWorker, "wrong slot_count");
+    worker_vm.region->header = saved_hdr;
+
+    worker_vm.region->header.state_bytes = 1272u;
+    expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleWorker, "wrong state_bytes");
+    worker_vm.region->header = saved_hdr;
+
+    // Unsealed memfd must be rejected
+    {
+        Fd unsealed(memfd_create("vzlab_unsealed_test", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+        require(bool(unsealed) && ftruncate(unsealed.value, static_cast<off_t>(sizeof(BoardVisualRegion))) == 0,
+                "failed to create unsealed memfd fixture");
+        expect_map_fail(unsealed.value, kGen, kBoardVisualRoleWorker, "unsealed memfd");
+    }
+    // Truncated sealed memfd must be rejected
+    {
+        Fd trunc(memfd_create("vzlab_trunc_test", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+        require(bool(trunc) &&
+                ftruncate(trunc.value, static_cast<off_t>(sizeof(BoardVisualRegion) - 64u)) == 0 &&
+                fcntl(trunc.value, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) == 0,
+                "failed to create truncated memfd fixture");
+        expect_map_fail(trunc.value, kGen, kBoardVisualRoleWorker, "truncated memfd");
+    }
+    // Oversized sealed memfd must be rejected
+    {
+        Fd over(memfd_create("vzlab_over_test", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+        require(bool(over) &&
+                ftruncate(over.value, static_cast<off_t>(sizeof(BoardVisualRegion) + 64u)) == 0 &&
+                fcntl(over.value, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) == 0,
+                "failed to create oversized memfd fixture");
+        expect_map_fail(over.value, kGen, kBoardVisualRoleWorker, "oversized memfd");
+    }
+
+    // 3. Payload equality & epoch stability
+    BoardVisualState st{};
+    require(!read_board_visual(*worker_vm.region, st), "empty region must not return a state");
+
+    st.generation = kGen;
+    st.mode = 0u;
+    st.flags = kVisualFlagValid | kVisualFlagPwmActive | kVisualFlagPhyValid;
+    st.sim_time_ps = 1000u;
+    st.sim_cycles = 10u;
+    st.led_duty_q16[0] = 32768u;
+    st.phy_link_up = 1u;
+    st.phy_speed_code = 2u;
+    require(publish_board_visual(*worker_vm.region, st, false), "first publish must succeed");
+    require(worker_vm.region->published_epoch.load(std::memory_order_acquire) == 1u, "first epoch must be 1");
+
+    // Identical payload with advancing time/cycles must NOT bump epoch when force=false
+    st.sim_time_ps = 500000u;
+    st.sim_cycles = 5000u;
+    require(!publish_board_visual(*worker_vm.region, st, false), "unchanged payload must not bump epoch");
+    require(worker_vm.region->published_epoch.load(std::memory_order_acquire) == 1u, "epoch must stay 1");
+
+    // force=true must bump epoch
+    require(publish_board_visual(*worker_vm.region, st, true), "force publish must bump epoch");
+    require(worker_vm.region->published_epoch.load(std::memory_order_acquire) == 2u, "forced epoch must be 2");
+
+    // Changing visual payload must bump epoch
+    st.led_duty_q16[3] = 65535u;
+    require(publish_board_visual(*worker_vm.region, st, false), "LED duty change must bump epoch");
+    require(worker_vm.region->published_epoch.load(std::memory_order_acquire) == 3u, "epoch must be 3");
+
+    st.phy_tx_frames = 42u;
+    require(publish_board_visual(*worker_vm.region, st, false), "PHY frame change must bump epoch");
+    require(worker_vm.region->published_epoch.load(std::memory_order_acquire) == 4u, "epoch must be 4");
+
+    st.oled[0].frame_seq = 1u;
+    st.oled[0].gddram[17] = 0xAAu;
+    require(publish_board_visual(*worker_vm.region, st, false), "OLED pixel change must bump epoch");
+    require(worker_vm.region->published_epoch.load(std::memory_order_acquire) == 5u, "epoch must be 5");
+
+    BoardVisualState read_back{};
+    require(read_board_visual(*worker_vm.region, read_back), "read_board_visual failed");
+    require(read_back.epoch == 5u && read_back.led_duty_q16[3] == 65535u &&
+            read_back.phy_tx_frames == 42u && read_back.oled[0].gddram[17] == 0xAAu,
+            "read_board_visual payload mismatch");
+
+    // Default-zero generation normalization before payload equality check
+    {
+        VisualMapping zero_gen_vm;
+        require(create_board_visual_shared(kGen, kBoardVisualRoleWorker, zero_gen_vm, err),
+                "zero-gen visual region creation failed: " + err);
+        BoardVisualState zst{};
+        zst.generation = 0u;
+        zst.flags = kVisualFlagValid | kVisualFlagPwmActive;
+        zst.led_duty_q16[1] = 16384u;
+        require(publish_board_visual(*zero_gen_vm.region, zst, false),
+                "initial publish with default-zero generation must succeed");
+        require(zero_gen_vm.region->published_epoch.load(std::memory_order_acquire) == 1u,
+                "initial default-zero generation epoch must be 1");
+        zst.sim_time_ps = 123456u;
+        zst.sim_cycles = 12u;
+        require(!publish_board_visual(*zero_gen_vm.region, zst, false),
+                "second identical publish with generation==0 must not spuriously bump epoch");
+        require(zero_gen_vm.region->published_epoch.load(std::memory_order_acquire) == 1u,
+                "default-zero generation idempotence must keep epoch at 1");
+        BoardVisualState zread{};
+        require(read_board_visual(*zero_gen_vm.region, zread) && zread.generation == kGen && zread.epoch == 1u,
+                "default-zero generation readback mismatch");
+
+        // Premature slot publication guard: slot payload with epoch > published_epoch must be rejected
+        BoardVisualState premature = zread;
+        premature.epoch = 2u;
+        premature.led_duty_q16[1] = 49151u;
+        uint64_t words[kBoardVisualStateWords]{};
+        std::memcpy(words, &premature, sizeof(BoardVisualState));
+        auto& slot0 = zero_gen_vm.region->slots[0];
+        const uint64_t cur_seq = slot0.seq.load(std::memory_order_relaxed);
+        slot0.seq.store((cur_seq + 1u) | 1ULL, std::memory_order_release);
+        for (std::size_t i = 0u; i < kBoardVisualStateWords; ++i) {
+            slot0.words[i].store(words[i], std::memory_order_relaxed);
+        }
+        slot0.seq.store(((cur_seq + 1u) | 1ULL) + 1u, std::memory_order_release);
+        BoardVisualState rej{};
+        require(!read_board_visual(*zero_gen_vm.region, rej),
+                "read_board_visual must reject slot whose epoch exceeds published_epoch");
+        zero_gen_vm.region->published_epoch.store(2u, std::memory_order_release);
+        require(read_board_visual(*zero_gen_vm.region, rej) && rej.epoch == 2u && rej.led_duty_q16[1] == 49151u,
+                "read_board_visual must accept slot once published_epoch catches up");
+    }
+
+    // 4. SOCK_SEQPACKET SCM_RIGHTS attach handshake (success + error rejection)
+    {
+        int socks[2]{-1, -1};
+        require(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, socks) == 0,
+                "socketpair failed for attach handshake test");
+        Fd server_sock(socks[0]), client_sock(socks[1]);
+
+        VisualMapping server_client_vm;
+        require(create_board_visual_shared(kGen, kBoardVisualRoleClient, server_client_vm, err),
+                "create client visual region failed: " + err);
+        require(publish_board_visual(*server_client_vm.region, read_back, true), "seed client visual region failed");
+
+        std::thread server_thr([&]() {
+            pollfd p{server_sock.value, POLLIN, 0};
+            if (poll(&p, 1, 2000) <= 0) return;
+            BoardVisualAttachRequest req{};
+            if (recv(server_sock.value, &req, sizeof(req), 0) != static_cast<ssize_t>(sizeof(req))) return;
+            BoardVisualAttachReply rep{};
+            rep.magic_value = kBoardVisualAttachMagic;
+            rep.visual_version = kBoardVisualVersion;
+            rep.generation = kGen;
+            rep.status = (req.generation == kGen && req.visual_version == kBoardVisualVersion) ? 0u : 22u;
+            std::string serr;
+            send_board_visual_attach_reply(server_sock.value, rep, rep.status == 0u ? server_client_vm.fd : -1, serr);
+
+            // Second request: expect stale generation rejection
+            if (poll(&p, 1, 2000) <= 0) return;
+            if (recv(server_sock.value, &req, sizeof(req), 0) != static_cast<ssize_t>(sizeof(req))) return;
+            rep.status = 116u;
+            send_board_visual_attach_reply(server_sock.value, rep, -1, serr);
+        });
+        struct ServerThreadGuard {
+            Fd& client;
+            std::thread& thr;
+            ~ServerThreadGuard() {
+                client = Fd{};
+                if (thr.joinable()) {
+                    thr.join();
+                }
+            }
+        } server_guard{client_sock, server_thr};
+
+        VisualMapping attached;
+        require(request_board_visual_shared(client_sock.value, kGen, attached, 2000, err),
+                "request_board_visual_shared failed: " + err);
+        BoardVisualState attached_st{};
+        require(read_board_visual(*attached.region, attached_st) && attached_st.phy_tx_frames == 42u,
+                "attached visual mapping did not observe seeded state");
+
+        VisualMapping rejected;
+        require(!request_board_visual_shared(client_sock.value, kGen + 99u, rejected, 2000, err) &&
+                err.find("status 116") != std::string::npos,
+                "stale generation attach must be rejected with status 116: " + err);
+    }
+
+    // 5. PwmDutyAccumulator accuracy & overflow safety (huge dt_ps under UBSan)
+    {
+        PwmDutyAccumulator acc;
+        // 4 equal slices: ch0=0%, ch1=25%, ch2=50%, ch3=75%, ch4=100%
+        acc.accumulate(1000u, static_cast<uint16_t>((1u << 1u) | (1u << 2u) | (1u << 3u) | (1u << 4u)));
+        acc.accumulate(1000u, static_cast<uint16_t>((1u << 2u) | (1u << 3u) | (1u << 4u)));
+        acc.accumulate(1000u, static_cast<uint16_t>((1u << 3u) | (1u << 4u)));
+        acc.accumulate(1000u, static_cast<uint16_t>(1u << 4u));
+        const auto d = acc.compute_duty_q16();
+        auto near_u16 = [](uint16_t actual, uint16_t expected) -> bool {
+            const int diff = static_cast<int>(actual) - static_cast<int>(expected);
+            return diff >= -1 && diff <= 1;
+        };
+        require(d[0] == 0u, "PWM 0% mismatch");
+        require(near_u16(d[1], 16384u), "PWM 25% mismatch");
+        require(near_u16(d[2], 32768u), "PWM 50% mismatch");
+        require(near_u16(d[3], 49151u), "PWM 75% mismatch");
+        require(d[4] == 65535u, "PWM 100% mismatch");
+
+        // Huge dt_ps = 2^52 ps per slice (4 * 2^52 = 2^54 ps) — must not overflow uint64_t under UBSan
+        acc.reset();
+        constexpr uint64_t kHugeDt = (1ULL << 52u);
+        acc.accumulate(kHugeDt, static_cast<uint16_t>((1u << 1u) | (1u << 2u) | (1u << 3u) | (1u << 4u)));
+        acc.accumulate(kHugeDt, static_cast<uint16_t>((1u << 2u) | (1u << 3u) | (1u << 4u)));
+        acc.accumulate(kHugeDt, static_cast<uint16_t>((1u << 3u) | (1u << 4u)));
+        acc.accumulate(kHugeDt, static_cast<uint16_t>(1u << 4u));
+        const auto huge_d = acc.compute_duty_q16();
+        require(huge_d[0] == 0u, "huge PWM 0% mismatch");
+        require(near_u16(huge_d[1], 16384u), "huge PWM 25% mismatch");
+        require(near_u16(huge_d[2], 32768u), "huge PWM 50% mismatch");
+        require(near_u16(huge_d[3], 49151u), "huge PWM 75% mismatch");
+        require(huge_d[4] == 65535u, "huge PWM 100% mismatch");
+
+        // Extreme near-UINT64_MAX accumulation guard (4 samples = 50% and 5 samples = exact 40%)
+        acc.reset();
+        acc.accumulate(1ULL << 62u, static_cast<uint16_t>(1u << 5u));
+        acc.accumulate(1ULL << 62u, 0u);
+        acc.accumulate(1ULL << 62u, static_cast<uint16_t>(1u << 5u));
+        acc.accumulate(1ULL << 62u, 0u);
+        const auto ext_d = acc.compute_duty_q16();
+        require(near_u16(ext_d[5], 32768u), "extreme uint64 wrap-safe PWM 50% mismatch");
+
+        acc.reset();
+        acc.accumulate(1ULL << 62u, static_cast<uint16_t>(1u << 6u));
+        acc.accumulate(1ULL << 62u, 0u);
+        acc.accumulate(1ULL << 62u, static_cast<uint16_t>(1u << 6u));
+        acc.accumulate(1ULL << 62u, 0u);
+        acc.accumulate(1ULL << 62u, 0u);
+        const auto ext5_d = acc.compute_duty_q16();
+        require(near_u16(ext5_d[6], 26214u),
+                "5-sample 2^62 ps [HIGH,LOW,HIGH,LOW,LOW] must produce exact 40% (26214), got=" +
+                std::to_string(ext5_d[6]));
+
+        // Mid-window pulse that transitions LOW -> HIGH -> LOW before window end (final level is LOW)
+        acc.reset();
+        acc.accumulate(2500u, 0u);
+        acc.accumulate(5000u, static_cast<uint16_t>(1u << 0u));
+        acc.accumulate(2500u, 0u);
+        const auto pulse_d = acc.consume_window_q16(0u);
+        require(near_u16(pulse_d[0], 32768u), "mid-window pulse ending LOW must produce ~50% duty, not 0%");
+    }
+
+    // 6. render_worker_disp1_oled diff-based frame_seq & SSD1306 bitmap checks
+    {
+        OledVisualFrame oled{};
+        Disp1StatusInput in{};
+        in.mode = 0u;
+        in.state = 2u;
+        in.cycles = 12345u;
+        in.switches = 0xA5u;
+        in.leds = 0x5Au;
+        in.buttons = 0x15u;
+        in.phy_link_up = 1u;
+        in.phy_speed_code = 2u;
+        in.led_duty_q16 = {0u, 16384u, 32768u, 49151u, 65535u, 8192u, 24576u, 57344u};
+
+        require(render_worker_disp1_oled(oled, in), "initial OLED render must return true");
+        require(oled.frame_seq == 1u && oled.display_on == 1u, "initial OLED frame_seq must be 1");
+        for (uint32_t page = 0u; page < 4u; ++page) {
+            bool any_lit = false;
+            for (std::size_t x = 0u; x < 128u; ++x) {
+                if (oled.gddram[page * 128u + x] != 0u) {
+                    any_lit = true;
+                    break;
+                }
+            }
+            require(any_lit, "expected non-zero OLED pixels on every page");
+        }
+        const auto first_pixels = oled.gddram;
+        require(!render_worker_disp1_oled(oled, in), "unchanged OLED render must return false");
+        require(oled.frame_seq == 1u, "unchanged OLED render must not bump frame_seq");
+
+        in.switches = 0xFFu;
+        in.phy_link_up = 0u;
+        require(render_worker_disp1_oled(oled, in), "changed OLED render must return true");
+        require(oled.frame_seq == 2u, "changed OLED render must bump frame_seq to 2");
+        require(oled.gddram != first_pixels, "changed OLED render must update gddram pixels");
+    }
+
+    // 7. Multi-threaded seqlock stress test (1 writer + 2 readers)
+    {
+        VisualMapping stress_vm;
+        require(create_board_visual_shared(kGen, kBoardVisualRoleWorker, stress_vm, err),
+                "stress visual region creation failed: " + err);
+        std::atomic<bool> writer_done{false};
+        std::atomic<bool> failed{false};
+        std::atomic<uint64_t> total_reads{0u};
+
+        constexpr uint32_t kIterations = 20000u;
+        std::thread writer([&]() {
+            BoardVisualState ws{};
+            ws.generation = kGen;
+            ws.flags = kVisualFlagValid | kVisualFlagPwmActive | kVisualFlagPhyValid | kVisualFlagOled0Valid | kVisualFlagPmodValid;
+            for (uint32_t iter = 1u; iter <= kIterations; ++iter) {
+                ws.sim_cycles = iter;
+                ws.sim_time_ps = static_cast<uint64_t>(iter) * 10000ULL;
+                const uint16_t tag16 = static_cast<uint16_t>(iter & 0xFFFFu);
+                for (uint32_t c = 0u; c < kBoardLedCount; ++c) {
+                    ws.led_duty_q16[c] = static_cast<uint16_t>(tag16 ^ static_cast<uint16_t>(c * 0x1111u));
+                }
+                ws.phy_tx_frames = static_cast<uint64_t>(iter) * 3ULL + 7ULL;
+                ws.phy_rx_frames = static_cast<uint64_t>(iter) * 5ULL + 11ULL;
+                ws.oled[0].frame_seq = iter;
+                ws.oled[0].gddram[0] = static_cast<uint8_t>(iter & 0xFFu);
+                ws.oled[0].gddram[511] = static_cast<uint8_t>((iter >> 8u) & 0xFFu);
+                ws.pmod_pins[0].activity_q8 = static_cast<uint8_t>(iter & 0xFFu);
+                ws.pmod_pins[31].activity_q8 = static_cast<uint8_t>((iter >> 8u) & 0xFFu);
+                publish_board_visual(*stress_vm.region, ws, true);
+            }
+            writer_done.store(true, std::memory_order_release);
+        });
+
+        auto reader_fn = [&]() {
+            uint64_t last_epoch = 0u;
+            uint64_t local_reads = 0u;
+            uint32_t post_done_fail_streak = 0u;
+            BoardVisualState rs{};
+            while (!writer_done.load(std::memory_order_acquire) || local_reads < 10u) {
+                if (read_board_visual(*stress_vm.region, rs)) {
+                    post_done_fail_streak = 0u;
+                    if (rs.epoch < last_epoch || rs.generation != kGen) {
+                        failed.store(true, std::memory_order_relaxed);
+                        return;
+                    }
+                    last_epoch = rs.epoch;
+                    const uint32_t iter = static_cast<uint32_t>(rs.sim_cycles);
+                    const uint16_t tag16 = static_cast<uint16_t>(iter & 0xFFFFu);
+                    bool consistent =
+                        rs.sim_time_ps == static_cast<uint64_t>(iter) * 10000ULL &&
+                        rs.phy_tx_frames == static_cast<uint64_t>(iter) * 3ULL + 7ULL &&
+                        rs.phy_rx_frames == static_cast<uint64_t>(iter) * 5ULL + 11ULL &&
+                        rs.oled[0].frame_seq == iter &&
+                        rs.oled[0].gddram[0] == static_cast<uint8_t>(iter & 0xFFu) &&
+                        rs.oled[0].gddram[511] == static_cast<uint8_t>((iter >> 8u) & 0xFFu) &&
+                        rs.pmod_pins[0].activity_q8 == static_cast<uint8_t>(iter & 0xFFu) &&
+                        rs.pmod_pins[31].activity_q8 == static_cast<uint8_t>((iter >> 8u) & 0xFFu);
+                    for (uint32_t c = 0u; consistent && c < kBoardLedCount; ++c) {
+                        if (rs.led_duty_q16[c] != static_cast<uint16_t>(tag16 ^ static_cast<uint16_t>(c * 0x1111u))) {
+                            consistent = false;
+                        }
+                    }
+                    if (!consistent) {
+                        failed.store(true, std::memory_order_relaxed);
+                        return;
+                    }
+                    ++local_reads;
+                } else if (writer_done.load(std::memory_order_acquire)) {
+                    if (++post_done_fail_streak > 64u) {
+                        failed.store(true, std::memory_order_relaxed);
+                        return;
+                    }
+                }
+            }
+            total_reads.fetch_add(local_reads, std::memory_order_relaxed);
+        };
+
+        std::thread r1(reader_fn);
+        std::thread r2(reader_fn);
+        writer.join();
+        r1.join();
+        r2.join();
+
+        require(!failed.load(std::memory_order_acquire), "seqlock stress test detected torn or non-monotonic read");
+        require(total_reads.load(std::memory_order_acquire) >= 20u, "seqlock readers did not complete expected reads");
+        BoardVisualState final_st{};
+        require(read_board_visual(*stress_vm.region, final_st) && final_st.epoch == kIterations,
+                "final stress epoch mismatch");
+    }
+
+    // 8. VerifiedControlClient IPC v11 fallback tests:
+    //    (a) older pre-M2 v11-only supervisor that drops connection on non-272-byte packet
+    //    (b) v12 supervisor that cleanly rejects visual attach while keeping v11 socket alive
+    {
+        auto run_v11_fallback_case = [&](bool pre_m2_drop) {
+            std::string tmpl = (std::filesystem::temp_directory_path() /
+                ("vzlab_v11fb_" + std::to_string(::getpid()) + (pre_m2_drop ? "_drop_" : "_rej_") + "XXXXXX")).string();
+            char* created = ::mkdtemp(tmpl.data());
+            require(created != nullptr, "mkdtemp failed for v11 fallback test");
+            const std::filesystem::path dir(created);
+            struct DirCleanup {
+                std::filesystem::path p;
+                ~DirCleanup() {
+                    std::error_code ec;
+                    std::filesystem::remove_all(p, ec);
+                }
+            } cleanup{dir};
+            const auto sock_path = dir / "ctl.sock";
+            Fd listener = vzlab::ipc::listen(sock_path);
+
+            constexpr uint64_t kFullGen = 0x1122334455667788ULL;
+            std::atomic<int> accept_count{0};
+            std::atomic<bool> status_handled{false};
+            std::atomic<bool> client_done{false};
+
+            std::thread mock_sup([&]() {
+                const int expected_accepts = pre_m2_drop ? 2 : 1;
+                for (int conn_idx = 0; conn_idx < expected_accepts; ++conn_idx) {
+                    pollfd lp{listener.value, POLLIN, 0};
+                    if (::poll(&lp, 1, 3000) <= 0) {
+                        return;
+                    }
+                    Fd peer(::accept4(listener.value, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
+                    if (!peer) {
+                        return;
+                    }
+                    accept_count.fetch_add(1, std::memory_order_relaxed);
+                    Shared peer_shared = create_shared(kFullGen, 2u);
+                    Snapshot snap{};
+                    snap.generation = kFullGen;
+                    snap.serial = 1u;
+                    snap.boundary = 1u;
+                    snap.state = State::paused;
+                    constexpr unsigned kPlWidths[signal_count]{
+                        1, 1, 8, 1, 1, 1, 1, 8, 8, 8, 1, 1, 1, 8, 1, 1, 8, 5, 8, 7, 7};
+                    for (std::size_t n = 0u; n < signal_count; ++n) {
+                        snap.signals[n].width = kPlWidths[n];
+                    }
+                    publish(peer_shared.region(), snap);
+
+                    Message hello{};
+                    hello.kind = Kind::hello;
+                    hello.generation = kFullGen;
+                    if (!vzlab::ipc::send(peer.value, hello, {peer_shared.memory.value, peer_shared.notify.value})) {
+                        return;
+                    }
+                    notify(peer_shared.notify.value);
+
+                    for (;;) {
+                        pollfd pp{peer.value, POLLIN, 0};
+                        const int pr = ::poll(&pp, 1, 3000);
+                        if (pr <= 0 || (pp.revents & (POLLERR | POLLHUP)) != 0) {
+                            break;
+                        }
+                        if (pre_m2_drop && conn_idx == 0) {
+                            // Simulate pre-M2 supervisor calling ipc::receive() which rejects any
+                            // packet != sizeof(Message) and closes the peer socket.
+                            char buf[sizeof(Message)]{};
+                            const ssize_t n = ::recv(peer.value, buf, sizeof(buf), MSG_DONTWAIT);
+                            if (n != static_cast<ssize_t>(sizeof(Message))) {
+                                store(peer_shared.region().alive, 0u);
+                                break; // drop socket
+                            }
+                        } else {
+                            BoardVisualAttachRequest peek{};
+                            const ssize_t peek_n = ::recv(peer.value, &peek, sizeof(peek), MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
+                            if (peek_n == static_cast<ssize_t>(sizeof(BoardVisualAttachRequest)) &&
+                                peek.magic_value == kBoardVisualAttachMagic) {
+                                BoardVisualAttachRequest req{};
+                                (void)::recv(peer.value, &req, sizeof(req), MSG_DONTWAIT);
+                                BoardVisualAttachReply rep{};
+                                rep.magic_value = kBoardVisualAttachMagic;
+                                rep.visual_version = kBoardVisualVersion;
+                                rep.generation = visual_generation_tag(kFullGen);
+                                rep.status = static_cast<uint32_t>(-Status::invalid);
+                                std::string serr;
+                                (void)send_board_visual_attach_reply(peer.value, rep, -1, serr);
+                                continue;
+                            }
+                        }
+
+                        Message req{};
+                        if (!vzlab::ipc::receive(peer.value, req)) {
+                            continue;
+                        }
+                        if (req.op == Op::status) {
+                            Message rep = req;
+                            rep.kind = Kind::completed;
+                            rep.status = Status::ok;
+                            rep.generation = kFullGen;
+                            rep.value = 1u;
+                            rep.boundary = 1u;
+                            (void)vzlab::ipc::send(peer.value, rep);
+                            status_handled.store(true, std::memory_order_release);
+                            // Keep the peer socket open until the client finishes reading the reply
+                            // and closes its end (bounded wait to guarantee deterministic exit).
+                            const auto close_deadline =
+                                std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+                            while (!client_done.load(std::memory_order_acquire) &&
+                                   std::chrono::steady_clock::now() < close_deadline) {
+                                pollfd wp{peer.value, POLLIN, 0};
+                                const int wr = ::poll(&wp, 1, 25);
+                                if (wr > 0) {
+                                    if ((wp.revents & (POLLHUP | POLLERR)) != 0) {
+                                        break;
+                                    }
+                                    if ((wp.revents & POLLIN) != 0) {
+                                        char tmp = 0;
+                                        const ssize_t rn = ::recv(peer.value, &tmp, 1, MSG_PEEK | MSG_DONTWAIT);
+                                        if (rn == 0 || (rn < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            });
+            struct JoinGuard {
+                std::atomic<bool>& done;
+                std::thread& t;
+                ~JoinGuard() {
+                    done.store(true, std::memory_order_release);
+                    if (t.joinable()) {
+                        t.join();
+                    }
+                }
+            } join_guard{client_done, mock_sup};
+
+            VerifiedControlClient client(sock_path);
+            require(!client.visual_attached(),
+                    pre_m2_drop ? "pre-M2 fallback client must have visual_attached()==false"
+                                : "v12 rejection client must have visual_attached()==false");
+            Snapshot snap{};
+            require(client.snapshot(snap) && snap.boundary == 1u && snap.serial == 1u,
+                    "v11 fallback client must receive initial snapshot");
+
+            Message status_req{};
+            status_req.kind = Kind::request;
+            status_req.op = Op::status;
+            status_req.request_id = 77u;
+            require(client.send(status_req), "v11 fallback client failed to send Op::status");
+
+            bool got_reply = false;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+            while (std::chrono::steady_clock::now() < deadline && !got_reply) {
+                pollfd cp{client.socket_fd(), POLLIN, 0};
+                if (::poll(&cp, 1, 25) > 0) {
+                    for (const auto& msg : client.receive()) {
+                        if (msg.request_id == 77u && msg.kind == Kind::completed && msg.status == Status::ok) {
+                            got_reply = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            require(got_reply, "v11 fallback client did not receive Op::status completion");
+            client_done.store(true, std::memory_order_release);
+            client.close();
+            mock_sup.join();
+
+            require(status_handled.load(std::memory_order_acquire), "mock supervisor did not handle Op::status");
+            const int expected_accepts = pre_m2_drop ? 2 : 1;
+            require(accept_count.load(std::memory_order_relaxed) == expected_accepts,
+                    "unexpected accept_count for v11 fallback case: got=" +
+                    std::to_string(accept_count.load(std::memory_order_relaxed)) +
+                    " expected=" + std::to_string(expected_accepts));
+        };
+
+        run_v11_fallback_case(true);
+        run_v11_fallback_case(false);
+    }
+
+    // 7. Regression tests for GemNonTapTxCounter (non-TAP GEM0 TXSR counting)
+    {
+        // Case 1: Multi-tick TGO=1 ending in COMP=1 counts exactly once
+        {
+            GemNonTapTxCounter ctr{};
+            uint64_t count = 0u;
+            count += ctr.sample(true, false) ? 1u : 0u;
+            count += ctr.sample(true, false) ? 1u : 0u;
+            count += ctr.sample(false, true) ? 1u : 0u;
+            require(count == 1u,
+                    "GemNonTapTxCounter multi-tick TGO=1 -> COMP=1 must count 1, got=" +
+                    std::to_string(count));
+        }
+
+        // Case 2: Pre-set COMP=1 when TGO rises, W1C clear mid-burst, then completion COMP=1 -> increment 1 (not 2)
+        {
+            GemNonTapTxCounter ctr{};
+            (void)ctr.sample(false, true);
+            uint64_t burst_inc = 0u;
+            burst_inc += ctr.sample(true, true) ? 1u : 0u;
+            burst_inc += ctr.sample(true, false) ? 1u : 0u;
+            burst_inc += ctr.sample(false, true) ? 1u : 0u;
+            require(burst_inc == 1u,
+                    "GemNonTapTxCounter W1C clear mid-burst with pre-set COMP must increment 1, got=" +
+                    std::to_string(burst_inc));
+        }
+
+        // Case 3: Sub-tick burst ((0,0) -> (0,1)) -> count 1
+        {
+            GemNonTapTxCounter ctr{};
+            uint64_t count = 0u;
+            count += ctr.sample(false, false) ? 1u : 0u;
+            count += ctr.sample(false, true) ? 1u : 0u;
+            require(count == 1u,
+                    "GemNonTapTxCounter sub-tick burst must count 1, got=" +
+                    std::to_string(count));
+        }
+
+        // Case 4: Steady COMP=1 ((0,1) -> (0,1)) -> count 0
+        {
+            GemNonTapTxCounter ctr{};
+            (void)ctr.sample(false, true);
+            uint64_t steady_inc = 0u;
+            steady_inc += ctr.sample(false, true) ? 1u : 0u;
+            steady_inc += ctr.sample(false, true) ? 1u : 0u;
+            require(steady_inc == 0u,
+                    "GemNonTapTxCounter steady COMP=1 must increment 0, got=" +
+                    std::to_string(steady_inc));
+        }
+    }
+
+    std::cout << "PASS bench3d.board-visual-ipc (sizeof_state=" << sizeof(BoardVisualState)
+              << ", sizeof_region=" << sizeof(BoardVisualRegion) << ")\n";
+}
+
+void test_ipc_v12_live_worker(
+    const std::string& vzlabctl_override,
+    const std::string& worker_override) {
+    using namespace vzlab::ipc;
+
+    auto resolve_bin = [](const std::string& override_path, std::string_view name) -> std::filesystem::path {
+        if (!override_path.empty()) {
+            return std::filesystem::path(override_path);
+        }
+        std::error_code ec;
+        const auto self = std::filesystem::read_symlink("/proc/self/exe", ec);
+        require(!ec && !self.empty(), "failed to resolve /proc/self/exe");
+        return self.parent_path() / name;
+    };
+
+    const auto vzlabctl_bin = resolve_bin(vzlabctl_override, "vzlabctl");
+    const auto worker_bin = resolve_bin(worker_override, "vzlab-plsim");
+    require(std::filesystem::exists(vzlabctl_bin), "vzlabctl binary not found: " + vzlabctl_bin.string());
+    require(std::filesystem::exists(worker_bin), "vzlab-plsim binary not found: " + worker_bin.string());
+
+    static std::atomic<uint32_t> dir_seq{0u};
+    struct TempDirGuard {
+        std::filesystem::path path;
+        TempDirGuard() {
+            const uint32_t seq = dir_seq.fetch_add(1u, std::memory_order_relaxed);
+            std::string tmpl = (std::filesystem::temp_directory_path() /
+                ("vzlab_vis_" + std::to_string(::getpid()) + "_" + std::to_string(seq) + "_XXXXXX")).string();
+            char* created = ::mkdtemp(tmpl.data());
+            require(created != nullptr, "mkdtemp failed for ipc-v12-live-worker test");
+            path = created;
+        }
+        ~TempDirGuard() {
+            if (!path.empty()) {
+                std::error_code rm_ec;
+                std::filesystem::remove_all(path, rm_ec);
+            }
+        }
+        TempDirGuard(const TempDirGuard&) = delete;
+        TempDirGuard& operator=(const TempDirGuard&) = delete;
+    } tmp_dir;
+
+    const auto sock_path = tmp_dir.path / "ctl.sock";
+
+    struct ProcessGuard {
+        pid_t pid{-1};
+        ProcessGuard() = default;
+        ~ProcessGuard() { terminate(); }
+        ProcessGuard(const ProcessGuard&) = delete;
+        ProcessGuard& operator=(const ProcessGuard&) = delete;
+
+        bool reap_if_exited(int& out_status) noexcept {
+            if (pid <= 0) {
+                return true;
+            }
+            const pid_t r = ::waitpid(pid, &out_status, WNOHANG);
+            if (r == pid) {
+                pid = -1;
+                return true;
+            }
+            if (r < 0 && errno == ECHILD) {
+                pid = -1;
+                return true;
+            }
+            return false;
+        }
+
+        bool wait_exit(int timeout_ms, int& out_status) {
+            if (pid <= 0) {
+                return true;
+            }
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+            while (std::chrono::steady_clock::now() < deadline) {
+                const pid_t r = ::waitpid(pid, &out_status, WNOHANG);
+                if (r == pid) {
+                    pid = -1;
+                    return true;
+                }
+                if (r < 0 && errno != EINTR) {
+                    pid = -1;
+                    return false;
+                }
+                ::poll(nullptr, 0, 10);
+            }
+            return false;
+        }
+
+        void terminate() noexcept {
+            if (pid <= 0) {
+                return;
+            }
+            ::kill(pid, SIGTERM);
+            int status = 0;
+            for (int i = 0; i < 150; ++i) {
+                const pid_t r = ::waitpid(pid, &status, WNOHANG);
+                if (r == pid || (r < 0 && errno != EINTR)) {
+                    pid = -1;
+                    return;
+                }
+                ::poll(nullptr, 0, 10);
+            }
+            ::kill(pid, SIGKILL);
+            while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            pid = -1;
+        }
+    } proc;
+
+    const pid_t child = ::fork();
+    require(child >= 0, "fork failed for vzlabctl");
+    if (child == 0) {
+        const int devnull = ::open("/dev/null", O_WRONLY);
+        if (devnull >= 0) {
+            ::dup2(devnull, STDOUT_FILENO);
+            ::close(devnull);
+        }
+        std::string bin_s = vzlabctl_bin.string();
+        std::string sock_s = sock_path.string();
+        std::string work_s = worker_bin.string();
+        std::vector<char*> args{
+            bin_s.data(),
+            const_cast<char*>("--socket"),
+            sock_s.data(),
+            const_cast<char*>("--worker"),
+            work_s.data(),
+            const_cast<char*>("serve"),
+            nullptr,
+        };
+        ::execv(bin_s.c_str(), args.data());
+        ::_exit(127);
+    }
+    proc.pid = child;
+
+    // Connect-retry loop until supervisor control socket accepts connections
+    Fd sock;
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(5000);
+        std::string last_connect_err;
+        while (std::chrono::steady_clock::now() < deadline) {
+            try {
+                sock = vzlab::ipc::connect(sock_path);
+                break;
+            } catch (const std::exception& e) {
+                last_connect_err = e.what();
+            }
+            int st = 0;
+            require(!proc.reap_if_exited(st),
+                    "vzlabctl exited prematurely before accepting connections");
+            ::poll(nullptr, 0, 10);
+        }
+        require(bool(sock), "timed out connecting to vzlabctl socket: " + last_connect_err);
+    }
+
+    Message hello{};
+    Shared shared = receive_shared(sock.value, 2u, hello);
+    const uint32_t visual_gen = visual_generation_tag(hello.generation);
+    require(visual_gen != 0u, "visual_generation_tag must be non-zero");
+
+    VisualMapping visual_mapping;
+    std::string err;
+    require(request_board_visual_shared(sock.value, visual_gen, visual_mapping, 2000, err),
+            "request_board_visual_shared failed: " + err);
+    require(visual_mapping.region != nullptr, "visual_mapping.region must be non-null");
+
+    auto send_v11_msg = [&](uint64_t& req_seq, Message req, int timeout_ms = 3000) -> Message {
+        req.kind = Kind::request;
+        req.generation = hello.generation;
+        req.request_id = req_seq++;
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+        while (!vzlab::ipc::send(sock.value, req)) {
+            require(std::chrono::steady_clock::now() < deadline, "timed out sending v11 command");
+            pollfd p{sock.value, POLLOUT, 0};
+            ::poll(&p, 1, 20);
+        }
+
+        for (;;) {
+            const auto now = std::chrono::steady_clock::now();
+            require(now < deadline, "timed out waiting for v11 command completion");
+            const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+            pollfd p{sock.value, POLLIN, 0};
+            int pr = 0;
+            do {
+                pr = ::poll(&p, 1, static_cast<int>(rem > 0 ? rem : 1));
+            } while (pr < 0 && errno == EINTR);
+            require(pr > 0, "poll failed waiting for v11 command reply");
+            Message rep{};
+            if (!vzlab::ipc::receive(sock.value, rep)) {
+                continue;
+            }
+            require(rep.generation == hello.generation, "v11 reply generation mismatch");
+            if (rep.request_id != req.request_id) {
+                continue;
+            }
+            if (rep.kind == Kind::accepted) {
+                continue;
+            }
+            require(rep.kind == Kind::completed, "unexpected v11 reply kind");
+            return rep;
+        }
+    };
+
+    auto send_v11_cmd = [&](uint64_t& req_seq, Op op, uint64_t value = 0u, uint64_t extra = 0u, int timeout_ms = 3000) -> Message {
+        Message req{};
+        req.op = op;
+        req.value = value;
+        req.extra = extra;
+        return send_v11_msg(req_seq, req, timeout_ms);
+    };
+
+    // Bounded poll wait until initial BoardVisualState is published by the live worker
+    BoardVisualState st0{};
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_initial = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (visual_mapping.region->published_epoch.load(std::memory_order_acquire) >= 1u &&
+                read_board_visual(*visual_mapping.region, st0)) {
+                got_initial = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_initial, "timed out waiting for initial BoardVisualState");
+    }
+
+    require((st0.flags & kVisualFlagValid) != 0u, "initial BoardVisualState missing kVisualFlagValid");
+    require((st0.flags & kVisualFlagPwmActive) != 0u, "initial BoardVisualState missing kVisualFlagPwmActive");
+    require((st0.flags & kVisualFlagOled0Valid) != 0u, "initial BoardVisualState missing kVisualFlagOled0Valid");
+    require(st0.mode == 0u, "initial BoardVisualState mode expected 0 (PL)");
+    require(st0.generation == visual_gen, "initial BoardVisualState generation mismatch");
+    require(st0.led_duty_q16[kBoardLedPower] == 65535u, "initial kPower LED duty must be 65535");
+    require(st0.led_duty_q16[kBoardLedDone] == 65535u, "initial kDone LED duty must be 65535");
+    require(st0.oled[0].frame_seq >= 1u && st0.oled[0].display_on == 1u,
+            "initial OLED frame_seq must be >= 1 with display_on=1");
+    bool has_oled_pixels = false;
+    for (uint8_t byte : st0.oled[0].gddram) {
+        if (byte != 0u) {
+            has_oled_pixels = true;
+            break;
+        }
+    }
+    require(has_oled_pixels, "initial OLED gddram must contain non-zero pixels");
+
+    // Drive switches = 0xA5 and advance 4 cycles over v11 IPC
+    uint64_t next_req_id = 1u;
+    const Message inp_rep = send_v11_cmd(next_req_id, Op::inputs, 0xA5u, 0u);
+    require(inp_rep.status == Status::ok, "Op::inputs failed with status " + std::to_string(inp_rep.status));
+
+    const Message adv_rep = send_v11_cmd(next_req_id, Op::advance, 4u, 0u);
+    require(adv_rep.status == Status::ok, "Op::advance failed with status " + std::to_string(adv_rep.status));
+
+    // Read confirmed v11 Snapshot matching the advance completion
+    Snapshot snap{};
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_snap = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (latest(shared.region(), hello.generation, snap) &&
+                snap.serial >= adv_rep.value && snap.boundary >= adv_rep.boundary) {
+                got_snap = true;
+                break;
+            }
+            if (vzlab::ipc::wait(shared.notify.value, 20)) {
+                vzlab::ipc::drain(shared.notify.value);
+            }
+        }
+        require(got_snap, "timed out waiting for confirmed v11 Snapshot after advance");
+    }
+    require((snap.signals[16].bits & 0xFFu) == 0xA5u, "v11 snapshot switches did not reflect 0xA5");
+
+    // Wait for BoardVisualState epoch to advance and match post-advance cycles
+    BoardVisualState st1{};
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_updated = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st1) &&
+                st1.epoch > st0.epoch &&
+                st1.sim_cycles >= snap.cycles &&
+                st1.oled[0].frame_seq > st0.oled[0].frame_seq) {
+                got_updated = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_updated, "timed out waiting for updated BoardVisualState after switches + advance");
+    }
+
+    require(st1.led_duty_q16[kBoardLedPower] == 65535u, "post-advance kPower LED duty must remain 65535");
+    require(st1.led_duty_q16[kBoardLedDone] == 65535u, "post-advance kDone LED duty must remain 65535");
+    require(st1.led_duty_q16[kBoardLedEthLink] == 0u, "PL worker kEthLink LED duty must be 0");
+    require(st1.led_duty_q16[kBoardLedEthAct] == 0u, "PL worker kEthAct LED duty must be 0");
+
+    const uint8_t expected_leds = static_cast<uint8_t>(snap.signals[18].bits & 0xFFu);
+    for (uint32_t bit = 0u; bit < 8u; ++bit) {
+        const uint16_t expected_duty = (((expected_leds >> bit) & 1u) != 0u) ? 65535u : 0u;
+        require(st1.led_duty_q16[bit] == expected_duty,
+                "LD" + std::to_string(bit) + " duty mismatch: got=" + std::to_string(st1.led_duty_q16[bit]) +
+                " expected=" + std::to_string(expected_duty));
+    }
+    require(st1.oled[0].frame_seq > st0.oled[0].frame_seq, "OLED frame_seq did not increment");
+    require(st1.oled[0].gddram != st0.oled[0].gddram, "OLED gddram did not update after inputs + advance");
+
+    // Verify idle paused Op::status does not spuriously churn epoch or OLED frame_seq
+    const Message st_rep = send_v11_cmd(next_req_id, Op::status);
+    require(st_rep.status == Status::ok, "Op::status failed");
+    ::poll(nullptr, 0, 30);
+    BoardVisualState st2{};
+    require(read_board_visual(*visual_mapping.region, st2), "read_board_visual failed after idle status");
+    require(st2.epoch == st1.epoch && st2.oled[0].frame_seq == st1.oled[0].frame_seq,
+            "unchanged paused status must not churn BoardVisualState epoch or OLED frame_seq");
+
+    // Verify transition-based PWM duty integration on live PL worker:
+    // buttons(1) = 1 routes address_value to leds in native_bench.vhd; advancing 4 cycles
+    // toggles LD0 (period 2 cycles) and LD1 (period 4 cycles) mid-window and ends with LD0=0, LD1=0.
+    const Message pwm_inp_rep = send_v11_cmd(next_req_id, Op::inputs, 0u, 2u);
+    require(pwm_inp_rep.status == Status::ok, "PWM test Op::inputs failed");
+    const Message pwm_adv_rep = send_v11_cmd(next_req_id, Op::advance, 4u, 0u);
+    require(pwm_adv_rep.status == Status::ok, "PWM test Op::advance failed");
+
+    Snapshot snap_pwm{};
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_snap = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (latest(shared.region(), hello.generation, snap_pwm) &&
+                snap_pwm.serial >= pwm_adv_rep.value && snap_pwm.boundary >= pwm_adv_rep.boundary) {
+                got_snap = true;
+                break;
+            }
+            if (vzlab::ipc::wait(shared.notify.value, 20)) {
+                vzlab::ipc::drain(shared.notify.value);
+            }
+        }
+        require(got_snap, "timed out waiting for confirmed v11 Snapshot after PWM advance");
+    }
+    require((snap_pwm.signals[18].bits & 0x03u) == 0u,
+            "expected LD0 and LD1 to end LOW after 4-cycle counter advance");
+
+    BoardVisualState st_pwm{};
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_pwm = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_pwm) &&
+                st_pwm.sim_time_ps >= snap_pwm.time_ps) {
+                got_pwm = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_pwm, "timed out waiting for BoardVisualState after PWM advance");
+    }
+    require(st_pwm.led_duty_q16[0] >= 32760u && st_pwm.led_duty_q16[0] <= 32776u,
+            "live worker LD0 mid-window toggle ending LOW must report ~50% duty, got=" +
+            std::to_string(st_pwm.led_duty_q16[0]));
+    require(st_pwm.led_duty_q16[1] >= 32760u && st_pwm.led_duty_q16[1] <= 32776u,
+            "live worker LD1 mid-window toggle ending LOW must report ~50% duty, got=" +
+            std::to_string(st_pwm.led_duty_q16[1]));
+    require(st_pwm.led_duty_q16[2] >= 56000u && st_pwm.led_duty_q16[2] <= 58500u,
+            "live worker LD2 mid-window pulse ending LOW must report ~87.5% duty, got=" +
+            std::to_string(st_pwm.led_duty_q16[2]));
+    require(st_pwm.led_duty_q16[3] >= 7500u && st_pwm.led_duty_q16[3] <= 9000u,
+            "live worker LD3 late-window rise ending HIGH must report ~12.5% duty, got=" +
+            std::to_string(st_pwm.led_duty_q16[3]));
+
+    // Verify unaffected LED PWM duties are preserved across fault_inject / fault_clear:
+    // 1) Inject fault on unrelated net 12 (irq) -> LD0..LD3 duties remain unchanged.
+    {
+        FaultConfig irq_flt{};
+        irq_flt.net_id = 12u;
+        irq_flt.kind = FaultKind::stuck_1;
+        irq_flt.bit_mask = 1u;
+        const Message rep = send_v11_msg(next_req_id, pack_fault_inject(irq_flt));
+        require(rep.status == Status::ok, "unrelated irq Op::fault_inject failed");
+        BoardVisualState st_irq{};
+        require(read_board_visual(*visual_mapping.region, st_irq), "read_board_visual failed after irq fault_inject");
+        for (uint32_t ch = 0u; ch < 4u; ++ch) {
+            require(st_irq.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "unrelated fault_inject must preserve LD" + std::to_string(ch) + " PWM duty");
+        }
+    }
+
+    // 2) Inject stuck_1 fault on LD7 (net 18, bit 7) -> LD7 becomes 65535 and led_fault_mask=0x80,
+    //    while unaffected LD0..LD3 retain their measured PWM duties.
+    {
+        FaultConfig ld7_flt{};
+        ld7_flt.net_id = 18u;
+        ld7_flt.kind = FaultKind::stuck_1;
+        ld7_flt.bit_mask = 0x80u;
+        const Message rep = send_v11_msg(next_req_id, pack_fault_inject(ld7_flt));
+        require(rep.status == Status::ok, "LD7 Op::fault_inject failed");
+        BoardVisualState st_ld7{};
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_ld7 = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_ld7) &&
+                st_ld7.led_fault_mask == 0x80u &&
+                st_ld7.led_duty_q16[7] == 65535u) {
+                got_ld7 = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_ld7, "timed out waiting for LD7 stuck_1 fault in BoardVisualState");
+        for (uint32_t ch = 0u; ch < 4u; ++ch) {
+            require(st_ld7.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "LD7 fault_inject must preserve unaffected LD" + std::to_string(ch) + " PWM duty");
+        }
+    }
+
+    // 3) Clear net 18 fault -> LD7 returns to 0 and led_fault_mask=0, while LD0..LD3 retain PWM duties.
+    {
+        const Message rep = send_v11_msg(next_req_id, pack_fault_clear(18u));
+        require(rep.status == Status::ok, "LD7 Op::fault_clear failed");
+        BoardVisualState st_clr{};
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_clr = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_clr) &&
+                st_clr.led_fault_mask == 0u &&
+                st_clr.led_duty_q16[7] == 0u) {
+                got_clr = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_clr, "timed out waiting for LD7 fault_clear in BoardVisualState");
+        for (uint32_t ch = 0u; ch < 4u; ++ch) {
+            require(st_clr.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "LD7 fault_clear must preserve unaffected LD" + std::to_string(ch) + " PWM duty");
+        }
+        const Message irq_clr = send_v11_msg(next_req_id, pack_fault_clear(12u));
+        require(irq_clr.status == Status::ok, "irq Op::fault_clear failed");
+    }
+
+    // 4) Inject stuck_0 fault on LD0 (which last measured ~50% duty and ended LOW) ->
+    //    LD0 must immediately refresh to 0 duty while unaffected LD1..LD3 preserve their PWM duties.
+    BoardVisualState st_ld0_clr{};
+    {
+        FaultConfig ld0_flt{};
+        ld0_flt.net_id = 18u;
+        ld0_flt.kind = FaultKind::stuck_0;
+        ld0_flt.bit_mask = 0x01u;
+        const Message rep = send_v11_msg(next_req_id, pack_fault_inject(ld0_flt));
+        require(rep.status == Status::ok, "LD0 stuck_0 Op::fault_inject failed");
+        BoardVisualState st_ld0{};
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_ld0 = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_ld0) &&
+                st_ld0.led_fault_mask == 0x01u &&
+                st_ld0.led_duty_q16[0] == 0u) {
+                got_ld0 = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_ld0, "timed out waiting for LD0 stuck_0 fault duty refresh to 0");
+        for (uint32_t ch = 1u; ch < 4u; ++ch) {
+            require(st_ld0.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "LD0 stuck_0 fault_inject must preserve unaffected LD" + std::to_string(ch) + " PWM duty");
+        }
+
+        const Message clr_rep = send_v11_msg(next_req_id, pack_fault_clear(18u));
+        require(clr_rep.status == Status::ok, "LD0 Op::fault_clear failed");
+        const auto clr_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_ld0_clr = false;
+        while (std::chrono::steady_clock::now() < clr_deadline) {
+            if (read_board_visual(*visual_mapping.region, st_ld0_clr) &&
+                st_ld0_clr.epoch > st_ld0.epoch &&
+                st_ld0_clr.led_fault_mask == 0u) {
+                got_ld0_clr = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_ld0_clr, "timed out waiting for LD0 fault_clear in BoardVisualState");
+        require(st_ld0_clr.led_duty_q16[0] == 0u,
+                "LD0 duty must remain 0 after clearing stuck_0 while underlying LD0 is LOW");
+        for (uint32_t ch = 1u; ch < 4u; ++ch) {
+            require(st_ld0_clr.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "LD0 fault_clear must preserve unaffected LD" + std::to_string(ch) + " PWM duty");
+        }
+    }
+
+    // 5) Ordinary Op::inputs switch toggle while buttons(1)=1 keeps LD1 LOW during its 1 ps step ->
+    //    LD1 must update via elapsed PWM measurement to 0 duty (NOT retain stale ~50% duty).
+    {
+        const Message inp_sw_rep = send_v11_cmd(next_req_id, Op::inputs, 0x01u, 2u);
+        require(inp_sw_rep.status == Status::ok, "post-fault switch toggle Op::inputs failed");
+        BoardVisualState st_inp{};
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_inp = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_inp) &&
+                st_inp.epoch > st_ld0_clr.epoch &&
+                st_inp.sim_time_ps >= inp_sw_rep.time_ps) {
+                got_inp = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_inp, "timed out waiting for BoardVisualState after post-fault Op::inputs switch toggle");
+        require(st_inp.led_duty_q16[0] == 0u,
+                "LD0 must report 0 duty after 1 ps Op::inputs step while LOW, got=" +
+                std::to_string(st_inp.led_duty_q16[0]));
+        require(st_inp.led_duty_q16[1] == 0u,
+                "LD1 must update via 1 ps elapsed measurement to 0 duty (not stale ~50%), got=" +
+                std::to_string(st_inp.led_duty_q16[1]));
+    }
+
+    // Clean supervisor + worker shutdown
+    const Message stop_rep = send_v11_cmd(next_req_id, Op::server_stop);
+    require(stop_rep.status == Status::ok, "Op::server_stop failed");
+    int exit_status = 0;
+    require(proc.wait_exit(3000, exit_status), "vzlabctl did not exit cleanly after server_stop");
+    require(WIFEXITED(exit_status) && WEXITSTATUS(exit_status) == 0,
+            "vzlabctl exited with non-zero status");
+    require(!std::filesystem::exists(sock_path), "vzlabctl did not clean up control socket");
+
+    std::cout << "PASS bench3d.ipc-v12-live-worker (leds=0x" << std::hex << static_cast<unsigned>(expected_leds)
+              << std::dec << ", epoch=" << st1.epoch << ", oled_seq=" << st1.oled[0].frame_seq << ")\n";
 }
 
 } // namespace
@@ -642,14 +1880,24 @@ void test_theme_contrast() {
 int main(int argc, char** argv) {
     try {
         std::string selected_case;
+        std::string vzlabctl_path;
+        std::string worker_path;
         for (int i = 1; i < argc; ++i) {
-            if (std::string_view(argv[i]) == "--case" && i + 1 < argc) {
+            const std::string_view arg = argv[i];
+            if (arg == "--case" && i + 1 < argc) {
                 selected_case = argv[++i];
+            } else if (arg == "--vzlabctl" && i + 1 < argc) {
+                vzlabctl_path = argv[++i];
+            } else if (arg == "--worker" && i + 1 < argc) {
+                worker_path = argv[++i];
             } else {
                 selected_case = argv[i];
             }
         }
 
+        if (selected_case == "--board-visual-ipc") {
+            selected_case = "board-visual-ipc";
+        }
         if (selected_case.empty() || selected_case == "board-model") {
             test_board_model();
         }
@@ -668,13 +1916,21 @@ int main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "theme-contrast") {
             test_theme_contrast();
         }
+        if (selected_case.empty() || selected_case == "board-visual-ipc") {
+            test_board_visual_ipc();
+        }
+        if (selected_case.empty() || selected_case == "ipc-v12-live-worker") {
+            test_ipc_v12_live_worker(vzlabctl_path, worker_path);
+        }
         if (!selected_case.empty() &&
             selected_case != "board-model" &&
             selected_case != "meshgen-golden" &&
             selected_case != "silkscreen-golden" &&
             selected_case != "scene-picking" &&
             selected_case != "workbench-layout" &&
-            selected_case != "theme-contrast") {
+            selected_case != "theme-contrast" &&
+            selected_case != "board-visual-ipc" &&
+            selected_case != "ipc-v12-live-worker") {
             std::cerr << "Unknown test case: " << selected_case << "\n";
             return 2;
         }

@@ -6,11 +6,11 @@ Welcome to `Virtual_ZedBoard_Lab`. This document serves as the primary technical
 
 ## 1. System Status & Verification Baseline
 
-- **Integration Baseline:** `stable` branch at commit `adb773ad` (PR #21 merging `feat/phase5c-provenance-sealing`, Phase 1A–5C qualified and provenance-sealed).
-- **Active Feature Branch:** `feat/phase6-3d-zedboard-gui` (branched from `stable` `adb773ad`; commits `3c821356`, `b302b604`, `03de829c`, plus uncommitted Studio Hardware Workbench, Authentic Rev D 3D Overhaul & Wave 5 UI Readability/Ergonomics Overhaul + Wave 5B Hardening) — `/setup-matt-pocock-skills` configuration, **ADR-0001**, **Phase 6 Milestone M1**, **Studio Hardware Workbench & Authentic Rev D 3D Overhaul**, and **Wave 5 UI Readability, Typography, Contrast & Ergonomics Overhaul + Wave 5B Hardening**.
+- **Integration Baseline:** `stable` branch at commit `956625a6` (PR #27 merging Phase 6 M1 + Studio Hardware Workbench, Authentic Rev D 3D Overhaul & Wave 5; Phase 1A–5C qualified and provenance-sealed since PR #21 `adb773ad`).
+- **Active Feature Branch:** `feat/phase6-m2-ipc-v12-visual-telemetry` (branched from `stable` `956625a6` / PR #27) — **Phase 6 Milestone M2 (`#24`)**: Additive Companion IPC v12 `BoardVisualState` Live Visual Telemetry, Live PL/ARM Worker Publishers, `vzlab-bench-3d` Live Visual Streaming, and 5 Studio UI Polish Refinements.
 - **Test Coverage:**
-  - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad`):** **339 / 339** passing in `build/full-release` (82.36s, 0 C/C++ warnings on GCC `16.2.1`), **184 / 184** passing in `build/vhdl-release` (5.94s, 0 warnings), **184 / 184** passing in `build/vhdl-ubsan` (6.45s, 0 warnings, 0 UBSan runtime errors), and `test_phase4_provenance` (`phase4.source-integrity` sealing **50** deliverables + `phase4.retained-evidence` sealing **6** retained artifacts) passing cleanly. Live Wayland OpenGL 4.6 (`Mesa 26.2.7`, `AMD Radeon 860M Graphics`, `1160x800`) probe verified.
-  - **Phase 6 M1 + Studio Overhaul & Wave 5 (`feat/phase6-3d-zedboard-gui`, clean `PATH`):** **347 / 347** passing in `build/full-release` (`10 / 10` `bench3d|phase4`, including `ipc.build-provenance`, `phase4.source-integrity`, `phase4.retained-evidence`, and all **8 / 8** `bench3d.*` CTests) and **190 / 190** passing in `build/vhdl-ubsan` (`8 / 8` `bench3d|phase4`, including **6 / 6** headless `bench3d.*` CTests, 0 failures, 0 UBSan runtime errors); Wave 5B CodeRabbit review & hardening resolved **17 / 20** findings (**7 / 7** major, **10 / 13** minor + 3 manual fixes); visually verified across AMD Radeon 860M and Mesa `llvmpipe`.
+  - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad` → Phase 6 M1, PR #27 `956625a6`):** **347 / 347** passing in `build/full-release`, **190 / 190** passing in `build/vhdl-ubsan`, and `test_phase4_provenance` (`phase4.source-integrity` sealing **50** deliverables + `phase4.retained-evidence` sealing **6** retained artifacts) passing cleanly.
+  - **Phase 6 Milestone M2 (`#24`, `feat/phase6-m2-ipc-v12-visual-telemetry`, `-j6`, clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`):** **349 / 349** passing in `build/full-release` (`phase4.source-integrity` PASS, including new `bench3d.board-visual-ipc` and `bench3d.ipc-v12-live-worker`) and **192 / 192** passing in `build/vhdl-ubsan` (`phase4.source-integrity` PASS, 0 UBSan runtime errors); local CodeRabbit audit resolved all **11** actionable findings (3 major, 8 minor) + `phy_speed_code` enum consistency; `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA) verified for Obsidian Studio Demo, Precision Lab Demo, and live `vzlabctl` + `vzlab-plsim` `IPC v12` worker.
 - **Documentation Hub:** Consult [`docs/INDEX.md`](docs/INDEX.md) for complete documentation indexing, [`docs/PROGRESS.md`](docs/PROGRESS.md) for the milestone progress ledger, [`docs/PHASE4C.md`](docs/PHASE4C.md) for the Phase 4C specification, [`docs/PHASE5.md`](docs/PHASE5.md) for the Phase 5 specification, [`docs/adr/0001-phase6-3d-zedboard-bench.md`](docs/adr/0001-phase6-3d-zedboard-bench.md) for the Phase 6 3D Workbench ADR, and [`docs/agents/`](docs/agents/domain.md) for issue tracker, triage label, and domain-doc conventions.
 - **Architectural Rules:** The authoritative Master Architecture v2.1 invariants and memory map are defined in [`docs/ARCHITECTURE_V2_1.md`](docs/ARCHITECTURE_V2_1.md).
 - **Contributing & Hygiene:** Contributor policies, git hygiene, and review procedures are maintained in [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -26,7 +26,7 @@ The codebase is organized into modular layers connecting the software Processing
   - `model/`: Dynamic C++ model loader, private ABI bridges, and symbol lookup.
   - `trace/`: Cycle-accurate, bounded circular trace buffer, canonical CSV event logger, 64-net raw-event trigger engine (`analyzer.hpp`, `analyzer.cpp`), and clean-room C++20 0/1/X/Z protocol decoders (`decoder.hpp`, `decoder.cpp`).
   - `bench/`: Multi-resolution waveform pyramid engine (`waveform.hpp`), composable workspace manifest serializer/parser (`workspace.hpp`), SystemC-free OLED/ACL desktop widget models (`pmod_widgets.hpp`), and the Phase 6 procedural 3D ZedBoard subsystem under `src/bench/3d/` (`math.hpp`, `theme.hpp`, `board_model.hpp`, `meshgen.hpp`, `silkscreen.hpp`, `workbench_layout.hpp`, `scene.hpp`, `gl3_procs.hpp`, `gl_renderer.{hpp,cpp}`).
-  - `ipc/`: Process-shared transport (`transport.hpp`, `transport.cpp`) and layout v11 protocol (`protocol.hpp`) with 1 MiB lock-free seqlock `AnalyzerRegion`, 64-net trigger/fault masks, and pin/protocol fault injection.
+  - `ipc/`: Process-shared transport (`transport.hpp`, `transport.cpp`), layout v11 protocol (`protocol.hpp`) with 1 MiB lock-free seqlock `AnalyzerRegion`, 64-net trigger/fault masks, and pin/protocol fault injection, plus additive companion IPC v12 visual telemetry (`board_visual.hpp`: `BoardVisualState` 1280 B / triple-buffered seqlock `BoardVisualRegion` 4160 B attached opt-in via `SOCK_SEQPACKET` + `SCM_RIGHTS` while preserving 100% IPC v11 wire compatibility).
   - `arm/`: AMD QEMU Remote-Port TLM initiator socket and AXI-Lite translation transactor.
   - `dma/`: Coherent scatter-gather DMA engine bounded to DDR aperture.
   - `gem/`: Cadence GEM0/GEM1 SystemC TLM-2.0 controllers (`cadence_gem.*`, `gem_regs.hpp`), scatter-gather BD ring DMA (`gem_dma.hpp`), Marvell 88E1512 MDIO PHY (`phy_88e1512.hpp`), TLM interconnect/echo (`gem_bus.hpp`), and `/dev/net/tun` TAP / `socketpair` bridge (`tap_bridge.*`).
@@ -36,7 +36,7 @@ The codebase is organized into modular layers connecting the software Processing
 - **`apps/` (User Applications):**
   - `plsim`: Fast headless CLI simulation runner.
   - `bench`: Sealed Phase 4/5 interactive SDL3 / Dear ImGui graphical engineering supervisor (`vzlab-bench`) with real-time **Logic Analyzer** panel, multi-channel `ImDrawList` waveforms, protocol packet inspector table, **Pin / Protocol Fault Injection** controls, **Workspace Presets** management, and **Pmod Peripherals (OLED & ACL)** collapsible panel.
-  - `bench3d`: Phase 6 native 3-zone Studio Hardware Workbench executable (`vzlab-bench-3d`, `apps/bench3d/{main.cpp,ui_widgets.hpp}`) driven by `src/bench/3d/` and IPC v11 (`--demo`, `--software`, `--preset`, `--builtin-font`, `--smoke-out`, `--window-out`, `--theme`, `--rig`, `--hover-part`, `--deterministic`).
+  - `bench3d`: Phase 6 native 3-zone Studio Hardware Workbench executable (`vzlab-bench-3d`, `apps/bench3d/{main.cpp,ui_widgets.hpp}`) driven by `src/bench/3d/` and opt-in companion IPC v12 visual telemetry with graceful IPC v11 fallback (`--demo`, `--software`, `--preset`, `--builtin-font`, `--smoke-out`, `--window-out`, `--theme`, `--rig`, `--hover-part`, `--deterministic`).
   - `ctl`: Command-line session control utility with `--gem` / `--gem-mode` / `--gem-echo` launch options, `analyzer status|arm|freerun|disarm|clear|dump|decode`, `fault status|inject|clear`, and `workspace save|load` commands.
 - **`designs/` (Synthesizable & Behavioral Hardware RTL):**
   - `semantic_top.sv`: Verilated SystemVerilog digital core logic.
@@ -44,13 +44,13 @@ The codebase is organized into modular layers connecting the software Processing
   - `arm/`, `dma/`, `spi/`, `i2c/`: Synthesizable VHDL peripheral wrappers (`lab_axil`, `lab_dma`, `lab_spi`, `lab_i2c`).
 - **`plugins/` (Peripheral Device Models):** Strict C11 dynamic plugins conforming to [`include/vzlab/plugin_v1.h`](include/vzlab/plugin_v1.h) (`open_drain`, `rom`, `spi` EEPROM, `i2c` register slave, `pmod_oled` SSD1306 128×32 SPI display, `pmod_acl` ADXL345 dual SPI/I2C accelerometer).
 - **`scripts/` & `tools/` (Automation, Builders & Provenance):** `lab.py` (unified lab launch CLI supporting `gem`), `bootstrap*.py` (including `bootstrap_gem.py`), `gem_image.py`, `gem_provenance.py`, `phase4_provenance.py` (Phase 4/5 source-integrity and retained-evidence SHA-256 sealing/verification), and `validate*.py`.
-- **`cmake/` & `docs/validation/phase4/` (Modular Build Rules & Sealed Qualification Evidence):** `cmake/Gem.cmake`, `cmake/Pmod.cmake`, `cmake/Bench3d.cmake` (`vzlab_bench_3d_gl`, `vzlab-bench-3d`, `vzlab-bench3d-tests`, 8 `bench3d.*` CTests), `cmake/Phase4Provenance.cmake` (`phase4.source-integrity`, `phase4.retained-evidence`, `test_phase4_provenance`), and retained Phase 4/5 SHA-256 manifests, verbatim CTest logs, and Wayland display diagnostics in `docs/validation/phase4/`.
+- **`cmake/` & `docs/validation/phase4/` (Modular Build Rules & Sealed Qualification Evidence):** `cmake/Gem.cmake`, `cmake/Pmod.cmake`, `cmake/Bench3d.cmake` (`vzlab_bench_3d_gl`, `vzlab-bench-3d`, `vzlab-bench3d-tests`, 10 `bench3d.*` CTests), `cmake/Phase4Provenance.cmake` (`phase4.source-integrity`, `phase4.retained-evidence`, `test_phase4_provenance`), and retained Phase 4/5 SHA-256 manifests, verbatim CTest logs, and Wayland display diagnostics in `docs/validation/phase4/`.
 - **`docs/adr/` & `docs/agents/` (Architecture Decisions & Agent Conventions):** [`docs/adr/0001-phase6-3d-zedboard-bench.md`](docs/adr/0001-phase6-3d-zedboard-bench.md) and [`docs/agents/`](docs/agents/issue-tracker.md) (`issue-tracker.md`, `triage-labels.md`, `domain.md` configured via `/setup-matt-pocock-skills`).
 - **`boards/` & `guest/` (Hardware Descriptions & Firmware):** ZedBoard device tree sources (`hardware.dts`, `guest.dts`, `phase5a/{hardware,guest}.dts`) and guest kernel/initramfs harnesses (`guest/gem/{kernel.config,init.c}`).
 
 ---
 
-## 3. Completed Milestone Ledger (Phases 1A – 6 M1)
+## 3. Completed Milestone Ledger (Phases 1A – 6 M2)
 
 | Phase | Description & Architectural Scope | Merged PR / Commit | Full Test Suite |
 | :--- | :--- | :--- | :--- |
@@ -71,10 +71,12 @@ The codebase is organized into modular layers connecting the software Processing
 | **5A** | Zynq GEM0/GEM1 TLM-2.0 Controllers & Host TAP/Socketpair Bridge | PR #19 (`20c6d4db`) | **322 / 322** (`full-release`); **167 / 167** (`vhdl-ubsan`) |
 | **5B** | Pmod Multiplexer (JA–JD), OLED & ACL C11 Plugins & Bench Widgets | PR #20 (`33105740`, head `fbe57fb1`) | **337 / 337** (`full-release`); **182 / 182** (`vhdl-ubsan`) |
 | **5C** | Phase 4 & Phase 5 Retained Qualification Artifacts & Provenance Sealing | PR #21 (`adb773ad`, head `1f87e266`) | **339 / 339** (`full-release`); **184 / 184** (`vhdl-release`, `vhdl-ubsan`) |
-| **6 M1 + Studio / Wave 5** | Skills & `ADR-0001`, Studio Hardware Workbench, KeyShot-Grade GL 3.3 PBR Pipeline, Authentic Rev D 3D Board & Wave 5 UI Readability/Ergonomics Overhaul + Wave 5B Hardening (`vzlab-bench-3d`) | `feat/phase6-3d-zedboard-gui` (`3c821356`, `b302b604`, `03de829c` + Studio & Wave 5 Overhaul) | **347 / 347** (`full-release`); **190 / 190** (`vhdl-ubsan`) |
+| **6 M1 + Studio / Wave 5** | Skills & `ADR-0001`, Studio Hardware Workbench, KeyShot-Grade GL 3.3 PBR Pipeline, Authentic Rev D 3D Board & Wave 5 UI Readability/Ergonomics Overhaul + Wave 5B Hardening (`vzlab-bench-3d`) | PR #27 (`956625a6`) | **347 / 347** (`full-release`); **190 / 190** (`vhdl-ubsan`) |
+| **6 M2** | Additive Companion IPC v12 `BoardVisualState` Live Visual Telemetry (PL PWM/OLED + ARM `88E1512`/`GEM0` PHY), `vzlab-bench-3d` Live Streaming & 5 Studio UI Polish Refinements (Issue `#24`) | `feat/phase6-m2-ipc-v12-visual-telemetry` (off `956625a6`) | **349 / 349** (`full-release`); **192 / 192** (`vhdl-ubsan`) |
 
 > **Phase 5C Merged (`stable`, PR #21 `adb773ad`):** Native Fedora 44 provenance sealing and full-stack qualification merged to `stable` — **339 / 339** `build/full-release`, **184 / 184** `build/vhdl-release`, **184 / 184** `build/vhdl-ubsan`, and `test_phase4_provenance` (**50** sealed source deliverables + **6** retained qualification artifacts).
-> **Phase 6 M1 + Studio Overhaul & Wave 5 Verified (`feat/phase6-3d-zedboard-gui`):** Issue `#23` (under `#22`), Studio/Rev D overhaul, and Wave 5 UI readability/ergonomics + Wave 5B CodeRabbit hardening (**17 / 20** findings resolved: **7 / 7** major, **10 / 13** minor + 3 manual fixes) complete — **347 / 347** `build/full-release` (`10 / 10` `bench3d|phase4`) and **190 / 190** `build/vhdl-ubsan` (`8 / 8` `bench3d|phase4`, 0 UBSan errors); visually verified on AMD Radeon 860M and Mesa `llvmpipe`.
+> **Phase 6 M1 + Studio Overhaul & Wave 5 Merged (`stable`, PR #27 `956625a6`):** Issue `#23` (under `#22`), Studio/Rev D overhaul, and Wave 5 UI readability/ergonomics + Wave 5B CodeRabbit hardening (**17 / 20** findings resolved: **7 / 7** major, **10 / 13** minor + 3 manual fixes) merged to `stable` — **347 / 347** `build/full-release` and **190 / 190** `build/vhdl-ubsan`.
+> **Phase 6 M2 Verified (`feat/phase6-m2-ipc-v12-visual-telemetry`, Issue `#24`):** Additive companion IPC v12 `BoardVisualState` live visual telemetry, PL/ARM live publishers, `vzlab-bench-3d` live streaming, and 5 Studio UI polish refinements verified — **349 / 349** `build/full-release`, **192 / 192** `build/vhdl-ubsan`, `phase4.source-integrity` PASS, all **11** CodeRabbit audit findings + `phy_speed_code` fixed, and `1440×900` GPU captures verified (`AMD Radeon 860M`, 4× MSAA).
 
 ---
 
@@ -167,12 +169,40 @@ Phase 6 (`feat/phase6-3d-zedboard-gui`, commits `3c821356`, `b302b604`, `03de829
 - **Verification Boundary (clean `PATH`):**
   - **`build/full-release`**: **347 / 347** passed (`10 / 10` `bench3d|phase4`, including `ipc.build-provenance`, `phase4.source-integrity`, `phase4.retained-evidence`, and all **8 / 8** `bench3d.*` tests: `bench3d.board-model`, `bench3d.meshgen-golden`, `bench3d.silkscreen-golden`, `bench3d.scene-picking`, `bench3d.workbench-layout`, `bench3d.theme-contrast`, `bench3d.process-link-boundary`, `bench3d.gl-smoke-llvmpipe`).
   - **`build/vhdl-ubsan`**: **190 / 190** passed (`8 / 8` `bench3d|phase4`, including **6 / 6** headless `bench3d.*` tests, 0 failures, 0 UBSan runtime errors).
-  - **Wave 5B CodeRabbit Review & Hardening:** **17 / 20** findings resolved (**7 / 7** major, **10 / 13** minor + 3 manual fixes); visual verification passed across both AMD Radeon 860M and Mesa `llvmpipe`.
-- **Next Milestone:** Phase 6 Milestone M2 (Issue **`#24`**: additive IPC v12 `BoardVisualState`, perspective 5 presets, and full Three.js shader pipeline).
+  - **Wave 5B CodeRabbit Review & Hardening:** **17 / 20** findings resolved (**7 / 7** major, **10 / 13** minor + 3 manual fixes); visual verification passed across both AMD Radeon 860M and Mesa `llvmpipe`. Merged to `stable` via PR #27 (`956625a6`).
 
 ---
 
-## 8. 5-Line Quickstart
+## 8. Phase 6 Milestone M2: Additive Companion IPC v12 Visual Telemetry & Studio UI Polish
+
+Phase 6 Milestone M2 (Issue **`#24`**, branch `feat/phase6-m2-ipc-v12-visual-telemetry` off `956625a6` / PR #27) adds zero-regression companion IPC v12 visual telemetry from live PL and ARM/DMA/SMP workers into `vzlab-bench-3d` alongside 5 Studio UI polish refinements, while keeping `src/ipc/protocol.hpp`, `tests/pmod/test_pmod_mux.cpp`, and all **50** sealed Phase 4/5 deliverables untouched:
+
+- **Additive Companion IPC v12 (`src/ipc/board_visual.hpp`, `src/ipc/transport.{hpp,cpp}`, `src/control/supervisor.cpp`):**
+  - Preserves 100% IPC v11 wire compatibility (`src/ipc/protocol.hpp` and `tests/pmod/test_pmod_mux.cpp` unchanged; zero sealed Phase 4/5 files modified).
+  - Companion sealed `memfd` (`BoardVisualState` 1280 B, triple-buffered seqlock `BoardVisualRegion` 4160 B), passed via `--visual-fd` (`posix_spawn_file_actions` collision-safe FD relocation) to `vzlab-plsim` and attached opt-in per peer via `SOCK_SEQPACKET` + `SCM_RIGHTS` (`request_board_visual_shared` / `board_visual_attach`), with multi-peer `epoch`-gated relay in `Supervisor::collect()`.
+- **Live Workers (`apps/plsim/main.cpp`, `src/worker/worker.{hpp,cpp}`, `src/arm/worker.{hpp,cpp}`):**
+  - PL worker attaches `PlLedPwmObserver` (`SC_METHOD` on `NetId::leds.changed_event()`) + ISO C++20 `PwmDutyAccumulator` for transition-accurate simulation-time duty (`0..7 = LD0..LD7`, `8 = LD13 POWER`, `9 = LD12 DONE`, `10 = ETH_LINK`, `11 = ETH_ACT`), X/Z/fault masks, and live 128×32 `DISP1` OLED status bitmap rendering (`render_worker_disp1_oled`).
+  - ARM/DMA/SMP worker publishes read-only Marvell `88E1512` / `GEM0` link, `phy_speed_code` (`2 = 1G`), duplex, monotonic `phy_tx_frames`/`phy_rx_frames`, smoothed `phy_activity_q8`, and `ETH_LINK`/`ETH_ACT` PWM channels alongside `DISP1` OLED status.
+- **`vzlab-bench-3d` Live Telemetry & 5 Studio UI Polish Refinements (`apps/bench3d/main.cpp`, `apps/bench3d/ui_widgets.hpp`, `src/bench/3d/{scene,theme}.hpp`):**
+  - `VerifiedControlClient` opt-in v12 visual attach + late `BoardVisualAttachReply` socket draining + graceful v11 fallback + clean OLED reset on disconnect; continuous 0..1 PWM 3D & Inspector LED brightness; live `ETH_LINK`/`ETH_ACT`; dirty-tracked live `DISP1` OLED texture streaming; `IPC v12` / `IPC v11` / `Demo` badge and `Ethernet PHY` row in `TELEMETRY`.
+  - Applied all 5 Studio UI polish refinements: `Freeze`/`Frozen` vs `Run`/`Pause` disambiguation, darkened Precision Lab off-switch tracks (`#C4BEB3`) & off-LED rings (`#9A9387` / `#E2DDD4`), upgraded caption/label contrast (`text_secondary`), neutral `Analyzer | Inspector` panel toggles, `"Board"` tab rename, `"Low-Key"` rig rename, stripped net prefixes in `kCanonicalNetItems`, and Hero `IsometricDesk` camera clearance (`target={0,3,4}`, `dist=474`).
+
+| Component | Repository Files | Role |
+| :--- | :--- | :--- |
+| **Companion IPC v12** | `src/ipc/board_visual.hpp`, `src/ipc/transport.{hpp,cpp}`, `src/control/supervisor.cpp` | Sealed `memfd` (`BoardVisualState` 1280 B / triple-buffered seqlock `BoardVisualRegion` 4160 B), `--visual-fd` collision-safe FD relocation, `SOCK_SEQPACKET` + `SCM_RIGHTS` opt-in attach, multi-peer `epoch`-gated relay |
+| **Live PL & ARM Workers** | `apps/plsim/main.cpp`, `src/worker/worker.{hpp,cpp}`, `src/arm/worker.{hpp,cpp}` | `PlLedPwmObserver` + `PwmDutyAccumulator` (channels `0..11`), X/Z/fault masks, `render_worker_disp1_oled`, ARM `88E1512`/`GEM0` PHY status & frame counters |
+| **3D Live Telemetry & UI Polish** | `apps/bench3d/{main.cpp,ui_widgets.hpp}`, `src/bench/3d/{scene,theme}.hpp` | `VerifiedControlClient` v12 attach + v11 fallback, continuous PWM LEDs, live `ETH_LINK`/`ETH_ACT` & dirty-tracked `DISP1` OLED streaming, `IPC v12` badge, `Ethernet PHY` row, 5 Studio UI polish refinements |
+| **Build & Tests** | `cmake/Bench3d.cmake`, `tests/bench3d/test_bench3d_headless.cpp` | Registers `bench3d.board-visual-ipc` and `bench3d.ipc-v12-live-worker` (including mid-window pulse transition duty checks) |
+
+- **Verification Boundary (`-j6`, clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`):**
+  - **`build/full-release`**: **349 / 349** passed (`phase4.source-integrity` PASS).
+  - **`build/vhdl-ubsan`**: **192 / 192** passed (`phase4.source-integrity` PASS).
+  - **CodeRabbit Audit & Visual Captures:** All **11** actionable findings (3 major, 8 minor) + `phy_speed_code` enum consistency fixed; `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA) verified across Obsidian Studio Demo, Precision Lab Demo, and live `vzlabctl` + `vzlab-plsim` `IPC v12` worker capture.
+- **Next Milestone:** Phase 6 Milestones **M3 (`#25`)** and **M4 (`#26`)**.
+
+---
+
+## 9. 5-Line Quickstart
 
 ```bash
 # 1. Bootstrap offline dependencies (SystemC, Verilator, GHDL) into .deps/

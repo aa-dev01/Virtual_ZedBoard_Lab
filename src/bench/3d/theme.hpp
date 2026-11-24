@@ -190,8 +190,8 @@ inline const ThemeTokens& theme_tokens(ThemeId id) noexcept {
         ColorRgba::from_hex_string("#C52222"), // accent_danger (WCAG >= 4.7:1 on surface0 & >= 5.7:1 w/ #FFFFFF)
         ColorRgba::from_hex_string("#FBEBCF"), // amber_tint
         ColorRgba::from_hex_string("#8A4C00"), // amber_tint_text
-        ColorRgba::from_hex_string("#E6E2DA"), // led_off_fill
-        ColorRgba::from_hex_string("#B4AEA3"), // led_off_ring
+        ColorRgba::from_hex_string("#E2DDD4"), // led_off_fill
+        ColorRgba::from_hex_string("#9A9387"), // led_off_ring
         ColorRgba::from_hex_string("#0B7A4D"), // wave_accent
         ColorRgba::from_hex_string("#E4DFD6"), // wave_grid
         ColorRgba::from_hex_string("#F3F0EA"), // wave_stripe
@@ -230,7 +230,7 @@ inline std::string_view lighting_rig_name(LightingRig rig) noexcept {
     switch (rig) {
     case LightingRig::Studio: return "Studio";
     case LightingRig::KeyShot: return "KeyShot";
-    case LightingRig::DarkLab: return "Dark Lab";
+    case LightingRig::DarkLab: return "Low-Key";
     }
     return "Studio";
 }

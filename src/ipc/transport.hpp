@@ -1,6 +1,9 @@
 #pragma once
+#include "ipc/board_visual.hpp"
 #include "ipc/protocol.hpp"
+#include <cstddef>
 #include <filesystem>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -50,4 +53,53 @@ inline bool latest_analyzer_status(Region& r, AnalyzerStatus& out) {
 }
 void append_analyzer_event(Region&, const EventSlot&);
 size_t read_analyzer_events(Region&, std::vector<EventSlot>& out, size_t max_count = analyzer_capacity);
+
+// Additive IPC v12 BoardVisualRegion transport (preserves v11 wire protocol intact).
+struct VisualMapping {
+    int fd{-1};
+    BoardVisualRegion* region{nullptr};
+    std::size_t bytes{0};
+
+    VisualMapping() = default;
+    ~VisualMapping() { reset(); }
+    VisualMapping(VisualMapping&& other) noexcept
+        : fd(std::exchange(other.fd, -1)),
+          region(std::exchange(other.region, nullptr)),
+          bytes(std::exchange(other.bytes, 0u)) {}
+    VisualMapping& operator=(VisualMapping&& other) noexcept {
+        if (this != &other) {
+            reset();
+            fd = std::exchange(other.fd, -1);
+            region = std::exchange(other.region, nullptr);
+            bytes = std::exchange(other.bytes, 0u);
+        }
+        return *this;
+    }
+    VisualMapping(const VisualMapping&) = delete;
+    VisualMapping& operator=(const VisualMapping&) = delete;
+
+    void reset() noexcept;
+    explicit operator bool() const noexcept { return fd >= 0 && region != nullptr; }
+};
+
+enum class BoardVisualAttachOutcome : uint8_t {
+    Attached = 0,
+    Rejected = 1,
+    PeerDisconnected = 2,
+    TimedOut = 3,
+    TransportError = 4,
+};
+
+bool create_board_visual_shared(uint32_t generation, uint32_t role, VisualMapping& out, std::string& error);
+// Validates seals, size, and header on `fd` and maps it into `out`.
+// Duplicates `fd` with FD_CLOEXEC on success; never closes the caller's `fd`.
+bool map_board_visual_fd(int fd, uint32_t expected_generation, uint32_t expected_role, VisualMapping& out, std::string& error);
+bool send_board_visual_attach_reply(int sock_fd, const BoardVisualAttachReply& reply, int visual_fd, std::string& error);
+BoardVisualAttachOutcome request_board_visual_shared_ex(
+    int sock_fd,
+    uint32_t generation,
+    VisualMapping& out,
+    int timeout_ms,
+    std::string& error);
+bool request_board_visual_shared(int sock_fd, uint32_t generation, VisualMapping& out, int timeout_ms, std::string& error);
 } // namespace vzlab::ipc

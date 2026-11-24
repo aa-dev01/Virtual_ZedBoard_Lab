@@ -240,4 +240,334 @@ size_t read_analyzer_events(Region& r, std::vector<EventSlot>& out, size_t max_c
     }
     return out.size();
 }
+
+void VisualMapping::reset() noexcept {
+    if (region != nullptr && bytes > 0u) {
+        ::munmap(region, bytes);
+    }
+    region = nullptr;
+    bytes = 0u;
+    if (fd >= 0) {
+        ::close(fd);
+        fd = -1;
+    }
+}
+
+bool create_board_visual_shared(uint32_t gen, uint32_t role, VisualMapping& out, std::string& error) {
+    out.reset();
+    error.clear();
+    if (gen == 0u) {
+        error = "board visual generation must be non-zero";
+        return false;
+    }
+    if (role != kBoardVisualRoleWorker && role != kBoardVisualRoleClient) {
+        error = "invalid board visual role";
+        return false;
+    }
+    Fd mem(memfd_create("vzlab_board_visual", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+    if (!mem) {
+        error = std::string("memfd_create board visual failed: ") + std::strerror(errno);
+        return false;
+    }
+    if (ftruncate(mem.value, static_cast<off_t>(sizeof(BoardVisualRegion))) < 0) {
+        error = std::string("ftruncate board visual failed: ") + std::strerror(errno);
+        return false;
+    }
+    if (fcntl(mem.value, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) < 0) {
+        error = std::string("seal board visual memfd failed: ") + std::strerror(errno);
+        return false;
+    }
+    void* mapped = mmap(nullptr, sizeof(BoardVisualRegion), PROT_READ | PROT_WRITE, MAP_SHARED, mem.value, 0);
+    if (mapped == MAP_FAILED) {
+        error = std::string("mmap board visual failed: ") + std::strerror(errno);
+        return false;
+    }
+    BoardVisualRegion* reg = init_board_visual_region(mapped, gen, role);
+    if (reg == nullptr || !validate_board_visual_header(reg->header, gen, role)) {
+        ::munmap(mapped, sizeof(BoardVisualRegion));
+        error = "initialized board visual header failed validation";
+        return false;
+    }
+    out.fd = std::exchange(mem.value, -1);
+    out.region = reg;
+    out.bytes = sizeof(BoardVisualRegion);
+    return true;
+}
+
+bool map_board_visual_fd(int fd, uint32_t expected_generation, uint32_t expected_role, VisualMapping& out, std::string& error) {
+    out.reset();
+    error.clear();
+    if (fd < 0) {
+        error = "invalid board visual file descriptor";
+        return false;
+    }
+    if (expected_generation == 0u) {
+        error = "expected board visual generation must be non-zero";
+        return false;
+    }
+    if (expected_role != kBoardVisualRoleWorker && expected_role != kBoardVisualRoleClient) {
+        error = "invalid expected board visual role";
+        return false;
+    }
+    const int seals = fcntl(fd, F_GET_SEALS);
+    constexpr int kRequiredSeals = F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
+    if (seals < 0 || (seals & kRequiredSeals) != kRequiredSeals) {
+        error = "board visual memfd lacks required size seals";
+        return false;
+    }
+    struct stat st{};
+    if (fstat(fd, &st) < 0) {
+        error = std::string("fstat board visual fd failed: ") + std::strerror(errno);
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        error = "board visual fd is not a regular memfd";
+        return false;
+    }
+    if (st.st_size != static_cast<off_t>(sizeof(BoardVisualRegion))) {
+        error = "board visual region size mismatch";
+        return false;
+    }
+    void* mapped = mmap(nullptr, sizeof(BoardVisualRegion), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (mapped == MAP_FAILED) {
+        error = std::string("mmap board visual fd failed: ") + std::strerror(errno);
+        return false;
+    }
+    auto* reg = static_cast<BoardVisualRegion*>(mapped);
+    if (!validate_board_visual_header(reg->header, expected_generation, expected_role)) {
+        ::munmap(mapped, sizeof(BoardVisualRegion));
+        error = "board visual header validation failed";
+        return false;
+    }
+    const int dup_fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    if (dup_fd < 0) {
+        ::munmap(mapped, sizeof(BoardVisualRegion));
+        error = std::string("dup board visual fd failed: ") + std::strerror(errno);
+        return false;
+    }
+    out.fd = dup_fd;
+    out.region = reg;
+    out.bytes = sizeof(BoardVisualRegion);
+    return true;
+}
+
+bool send_board_visual_attach_reply(int sock_fd, const BoardVisualAttachReply& reply, int visual_fd, std::string& error) {
+    error.clear();
+    if (sock_fd < 0) {
+        error = "invalid socket descriptor for visual attach reply";
+        return false;
+    }
+    iovec data{const_cast<BoardVisualAttachReply*>(&reply), sizeof(reply)};
+    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
+    msghdr packet{};
+    packet.msg_iov = &data;
+    packet.msg_iovlen = 1;
+    if (visual_fd >= 0 && reply.status == 0u) {
+        packet.msg_control = control;
+        packet.msg_controllen = CMSG_SPACE(sizeof(int));
+        auto* c = CMSG_FIRSTHDR(&packet);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(sizeof(int));
+        std::memcpy(CMSG_DATA(c), &visual_fd, sizeof(int));
+    }
+    ssize_t n = -1;
+    do {
+        n = sendmsg(sock_fd, &packet, MSG_DONTWAIT | MSG_NOSIGNAL);
+    } while (n < 0 && errno == EINTR);
+    if (n != static_cast<ssize_t>(sizeof(reply))) {
+        error = std::string("sendmsg board visual attach reply failed: ") + std::strerror(n < 0 ? errno : EIO);
+        return false;
+    }
+    return true;
+}
+
+BoardVisualAttachOutcome request_board_visual_shared_ex(
+    int sock_fd,
+    uint32_t gen,
+    VisualMapping& out,
+    int timeout_ms,
+    std::string& error) {
+    out.reset();
+    error.clear();
+    if (sock_fd < 0) {
+        error = "invalid socket descriptor for visual attach request";
+        return BoardVisualAttachOutcome::TransportError;
+    }
+    if (gen == 0u) {
+        error = "visual attach request generation must be non-zero";
+        return BoardVisualAttachOutcome::TransportError;
+    }
+    if (timeout_ms < 0) {
+        timeout_ms = 0;
+    }
+
+    const uint64_t deadline_ns = monotonic_ns() + static_cast<uint64_t>(timeout_ms) * 1000000ULL;
+    auto remaining_ms = [deadline_ns]() -> int {
+        const uint64_t now = monotonic_ns();
+        if (now >= deadline_ns) {
+            return 0;
+        }
+        const uint64_t diff_ms = (deadline_ns - now + 999999ULL) / 1000000ULL;
+        return diff_ms > static_cast<uint64_t>(INT32_MAX) ? INT32_MAX : static_cast<int>(diff_ms);
+    };
+
+    BoardVisualAttachRequest req{};
+    req.magic_value = kBoardVisualAttachMagic;
+    req.visual_version = kBoardVisualVersion;
+    req.generation = gen;
+
+    iovec send_iov{&req, sizeof(req)};
+    msghdr send_pkt{};
+    send_pkt.msg_iov = &send_iov;
+    send_pkt.msg_iovlen = 1;
+    for (;;) {
+        const ssize_t sent = sendmsg(sock_fd, &send_pkt, MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (sent == static_cast<ssize_t>(sizeof(req))) {
+            break;
+        }
+        if (sent < 0 && errno == EINTR) {
+            if (remaining_ms() <= 0) {
+                error = "timed out sending board visual attach request";
+                return BoardVisualAttachOutcome::TimedOut;
+            }
+            continue;
+        }
+        if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            pollfd p{sock_fd, POLLOUT, 0};
+            int pr = 0;
+            do {
+                const int rem = remaining_ms();
+                if (rem <= 0) {
+                    error = "timed out sending board visual attach request";
+                    return BoardVisualAttachOutcome::TimedOut;
+                }
+                pr = poll(&p, 1, rem);
+            } while (pr < 0 && errno == EINTR);
+            if (pr == 0) {
+                error = "timed out waiting for socket writability";
+                return BoardVisualAttachOutcome::TimedOut;
+            }
+            if (pr < 0) {
+                error = std::string("poll POLLOUT failed: ") + std::strerror(errno);
+                return BoardVisualAttachOutcome::TransportError;
+            }
+            continue;
+        }
+        const int err_no = sent < 0 ? errno : EIO;
+        error = std::string("sendmsg board visual attach request failed: ") + std::strerror(err_no);
+        if (sent < 0 && (err_no == EPIPE || err_no == ECONNRESET)) {
+            return BoardVisualAttachOutcome::PeerDisconnected;
+        }
+        return BoardVisualAttachOutcome::TransportError;
+    }
+
+    for (;;) {
+        pollfd p{sock_fd, POLLIN, 0};
+        int pr = 0;
+        do {
+            const int rem = remaining_ms();
+            if (rem <= 0) {
+                error = "timed out waiting for board visual attach reply";
+                return BoardVisualAttachOutcome::TimedOut;
+            }
+            pr = poll(&p, 1, rem);
+        } while (pr < 0 && errno == EINTR);
+        if (pr == 0) {
+            error = "timed out waiting for board visual attach reply";
+            return BoardVisualAttachOutcome::TimedOut;
+        }
+        if (pr < 0) {
+            error = std::string("poll POLLIN board visual attach reply failed: ") + std::strerror(errno);
+            return BoardVisualAttachOutcome::TransportError;
+        }
+
+        BoardVisualAttachReply reply{};
+        iovec recv_iov{&reply, sizeof(reply)};
+        alignas(cmsghdr) char control[CMSG_SPACE(8 * sizeof(int))]{};
+        msghdr recv_pkt{};
+        recv_pkt.msg_iov = &recv_iov;
+        recv_pkt.msg_iovlen = 1;
+        recv_pkt.msg_control = control;
+        recv_pkt.msg_controllen = sizeof(control);
+
+        ssize_t n = -1;
+        for (;;) {
+            n = recvmsg(sock_fd, &recv_pkt, MSG_CMSG_CLOEXEC | MSG_DONTWAIT);
+            if (n < 0 && errno == EINTR) {
+                if (remaining_ms() <= 0) {
+                    error = "timed out waiting for board visual attach reply";
+                    return BoardVisualAttachOutcome::TimedOut;
+                }
+                continue;
+            }
+            break;
+        }
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            if (remaining_ms() <= 0) {
+                error = "timed out waiting for board visual attach reply";
+                return BoardVisualAttachOutcome::TimedOut;
+            }
+            continue;
+        }
+
+        std::vector<Fd> received_fds;
+        if (n >= 0) {
+            for (auto* c = CMSG_FIRSTHDR(&recv_pkt); c != nullptr; c = CMSG_NXTHDR(&recv_pkt, c)) {
+                if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+                    const std::size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+                    const auto* raw = reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
+                    for (std::size_t i = 0u; i < count; ++i) {
+                        int rfd = -1;
+                        std::memcpy(&rfd, raw + i * sizeof(int), sizeof(int));
+                        if (rfd >= 0) {
+                            received_fds.emplace_back(rfd);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (n < 0) {
+            const int err_no = errno;
+            error = std::string("recvmsg board visual attach reply failed: ") + std::strerror(err_no);
+            if (err_no == ECONNRESET || err_no == EPIPE) {
+                return BoardVisualAttachOutcome::PeerDisconnected;
+            }
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (n == 0) {
+            error = "peer closed socket during board visual attach handshake";
+            return BoardVisualAttachOutcome::PeerDisconnected;
+        }
+        if (n != static_cast<ssize_t>(sizeof(reply)) || (recv_pkt.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0) {
+            error = "malformed board visual attach reply packet";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (reply.magic_value != kBoardVisualAttachMagic || reply.visual_version != kBoardVisualVersion) {
+            error = "invalid board visual attach reply magic or version";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (reply.status != 0u) {
+            error = "board visual attach rejected with status " + std::to_string(reply.status);
+            return BoardVisualAttachOutcome::Rejected;
+        }
+        if (reply.generation != gen) {
+            error = "board visual attach reply generation mismatch";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (received_fds.size() != 1u) {
+            error = "board visual attach reply did not carry exactly one SCM_RIGHTS descriptor";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (!map_board_visual_fd(received_fds[0].value, gen, kBoardVisualRoleClient, out, error)) {
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        return BoardVisualAttachOutcome::Attached;
+    }
+}
+
+bool request_board_visual_shared(int sock_fd, uint32_t gen, VisualMapping& out, int timeout_ms, std::string& error) {
+    return request_board_visual_shared_ex(sock_fd, gen, out, timeout_ms, error) == BoardVisualAttachOutcome::Attached;
+}
 } // namespace vzlab::ipc
