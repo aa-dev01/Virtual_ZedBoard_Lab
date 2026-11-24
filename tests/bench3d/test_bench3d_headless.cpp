@@ -2115,8 +2115,10 @@ void test_pmod_mux_live_worker(
         require(st_flt.pmod_pins[0].fault == PmodPinFault::kStuck0, "JA1 fault must be kStuck0");
         require(st_flt.pmod_pins[24].level == PmodPinLevel::kHigh, "JD1 stuck_1 must read kHigh");
         require(st_flt.pmod_pins[24].fault == PmodPinFault::kStuck1, "JD1 fault must be kStuck1");
-        require(st_flt.pmod_pins[0].activity_q8 > 0u || st_flt.pmod_pins[24].activity_q8 > 0u,
-                "fault transition must raise non-zero Pmod pin activity_q8 on JA1/JD1");
+        require(st_flt.pmod_pins[0].activity_q8 > 0u,
+                "fault transition must raise non-zero Pmod pin activity_q8 on JA1");
+        require(st_flt.pmod_pins[24].activity_q8 > 0u,
+                "fault transition must raise non-zero Pmod pin activity_q8 on JD1");
 
         // Confirm Analyzer EventSlot ring contains events for both net 27 and net 51
         bool saw_27 = false;
@@ -2175,10 +2177,8 @@ void test_pmod_mux_live_worker(
                 st_clr_all.pmod_pins[24].direction == PmodPinDir::kHiZ &&
                 st_clr_all.pmod_pins[24].fault == PmodPinFault::kNone,
                 "JD1 must restore to kZ / kHiZ / kNone after global fault_clear");
-        const bool pinned_activity_nonzero =
-            (st_clr_all.pmod_pins[0].activity_q8 > 0u) || (st_clr_all.pmod_pins[24].activity_q8 > 0u);
-        require(pinned_activity_nonzero,
-                "Pmod pin activity_q8 must be non-zero immediately after fault transitions before idle decay");
+        require(st_clr_all.pmod_pins[24].activity_q8 > 0u,
+                "JD1 activity_q8 must be non-zero immediately after the global fault clear before idle decay");
     }
 
     // 6. Advance idle cycles until all activity_q8 decay to 0, then verify consecutive Op::status calls have 0 epoch churn

@@ -45,6 +45,7 @@
 #include <set>
 #include <signal.h>
 #include <string>
+#include <stdexcept>
 #include <string_view>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -1297,8 +1298,7 @@ public:
         }
         if (down && key == SDLK_SPACE) {
             if (!nav_focused_item) {
-                analyzer_paused_ = !analyzer_paused_;
-                external_dirty_ = true;
+                set_analyzer_paused(!analyzer_paused_);
             }
             return;
         }
@@ -1924,7 +1924,7 @@ private:
         }
     }
 
-    std::array<ipc::PmodPinVisual, 32> synthesize_demo_pmod_pins() const noexcept {
+    std::array<ipc::PmodPinVisual, 32> synthesize_demo_pmod_pins(bool apply_faults = true) const noexcept {
         std::array<ipc::PmodPinVisual, 32> pins{};
         const uint8_t demo_leds = static_cast<uint8_t>(demo_switches_ ^ demo_press_count_);
         const uint64_t tick_step = demo_time_ps_ / 1'000'000ULL;
@@ -1965,12 +1965,26 @@ private:
             pins[i].level = ipc::PmodPinLevel::kZ;
         }
 
-        for (std::size_t i = 0u; i < 32u; ++i) {
-            if (demo_pmod_faults_[i] != ipc::PmodPinFault::kNone) {
-                apply_pmod_fault_overlay(pins[i], demo_pmod_faults_[i]);
+        if (apply_faults) {
+            for (std::size_t i = 0u; i < 32u; ++i) {
+                if (demo_pmod_faults_[i] != ipc::PmodPinFault::kNone) {
+                    apply_pmod_fault_overlay(pins[i], demo_pmod_faults_[i]);
+                }
             }
         }
         return pins;
+    }
+
+    // Version-neutral wording unless the client genuinely fell back to IPC v11
+    // (visual region not attached); a missing/stale v12 sample is not a v11 fallback.
+    const char* pmod_unavailable_label() const noexcept {
+        if (!live()) {
+            return "Unavailable";
+        }
+        if (client_ && !client_->visual_attached()) {
+            return "Unavailable (IPC v11)";
+        }
+        return "Unavailable (no visual sample)";
     }
 
     bool has_valid_pmod_visual() const noexcept {
@@ -2064,16 +2078,23 @@ private:
 
     bool send_probe_mask_configure() {
         const uint64_t req_mask = required_probed_channel_mask();
-        if (analyzer_status_.status_seq > 0u &&
-            (req_mask == 0ULL || (analyzer_status_.active_config.channel_mask & req_mask) == req_mask)) {
-            pending_probe_mask_sync_ = false;
-            return true;
-        }
         if (analyzer_is_capturing_or_armed() || has_pending_analyzer_command()) {
             pending_probe_mask_sync_ = true;
             return false;
         }
-        const TriggerConfig cfg = build_current_trigger_config();
+        if (analyzer_status_.status_seq == 0u) {
+            // No worker status yet: never guess the worker's trigger settings.
+            pending_probe_mask_sync_ = true;
+            return false;
+        }
+        if (req_mask == 0ULL || (analyzer_status_.active_config.channel_mask & req_mask) == req_mask) {
+            pending_probe_mask_sync_ = false;
+            return true;
+        }
+        // Automatic probe sync preserves the worker's active trigger settings
+        // and only widens the channel mask with the required probe bits.
+        TriggerConfig cfg = analyzer_status_.active_config;
+        cfg.channel_mask |= req_mask;
         if (controls_.command(ipc::pack_analyzer_configure(cfg))) {
             pending_probe_mask_sync_ = false;
             return true;
@@ -2332,6 +2353,7 @@ private:
     void seed_demo_waveform() {
         demo_events_.clear();
         demo_spi_last_levels_.reset();
+        demo_spi_last_raw_.reset();
         uint64_t t = 0ULL;
         uint64_t seq = 1ULL;
 
@@ -2437,6 +2459,17 @@ private:
             const uint64_t zm = (pv.level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
             push_ev(demo_time_ps_, ipc::kPmodBaseNetId + static_cast<uint32_t>(idx), 1u, b, xm, zm);
         }
+        // Raw SPI source nets are recorded fault-free at the same timestamp as
+        // their JB pin aliases; pin faults only affect the aliases.
+        const auto end_raw = synthesize_demo_pmod_pins(false);
+        demo_spi_last_raw_.emplace();
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            const uint8_t level = end_raw[8u + k].level;
+            (*demo_spi_last_raw_)[k] = level;
+            if (kDemoSpiRawNets[k] != 0u) {
+                push_ev(demo_time_ps_, kDemoSpiRawNets[k], 1u, (level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL);
+            }
+        }
         view_start_ps_ = 0ULL;
         view_end_ps_ = std::max<uint64_t>(t, 64'000'000ULL);
         base_span_ps_ = view_end_ps_ - view_start_ps_;
@@ -2481,10 +2514,61 @@ private:
         }
     }
 
+    // Records the fault-free SPI source nets (CS_N/MOSI/SCLK) that back the JB1..JB4
+    // pin aliases. Pin faults never apply to these raw nets.
+    void emit_demo_spi_raw_sources_at(uint64_t t_ps, bool force) {
+        if (analyzer_paused_) {
+            return;
+        }
+        const auto raw = synthesize_demo_pmod_pins(false);
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            const uint8_t level = raw[8u + k].level;
+            if (kDemoSpiRawNets[k] != 0u &&
+                (force || !demo_spi_last_raw_.has_value() || (*demo_spi_last_raw_)[k] != level)) {
+                append_demo_event_at(t_ps, kDemoSpiRawNets[k], (level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL);
+            }
+        }
+        if (!demo_spi_last_raw_.has_value()) {
+            demo_spi_last_raw_.emplace();
+        }
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            (*demo_spi_last_raw_)[k] = raw[8u + k].level;
+        }
+    }
+
+    // Called when the demo analyzer resumes after a freeze: the world kept evolving while
+    // recording was suspended, so advance past the gap and sample every source and pin as a
+    // fresh baseline. Events recorded before the freeze are left untouched.
+    void resample_demo_baseline_after_freeze() {
+        if (!opts_.demo_mode || analyzer_paused_) {
+            return;
+        }
+        demo_time_ps_ += 500'000ULL;
+        const uint64_t t_ps = demo_time_ps_;
+        append_demo_event_at(t_ps, 16u, demo_switches_);
+        append_demo_event_at(t_ps, 17u, demo_buttons_);
+        append_demo_event_at(t_ps, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+        emit_demo_pmod_pin_events_at(t_ps, 0u, ipc::kPmodPinCount);
+        emit_demo_spi_raw_sources_at(t_ps, true);
+        external_dirty_ = true;
+    }
+
+    void set_analyzer_paused(bool paused) {
+        if (analyzer_paused_ == paused) {
+            return;
+        }
+        analyzer_paused_ = paused;
+        external_dirty_ = true;
+        if (!paused) {
+            resample_demo_baseline_after_freeze();
+        }
+    }
+
     void emit_demo_spi_pmod_events() {
         if (analyzer_paused_) {
             return;
         }
+        emit_demo_spi_raw_sources_at(demo_time_ps_, false);
         const auto pins = synthesize_demo_pmod_pins();
         for (std::size_t k = 0u; k < 4u; ++k) {
             const std::size_t idx = 8u + k;
@@ -3031,13 +3115,13 @@ private:
                                 ImGui::TextColored(
                                     ui::to_imvec4(t.accent_danger),
                                     "%s \xC2\xB7 FAULT: %s",
-                                    live() ? "Unavailable (IPC v11)" : "Unavailable",
+                                    pmod_unavailable_label(),
                                     pmod_fault_label(active_fault));
                             } else {
                                 ImGui::TextColored(
                                     ui::to_imvec4(t.text_secondary),
                                     "%s \xC2\xB7 %s",
-                                    live() ? "Unavailable (IPC v11)" : "Unavailable",
+                                    pmod_unavailable_label(),
                                     meta->role);
                             }
                         } else if (active_fault != ipc::PmodPinFault::kNone) {
@@ -3192,7 +3276,7 @@ private:
                         d.logic_level = pv.level;
                         d.has_logic_level = true;
                     } else {
-                        d.status_line = live() ? "Unavailable (IPC v11)" : "Unavailable";
+                        d.status_line = pmod_unavailable_label();
                         d.has_logic_level = false;
                     }
                     if (active_fault != ipc::PmodPinFault::kNone) {
@@ -4278,8 +4362,7 @@ private:
                     false,
                     analyzer_paused_ ? "Resume live waveform capture (Space)" : "Freeze waveform capture (Space)",
                     30.0f)) {
-                analyzer_paused_ = !analyzer_paused_;
-                external_dirty_ = true;
+                set_analyzer_paused(!analyzer_paused_);
             }
         }
 
@@ -4386,6 +4469,7 @@ private:
                 if (opts_.demo_mode) {
                     demo_events_.clear();
                     demo_spi_last_levels_.reset();
+                    demo_spi_last_raw_.reset();
                     demo_armed_ = false;
                     external_dirty_ = true;
                 } else if (is_live) {
@@ -5236,7 +5320,7 @@ private:
                             ui::to_imvec4(t.text_secondary),
                             "Net %u \xC2\xB7 %s%s%s",
                             pin.net_id,
-                            live() ? "Unavailable (IPC v11)" : "Unavailable",
+                            pmod_unavailable_label(),
                             active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 FAULT: " : "",
                             active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
                     }
@@ -6505,6 +6589,9 @@ private:
     uint64_t demo_time_ps_{0u};
     std::vector<EventSlot> demo_events_{};
     std::optional<std::array<uint8_t, 4>> demo_spi_last_levels_{};
+    std::optional<std::array<uint8_t, 4>> demo_spi_last_raw_{};
+    // Raw SPI source nets behind JB1..JB4 (CS_N, MOSI, MISO, SCLK); 0 = no raw net.
+    static constexpr std::array<uint32_t, 4> kDemoSpiRawNets{22u, 23u, 0u, 21u};
 
     // Analyzer & Decoders & Faults & Workspace
     AnalyzerStatus analyzer_status_{};
@@ -6576,6 +6663,23 @@ struct CliUsageError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+// Parses an entire decimal operand: rejects empty input, trailing junk, and overflow.
+int parse_cli_int(std::string_view operand, const char* usage_message) {
+    const std::string text(operand);
+    try {
+        std::size_t pos = 0u;
+        const int value = std::stoi(text, &pos);
+        if (pos != text.size()) {
+            throw CliUsageError(usage_message);
+        }
+        return value;
+    } catch (const std::invalid_argument&) {
+        throw CliUsageError(usage_message);
+    } catch (const std::out_of_range&) {
+        throw CliUsageError(usage_message);
+    }
+}
+
 Bench3dApp::Options parse_cli(int argc, char** argv) {
     Bench3dApp::Options opts{};
     opts.socket_path = default_socket_path();
@@ -6589,7 +6693,10 @@ Bench3dApp::Options parse_cli(int argc, char** argv) {
             opts.demo_mode = true;
         } else if (arg == "--software") {
             opts.force_software = true;
-        } else if (arg == "--preset" && i + 1 < argc) {
+        } else if (arg == "--preset") {
+            if (i + 1 >= argc) {
+                throw CliUsageError("Invalid --preset (expected 0..4 or hero|top|io|pmod|ports|ortho)");
+            }
             const std::string_view pv = argv[++i];
             if (pv == "hero") {
                 opts.initial_preset = CameraPreset::IsometricDesk;
@@ -6605,14 +6712,19 @@ Bench3dApp::Options parse_cli(int argc, char** argv) {
                 opts.initial_preset = CameraPreset::TopDown;
                 opts.initial_ortho = true;
             } else {
-                const int p = std::stoi(std::string(pv));
+                constexpr const char* kPresetUsage =
+                    "Invalid --preset (expected 0..4 or hero|top|io|pmod|ports|ortho)";
+                const int p = parse_cli_int(pv, kPresetUsage);
                 if (p < 0 || p > 4) {
-                    throw CliUsageError("Invalid --preset (expected 0..4 or hero|top|io|pmod|ports|ortho)");
+                    throw CliUsageError(kPresetUsage);
                 }
                 opts.initial_preset = static_cast<CameraPreset>(p);
             }
-        } else if (arg == "--probe-net" && i + 1 < argc) {
-            const int nid = std::stoi(argv[++i]);
+        } else if (arg == "--probe-net") {
+            if (i + 1 >= argc) {
+                throw CliUsageError("Invalid --probe-net (expected 27..58)");
+            }
+            const int nid = parse_cli_int(argv[++i], "Invalid --probe-net (expected 27..58)");
             if (nid < static_cast<int>(ipc::kPmodBaseNetId) ||
                 nid >= static_cast<int>(ipc::kPmodBaseNetId + ipc::kPmodPinCount)) {
                 throw CliUsageError("Invalid --probe-net (expected 27..58)");

@@ -66,6 +66,11 @@ if(VZLAB_BENCH)
         --bin $<TARGET_FILE:vzlab-bench-3d>)
     set_tests_properties(bench3d.process-link-boundary PROPERTIES TIMEOUT 10)
 
+    add_test(NAME bench3d.cli-usage
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bench3d/cli_usage.py"
+        --bin $<TARGET_FILE:vzlab-bench-3d>)
+    set_tests_properties(bench3d.cli-usage PROPERTIES TIMEOUT 30)
+
     add_test(NAME bench3d.gl-smoke-llvmpipe
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bench3d/gl_smoke.py"
         --bin $<TARGET_FILE:vzlab-bench-3d>
