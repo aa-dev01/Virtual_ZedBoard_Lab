@@ -2,6 +2,7 @@
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
+#include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/silkscreen.hpp"
 #include "bench/3d/theme.hpp"
@@ -2225,6 +2226,102 @@ void test_pmod_mux_live_worker(
               << std::dec << ", stable_epoch=" << stable_epoch << ")\n";
 }
 
+void test_probe_mask_sync() {
+    using Act = ProbeMaskSyncAction;
+    constexpr uint64_t kReq = (1ULL << 40) | (1ULL << 41);
+    constexpr uint64_t kNarrow = 1ULL << 3;
+
+    // (4) No worker status yet -> stay pending, never guess.
+    {
+        ProbeMaskSyncInput in{};
+        in.required_mask = kReq;
+        require(decide_probe_mask_sync(in) == Act::keep_pending, "no status must stay pending");
+    }
+    // A queued/in-flight command always keeps the sync pending.
+    {
+        ProbeMaskSyncInput in{};
+        in.required_mask = kReq;
+        in.status_seq = 7;
+        in.active_mask = kReq;
+        in.command_pending = true;
+        require(decide_probe_mask_sync(in) == Act::keep_pending, "pending command must stay pending");
+    }
+    // (1) The last queued command completed between polls: the queue is empty
+    // but the cached status still predates it, so it must not be trusted --
+    // neither to clear (stale mask covers) nor to re-send (stale mask lacks).
+    {
+        ProbeMaskSyncInput in{};
+        in.required_mask = kReq;
+        in.status_seq = 5;
+        in.cmd_status_seq = 5; // status_seq observed when the command was enqueued
+        in.active_mask = kReq | kNarrow;
+        require(decide_probe_mask_sync(in) == Act::keep_pending,
+                "stale covering status after completed command must stay pending");
+        in.active_mask = kNarrow;
+        require(decide_probe_mask_sync(in) == Act::keep_pending,
+                "stale missing-bits status after completed command must stay pending");
+    }
+    // (2) Fresh status (seq advanced past the command) covering the mask -> clear,
+    // also while the worker is armed/capturing (a satisfied mask is a no-op).
+    {
+        ProbeMaskSyncInput in{};
+        in.required_mask = kReq;
+        in.status_seq = 6;
+        in.cmd_status_seq = 5;
+        in.active_mask = kReq | kNarrow;
+        require(decide_probe_mask_sync(in) == Act::clear, "fresh covering status must clear");
+        in.capturing_or_armed = true;
+        require(decide_probe_mask_sync(in) == Act::clear, "fresh covering status must clear while armed");
+        in.capturing_or_armed = false;
+        in.required_mask = 0ULL;
+        in.active_mask = 0ULL;
+        require(decide_probe_mask_sync(in) == Act::clear, "empty requirement must clear");
+    }
+    // (3) Fresh status missing bits -> send a widened config built from the
+    // worker's active config; the trigger settings are preserved.
+    {
+        ProbeMaskSyncInput in{};
+        in.required_mask = kReq;
+        in.status_seq = 6;
+        in.cmd_status_seq = 5;
+        in.active_mask = kNarrow;
+        require(decide_probe_mask_sync(in) == Act::send, "fresh status missing bits must send");
+        in.capturing_or_armed = true;
+        require(decide_probe_mask_sync(in) == Act::keep_pending, "must not widen while armed/capturing");
+
+        vzlab::ipc::TriggerConfig active{};
+        active.kind = vzlab::ipc::TriggerKind::rising_edge;
+        active.net_id = 9;
+        active.mask = 0x5;
+        active.expected = 0x4;
+        active.post_trigger_limit = 1234;
+        active.channel_mask = kNarrow;
+        const vzlab::ipc::TriggerConfig widened = widen_probe_config(active, kReq);
+        require(widened.channel_mask == (kNarrow | kReq), "widened channel mask mismatch");
+        require(widened.kind == active.kind && widened.net_id == active.net_id &&
+                    widened.mask == active.mask && widened.expected == active.expected &&
+                    widened.post_trigger_limit == active.post_trigger_limit,
+                "widening must preserve active trigger settings");
+    }
+    // End-to-end sequence: enqueue at seq 5, drain between polls, then refresh.
+    {
+        uint64_t cmd_seq = 5; // enqueue_analyzer_command() recorded status_seq 5
+        ProbeMaskSyncInput in{};
+        in.required_mask = kReq;
+        in.status_seq = 5;
+        in.cmd_status_seq = cmd_seq;
+        in.active_mask = kNarrow;
+        in.command_pending = true;
+        require(decide_probe_mask_sync(in) == Act::keep_pending, "step 1: queued");
+        in.command_pending = false; // completed between status polls
+        require(decide_probe_mask_sync(in) == Act::keep_pending, "step 2: drained, stale cache");
+        in.status_seq = 6; // worker published status after applying the configure
+        in.active_mask = kNarrow | kReq;
+        require(decide_probe_mask_sync(in) == Act::clear, "step 3: fresh status confirms");
+    }
+    std::cout << "probe-mask-sync: OK\n";
+}
+
 } // namespace
 
 int sc_main(int argc, char** argv) {
@@ -2269,6 +2366,9 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "board-visual-ipc") {
             test_board_visual_ipc();
         }
+        if (selected_case.empty() || selected_case == "probe-mask-sync") {
+            test_probe_mask_sync();
+        }
         if (selected_case.empty() || selected_case == "ipc-v12-live-worker") {
             test_ipc_v12_live_worker(vzlabctl_path, worker_path);
         }
@@ -2283,6 +2383,7 @@ int sc_main(int argc, char** argv) {
             selected_case != "workbench-layout" &&
             selected_case != "theme-contrast" &&
             selected_case != "board-visual-ipc" &&
+            selected_case != "probe-mask-sync" &&
             selected_case != "ipc-v12-live-worker" &&
             selected_case != "pmod-mux-live-worker") {
             std::cerr << "Unknown test case: " << selected_case << "\n";

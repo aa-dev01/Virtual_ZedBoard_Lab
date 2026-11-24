@@ -10,7 +10,8 @@ if(BUILD_TESTING)
       scene-picking
       workbench-layout
       theme-contrast
-      board-visual-ipc)
+      board-visual-ipc
+      probe-mask-sync)
     add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
     set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 15)
   endforeach()

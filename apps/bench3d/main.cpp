@@ -2,6 +2,7 @@
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/gl_renderer.hpp"
 #include "bench/3d/math.hpp"
+#include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/workbench_layout.hpp"
@@ -978,7 +979,7 @@ public:
                                 controls_.queue.pop_front();
                             }
                             if (trigger_arm) {
-                                if (!controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                                if (!enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
                                     pending_arm_deferred_ = true;
                                     status_message_ = "Command queue full: Arm deferred for retry";
                                     status_is_error_ = true;
@@ -1014,7 +1015,7 @@ public:
                 }
                 if (pending_arm_deferred_ &&
                     controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
-                    if (controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                    if (enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
                         pending_arm_deferred_ = false;
                         status_message_ = "Deferred Arm enqueued";
                         status_is_error_ = false;
@@ -1146,17 +1147,12 @@ public:
                     AnalyzerStatus next_analyzer_status{};
                     if (latest_analyzer_status(client_->region(), next_analyzer_status)) {
                         analyzer_status_ = next_analyzer_status;
-                        // A queued/in-flight analyzer command may still change the
-                        // worker's mask, so keep the sync pending until the queue
-                        // drains; the resync path re-sends/clears afterwards.
-                        // Capturing/armed state is intentionally not checked: a
-                        // satisfied mask is a no-op regardless of capture state.
-                        if (pending_probe_mask_sync_ && !has_pending_analyzer_command()) {
-                            const uint64_t req_mask = required_probed_channel_mask();
-                            if (req_mask == 0ULL ||
-                                (analyzer_status_.active_config.channel_mask & req_mask) == req_mask) {
-                                pending_probe_mask_sync_ = false;
-                            }
+                        // Only clear the sync once the gate confirms this status is
+                        // newer than the last enqueued analyzer command and the
+                        // queue has drained; otherwise the resync path re-evaluates.
+                        if (pending_probe_mask_sync_ &&
+                            probe_mask_sync_decision() == ProbeMaskSyncAction::clear) {
+                            pending_probe_mask_sync_ = false;
                         }
                         changed = true;
                     }
@@ -1691,6 +1687,7 @@ private:
         visual_attach_wait_since_.reset();
         clear_live_oled();
         analyzer_status_ = AnalyzerStatus{};
+        analyzer_cmd_status_seq_ = 0u;
         analyzer_events_.clear();
         frozen_trigger_ps_.reset();
         pending_view_range_.reset();
@@ -1884,14 +1881,14 @@ private:
             pending_arm_req_id_.reset();
             pending_arm_retrying_ = false;
             pending_arm_deferred_ = false;
-            controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+            enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::disarm));
             return;
         }
         const TriggerConfig cfg = build_current_trigger_config();
         Message msg{};
         pack_analyzer_configure(msg, cfg);
         msg.request_id = next_req_id_++;
-        if (controls_.command(msg)) {
+        if (enqueue_analyzer_command(msg)) {
             pending_arm_req_id_ = msg.request_id;
             pending_arm_channel_mask_ = cfg.channel_mask;
             pending_arm_retrying_ = false;
@@ -2082,31 +2079,44 @@ private:
         return cfg;
     }
 
+    // Records the status_seq current at enqueue time so the cached analyzer
+    // status is not trusted until the worker publishes a newer one (it does so
+    // after applying every analyzer_configure/analyzer_control).
+    bool enqueue_analyzer_command(const Message& msg) {
+        if (!controls_.command(msg)) {
+            return false;
+        }
+        analyzer_cmd_status_seq_ = std::max(analyzer_cmd_status_seq_, analyzer_status_.status_seq);
+        return true;
+    }
+
+    ProbeMaskSyncAction probe_mask_sync_decision() const noexcept {
+        ProbeMaskSyncInput in{};
+        in.required_mask = required_probed_channel_mask();
+        in.status_seq = analyzer_status_.status_seq;
+        in.active_mask = analyzer_status_.active_config.channel_mask;
+        in.cmd_status_seq = analyzer_cmd_status_seq_;
+        in.command_pending = has_pending_analyzer_command();
+        in.capturing_or_armed = analyzer_is_capturing_or_armed();
+        return decide_probe_mask_sync(in);
+    }
+
     bool send_probe_mask_configure() {
-        const uint64_t req_mask = required_probed_channel_mask();
-        if (analyzer_is_capturing_or_armed() || has_pending_analyzer_command()) {
+        switch (probe_mask_sync_decision()) {
+        case ProbeMaskSyncAction::keep_pending:
             pending_probe_mask_sync_ = true;
             return false;
-        }
-        if (analyzer_status_.status_seq == 0u) {
-            // No worker status yet: never guess the worker's trigger settings.
-            pending_probe_mask_sync_ = true;
-            return false;
-        }
-        if (req_mask == 0ULL || (analyzer_status_.active_config.channel_mask & req_mask) == req_mask) {
+        case ProbeMaskSyncAction::clear:
             pending_probe_mask_sync_ = false;
             return true;
+        case ProbeMaskSyncAction::send:
+            break;
         }
-        // Automatic probe sync preserves the worker's active trigger settings
-        // and only widens the channel mask with the required probe bits.
-        TriggerConfig cfg = analyzer_status_.active_config;
-        cfg.channel_mask |= req_mask;
-        if (controls_.command(ipc::pack_analyzer_configure(cfg))) {
-            pending_probe_mask_sync_ = false;
-            return true;
-        }
+        const TriggerConfig cfg = widen_probe_config(analyzer_status_.active_config, required_probed_channel_mask());
+        // Stay pending after a successful enqueue: the flag is only cleared
+        // once a status newer than this command shows the mask applied.
         pending_probe_mask_sync_ = true;
-        return false;
+        return enqueue_analyzer_command(ipc::pack_analyzer_configure(cfg));
     }
 
     void toggle_probe_net(uint32_t net_id, bool force_enable = false, bool silent = false) {
@@ -4329,9 +4339,9 @@ private:
                     pending_arm_retrying_ = false;
                     pending_arm_deferred_ = false;
                     if (mclk == 1) {
-                        controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_));
+                        enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_));
                     } else {
-                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+                        enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::disarm));
                     }
                 }
             }
@@ -4525,7 +4535,7 @@ private:
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
                     pending_arm_deferred_ = false;
-                    controls_.command(pack_analyzer_control(AnalyzerSubop::clear));
+                    enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::clear));
                 }
             }
         }
@@ -6232,11 +6242,11 @@ private:
 
                     bool queued_mask = false;
                     if (cfg.analyzer_freerun) {
-                        queued_mask = controls_.command(trig_msg);
-                        queued_mask = controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask)) && queued_mask;
+                        queued_mask = enqueue_analyzer_command(trig_msg);
+                        queued_mask = enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask)) && queued_mask;
                     } else if (cfg.analyzer_armed) {
                         trig_msg.request_id = next_req_id_++;
-                        if (controls_.command(trig_msg)) {
+                        if (enqueue_analyzer_command(trig_msg)) {
                             pending_arm_req_id_ = trig_msg.request_id;
                             pending_arm_channel_mask_ = loaded_ch_mask;
                             pending_arm_retrying_ = false;
@@ -6244,8 +6254,8 @@ private:
                             queued_mask = true;
                         }
                     } else {
-                        queued_mask = controls_.command(trig_msg);
-                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+                        queued_mask = enqueue_analyzer_command(trig_msg);
+                        enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::disarm));
                     }
                     pending_probe_mask_sync_ = !queued_mask && !probed_pmod_nets_.empty();
                 } else {
@@ -6624,6 +6634,7 @@ private:
     bool pending_arm_retrying_{false};
     bool pending_arm_deferred_{false};
     bool pending_probe_mask_sync_{false};
+    uint64_t analyzer_cmd_status_seq_{0u};
 
     // Standalone demo state
     bool demo_running_{false};
