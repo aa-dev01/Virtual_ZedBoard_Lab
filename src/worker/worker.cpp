@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <memory>
 #include <poll.h>
 #include <unistd.h>
 
@@ -32,7 +33,23 @@ struct PlLedPwmObserver final : sc_core::sc_module {
         acc_.reset();
         held_since_ps_ = time_ps;
         held_mask_ = read_pl_led_mask(leds_net_);
-        has_last_duty_ = false;
+        last_published_mask_ = held_mask_;
+        has_last_duty_.fill(false);
+    }
+
+    void update_after_fault(uint64_t time_ps, uint16_t faulted_led_mask) noexcept {
+        acc_.reset();
+        held_since_ps_ = time_ps;
+        const uint16_t next_mask = static_cast<uint16_t>((faulted_led_mask & 0xFFu) | kPlStaticLedMask);
+        const uint16_t changed_mask = static_cast<uint16_t>((next_mask ^ last_published_mask_) & 0xFFu);
+        for (uint32_t ch = 0u; ch < 8u; ++ch) {
+            if (((changed_mask >> ch) & 1u) != 0u) {
+                last_duty_q16_[ch] = (((next_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
+                has_last_duty_[ch] = true;
+            }
+        }
+        held_mask_ = next_mask;
+        last_published_mask_ = next_mask;
     }
 
     std::array<uint16_t, ipc::kBoardLedCount> consume_window(uint64_t time_ps, uint16_t active_mask) noexcept {
@@ -40,13 +57,29 @@ struct PlLedPwmObserver final : sc_core::sc_module {
             acc_.accumulate(time_ps - held_since_ps_, held_mask_);
             held_since_ps_ = time_ps;
         }
-        if (acc_.total_ps() == 0u && has_last_duty_ && active_mask == held_mask_) {
-            return last_duty_q16_;
+        std::array<uint16_t, ipc::kBoardLedCount> duty{};
+        if (acc_.total_ps() == 0u) {
+            for (uint32_t ch = 0u; ch < 8u; ++ch) {
+                const bool bit_now = (((active_mask >> ch) & 1u) != 0u);
+                const bool bit_prev = (((last_published_mask_ >> ch) & 1u) != 0u);
+                if (has_last_duty_[ch] && bit_now == bit_prev) {
+                    duty[ch] = last_duty_q16_[ch];
+                } else {
+                    duty[ch] = bit_now ? 65535u : 0u;
+                }
+            }
+            for (uint32_t ch = ipc::kBoardLedPower; ch < ipc::kBoardLedCount; ++ch) {
+                duty[ch] = (((active_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
+            }
+            acc_.reset();
+        } else {
+            duty = acc_.consume_window_q16(active_mask);
         }
         held_mask_ = active_mask;
-        last_duty_q16_ = acc_.consume_window_q16(active_mask);
-        has_last_duty_ = true;
-        return last_duty_q16_;
+        last_published_mask_ = active_mask;
+        last_duty_q16_ = duty;
+        has_last_duty_.fill(true);
+        return duty;
     }
 
 private:
@@ -63,8 +96,9 @@ private:
     ipc::PwmDutyAccumulator acc_{};
     uint64_t held_since_ps_{0};
     uint16_t held_mask_{kPlStaticLedMask};
+    uint16_t last_published_mask_{kPlStaticLedMask};
     std::array<uint16_t, ipc::kBoardLedCount> last_duty_q16_{};
-    bool has_last_duty_{false};
+    std::array<bool, ipc::kBoardLedCount> has_last_duty_{};
 };
 } // namespace
 
@@ -89,14 +123,19 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     };
     config.initialization=ModelInitialization{initialization("VZLAB_INIT_MODE",1),initialization("VZLAB_INIT_SEED",1)};
     Session session(model,config);
-    PlLedPwmObserver led_pwm_observer("pl_led_pwm_observer", session.net(NetId::leds));
+    std::unique_ptr<PlLedPwmObserver> led_pwm_observer;
+    if(visual_mapping.region!=nullptr) {
+        led_pwm_observer=std::make_unique<PlLedPwmObserver>("pl_led_pwm_observer", session.net(NetId::leds));
+    }
     trace::Analyzer analyzer;
     analyzer.bind_region(&region, &ipc::append_analyzer_event, &ipc::publish_analyzer_status);
     session.capture().attach_analyzer(&analyzer);
     session.devices().add(rom,"",{{"addr",NetId::addr,VZLAB_READ|VZLAB_SUBSCRIBE},{"reset_n",NetId::reset_n,VZLAB_READ},{"rom_data",NetId::rom_data,VZLAB_DRIVE}});
     session.devices().add(od,"",{{"sda",NetId::sda,VZLAB_READ|VZLAB_SUBSCRIBE|VZLAB_DRIVE,VZLAB_OPEN_DRAIN}});
     auto boundary=session.initialize();
-    led_pwm_observer.sync_to(boundary.stamp.time_ps);
+    if(led_pwm_observer) {
+        led_pwm_observer->sync_to(boundary.stamp.time_ps);
+    }
     session.seed_analyzer(analyzer);
     bool running=false; uint64_t serial=0; const auto start=ipc::monotonic_ns();
     ipc::Snapshot snapshot; snapshot.generation=hello.generation; snapshot.worker_pid=getpid();
@@ -114,7 +153,9 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         std::snprintf(snapshot.diagnostic,sizeof(snapshot.diagnostic),"%s",session.diagnostic().c_str());
         if(visual_mapping.region!=nullptr) {
             uint16_t active_mask=static_cast<uint16_t>((snapshot.signals[18].bits & 0xFFu) | kPlStaticLedMask);
-            const auto duty_q16=led_pwm_observer.consume_window(snapshot.time_ps,active_mask);
+            const auto duty_q16=led_pwm_observer
+                ? led_pwm_observer->consume_window(snapshot.time_ps,active_mask)
+                : std::array<uint16_t,ipc::kBoardLedCount>{};
 
             ipc::Disp1StatusInput oled_in{};
             oled_in.mode=0u;
@@ -166,7 +207,10 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         session.schedule(now_ps()+1,Input::switches,Logic::known(command.value,8));
                         session.schedule(now_ps()+1,Input::buttons,Logic::known(command.extra,5));
                         boundary=session.run_until(now_ps()+1);
-                        led_pwm_observer.sync_to(boundary.stamp.time_ps); break;
+                        if(led_pwm_observer) {
+                            led_pwm_observer->update_after_fault(boundary.stamp.time_ps, read_pl_led_mask(session.net(NetId::leds)));
+                        }
+                        break;
                     case ipc::Op::pause: running=false; boundary=session.pause(); break;
                     case ipc::Op::sda_drive:
                         if(command.value>3 || now_ps()==UINT64_MAX) { ack.status=ipc::invalid; break; }
@@ -203,7 +247,11 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         analyzer.set_fault_state(cfg.net_id, cfg.kind, cfg.bit_mask);
                         if (now_ps() != UINT64_MAX) {
                             boundary = session.run_until(now_ps() + 1);
-                            led_pwm_observer.sync_to(boundary.stamp.time_ps);
+                            if (led_pwm_observer) {
+                                led_pwm_observer->update_after_fault(
+                                    boundary.stamp.time_ps,
+                                    read_pl_led_mask(session.net(NetId::leds)));
+                            }
                         }
                         break;
                     }
@@ -216,7 +264,11 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         analyzer.clear_fault_state(net_id);
                         if (now_ps() != UINT64_MAX) {
                             boundary = session.run_until(now_ps() + 1);
-                            led_pwm_observer.sync_to(boundary.stamp.time_ps);
+                            if (led_pwm_observer) {
+                                led_pwm_observer->update_after_fault(
+                                    boundary.stamp.time_ps,
+                                    read_pl_led_mask(session.net(NetId::leds)));
+                            }
                         }
                         break;
                     }

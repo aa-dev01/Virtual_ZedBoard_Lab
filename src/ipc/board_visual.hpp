@@ -424,6 +424,19 @@ private:
     std::array<U128, kBoardLedCount> high_ps_{};
 };
 
+struct GemNonTapTxCounter {
+    bool prev_tgo{false};
+    bool prev_comp{false};
+
+    bool sample(bool tgo, bool comp) noexcept {
+        const bool tgo_rising = tgo && !prev_tgo;
+        const bool sub_tick_comp_rising = !tgo && !prev_tgo && comp && !prev_comp;
+        prev_tgo = tgo;
+        prev_comp = comp;
+        return tgo_rising || sub_tick_comp_rising;
+    }
+};
+
 namespace detail {
 
 // 5x7 column-major bitmap glyphs (LSB = top row bit 0, MSB bit 6 = bottom row)

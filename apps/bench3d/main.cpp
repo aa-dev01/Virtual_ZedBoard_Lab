@@ -689,8 +689,13 @@ public:
         if (!live()) {
             return false;
         }
-        if (client_ && client_->visual_attached()) {
-            return has_visual_state_;
+        if (client_ && client_->visual_attached() && !has_visual_state_ && !visual_expired_) {
+            if (!visual_attach_wait_since_.has_value()) {
+                return false;
+            }
+            if ((SteadyClock::now() - *visual_attach_wait_since_) < kVisualAttachWarmupTimeout) {
+                return false;
+            }
         }
         return true;
     }
@@ -884,50 +889,113 @@ public:
                     }
                 }
                 if (!live()) {
-                    if (has_visual_state_) {
-                        visual_state_ = ipc::BoardVisualState{};
-                        has_visual_state_ = false;
+                    const bool had_visual = has_visual_state_ || oled_live_uploaded_;
+                    visual_state_ = ipc::BoardVisualState{};
+                    has_visual_state_ = false;
+                    last_visual_epoch_ = 0u;
+                    visual_expired_ = false;
+                    has_visual_v11_baseline_ = false;
+                    last_v11_time_ps_ = 0u;
+                    last_v11_cycles_ = 0u;
+                    last_v11_leds_ = 0u;
+                    v11_advance_without_visual_since_.reset();
+                    visual_attach_wait_since_.reset();
+                    clear_live_oled();
+                    if (had_visual) {
                         changed = true;
                     }
                 } else if (client_->visual_attached()) {
+                    const auto steady_now = SteadyClock::now();
+                    if (!visual_attach_wait_since_.has_value()) {
+                        visual_attach_wait_since_ = steady_now;
+                    }
+                    const uint64_t cur_v11_leds = snapshot_.signals[18].bits & 0xFFu;
+                    const bool v11_progressed = has_visual_v11_baseline_ &&
+                        (snapshot_.time_ps != last_v11_time_ps_ ||
+                         snapshot_.cycles != last_v11_cycles_ ||
+                         cur_v11_leds != last_v11_leds_);
+
+                    auto handle_stalled_visual = [&]() {
+                        if (!has_visual_state_) {
+                            return;
+                        }
+                        if (v11_progressed) {
+                            if (!v11_advance_without_visual_since_.has_value()) {
+                                v11_advance_without_visual_since_ = steady_now;
+                            } else if ((steady_now - *v11_advance_without_visual_since_) >= kVisualStaleTimeout) {
+                                visual_state_ = ipc::BoardVisualState{};
+                                has_visual_state_ = false;
+                                visual_expired_ = true;
+                                v11_advance_without_visual_since_.reset();
+                                clear_live_oled();
+                                changed = true;
+                            }
+                        } else if (snapshot_.state == State::paused) {
+                            v11_advance_without_visual_since_.reset();
+                        }
+                    };
+
                     ipc::BoardVisualState next_vis{};
                     if (client_->read_visual(next_vis)) {
                         const bool valid = (next_vis.flags & ipc::kVisualFlagValid) != 0u;
-                        const bool epoch_changed = !has_visual_state_ || (next_vis.epoch != last_visual_epoch_);
-                        visual_state_ = next_vis;
-                        has_visual_state_ = valid;
-                        if (epoch_changed) {
-                            last_visual_epoch_ = next_vis.epoch;
-                            changed = true;
-                        }
-                        if (valid && (next_vis.flags & ipc::kVisualFlagOled0Valid) != 0u) {
-                            const auto& ov = next_vis.oled[0];
-                            if (!oled_live_uploaded_ || ov.frame_seq != last_oled_frame_seq_) {
-                                oled_.vdd_on = true;
-                                oled_.vbat_on = true;
-                                oled_.display_on = (ov.display_on != 0u);
-                                oled_.inverted = (ov.inverted != 0u);
-                                oled_.entire_on = (ov.entire_on != 0u);
-                                oled_.contrast = ov.contrast;
-                                oled_.start_line = 0u;
-                                oled_.com_scan_desc = 0u;
-                                oled_.display_offset = 0u;
-                                oled_.seg_remap = 0u;
-                                oled_.frame_seq = ov.frame_seq;
-                                oled_.gddram = ov.gddram;
-                                if (opts_.deterministic || !oled_live_uploaded_) {
-                                    oled_.phosphor.fill(0.0f);
-                                    oled_.step_phosphor(1.0f);
-                                } else {
-                                    oled_.step_phosphor(dt_s);
-                                }
-                                last_oled_frame_seq_ = ov.frame_seq;
-                                oled_live_uploaded_ = true;
-                                oled_dirty_ = true;
+                        const bool fresh_epoch = (next_vis.epoch != last_visual_epoch_);
+                        if (!valid) {
+                            if (has_visual_state_ || oled_live_uploaded_ || fresh_epoch) {
+                                visual_state_ = ipc::BoardVisualState{};
+                                has_visual_state_ = false;
+                                last_visual_epoch_ = next_vis.epoch;
+                                v11_advance_without_visual_since_.reset();
+                                clear_live_oled();
                                 changed = true;
                             }
+                        } else if (fresh_epoch) {
+                            visual_state_ = next_vis;
+                            last_visual_epoch_ = next_vis.epoch;
+                            has_visual_state_ = true;
+                            visual_expired_ = false;
+                            v11_advance_without_visual_since_.reset();
+                            changed = true;
+                            if ((next_vis.flags & ipc::kVisualFlagOled0Valid) != 0u) {
+                                const auto& ov = next_vis.oled[0];
+                                if (!oled_live_uploaded_ || ov.frame_seq != last_oled_frame_seq_) {
+                                    oled_.vdd_on = true;
+                                    oled_.vbat_on = true;
+                                    oled_.display_on = (ov.display_on != 0u);
+                                    oled_.inverted = (ov.inverted != 0u);
+                                    oled_.entire_on = (ov.entire_on != 0u);
+                                    oled_.contrast = ov.contrast;
+                                    oled_.start_line = 0u;
+                                    oled_.com_scan_desc = 0u;
+                                    oled_.display_offset = 0u;
+                                    oled_.seg_remap = 0u;
+                                    oled_.frame_seq = ov.frame_seq;
+                                    oled_.gddram = ov.gddram;
+                                    if (opts_.deterministic || !oled_live_uploaded_) {
+                                        oled_.phosphor.fill(0.0f);
+                                        oled_.step_phosphor(1.0f);
+                                    } else {
+                                        oled_.step_phosphor(dt_s);
+                                    }
+                                    last_oled_frame_seq_ = ov.frame_seq;
+                                    oled_live_uploaded_ = true;
+                                    oled_dirty_ = true;
+                                    changed = true;
+                                }
+                            } else if (oled_live_uploaded_) {
+                                clear_live_oled();
+                                changed = true;
+                            }
+                        } else {
+                            handle_stalled_visual();
                         }
+                    } else {
+                        handle_stalled_visual();
                     }
+
+                    has_visual_v11_baseline_ = true;
+                    last_v11_time_ps_ = snapshot_.time_ps;
+                    last_v11_cycles_ = snapshot_.cycles;
+                    last_v11_leds_ = cur_v11_leds;
                 }
                 if (has_snapshot_) {
                     analyzer_status_ = latest_analyzer_status(client_->region());
@@ -1411,14 +1479,7 @@ private:
         }
     }
 
-    void reset_session_state() noexcept {
-        controls_.reset();
-        has_snapshot_ = false;
-        snapshot_ = Snapshot{};
-        visual_state_ = ipc::BoardVisualState{};
-        has_visual_state_ = false;
-        last_visual_epoch_ = 0u;
-        last_oled_frame_seq_ = 0u;
+    void clear_live_oled() noexcept {
         if (oled_live_uploaded_) {
             oled_.clear();
             oled_.phosphor.fill(0.0f);
@@ -1426,6 +1487,24 @@ private:
             oled_live_uploaded_ = false;
             oled_dirty_ = true;
         }
+        last_oled_frame_seq_ = 0u;
+    }
+
+    void reset_session_state() noexcept {
+        controls_.reset();
+        has_snapshot_ = false;
+        snapshot_ = Snapshot{};
+        visual_state_ = ipc::BoardVisualState{};
+        has_visual_state_ = false;
+        last_visual_epoch_ = 0u;
+        visual_expired_ = false;
+        has_visual_v11_baseline_ = false;
+        last_v11_time_ps_ = 0u;
+        last_v11_cycles_ = 0u;
+        last_v11_leds_ = 0u;
+        v11_advance_without_visual_since_.reset();
+        visual_attach_wait_since_.reset();
+        clear_live_oled();
         analyzer_status_ = AnalyzerStatus{};
         analyzer_events_.clear();
         frozen_trigger_ps_.reset();
@@ -4080,12 +4159,15 @@ private:
             const float y_sw = y_led + ui_ctx_.px(42.0f);
             const float y_sw_lbl = y_sw + ui_ctx_.px(38.0f);
             const float y_pin = y_sw_lbl + ui_ctx_.px(17.0f);
-            const bool is_x = ((sin.leds_x >> b) & 1u) != 0u ||
-                              (sin.has_visual_state && ((sin.led_x_mask >> b) & 1u) != 0u);
-            const bool is_z = ((sin.leds_z >> b) & 1u) != 0u ||
-                              (sin.has_visual_state && ((sin.led_z_mask >> b) & 1u) != 0u);
-            const bool is_fault = led_fault ||
-                                  (sin.has_visual_state && ((sin.led_fault_mask >> b) & 1u) != 0u);
+            const bool is_x = sin.has_visual_state
+                ? (((sin.led_x_mask >> b) & 1u) != 0u)
+                : (((sin.leds_x >> b) & 1u) != 0u);
+            const bool is_z = sin.has_visual_state
+                ? (((sin.led_z_mask >> b) & 1u) != 0u)
+                : (((sin.leds_z >> b) & 1u) != 0u);
+            const bool is_fault = sin.has_visual_state
+                ? (((sin.led_fault_mask >> b) & 1u) != 0u)
+                : led_fault;
             const float pwm_duty = sin.has_visual_state
                 ? std::clamp(sin.led_duty[static_cast<std::size_t>(b)], 0.0f, 1.0f)
                 : -1.0f;
@@ -4440,8 +4522,17 @@ private:
 
         ui::section_label(ui_ctx_, "PMOD OLED  DISP1 128x32", false);
         ui::begin_studio_card(ui_ctx_, "##CardOled");
+        const bool live_oled_active =
+            !opts_.demo_mode && live() && has_visual_state_ &&
+            ((visual_state_.flags & ipc::kVisualFlagOled0Valid) != 0u);
+        const char* const kLiveOledHint =
+            "DISP1 is driven live by the worker (Demo mode enables manual OLED edits)";
+
         const bool oled_on = oled_.vdd_on && oled_.vbat_on && oled_.display_on;
-        if (ui::pill_button(ui_ctx_, "##OledPwr", "Power", oled_on, std::nullopt, false, false, "Toggle OLED VDD/VBAT power", 30.0f)) {
+        const float inner_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
+        ImGui::BeginGroup();
+        ImGui::BeginDisabled(live_oled_active);
+        if (ui::pill_button(ui_ctx_, "##OledPwr", "Power", oled_on, std::nullopt, false, live_oled_active, "Toggle OLED VDD/VBAT power", 30.0f)) {
             oled_.vdd_on = !oled_on;
             oled_.vbat_on = !oled_on;
             oled_.display_on = !oled_on;
@@ -4449,27 +4540,26 @@ private:
             external_dirty_ = true;
         }
         ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
-        if (ui::pill_button(ui_ctx_, "##OledInv", "Invert", oled_.inverted, std::nullopt, false, false, "Invert OLED display polarity", 30.0f)) {
+        if (ui::pill_button(ui_ctx_, "##OledInv", "Invert", oled_.inverted, std::nullopt, false, live_oled_active, "Invert OLED display polarity", 30.0f)) {
             oled_.inverted = !oled_.inverted;
             oled_dirty_ = true;
             external_dirty_ = true;
         }
         ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
-        if (ui::pill_button(ui_ctx_, "##OledDemo", "Demo", false, std::nullopt, false, false, "Load demo banner & spectrum pattern", 30.0f)) {
+        if (ui::pill_button(ui_ctx_, "##OledDemo", "Demo", false, std::nullopt, false, live_oled_active, "Load demo banner & spectrum pattern", 30.0f)) {
             oled_.load_demo_pattern();
             oled_.step_phosphor(0.05f);
             oled_dirty_ = true;
             external_dirty_ = true;
         }
         ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
-        if (ui::pill_button(ui_ctx_, "##OledClr", "Clear", false, std::nullopt, false, false, "Clear OLED GDDRAM framebuffer", 30.0f)) {
+        if (ui::pill_button(ui_ctx_, "##OledClr", "Clear", false, std::nullopt, false, live_oled_active, "Clear OLED GDDRAM framebuffer", 30.0f)) {
             oled_.clear();
             oled_dirty_ = true;
             external_dirty_ = true;
         }
 
         int contrast_i = static_cast<int>(oled_.contrast);
-        const float inner_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
         ImGui::SetNextItemWidth(inner_w);
         if (ImGui::SliderInt("##OledContrast", &contrast_i, 0, 255, "Contrast %d")) {
@@ -4478,13 +4568,22 @@ private:
             external_dirty_ = true;
         }
         ImGui::PopFont();
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        if (live_oled_active && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", kLiveOledHint);
+        }
 
         const float scale = std::max(1.0f, inner_w / static_cast<float>(bench::OledCanvasModel::kWidth));
         const float cw = static_cast<float>(bench::OledCanvasModel::kWidth) * scale;
         const float ch = static_cast<float>(bench::OledCanvasModel::kHeight) * scale;
         const ImVec2 org = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##OledMini", ImVec2(cw, ch));
-        if (ImGui::IsItemHovered() && (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right))) {
+        if (live_oled_active) {
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", kLiveOledHint);
+            }
+        } else if (ImGui::IsItemHovered() && (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right))) {
             const ImVec2 mp = ImGui::GetIO().MousePos;
             const int px = static_cast<int>((mp.x - org.x) / scale);
             const int py = static_cast<int>((mp.y - org.y) / scale);
@@ -4511,7 +4610,10 @@ private:
             }
         }
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-        ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Paint pixels directly onto 3D DISP1");
+        ImGui::TextColored(
+            ui::to_imvec4(t.text_secondary),
+            "%s",
+            live_oled_active ? kLiveOledHint : "Paint pixels directly onto 3D DISP1");
         ImGui::PopFont();
         ui::end_studio_card(ui_ctx_);
 
@@ -5144,9 +5246,20 @@ private:
     bench::Controls controls_{};
     Snapshot snapshot_{};
     bool has_snapshot_{false};
+    using SteadyClock = std::chrono::steady_clock;
+    static constexpr auto kVisualStaleTimeout = std::chrono::milliseconds(1500);
+    static constexpr auto kVisualAttachWarmupTimeout = std::chrono::milliseconds(500);
+
     ipc::BoardVisualState visual_state_{};
     bool has_visual_state_{false};
+    bool visual_expired_{false};
     uint64_t last_visual_epoch_{0u};
+    bool has_visual_v11_baseline_{false};
+    uint64_t last_v11_time_ps_{0u};
+    uint64_t last_v11_cycles_{0u};
+    uint64_t last_v11_leds_{0u};
+    std::optional<SteadyClock::time_point> v11_advance_without_visual_since_{};
+    std::optional<SteadyClock::time_point> visual_attach_wait_since_{};
     uint32_t last_oled_frame_seq_{0u};
     bool oled_live_uploaded_{false};
     bool oled_dirty_{true};

@@ -1134,6 +1134,7 @@ void test_board_visual_ipc() {
             constexpr uint64_t kFullGen = 0x1122334455667788ULL;
             std::atomic<int> accept_count{0};
             std::atomic<bool> status_handled{false};
+            std::atomic<bool> client_done{false};
 
             std::thread mock_sup([&]() {
                 const int expected_accepts = pre_m2_drop ? 2 : 1;
@@ -1214,19 +1215,42 @@ void test_board_visual_ipc() {
                             rep.boundary = 1u;
                             (void)vzlab::ipc::send(peer.value, rep);
                             status_handled.store(true, std::memory_order_release);
+                            // Keep the peer socket open until the client finishes reading the reply
+                            // and closes its end (bounded wait to guarantee deterministic exit).
+                            const auto close_deadline =
+                                std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+                            while (!client_done.load(std::memory_order_acquire) &&
+                                   std::chrono::steady_clock::now() < close_deadline) {
+                                pollfd wp{peer.value, POLLIN, 0};
+                                const int wr = ::poll(&wp, 1, 25);
+                                if (wr > 0) {
+                                    if ((wp.revents & (POLLHUP | POLLERR)) != 0) {
+                                        break;
+                                    }
+                                    if ((wp.revents & POLLIN) != 0) {
+                                        char tmp = 0;
+                                        const ssize_t rn = ::recv(peer.value, &tmp, 1, MSG_PEEK | MSG_DONTWAIT);
+                                        if (rn == 0 || (rn < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
                             break;
                         }
                     }
                 }
             });
             struct JoinGuard {
+                std::atomic<bool>& done;
                 std::thread& t;
                 ~JoinGuard() {
+                    done.store(true, std::memory_order_release);
                     if (t.joinable()) {
                         t.join();
                     }
                 }
-            } join_guard{mock_sup};
+            } join_guard{client_done, mock_sup};
 
             VerifiedControlClient client(sock_path);
             require(!client.visual_attached(),
@@ -1256,6 +1280,7 @@ void test_board_visual_ipc() {
                 }
             }
             require(got_reply, "v11 fallback client did not receive Op::status completion");
+            client_done.store(true, std::memory_order_release);
             client.close();
             mock_sup.join();
 
@@ -1269,6 +1294,57 @@ void test_board_visual_ipc() {
 
         run_v11_fallback_case(true);
         run_v11_fallback_case(false);
+    }
+
+    // 7. Regression tests for GemNonTapTxCounter (non-TAP GEM0 TXSR counting)
+    {
+        // Case 1: Multi-tick TGO=1 ending in COMP=1 counts exactly once
+        {
+            GemNonTapTxCounter ctr{};
+            uint64_t count = 0u;
+            count += ctr.sample(true, false) ? 1u : 0u;
+            count += ctr.sample(true, false) ? 1u : 0u;
+            count += ctr.sample(false, true) ? 1u : 0u;
+            require(count == 1u,
+                    "GemNonTapTxCounter multi-tick TGO=1 -> COMP=1 must count 1, got=" +
+                    std::to_string(count));
+        }
+
+        // Case 2: Pre-set COMP=1 when TGO rises, W1C clear mid-burst, then completion COMP=1 -> increment 1 (not 2)
+        {
+            GemNonTapTxCounter ctr{};
+            (void)ctr.sample(false, true);
+            uint64_t burst_inc = 0u;
+            burst_inc += ctr.sample(true, true) ? 1u : 0u;
+            burst_inc += ctr.sample(true, false) ? 1u : 0u;
+            burst_inc += ctr.sample(false, true) ? 1u : 0u;
+            require(burst_inc == 1u,
+                    "GemNonTapTxCounter W1C clear mid-burst with pre-set COMP must increment 1, got=" +
+                    std::to_string(burst_inc));
+        }
+
+        // Case 3: Sub-tick burst ((0,0) -> (0,1)) -> count 1
+        {
+            GemNonTapTxCounter ctr{};
+            uint64_t count = 0u;
+            count += ctr.sample(false, false) ? 1u : 0u;
+            count += ctr.sample(false, true) ? 1u : 0u;
+            require(count == 1u,
+                    "GemNonTapTxCounter sub-tick burst must count 1, got=" +
+                    std::to_string(count));
+        }
+
+        // Case 4: Steady COMP=1 ((0,1) -> (0,1)) -> count 0
+        {
+            GemNonTapTxCounter ctr{};
+            (void)ctr.sample(false, true);
+            uint64_t steady_inc = 0u;
+            steady_inc += ctr.sample(false, true) ? 1u : 0u;
+            steady_inc += ctr.sample(false, true) ? 1u : 0u;
+            require(steady_inc == 0u,
+                    "GemNonTapTxCounter steady COMP=1 must increment 0, got=" +
+                    std::to_string(steady_inc));
+        }
     }
 
     std::cout << "PASS bench3d.board-visual-ipc (sizeof_state=" << sizeof(BoardVisualState)
@@ -1437,14 +1513,10 @@ void test_ipc_v12_live_worker(
             "request_board_visual_shared failed: " + err);
     require(visual_mapping.region != nullptr, "visual_mapping.region must be non-null");
 
-    auto send_v11_cmd = [&](uint64_t& req_seq, Op op, uint64_t value = 0u, uint64_t extra = 0u, int timeout_ms = 3000) -> Message {
-        Message req{};
+    auto send_v11_msg = [&](uint64_t& req_seq, Message req, int timeout_ms = 3000) -> Message {
         req.kind = Kind::request;
         req.generation = hello.generation;
         req.request_id = req_seq++;
-        req.op = op;
-        req.value = value;
-        req.extra = extra;
 
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         while (!vzlab::ipc::send(sock.value, req)) {
@@ -1477,6 +1549,14 @@ void test_ipc_v12_live_worker(
             require(rep.kind == Kind::completed, "unexpected v11 reply kind");
             return rep;
         }
+    };
+
+    auto send_v11_cmd = [&](uint64_t& req_seq, Op op, uint64_t value = 0u, uint64_t extra = 0u, int timeout_ms = 3000) -> Message {
+        Message req{};
+        req.op = op;
+        req.value = value;
+        req.extra = extra;
+        return send_v11_msg(req_seq, req, timeout_ms);
     };
 
     // Bounded poll wait until initial BoardVisualState is published by the live worker
@@ -1635,6 +1715,76 @@ void test_ipc_v12_live_worker(
     require(st_pwm.led_duty_q16[3] >= 7500u && st_pwm.led_duty_q16[3] <= 9000u,
             "live worker LD3 late-window rise ending HIGH must report ~12.5% duty, got=" +
             std::to_string(st_pwm.led_duty_q16[3]));
+
+    // Verify unaffected LED PWM duties are preserved across fault_inject / fault_clear:
+    // 1) Inject fault on unrelated net 12 (irq) -> LD0..LD3 duties remain unchanged.
+    {
+        FaultConfig irq_flt{};
+        irq_flt.net_id = 12u;
+        irq_flt.kind = FaultKind::stuck_1;
+        irq_flt.bit_mask = 1u;
+        const Message rep = send_v11_msg(next_req_id, pack_fault_inject(irq_flt));
+        require(rep.status == Status::ok, "unrelated irq Op::fault_inject failed");
+        BoardVisualState st_irq{};
+        require(read_board_visual(*visual_mapping.region, st_irq), "read_board_visual failed after irq fault_inject");
+        for (uint32_t ch = 0u; ch < 4u; ++ch) {
+            require(st_irq.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "unrelated fault_inject must preserve LD" + std::to_string(ch) + " PWM duty");
+        }
+    }
+
+    // 2) Inject stuck_1 fault on LD7 (net 18, bit 7) -> LD7 becomes 65535 and led_fault_mask=0x80,
+    //    while unaffected LD0..LD3 retain their measured PWM duties.
+    {
+        FaultConfig ld7_flt{};
+        ld7_flt.net_id = 18u;
+        ld7_flt.kind = FaultKind::stuck_1;
+        ld7_flt.bit_mask = 0x80u;
+        const Message rep = send_v11_msg(next_req_id, pack_fault_inject(ld7_flt));
+        require(rep.status == Status::ok, "LD7 Op::fault_inject failed");
+        BoardVisualState st_ld7{};
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_ld7 = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_ld7) &&
+                st_ld7.led_fault_mask == 0x80u &&
+                st_ld7.led_duty_q16[7] == 65535u) {
+                got_ld7 = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_ld7, "timed out waiting for LD7 stuck_1 fault in BoardVisualState");
+        for (uint32_t ch = 0u; ch < 4u; ++ch) {
+            require(st_ld7.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "LD7 fault_inject must preserve unaffected LD" + std::to_string(ch) + " PWM duty");
+        }
+    }
+
+    // 3) Clear net 18 fault -> LD7 returns to 0 and led_fault_mask=0, while LD0..LD3 retain PWM duties.
+    {
+        const Message rep = send_v11_msg(next_req_id, pack_fault_clear(18u));
+        require(rep.status == Status::ok, "LD7 Op::fault_clear failed");
+        BoardVisualState st_clr{};
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_clr = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_clr) &&
+                st_clr.led_fault_mask == 0u &&
+                st_clr.led_duty_q16[7] == 0u) {
+                got_clr = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_clr, "timed out waiting for LD7 fault_clear in BoardVisualState");
+        for (uint32_t ch = 0u; ch < 4u; ++ch) {
+            require(st_clr.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "LD7 fault_clear must preserve unaffected LD" + std::to_string(ch) + " PWM duty");
+        }
+        const Message irq_clr = send_v11_msg(next_req_id, pack_fault_clear(12u));
+        require(irq_clr.status == Status::ok, "irq Op::fault_clear failed");
+    }
 
     // Clean supervisor + worker shutdown
     const Message stop_rep = send_v11_cmd(next_req_id, Op::server_stop);

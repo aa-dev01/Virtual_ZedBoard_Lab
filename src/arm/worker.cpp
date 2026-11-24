@@ -5,6 +5,7 @@
 #include "ipc/transport.hpp"
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <poll.h>
 #include <unistd.h>
 #include <cstdio>
@@ -60,7 +61,26 @@ struct ArmLedPwmObserver final : sc_core::sc_module {
         acc_.reset();
         held_since_ps_ = time_ps;
         held_mask_ = read_gpio_led_mask();
-        has_last_duty_ = false;
+        last_published_mask_ = held_mask_;
+        has_last_duty_.fill(false);
+    }
+
+    void update_after_fault(uint64_t time_ps, uint16_t faulted_led_mask) noexcept {
+        if (time_ps > held_since_ps_) {
+            acc_.accumulate(time_ps - held_since_ps_, held_mask_);
+            held_since_ps_ = time_ps;
+        }
+        const uint16_t next_mask = static_cast<uint16_t>((faulted_led_mask & 0xFFu) | kArmStaticLedMask);
+        const uint16_t changed_mask =
+            static_cast<uint16_t>(((next_mask ^ held_mask_) | (next_mask ^ last_published_mask_)) & 0xFFu);
+        for (uint32_t ch = 0u; ch < 8u; ++ch) {
+            if (((changed_mask >> ch) & 1u) != 0u) {
+                last_duty_q16_[ch] = (((next_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
+                has_last_duty_[ch] = true;
+            }
+        }
+        held_mask_ = next_mask;
+        last_published_mask_ = next_mask;
     }
 
     std::array<uint16_t, ipc::kBoardLedCount> consume_window(uint64_t time_ps, uint16_t full_active_mask) noexcept {
@@ -70,8 +90,17 @@ struct ArmLedPwmObserver final : sc_core::sc_module {
         }
         const uint16_t next_gpio_mask = static_cast<uint16_t>((full_active_mask & 0xFFu) | kArmStaticLedMask);
         std::array<uint16_t, ipc::kBoardLedCount> duty{};
-        if (acc_.total_ps() == 0u && has_last_duty_ && next_gpio_mask == held_mask_) {
-            duty = last_duty_q16_;
+        if (acc_.total_ps() == 0u) {
+            for (uint32_t ch = 0u; ch < 8u; ++ch) {
+                const bool bit_now = (((next_gpio_mask >> ch) & 1u) != 0u);
+                const bool bit_prev = (((last_published_mask_ >> ch) & 1u) != 0u);
+                if (has_last_duty_[ch] && bit_now == bit_prev) {
+                    duty[ch] = last_duty_q16_[ch];
+                } else {
+                    duty[ch] = bit_now ? 65535u : 0u;
+                }
+            }
+            acc_.reset();
         } else {
             duty = acc_.consume_window_q16(next_gpio_mask);
         }
@@ -81,8 +110,9 @@ struct ArmLedPwmObserver final : sc_core::sc_module {
             duty[ch] = (((full_active_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
         }
         held_mask_ = next_gpio_mask;
+        last_published_mask_ = next_gpio_mask;
         last_duty_q16_ = duty;
-        has_last_duty_ = true;
+        has_last_duty_.fill(true);
         return duty;
     }
 
@@ -115,8 +145,9 @@ private:
     ipc::PwmDutyAccumulator acc_{};
     uint64_t held_since_ps_{0};
     uint16_t held_mask_{kArmStaticLedMask};
+    uint16_t last_published_mask_{kArmStaticLedMask};
     std::array<uint16_t, ipc::kBoardLedCount> last_duty_q16_{};
-    bool has_last_duty_{false};
+    std::array<bool, ipc::kBoardLedCount> has_last_duty_{};
 };
 
 struct Inputs:sc_module {
@@ -174,7 +205,10 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
     const auto btn=buttons.bind(1,DriveMode::push_pull,Logic::known(0,5));Inputs adapter("external_input_admission",platform,switches,buttons);
-    ArmLedPwmObserver led_pwm_observer("arm_led_pwm_observer",platform,analyzer);
+    std::unique_ptr<ArmLedPwmObserver> led_pwm_observer;
+    if(visual_mapping.region!=nullptr){
+        led_pwm_observer=std::make_unique<ArmLedPwmObserver>("arm_led_pwm_observer",platform,analyzer);
+    }
     platform.register_input_nets(&switches, &buttons);
     platform.endpoint_reset=true;sc_start(1,SC_PS);
 #ifdef VZLAB_SPI_ENABLED
@@ -184,7 +218,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     if(platform.i2c){settle(&platform);platform.i2c->cold_start();settle(&platform);}
 #endif
     platform.endpoint_reset=false;sc_start(320,SC_NS);settle(&platform);
-    led_pwm_observer.sync_to(sc_time_stamp().value());
+    if(led_pwm_observer){led_pwm_observer->sync_to(sc_time_stamp().value());}
     bool running=false;ipc::Snapshot snapshot;snapshot.generation=hello.generation;snapshot.worker_pid=getpid();snapshot.mode=dma_model && *dma_model?2:1;
     const char* cpus=std::getenv("VZLAB_ARM_CPUS");
     if(cpus && std::string(cpus)!="1" && std::string(cpus)!="2")throw ipc::Error("invalid configured ARM CPU count");
@@ -196,8 +230,8 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     uint8_t phy_activity_q8=0u;
 #ifdef VZLAB_GEM_ENABLED
     uint64_t last_tap_tx_frames=0u,last_tap_rx_frames=0u;
-    uint32_t last_gem0_txsr=0u,last_gem0_rxsr=0u;
-    bool gem0_tx_counted_for_tgo=false;
+    ipc::GemNonTapTxCounter gem0_tx_counter{};
+    uint32_t last_gem0_rxsr=0u;
     uint64_t pending_gem_rx_frames=0u;
     bool pending_gem_activity=false;
 #endif
@@ -278,32 +312,18 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                     const uint32_t txsr=platform.gem0->read_reg(gem::reg::TXSR);
                     const uint32_t rxsr=platform.gem0->read_reg(gem::reg::RXSR);
                     const bool comp_now=(txsr & gem::txsr::COMP)!=0u;
-                    const bool comp_prev=(last_gem0_txsr & gem::txsr::COMP)!=0u;
                     const bool tgo_now=(txsr & gem::txsr::TGO)!=0u;
-                    const bool tgo_prev=(last_gem0_txsr & gem::txsr::TGO)!=0u;
-                    const bool comp_rose=comp_now && !comp_prev;
-                    const bool tgo_rose=tgo_now && !tgo_prev;
-                    if(tgo_rose){
+                    const bool prev_comp=gem0_tx_counter.prev_comp;
+                    if(gem0_tx_counter.sample(tgo_now,comp_now)){
                         ++phy_tx_frames;
                         saw_tx=true;
-                        gem0_tx_counted_for_tgo=!comp_now;
-                    } else if(comp_rose){
-                        if(!gem0_tx_counted_for_tgo){
-                            ++phy_tx_frames;
-                        }
+                    } else if(tgo_now || (comp_now && !prev_comp)){
                         saw_tx=true;
-                        gem0_tx_counted_for_tgo=false;
-                    } else if(tgo_now){
-                        saw_tx=true;
-                    }
-                    if(!tgo_now){
-                        gem0_tx_counted_for_tgo=false;
                     }
                     if((rxsr & gem::rxsr::REC)!=0u && (last_gem0_rxsr & gem::rxsr::REC)==0u){
                         ++phy_rx_frames;
                         saw_rx=true;
                     }
-                    last_gem0_txsr=txsr;
                     last_gem0_rxsr=rxsr;
                     if(pending_gem_rx_frames>0u){
                         phy_rx_frames+=pending_gem_rx_frames;
@@ -334,7 +354,9 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
             if(phy_act_now || phy_activity_q8>=64u){
                 active_mask|=static_cast<uint16_t>(1u<<ipc::kBoardLedEthAct);
             }
-            const auto duty_q16=led_pwm_observer.consume_window(snapshot.time_ps,active_mask);
+            const auto duty_q16=led_pwm_observer
+                ? led_pwm_observer->consume_window(snapshot.time_ps,active_mask)
+                : std::array<uint16_t,ipc::kBoardLedCount>{};
 
             const uint8_t link_u8=phy_link?1u:0u;
             const uint8_t speed_u8=phy_link?2u:0u;
@@ -424,7 +446,12 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                     }
                     analyzer.set_fault_state(cfg.net_id,cfg.kind,cfg.bit_mask);
                     settle(&platform);
-                    led_pwm_observer.sync_to(sc_time_stamp().value());
+                    if(led_pwm_observer){
+                        const Logic faulted_gpio=apply_arm_gpio_fault(platform,analyzer);
+                        led_pwm_observer->update_after_fault(
+                            sc_time_stamp().value(),
+                            static_cast<uint16_t>(faulted_gpio.bits & 0xFFu));
+                    }
                     break;
                 }
                 case ipc::Op::fault_clear: {
@@ -435,7 +462,12 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                     }
                     analyzer.clear_fault_state(net_id);
                     settle(&platform);
-                    led_pwm_observer.sync_to(sc_time_stamp().value());
+                    if(led_pwm_observer){
+                        const Logic faulted_gpio=apply_arm_gpio_fault(platform,analyzer);
+                        led_pwm_observer->update_after_fault(
+                            sc_time_stamp().value(),
+                            static_cast<uint16_t>(faulted_gpio.bits & 0xFFu));
+                    }
                     break;
                 }
                 default:ack.status=ipc::invalid;std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"ARM/PL supports pause/resume and cold restart; PL-only step/advance/SDA controls are unavailable");break;
