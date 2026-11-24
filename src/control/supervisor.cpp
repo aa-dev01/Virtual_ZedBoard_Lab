@@ -10,6 +10,7 @@
 #include <optional>
 #include <memory>
 #include <poll.h>
+#include <sched.h>
 #include <spawn.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
@@ -392,7 +393,14 @@ private:
     }
     void collect() {
         if(pid_<0) return; // dead-generation publications cannot revive a session
+        // The worker publishes snapshot and analyzer status BEFORE pushing a
+        // command's acknowledgement. Preserve that order end-to-end: pop the
+        // acks first (their acquire makes every earlier worker publication
+        // visible), relay those publications to the peer regions, and only
+        // then deliver the acks. A peer that observes an ack can therefore
+        // poll its region and find the status the command produced.
         Message ack;
+        std::vector<size_t> acked_peers;
         while(pop(shared_.region().acks,ack)) {
             if(ack.generation!=generation_) throw Error("stale worker acknowledgement");
             auto it=std::find_if(pending_.begin(),pending_.end(),[&](auto& p){return p && p->id==ack.command_id;});
@@ -401,7 +409,7 @@ private:
             if(p.peer<peers_.size() && peers_[p.peer]) {
                 auto& peer=*peers_[p.peer]; --peer.pending; ack.request_id=p.request;
                 peer.output.push_back(ack);
-                try { flush(peer); } catch(...) { close_peer(p.peer); }
+                if(std::find(acked_peers.begin(),acked_peers.end(),p.peer)==acked_peers.end()) acked_peers.push_back(p.peer);
             }
         }
         notify(shared_.notify.value); // Also wakes a worker blocked on ack capacity.
@@ -418,7 +426,16 @@ private:
             for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
         }
         AnalyzerStatus ast{};
-        if(latest_analyzer_status(shared_.region(),generation_,ast)) {
+        bool fresh_status=latest_analyzer_status(shared_.region(),generation_,ast);
+        if(!fresh_status && !acked_peers.empty() && status_write_in_flight()) {
+            // A newer worker status may be overwriting the slot that held the
+            // acked command's status. That write is a bounded copy; wait for
+            // it so the ack is never delivered ahead of a relayable status.
+            const uint64_t deadline=monotonic_ns()+2'000'000u;
+            while(status_write_in_flight() && monotonic_ns()<deadline) sched_yield();
+            fresh_status=latest_analyzer_status(shared_.region(),generation_,ast);
+        }
+        if(fresh_status) {
             analyzer_status_ = ast;
             has_analyzer_status_ = true;
             for(auto& peer:peers_) if(peer) {
@@ -458,6 +475,16 @@ private:
                 }
             }
         }
+        for(const size_t n:acked_peers) if(n<peers_.size() && peers_[n]) {
+            try { flush(*peers_[n]); } catch(...) { close_peer(n); }
+#ifdef VZLAB_CONTROL_TESTS
+            if(ack_delivered_hook_) ack_delivered_hook_(*this,n);
+#endif
+        }
+    }
+    bool status_write_in_flight() const {
+        for(const auto& slot:shared_.region().analyzer.status_slots) if(load(slot.ownership)==writing) return true;
+        return false;
     }
     void invalidate_peer_visuals() noexcept {
         for(auto& peer:peers_) if(peer && peer->visual_attached && peer->visual_shared.region!=nullptr) {
@@ -558,6 +585,9 @@ private:
     VisualMapping worker_visual_; uint64_t last_worker_visual_epoch_{0};
     BoardVisualState latest_visual_{}; bool has_latest_visual_{false};
     AnalyzerStatus analyzer_status_{}; bool has_analyzer_status_{false};
+#ifdef VZLAB_CONTROL_TESTS
+    void (*ack_delivered_hook_)(Supervisor&,size_t){nullptr};
+#endif
     std::unique_ptr<ArmPair> arm_;
     std::array<std::optional<Peer>,8> peers_;
     std::array<std::optional<Pending>,queue_size> pending_;
