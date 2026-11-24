@@ -957,6 +957,13 @@ public:
                                 pending_arm_retrying_ = false;
                             }
                             action.complete = true;
+                            if (action.message.op == Op::analyzer_configure ||
+                                action.message.op == Op::analyzer_control) {
+                                // The worker published status while applying this
+                                // command, before acknowledging it: distrust the
+                                // cached status until the next poll completes.
+                                analyzer_status_fence_.on_command_acked();
+                            }
                             action.boundary = reply.boundary;
                             action.snapshot_serial = reply.value;
                             status_message_ = "Confirmed cmd " + std::to_string(reply.command_id) +
@@ -979,7 +986,7 @@ public:
                                 controls_.queue.pop_front();
                             }
                             if (trigger_arm) {
-                                if (!enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                                if (!controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
                                     pending_arm_deferred_ = true;
                                     status_message_ = "Command queue full: Arm deferred for retry";
                                     status_is_error_ = true;
@@ -1015,7 +1022,7 @@ public:
                 }
                 if (pending_arm_deferred_ &&
                     controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
-                    if (enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                    if (controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
                         pending_arm_deferred_ = false;
                         status_message_ = "Deferred Arm enqueued";
                         status_is_error_ = false;
@@ -1145,16 +1152,21 @@ public:
                 }
                 if (has_snapshot_) {
                     AnalyzerStatus next_analyzer_status{};
-                    if (latest_analyzer_status(client_->region(), next_analyzer_status)) {
+                    const bool polled_new_status = latest_analyzer_status(client_->region(), next_analyzer_status);
+                    if (polled_new_status) {
                         analyzer_status_ = next_analyzer_status;
-                        // Only clear the sync once the gate confirms this status is
-                        // newer than the last enqueued analyzer command and the
-                        // queue has drained; otherwise the resync path re-evaluates.
-                        if (pending_probe_mask_sync_ &&
-                            probe_mask_sync_decision() == ProbeMaskSyncAction::clear) {
-                            pending_probe_mask_sync_ = false;
-                        }
                         changed = true;
+                    }
+                    // Every poll after an analyzer-command ack satisfies the
+                    // fence, even one that returns nothing new (the poll drains
+                    // all ready slots, so the post-apply status is then already
+                    // cached).  Clear the sync only once the gate confirms the
+                    // queue has drained and the cache is fenced-fresh; otherwise
+                    // the resync path re-evaluates.
+                    analyzer_status_fence_.on_status_polled();
+                    if (pending_probe_mask_sync_ &&
+                        probe_mask_sync_decision() == ProbeMaskSyncAction::clear) {
+                        pending_probe_mask_sync_ = false;
                     }
                     if (!analyzer_paused_) {
                         const bool had_events = !analyzer_events_.empty();
@@ -1687,7 +1699,7 @@ private:
         visual_attach_wait_since_.reset();
         clear_live_oled();
         analyzer_status_ = AnalyzerStatus{};
-        analyzer_cmd_status_seq_ = 0u;
+        analyzer_status_fence_.reset();
         analyzer_events_.clear();
         frozen_trigger_ps_.reset();
         pending_view_range_.reset();
@@ -1881,14 +1893,14 @@ private:
             pending_arm_req_id_.reset();
             pending_arm_retrying_ = false;
             pending_arm_deferred_ = false;
-            enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::disarm));
+            controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
             return;
         }
         const TriggerConfig cfg = build_current_trigger_config();
         Message msg{};
         pack_analyzer_configure(msg, cfg);
         msg.request_id = next_req_id_++;
-        if (enqueue_analyzer_command(msg)) {
+        if (controls_.command(msg)) {
             pending_arm_req_id_ = msg.request_id;
             pending_arm_channel_mask_ = cfg.channel_mask;
             pending_arm_retrying_ = false;
@@ -2079,23 +2091,12 @@ private:
         return cfg;
     }
 
-    // Records the status_seq current at enqueue time so the cached analyzer
-    // status is not trusted until the worker publishes a newer one (it does so
-    // after applying every analyzer_configure/analyzer_control).
-    bool enqueue_analyzer_command(const Message& msg) {
-        if (!controls_.command(msg)) {
-            return false;
-        }
-        analyzer_cmd_status_seq_ = std::max(analyzer_cmd_status_seq_, analyzer_status_.status_seq);
-        return true;
-    }
-
     ProbeMaskSyncAction probe_mask_sync_decision() const noexcept {
         ProbeMaskSyncInput in{};
         in.required_mask = required_probed_channel_mask();
         in.status_seq = analyzer_status_.status_seq;
         in.active_mask = analyzer_status_.active_config.channel_mask;
-        in.cmd_status_seq = analyzer_cmd_status_seq_;
+        in.awaiting_status_poll = analyzer_status_fence_.awaiting_poll;
         in.command_pending = has_pending_analyzer_command();
         in.capturing_or_armed = analyzer_is_capturing_or_armed();
         return decide_probe_mask_sync(in);
@@ -2114,9 +2115,10 @@ private:
         }
         const TriggerConfig cfg = widen_probe_config(analyzer_status_.active_config, required_probed_channel_mask());
         // Stay pending after a successful enqueue: the flag is only cleared
-        // once a status newer than this command shows the mask applied.
+        // once a fenced-fresh status (polled after the command ack) shows the
+        // mask applied.
         pending_probe_mask_sync_ = true;
-        return enqueue_analyzer_command(ipc::pack_analyzer_configure(cfg));
+        return controls_.command(ipc::pack_analyzer_configure(cfg));
     }
 
     void toggle_probe_net(uint32_t net_id, bool force_enable = false, bool silent = false) {
@@ -4340,9 +4342,9 @@ private:
                     pending_arm_retrying_ = false;
                     pending_arm_deferred_ = false;
                     if (mclk == 1) {
-                        enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_));
+                        controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_));
                     } else {
-                        enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::disarm));
+                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
                     }
                 }
             }
@@ -4536,7 +4538,7 @@ private:
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
                     pending_arm_deferred_ = false;
-                    enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::clear));
+                    controls_.command(pack_analyzer_control(AnalyzerSubop::clear));
                 }
             }
         }
@@ -6246,11 +6248,11 @@ private:
 
                     bool queued_mask = false;
                     if (cfg.analyzer_freerun) {
-                        queued_mask = enqueue_analyzer_command(trig_msg);
-                        queued_mask = enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask)) && queued_mask;
+                        queued_mask = controls_.command(trig_msg);
+                        queued_mask = controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask)) && queued_mask;
                     } else if (cfg.analyzer_armed) {
                         trig_msg.request_id = next_req_id_++;
-                        if (enqueue_analyzer_command(trig_msg)) {
+                        if (controls_.command(trig_msg)) {
                             pending_arm_req_id_ = trig_msg.request_id;
                             pending_arm_channel_mask_ = loaded_ch_mask;
                             pending_arm_retrying_ = false;
@@ -6258,8 +6260,8 @@ private:
                             queued_mask = true;
                         }
                     } else {
-                        queued_mask = enqueue_analyzer_command(trig_msg);
-                        enqueue_analyzer_command(pack_analyzer_control(AnalyzerSubop::disarm));
+                        queued_mask = controls_.command(trig_msg);
+                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
                     }
                     pending_probe_mask_sync_ = !queued_mask && !probed_pmod_nets_.empty();
                 } else {
@@ -6638,7 +6640,7 @@ private:
     bool pending_arm_retrying_{false};
     bool pending_arm_deferred_{false};
     bool pending_probe_mask_sync_{false};
-    uint64_t analyzer_cmd_status_seq_{0u};
+    AnalyzerStatusFence analyzer_status_fence_{};
 
     // Standalone demo state
     bool demo_running_{false};

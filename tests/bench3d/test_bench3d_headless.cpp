@@ -2246,28 +2246,28 @@ void test_probe_mask_sync() {
         in.command_pending = true;
         require(decide_probe_mask_sync(in) == Act::keep_pending, "pending command must stay pending");
     }
-    // (1) The last queued command completed between polls: the queue is empty
-    // but the cached status still predates it, so it must not be trusted --
-    // neither to clear (stale mask covers) nor to re-send (stale mask lacks).
+    // (1) A command was acknowledged but no status poll has completed since:
+    // the queue is empty but the cache may predate the command, so it must not
+    // be trusted -- neither to clear (stale mask covers) nor to re-send (stale
+    // mask lacks).
     {
         ProbeMaskSyncInput in{};
         in.required_mask = kReq;
         in.status_seq = 5;
-        in.cmd_status_seq = 5; // status_seq observed when the command was enqueued
+        in.awaiting_status_poll = true;
         in.active_mask = kReq | kNarrow;
         require(decide_probe_mask_sync(in) == Act::keep_pending,
-                "stale covering status after completed command must stay pending");
+                "unfenced covering status after completed command must stay pending");
         in.active_mask = kNarrow;
         require(decide_probe_mask_sync(in) == Act::keep_pending,
-                "stale missing-bits status after completed command must stay pending");
+                "unfenced missing-bits status after completed command must stay pending");
     }
-    // (2) Fresh status (seq advanced past the command) covering the mask -> clear,
-    // also while the worker is armed/capturing (a satisfied mask is a no-op).
+    // (2) Fenced-fresh status covering the mask -> clear, also while the worker
+    // is armed/capturing (a satisfied mask is a no-op).
     {
         ProbeMaskSyncInput in{};
         in.required_mask = kReq;
         in.status_seq = 6;
-        in.cmd_status_seq = 5;
         in.active_mask = kReq | kNarrow;
         require(decide_probe_mask_sync(in) == Act::clear, "fresh covering status must clear");
         in.capturing_or_armed = true;
@@ -2283,7 +2283,6 @@ void test_probe_mask_sync() {
         ProbeMaskSyncInput in{};
         in.required_mask = kReq;
         in.status_seq = 6;
-        in.cmd_status_seq = 5;
         in.active_mask = kNarrow;
         require(decide_probe_mask_sync(in) == Act::send, "fresh status missing bits must send");
         in.capturing_or_armed = true;
@@ -2303,21 +2302,101 @@ void test_probe_mask_sync() {
                     widened.post_trigger_limit == active.post_trigger_limit,
                 "widening must preserve active trigger settings");
     }
-    // End-to-end sequence: enqueue at seq 5, drain between polls, then refresh.
+    // Drives the same events the app does: enqueue (command_pending), status
+    // poll (fence.on_status_polled), worker ack (fence.on_command_acked), queue
+    // drain.  `seq`/`mask` model the cached AnalyzerStatus.
+    struct Sim {
+        AnalyzerStatusFence fence{};
+        uint64_t seq{};
+        uint64_t mask{};
+        bool queued{false};
+        bool armed{false};
+        Act decide() const {
+            ProbeMaskSyncInput in{};
+            in.required_mask = kReq;
+            in.status_seq = seq;
+            in.active_mask = mask;
+            in.command_pending = queued;
+            in.awaiting_status_poll = fence.awaiting_poll;
+            in.capturing_or_armed = armed;
+            return decide_probe_mask_sync(in);
+        }
+        void poll(uint64_t new_seq, uint64_t new_mask) { // status poll that returned a status
+            seq = new_seq;
+            mask = new_mask;
+            fence.on_status_polled();
+        }
+        void poll_empty() { fence.on_status_polled(); } // poll that found no ready slot
+        void ack_and_drain() {
+            fence.on_command_acked();
+            queued = false;
+        }
+    };
+    // (a) Intervening status publication (PR #29 review): a fault/event status
+    // published after enqueue but BEFORE the configure is applied advances
+    // status_seq yet still carries the old mask.  The retry that runs after the
+    // queue drains but before the next status refresh must keep pending.
     {
-        uint64_t cmd_seq = 5; // enqueue_analyzer_command() recorded status_seq 5
-        ProbeMaskSyncInput in{};
-        in.required_mask = kReq;
-        in.status_seq = 5;
-        in.cmd_status_seq = cmd_seq;
-        in.active_mask = kNarrow;
-        in.command_pending = true;
-        require(decide_probe_mask_sync(in) == Act::keep_pending, "step 1: queued");
-        in.command_pending = false; // completed between status polls
-        require(decide_probe_mask_sync(in) == Act::keep_pending, "step 2: drained, stale cache");
-        in.status_seq = 6; // worker published status after applying the configure
-        in.active_mask = kNarrow | kReq;
-        require(decide_probe_mask_sync(in) == Act::clear, "step 3: fresh status confirms");
+        Sim sim{};
+        sim.seq = 5;
+        sim.mask = kNarrow;
+        require(sim.decide() == Act::send, "(a) baseline: stale-free status missing bits sends");
+        sim.queued = true; // widened configure enqueued at status_seq 5
+        require(sim.decide() == Act::keep_pending, "(a) step 1: command queued");
+        sim.poll(6, kNarrow); // fault/event status: seq advanced, old mask
+        require(sim.decide() == Act::keep_pending, "(a) step 2: intervening status, command still queued");
+        sim.ack_and_drain(); // configure applied, acked, queue drained
+        require(sim.fence.awaiting_poll, "(a) ack must arm the fence");
+        require(sim.decide() == Act::keep_pending,
+                "(a) step 3: retry before refresh must not trust seq-6 old-mask status (no clear)");
+        sim.mask = kNarrow | kReq; // even a cache that happens to cover must not clear yet
+        require(sim.decide() == Act::keep_pending, "(a) step 3b: unfenced covering cache must not clear");
+        sim.mask = kNarrow;
+        // (b) refresh after the ack with the new mask -> clear.
+        sim.poll(7, kNarrow | kReq);
+        require(!sim.fence.awaiting_poll, "(b) poll after ack must satisfy the fence");
+        require(sim.decide() == Act::clear, "(b) refresh after ack with new mask must clear");
+    }
+    // (c) refresh after the ack with the mask still missing bits -> send.
+    {
+        Sim sim{};
+        sim.seq = 5;
+        sim.mask = kNarrow;
+        sim.queued = true;
+        sim.poll(6, kNarrow); // intervening status
+        sim.ack_and_drain();
+        sim.poll(7, kNarrow); // post-ack refresh, mask still lacks probe bits
+        require(sim.decide() == Act::send, "(c) refresh after ack with mask missing bits must send");
+        sim.armed = true;
+        require(sim.decide() == Act::keep_pending, "(c) must not widen while armed/capturing");
+    }
+    // (d) Liveness: the worker published the post-apply status and the app
+    // consumed it just before observing the ack, and nothing else is published.
+    // The poll after the ack returns no new status but still satisfies the fence
+    // (poll drains all ready slots), so the sync does not stall forever.
+    {
+        Sim sim{};
+        sim.seq = 5;
+        sim.mask = kNarrow;
+        sim.queued = true;
+        sim.poll(6, kNarrow | kReq); // post-apply status consumed before the ack is seen
+        sim.ack_and_drain();
+        require(sim.decide() == Act::keep_pending, "(d) ack observed: fence armed until next poll");
+        sim.poll_empty();
+        require(sim.decide() == Act::clear, "(d) empty poll after ack must satisfy the fence and clear");
+    }
+    // (e) A new command re-arms the fence cycle: a second configure's ack must
+    // distrust the cache again even though an earlier fence was satisfied.
+    {
+        Sim sim{};
+        sim.seq = 8;
+        sim.mask = kNarrow | kReq;
+        require(sim.decide() == Act::clear, "(e) baseline clear");
+        sim.queued = true;
+        sim.ack_and_drain();
+        require(sim.decide() == Act::keep_pending, "(e) second ack re-arms the fence");
+        sim.fence.reset(); // session reset
+        require(!sim.fence.awaiting_poll, "(e) reset clears the fence");
     }
     std::cout << "probe-mask-sync: OK\n";
 }
