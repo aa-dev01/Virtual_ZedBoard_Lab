@@ -915,8 +915,13 @@ public:
                          snapshot_.cycles != last_v11_cycles_ ||
                          cur_v11_leds != last_v11_leds_);
 
+                    const bool sim_paused = (snapshot_.state == static_cast<uint32_t>(ipc::State::paused));
                     auto handle_stalled_visual = [&]() {
                         if (!has_visual_state_) {
+                            return;
+                        }
+                        if (sim_paused) {
+                            v11_advance_without_visual_since_.reset();
                             return;
                         }
                         if (v11_progressed) {
@@ -930,8 +935,6 @@ public:
                                 clear_live_oled();
                                 changed = true;
                             }
-                        } else if (snapshot_.state == State::paused) {
-                            v11_advance_without_visual_since_.reset();
                         }
                     };
 

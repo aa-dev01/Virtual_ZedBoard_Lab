@@ -16,6 +16,12 @@ namespace {
 constexpr uint16_t kPlStaticLedMask =
     static_cast<uint16_t>((1u << ipc::kBoardLedPower) | (1u << ipc::kBoardLedDone));
 
+uint16_t current_pl_led_fault_mask(const trace::Analyzer& analyzer) noexcept {
+    return (analyzer.net_fault_kind(static_cast<uint32_t>(NetId::leds)) != ipc::FaultKind::none)
+        ? static_cast<uint16_t>(analyzer.net_fault_mask(static_cast<uint32_t>(NetId::leds)) & 0xFFu)
+        : static_cast<uint16_t>(0u);
+}
+
 uint16_t read_pl_led_mask(const Net& leds_net) noexcept {
     return static_cast<uint16_t>((leds_net.read().bits & 0xFFu) | kPlStaticLedMask);
 }
@@ -37,13 +43,14 @@ struct PlLedPwmObserver final : sc_core::sc_module {
         has_last_duty_.fill(false);
     }
 
-    void update_after_fault(uint64_t time_ps, uint16_t faulted_led_mask) noexcept {
+    void update_after_fault(uint64_t time_ps, uint16_t faulted_led_mask, uint16_t affected_fault_bits = 0u) noexcept {
         acc_.reset();
         held_since_ps_ = time_ps;
         const uint16_t next_mask = static_cast<uint16_t>((faulted_led_mask & 0xFFu) | kPlStaticLedMask);
-        const uint16_t changed_mask = static_cast<uint16_t>((next_mask ^ last_published_mask_) & 0xFFu);
+        const uint16_t refresh_mask = static_cast<uint16_t>(
+            ((next_mask ^ held_mask_) | (next_mask ^ last_published_mask_) | affected_fault_bits) & 0xFFu);
         for (uint32_t ch = 0u; ch < 8u; ++ch) {
-            if (((changed_mask >> ch) & 1u) != 0u) {
+            if (((refresh_mask >> ch) & 1u) != 0u) {
                 last_duty_q16_[ch] = (((next_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
                 has_last_duty_[ch] = true;
             }
@@ -207,9 +214,6 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         session.schedule(now_ps()+1,Input::switches,Logic::known(command.value,8));
                         session.schedule(now_ps()+1,Input::buttons,Logic::known(command.extra,5));
                         boundary=session.run_until(now_ps()+1);
-                        if(led_pwm_observer) {
-                            led_pwm_observer->update_after_fault(boundary.stamp.time_ps, read_pl_led_mask(session.net(NetId::leds)));
-                        }
                         break;
                     case ipc::Op::pause: running=false; boundary=session.pause(); break;
                     case ipc::Op::sda_drive:
@@ -240,34 +244,45 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                     }
                     case ipc::Op::fault_inject: {
                         const auto cfg = ipc::unpack_fault_inject(command);
+                        const uint16_t prev_led_fault_mask = current_pl_led_fault_mask(analyzer);
                         if (!session.inject_fault(cfg.net_id, cfg.kind, cfg.bit_mask)) {
                             ack.status = ipc::Status::invalid;
                             break;
                         }
                         analyzer.set_fault_state(cfg.net_id, cfg.kind, cfg.bit_mask);
+                        const uint16_t new_led_fault_mask = current_pl_led_fault_mask(analyzer);
+                        const uint16_t affected_fault_bits = static_cast<uint16_t>(
+                            ((prev_led_fault_mask ^ new_led_fault_mask) |
+                             (cfg.net_id == static_cast<uint32_t>(NetId::leds) ? new_led_fault_mask : 0u)) & 0xFFu);
                         if (now_ps() != UINT64_MAX) {
                             boundary = session.run_until(now_ps() + 1);
                             if (led_pwm_observer) {
                                 led_pwm_observer->update_after_fault(
                                     boundary.stamp.time_ps,
-                                    read_pl_led_mask(session.net(NetId::leds)));
+                                    read_pl_led_mask(session.net(NetId::leds)),
+                                    affected_fault_bits);
                             }
                         }
                         break;
                     }
                     case ipc::Op::fault_clear: {
                         const auto net_id = ipc::unpack_fault_clear(command);
+                        const uint16_t prev_led_fault_mask = current_pl_led_fault_mask(analyzer);
                         if (!session.clear_fault(net_id)) {
                             ack.status = ipc::Status::invalid;
                             break;
                         }
                         analyzer.clear_fault_state(net_id);
+                        const uint16_t new_led_fault_mask = current_pl_led_fault_mask(analyzer);
+                        const uint16_t affected_fault_bits = static_cast<uint16_t>(
+                            (prev_led_fault_mask ^ new_led_fault_mask) & 0xFFu);
                         if (now_ps() != UINT64_MAX) {
                             boundary = session.run_until(now_ps() + 1);
                             if (led_pwm_observer) {
                                 led_pwm_observer->update_after_fault(
                                     boundary.stamp.time_ps,
-                                    read_pl_led_mask(session.net(NetId::leds)));
+                                    read_pl_led_mask(session.net(NetId::leds)),
+                                    affected_fault_bits);
                             }
                         }
                         break;

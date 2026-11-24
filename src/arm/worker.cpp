@@ -15,6 +15,12 @@ namespace {
 constexpr uint16_t kArmStaticLedMask =
     static_cast<uint16_t>((1u << ipc::kBoardLedPower) | (1u << ipc::kBoardLedDone));
 
+uint16_t current_arm_led_fault_mask(const trace::Analyzer& analyzer) noexcept {
+    return (analyzer.net_fault_kind(18u) != ipc::FaultKind::none)
+        ? static_cast<uint16_t>(analyzer.net_fault_mask(18u) & 0xFFu)
+        : static_cast<uint16_t>(0u);
+}
+
 Logic apply_arm_gpio_fault(const Platform& platform, const trace::Analyzer& analyzer) noexcept {
     Logic gpio_logic = Logic::known(platform.values.gpio & 255u, 8);
     if (analyzer.net_fault_kind(18) != ipc::FaultKind::none) {
@@ -65,16 +71,16 @@ struct ArmLedPwmObserver final : sc_core::sc_module {
         has_last_duty_.fill(false);
     }
 
-    void update_after_fault(uint64_t time_ps, uint16_t faulted_led_mask) noexcept {
+    void update_after_fault(uint64_t time_ps, uint16_t faulted_led_mask, uint16_t affected_fault_bits = 0u) noexcept {
         if (time_ps > held_since_ps_) {
             acc_.accumulate(time_ps - held_since_ps_, held_mask_);
             held_since_ps_ = time_ps;
         }
         const uint16_t next_mask = static_cast<uint16_t>((faulted_led_mask & 0xFFu) | kArmStaticLedMask);
-        const uint16_t changed_mask =
-            static_cast<uint16_t>(((next_mask ^ held_mask_) | (next_mask ^ last_published_mask_)) & 0xFFu);
+        const uint16_t refresh_mask = static_cast<uint16_t>(
+            ((next_mask ^ held_mask_) | (next_mask ^ last_published_mask_) | affected_fault_bits) & 0xFFu);
         for (uint32_t ch = 0u; ch < 8u; ++ch) {
-            if (((changed_mask >> ch) & 1u) != 0u) {
+            if (((refresh_mask >> ch) & 1u) != 0u) {
                 last_duty_q16_[ch] = (((next_mask >> ch) & 1u) != 0u) ? 65535u : 0u;
                 has_last_duty_[ch] = true;
             }
@@ -440,33 +446,44 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                 }
                 case ipc::Op::fault_inject: {
                     const auto cfg=ipc::unpack_fault_inject(command);
+                    const uint16_t prev_led_fault_mask=current_arm_led_fault_mask(analyzer);
                     if(!platform.inject_fault(cfg.net_id,cfg.kind,cfg.bit_mask)){
                         ack.status=ipc::invalid;
                         break;
                     }
                     analyzer.set_fault_state(cfg.net_id,cfg.kind,cfg.bit_mask);
+                    const uint16_t new_led_fault_mask=current_arm_led_fault_mask(analyzer);
+                    const uint16_t affected_fault_bits=static_cast<uint16_t>(
+                        ((prev_led_fault_mask ^ new_led_fault_mask) |
+                         (cfg.net_id==18u ? new_led_fault_mask : 0u)) & 0xFFu);
                     settle(&platform);
                     if(led_pwm_observer){
                         const Logic faulted_gpio=apply_arm_gpio_fault(platform,analyzer);
                         led_pwm_observer->update_after_fault(
                             sc_time_stamp().value(),
-                            static_cast<uint16_t>(faulted_gpio.bits & 0xFFu));
+                            static_cast<uint16_t>(faulted_gpio.bits & 0xFFu),
+                            affected_fault_bits);
                     }
                     break;
                 }
                 case ipc::Op::fault_clear: {
                     const auto net_id=ipc::unpack_fault_clear(command);
+                    const uint16_t prev_led_fault_mask=current_arm_led_fault_mask(analyzer);
                     if(!platform.clear_fault(net_id)){
                         ack.status=ipc::invalid;
                         break;
                     }
                     analyzer.clear_fault_state(net_id);
+                    const uint16_t new_led_fault_mask=current_arm_led_fault_mask(analyzer);
+                    const uint16_t affected_fault_bits=static_cast<uint16_t>(
+                        (prev_led_fault_mask ^ new_led_fault_mask) & 0xFFu);
                     settle(&platform);
                     if(led_pwm_observer){
                         const Logic faulted_gpio=apply_arm_gpio_fault(platform,analyzer);
                         led_pwm_observer->update_after_fault(
                             sc_time_stamp().value(),
-                            static_cast<uint16_t>(faulted_gpio.bits & 0xFFu));
+                            static_cast<uint16_t>(faulted_gpio.bits & 0xFFu),
+                            affected_fault_bits);
                     }
                     break;
                 }

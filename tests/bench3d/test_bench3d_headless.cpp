@@ -1786,6 +1786,82 @@ void test_ipc_v12_live_worker(
         require(irq_clr.status == Status::ok, "irq Op::fault_clear failed");
     }
 
+    // 4) Inject stuck_0 fault on LD0 (which last measured ~50% duty and ended LOW) ->
+    //    LD0 must immediately refresh to 0 duty while unaffected LD1..LD3 preserve their PWM duties.
+    BoardVisualState st_ld0_clr{};
+    {
+        FaultConfig ld0_flt{};
+        ld0_flt.net_id = 18u;
+        ld0_flt.kind = FaultKind::stuck_0;
+        ld0_flt.bit_mask = 0x01u;
+        const Message rep = send_v11_msg(next_req_id, pack_fault_inject(ld0_flt));
+        require(rep.status == Status::ok, "LD0 stuck_0 Op::fault_inject failed");
+        BoardVisualState st_ld0{};
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_ld0 = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_ld0) &&
+                st_ld0.led_fault_mask == 0x01u &&
+                st_ld0.led_duty_q16[0] == 0u) {
+                got_ld0 = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_ld0, "timed out waiting for LD0 stuck_0 fault duty refresh to 0");
+        for (uint32_t ch = 1u; ch < 4u; ++ch) {
+            require(st_ld0.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "LD0 stuck_0 fault_inject must preserve unaffected LD" + std::to_string(ch) + " PWM duty");
+        }
+
+        const Message clr_rep = send_v11_msg(next_req_id, pack_fault_clear(18u));
+        require(clr_rep.status == Status::ok, "LD0 Op::fault_clear failed");
+        const auto clr_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_ld0_clr = false;
+        while (std::chrono::steady_clock::now() < clr_deadline) {
+            if (read_board_visual(*visual_mapping.region, st_ld0_clr) &&
+                st_ld0_clr.epoch > st_ld0.epoch &&
+                st_ld0_clr.led_fault_mask == 0u) {
+                got_ld0_clr = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_ld0_clr, "timed out waiting for LD0 fault_clear in BoardVisualState");
+        require(st_ld0_clr.led_duty_q16[0] == 0u,
+                "LD0 duty must remain 0 after clearing stuck_0 while underlying LD0 is LOW");
+        for (uint32_t ch = 1u; ch < 4u; ++ch) {
+            require(st_ld0_clr.led_duty_q16[ch] == st_pwm.led_duty_q16[ch],
+                    "LD0 fault_clear must preserve unaffected LD" + std::to_string(ch) + " PWM duty");
+        }
+    }
+
+    // 5) Ordinary Op::inputs switch toggle while buttons(1)=1 keeps LD1 LOW during its 1 ps step ->
+    //    LD1 must update via elapsed PWM measurement to 0 duty (NOT retain stale ~50% duty).
+    {
+        const Message inp_sw_rep = send_v11_cmd(next_req_id, Op::inputs, 0x01u, 2u);
+        require(inp_sw_rep.status == Status::ok, "post-fault switch toggle Op::inputs failed");
+        BoardVisualState st_inp{};
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+        bool got_inp = false;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (read_board_visual(*visual_mapping.region, st_inp) &&
+                st_inp.epoch > st_ld0_clr.epoch &&
+                st_inp.sim_time_ps >= inp_sw_rep.time_ps) {
+                got_inp = true;
+                break;
+            }
+            ::poll(nullptr, 0, 10);
+        }
+        require(got_inp, "timed out waiting for BoardVisualState after post-fault Op::inputs switch toggle");
+        require(st_inp.led_duty_q16[0] == 0u,
+                "LD0 must report 0 duty after 1 ps Op::inputs step while LOW, got=" +
+                std::to_string(st_inp.led_duty_q16[0]));
+        require(st_inp.led_duty_q16[1] == 0u,
+                "LD1 must update via 1 ps elapsed measurement to 0 duty (not stale ~50%), got=" +
+                std::to_string(st_inp.led_duty_q16[1]));
+    }
+
     // Clean supervisor + worker shutdown
     const Message stop_rep = send_v11_cmd(next_req_id, Op::server_stop);
     require(stop_rep.status == Status::ok, "Op::server_stop failed");
