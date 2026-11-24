@@ -2595,10 +2595,11 @@ private:
         }
     }
 
-    // Called when the demo analyzer resumes after a freeze: the world kept evolving while
-    // recording was suspended, so advance past the gap and sample every source and pin as a
-    // fresh baseline. Events recorded before the freeze are left untouched.
-    void resample_demo_baseline_after_freeze() {
+    // Samples sw/btn/led, all 32 Pmod pins and the raw SPI source nets at a fresh timestamp.
+    // Used when demo inputs change outside the toggle/press paths (analyzer resume after a
+    // freeze, workspace preset load): history recorded earlier is left untouched. A no-op
+    // while Freeze is active; resume records the baseline instead.
+    void record_demo_baseline() {
         if (!opts_.demo_mode || analyzer_paused_) {
             return;
         }
@@ -2619,7 +2620,7 @@ private:
         analyzer_paused_ = paused;
         external_dirty_ = true;
         if (!paused) {
-            resample_demo_baseline_after_freeze();
+            record_demo_baseline();
         }
     }
 
@@ -6218,6 +6219,9 @@ private:
                     demo_buttons_ = cfg.buttons;
                     demo_freerun_ = cfg.analyzer_freerun;
                     demo_armed_ = cfg.analyzer_armed && !cfg.analyzer_freerun;
+                    // Switches/buttons changed without a toggle event: record the new source
+                    // and pin levels so waveforms match the board (skipped while frozen).
+                    record_demo_baseline();
                     external_dirty_ = true;
                 } else if (live()) {
                     pending_arm_req_id_.reset();
