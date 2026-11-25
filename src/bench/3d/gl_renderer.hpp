@@ -51,6 +51,7 @@ public:
         bool inverted,
         bool entire_on,
         float contrast);
+    void upload_pmod_oled_gddram(const uint8_t* gddram_512);
 
     void set_tier_override(std::optional<QualityTier> override_tier);
     void set_backdrop_theme(ThemeId theme, LightingRig rig);

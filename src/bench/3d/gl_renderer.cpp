@@ -3,6 +3,7 @@
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/gl3_procs.hpp"
 #include "bench/3d/meshgen.hpp"
+#include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/silkscreen.hpp"
 
 #include <algorithm>
@@ -91,6 +92,10 @@ uniform vec3 u_camera_pos;
 uniform sampler2D u_albedo_ao;
 uniform sampler2D u_mat_norm;
 uniform sampler2D u_oled_tex;
+uniform int u_oled_on;
+uniform int u_oled_inv;
+uniform int u_oled_entire;
+uniform float u_oled_contrast;
 uniform sampler2D u_brdf_lut;
 uniform sampler2DShadow u_shadow_map;
 uniform mat4 u_light_vp;
@@ -382,9 +387,19 @@ void main() {
     vec3 dndv = dFdy(N);
     float geom_var = clamp(0.25 * (dot(dndu, dndu) + dot(dndv, dndv)), 0.0, 0.18);
 
-    // ---- Mode 3: DISP1 128x32 OLED Active Glass (Glossy Clearcoat + HDR Phosphor) ----
+    // ---- Mode 3: DISP1 / Pmod 128x32 OLED Active Glass (Glossy Clearcoat + HDR Phosphor) ----
     if (u_draw_mode == 3) {
-        float px = texture(u_oled_tex, v_uv).r;
+        float raw_px = texture(u_oled_tex, v_uv).r;
+        float px = 0.0;
+        if (u_oled_on != 0) {
+            float c_clamped = clamp(u_oled_contrast, 0.0, 1.0);
+            if (u_oled_entire != 0) {
+                px = c_clamped;
+            } else {
+                float eff = (u_oled_inv != 0) ? (1.0 - raw_px) : raw_px;
+                px = eff * c_clamped;
+            }
+        }
         float NdotV = max(dot(N, V), 0.001);
         vec3 R = reflect(-V, N);
         float coat_rough = 0.05;
@@ -1131,17 +1146,23 @@ struct ShadowFrustum {
     float texel_world_mm{0.1f};
 };
 
-ShadowFrustum compute_board_shadow_frustum(LightingRig rig, uint32_t shadow_res) noexcept {
+ShadowFrustum compute_board_shadow_frustum(
+    LightingRig rig,
+    uint32_t shadow_res,
+    bool has_pmod_cards = false,
+    bool has_acl_card = false) noexcept {
     const Vec3 ldir = key_light_direction(rig);
     const Vec3 center{0.0f, 4.0f, 0.0f};
     const Vec3 eye = center + ldir * 120.0f;
     const Mat4 lview = Mat4::look_at(eye, center, {0.0f, 1.0f, 0.0f});
 
     // Tight 186 x 160 mm footprint covering [-6..+26 mm] vertical board + tall connectors + desk shadow apron
-    constexpr float kHx = 93.0f;
-    constexpr float kHz = 80.0f;
-    constexpr float kYMin = -6.0f;
-    constexpr float kYMax = 26.0f;
+    // Expanded cleanly when snap-on 3D Pmod cards are attached on JA..JD so card shadows never clip.
+    // Extend kYMin to -20 mm when Pmod ACL is attached so extreme +85 deg downward pitch stays inside the frustum.
+    const float kHx = has_pmod_cards ? 120.0f : 93.0f;
+    const float kHz = has_pmod_cards ? 110.0f : 80.0f;
+    const float kYMin = has_acl_card ? -20.0f : -6.0f;
+    const float kYMax = has_pmod_cards ? 34.0f : 26.0f;
 
     float min_x = std::numeric_limits<float>::max();
     float max_x = std::numeric_limits<float>::lowest();
@@ -1197,6 +1218,20 @@ uint64_t compute_shadow_fingerprint(
             h = fnv1a64_float(v, h);
         }
     }
+    const int32_t oled_p = frame.pmod_cards.oled_port;
+    const int32_t acl_p = frame.pmod_cards.acl_port;
+    h = fnv1a64_val(oled_p, h);
+    h = fnv1a64_val(acl_p, h);
+    if (acl_p >= 0 && acl_p <= 3) {
+        const float safe_p = std::isfinite(frame.pmod_cards.acl_pitch_deg)
+            ? std::clamp(frame.pmod_cards.acl_pitch_deg, -85.0f, 85.0f) : 0.0f;
+        const float safe_r = std::isfinite(frame.pmod_cards.acl_roll_deg)
+            ? std::clamp(frame.pmod_cards.acl_roll_deg, -85.0f, 85.0f) : 0.0f;
+        const auto q_pitch = static_cast<int32_t>(std::lround(safe_p * 10.0f));
+        const auto q_roll = static_cast<int32_t>(std::lround(safe_r * 10.0f));
+        h = fnv1a64_val(q_pitch, h);
+        h = fnv1a64_val(q_roll, h);
+    }
     return h;
 }
 
@@ -1218,6 +1253,7 @@ struct GlRenderer::Impl {
             oled_center = {oled->center_mm.x + 0.8f, kBoardThicknessMm + 3.58f, oled->center_mm.z};
         }
         oled_bytes.fill(0u);
+        pmod_oled_bytes.fill(0u);
     }
 
     ~Impl() {
@@ -1262,6 +1298,34 @@ struct GlRenderer::Impl {
         if (oled_tex != 0u) {
             glDeleteTextures(1, &oled_tex);
             oled_tex = 0u;
+        }
+        if (pmod_oled_tex != 0u) {
+            glDeleteTextures(1, &pmod_oled_tex);
+            pmod_oled_tex = 0u;
+        }
+        if (pmod_oled_ebo != 0u && gl.DeleteBuffers != nullptr) {
+            gl.DeleteBuffers(1, &pmod_oled_ebo);
+            pmod_oled_ebo = 0u;
+        }
+        if (pmod_oled_vbo != 0u && gl.DeleteBuffers != nullptr) {
+            gl.DeleteBuffers(1, &pmod_oled_vbo);
+            pmod_oled_vbo = 0u;
+        }
+        if (pmod_oled_vao != 0u && gl.DeleteVertexArrays != nullptr) {
+            gl.DeleteVertexArrays(1, &pmod_oled_vao);
+            pmod_oled_vao = 0u;
+        }
+        if (pmod_acl_ebo != 0u && gl.DeleteBuffers != nullptr) {
+            gl.DeleteBuffers(1, &pmod_acl_ebo);
+            pmod_acl_ebo = 0u;
+        }
+        if (pmod_acl_vbo != 0u && gl.DeleteBuffers != nullptr) {
+            gl.DeleteBuffers(1, &pmod_acl_vbo);
+            pmod_acl_vbo = 0u;
+        }
+        if (pmod_acl_vao != 0u && gl.DeleteVertexArrays != nullptr) {
+            gl.DeleteVertexArrays(1, &pmod_acl_vao);
+            pmod_acl_vao = 0u;
         }
         if (mesh_ebo != 0u && gl.DeleteBuffers != nullptr) {
             gl.DeleteBuffers(1, &mesh_ebo);
@@ -1762,6 +1826,39 @@ struct GlRenderer::Impl {
             glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(r.index_count), GL_UNSIGNED_INT, offset_ptr);
         }
 
+        // Render attached 3D Pmod cards into shadow map so cards cast realistic shadows onto PCB/desk
+        if (pmod_oled_vao != 0u) {
+            if (const auto tf = pmod_oled_card_transform(frame.pmod_cards.oled_port)) {
+                gl.BindVertexArray(pmod_oled_vao);
+                gl.UniformMatrix4fv(sh_model, 1, GL_FALSE, tf->model.m.data());
+                if (pmod_oled_body_range.index_count > 0u) {
+                    const void* off = reinterpret_cast<const void*>(
+                        static_cast<std::uintptr_t>(pmod_oled_body_range.index_offset) * sizeof(uint32_t));
+                    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(pmod_oled_body_range.index_count), GL_UNSIGNED_INT, off);
+                }
+                if (pmod_oled_glass_range.index_count > 0u) {
+                    const void* off = reinterpret_cast<const void*>(
+                        static_cast<std::uintptr_t>(pmod_oled_glass_range.index_offset) * sizeof(uint32_t));
+                    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(pmod_oled_glass_range.index_count), GL_UNSIGNED_INT, off);
+                }
+            }
+        }
+        if (pmod_acl_vao != 0u) {
+            if (const auto tf = pmod_acl_card_transform(
+                    frame.pmod_cards.acl_port,
+                    frame.pmod_cards.acl_pitch_deg,
+                    frame.pmod_cards.acl_roll_deg)) {
+                gl.BindVertexArray(pmod_acl_vao);
+                gl.UniformMatrix4fv(sh_model, 1, GL_FALSE, tf->model.m.data());
+                if (pmod_acl_body_range.index_count > 0u) {
+                    const void* off = reinterpret_cast<const void*>(
+                        static_cast<std::uintptr_t>(pmod_acl_body_range.index_offset) * sizeof(uint32_t));
+                    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(pmod_acl_body_range.index_count), GL_UNSIGNED_INT, off);
+                }
+            }
+        }
+        gl.BindVertexArray(0);
+
         glDisable(GL_POLYGON_OFFSET_FILL);
         ++stats.shadow_renders;
     }
@@ -1800,6 +1897,10 @@ struct GlRenderer::Impl {
     GLint u_albedo_ao{-1};
     GLint u_mat_norm{-1};
     GLint u_oled_tex{-1};
+    GLint u_oled_on{-1};
+    GLint u_oled_inv{-1};
+    GLint u_oled_entire{-1};
+    GLint u_oled_contrast{-1};
     GLint u_brdf_lut{-1};
     GLint u_shadow_map{-1};
     GLint u_light_vp{-1};
@@ -1867,12 +1968,24 @@ struct GlRenderer::Impl {
     GLuint mesh_ebo{0u};
     std::vector<DrawRange> ranges{};
 
+    GLuint pmod_oled_vao{0u};
+    GLuint pmod_oled_vbo{0u};
+    GLuint pmod_oled_ebo{0u};
+    DrawRange pmod_oled_body_range{};
+    DrawRange pmod_oled_glass_range{};
+
+    GLuint pmod_acl_vao{0u};
+    GLuint pmod_acl_vbo{0u};
+    GLuint pmod_acl_ebo{0u};
+    DrawRange pmod_acl_body_range{};
+
     GLuint quad_vao{0u};
     GLuint quad_vbo{0u};
 
     GLuint albedo_ao_tex{0u};
     GLuint mat_norm_tex{0u};
     GLuint oled_tex{0u};
+    GLuint pmod_oled_tex{0u};
     GLuint brdf_lut_tex{0u};
 
     // Shadow map cache
@@ -1915,6 +2028,8 @@ struct GlRenderer::Impl {
     Vec3 oled_spill_color{};
     std::array<uint8_t, 128u * 32u> oled_bytes{};
     bool oled_dirty{true};
+    std::array<uint8_t, 128u * 32u> pmod_oled_bytes{};
+    bool pmod_oled_dirty{true};
     bool pending_redraw{true};
 
     std::mutex bake_mutex{};
@@ -1971,6 +2086,10 @@ void GlRenderer::init() {
         impl_->u_albedo_ao = gl.GetUniformLocation(impl_->scene_prog, "u_albedo_ao");
         impl_->u_mat_norm = gl.GetUniformLocation(impl_->scene_prog, "u_mat_norm");
         impl_->u_oled_tex = gl.GetUniformLocation(impl_->scene_prog, "u_oled_tex");
+        impl_->u_oled_on = gl.GetUniformLocation(impl_->scene_prog, "u_oled_on");
+        impl_->u_oled_inv = gl.GetUniformLocation(impl_->scene_prog, "u_oled_inv");
+        impl_->u_oled_entire = gl.GetUniformLocation(impl_->scene_prog, "u_oled_entire");
+        impl_->u_oled_contrast = gl.GetUniformLocation(impl_->scene_prog, "u_oled_contrast");
         impl_->u_brdf_lut = gl.GetUniformLocation(impl_->scene_prog, "u_brdf_lut");
         impl_->u_shadow_map = gl.GetUniformLocation(impl_->scene_prog, "u_shadow_map");
         impl_->u_light_vp = gl.GetUniformLocation(impl_->scene_prog, "u_light_vp");
@@ -2067,6 +2186,51 @@ void GlRenderer::init() {
         gl.VertexAttribIPointer(6, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(offsetof(Vertex, part_id)));
         gl.BindVertexArray(0);
 
+        // Upload dedicated snap-on 3D Pmod card VAOs (never modifying the golden ZedBoard VAO)
+        auto upload_card_mesh = [&](const PmodCardMesh& cm, GLuint& vao, GLuint& vbo, GLuint& ebo) {
+            gl.GenVertexArrays(1, &vao);
+            gl.GenBuffers(1, &vbo);
+            gl.GenBuffers(1, &ebo);
+            gl.BindVertexArray(vao);
+            gl.BindBuffer(GL_ARRAY_BUFFER, vbo);
+            gl.BufferData(
+                GL_ARRAY_BUFFER,
+                static_cast<GLsizeiptr>(cm.vertices.size() * sizeof(Vertex)),
+                cm.vertices.data(),
+                GL_STATIC_DRAW);
+            gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+            gl.BufferData(
+                GL_ELEMENT_ARRAY_BUFFER,
+                static_cast<GLsizeiptr>(cm.indices.size() * sizeof(uint32_t)),
+                cm.indices.data(),
+                GL_STATIC_DRAW);
+            gl.EnableVertexAttribArray(0);
+            gl.VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(offsetof(Vertex, pos)));
+            gl.EnableVertexAttribArray(1);
+            gl.VertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(offsetof(Vertex, normal)));
+            gl.EnableVertexAttribArray(2);
+            gl.VertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(offsetof(Vertex, uv)));
+            gl.EnableVertexAttribArray(3);
+            gl.VertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(offsetof(Vertex, color)));
+            gl.EnableVertexAttribArray(4);
+            gl.VertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(offsetof(Vertex, roughness)));
+            gl.EnableVertexAttribArray(5);
+            gl.VertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(offsetof(Vertex, metallic)));
+            gl.EnableVertexAttribArray(6);
+            gl.VertexAttribIPointer(6, 1, GL_UNSIGNED_INT, stride, reinterpret_cast<const void*>(offsetof(Vertex, part_id)));
+            gl.BindVertexArray(0);
+        };
+        {
+            const PmodCardMesh oled_card = generate_pmod_oled_card_mesh();
+            impl_->pmod_oled_body_range = oled_card.body;
+            impl_->pmod_oled_glass_range = oled_card.glass;
+            upload_card_mesh(oled_card, impl_->pmod_oled_vao, impl_->pmod_oled_vbo, impl_->pmod_oled_ebo);
+
+            const PmodCardMesh acl_card = generate_pmod_acl_card_mesh();
+            impl_->pmod_acl_body_range = acl_card.body;
+            upload_card_mesh(acl_card, impl_->pmod_acl_vao, impl_->pmod_acl_vbo, impl_->pmod_acl_ebo);
+        }
+
         // Fullscreen / billboard quad VAO
         constexpr std::array<float, 12> kQuadVerts{
             -1.0f, -1.0f,
@@ -2118,13 +2282,24 @@ void GlRenderer::init() {
         const PcbTextureSet fallback_tex = bake_pcb_textures(256u);
         impl_->upload_pcb_textures(fallback_tex, false);
 
-        // OLED 128x32 GL_R8 GL_NEAREST texture
+        // OLED 128x32 GL_R8 GL_NEAREST texture (DISP1 + snap-on Pmod OLED card)
         glGenTextures(1, &impl_->oled_tex);
         glBindTexture(GL_TEXTURE_2D, impl_->oled_tex);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTexImage2D(
             GL_TEXTURE_2D, 0, GL_R8,
             128, 32, 0, GL_RED, GL_UNSIGNED_BYTE, impl_->oled_bytes.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+        glGenTextures(1, &impl_->pmod_oled_tex);
+        glBindTexture(GL_TEXTURE_2D, impl_->pmod_oled_tex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(
+            GL_TEXTURE_2D, 0, GL_R8,
+            128, 32, 0, GL_RED, GL_UNSIGNED_BYTE, impl_->pmod_oled_bytes.data());
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2136,6 +2311,7 @@ void GlRenderer::init() {
         impl_->initialized = true;
         impl_->pending_redraw = true;
         impl_->oled_dirty = true;
+        impl_->pmod_oled_dirty = true;
 
         const uint32_t desired_res = (impl_->stats.tier == QualityTier::Gpu) ? 4096u : 2048u;
         const uint32_t clamped_res = std::min(desired_res, static_cast<uint32_t>(std::max(impl_->max_tex_size, 256)));
@@ -2218,6 +2394,24 @@ void GlRenderer::upload_oled_gddram(
     }
 }
 
+void GlRenderer::upload_pmod_oled_gddram(const uint8_t* gddram_512) {
+    std::array<uint8_t, 128u * 32u> next_bytes{};
+    if (gddram_512 != nullptr) {
+        for (unsigned y = 0u; y < 32u; ++y) {
+            const std::size_t page_base = static_cast<std::size_t>(y / 8u) * 128u;
+            const uint8_t bit_mask = static_cast<uint8_t>(1u << (y & 7u));
+            for (unsigned x = 0u; x < 128u; ++x) {
+                const bool bit = (gddram_512[page_base + x] & bit_mask) != 0u;
+                next_bytes[static_cast<std::size_t>(y) * 128u + x] = bit ? 255u : 0u;
+            }
+        }
+    }
+    if (next_bytes != impl_->pmod_oled_bytes) {
+        impl_->pmod_oled_bytes = next_bytes;
+        impl_->pmod_oled_dirty = true;
+    }
+}
+
 void GlRenderer::set_tier_override(std::optional<QualityTier> override_tier) {
     impl_->tier_override = override_tier;
     const QualityTier next_tier = override_tier.value_or(impl_->detected_tier);
@@ -2260,6 +2454,7 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
         fbo_resized ||
         shadow_resized ||
         impl_->oled_dirty ||
+        impl_->pmod_oled_dirty ||
         bake_uploaded ||
         impl_->pending_redraw;
 
@@ -2279,11 +2474,26 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
         glBindTexture(GL_TEXTURE_2D, 0);
         impl_->oled_dirty = false;
     }
+    if (impl_->pmod_oled_dirty) {
+        glBindTexture(GL_TEXTURE_2D, impl_->pmod_oled_tex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexSubImage2D(
+            GL_TEXTURE_2D, 0, 0, 0, 128, 32,
+            GL_RED, GL_UNSIGNED_BYTE, impl_->pmod_oled_bytes.data());
+        glBindTexture(GL_TEXTURE_2D, 0);
+        impl_->pmod_oled_dirty = false;
+    }
 
-    // ---- Pass 0: Cached Orthographic PCF Shadow Map (only when switches/buttons/rig/res change) ----
+    // ---- Pass 0: Cached Orthographic PCF Shadow Map (only when switches/buttons/cards/rig/res change) ----
     const uint64_t shadow_hash = compute_shadow_fingerprint(frame, impl_->lighting_rig, impl_->shadow_res);
     if (impl_->shadow_dirty || shadow_hash != impl_->last_shadow_hash) {
-        impl_->cached_frustum = compute_board_shadow_frustum(impl_->lighting_rig, impl_->shadow_res);
+        const bool has_acl_card =
+            (frame.pmod_cards.acl_port >= 0 && frame.pmod_cards.acl_port <= 3);
+        const bool has_pmod_cards =
+            has_acl_card ||
+            (frame.pmod_cards.oled_port >= 0 && frame.pmod_cards.oled_port <= 3);
+        impl_->cached_frustum = compute_board_shadow_frustum(
+            impl_->lighting_rig, impl_->shadow_res, has_pmod_cards, has_acl_card);
         impl_->render_shadow_pass(frame, impl_->cached_frustum);
         impl_->last_shadow_hash = shadow_hash;
         impl_->shadow_dirty = false;
@@ -2360,6 +2570,10 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
     gl.ActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, impl_->oled_tex);
     gl.Uniform1i(impl_->u_oled_tex, 2);
+    gl.Uniform1i(impl_->u_oled_on, 1);
+    gl.Uniform1i(impl_->u_oled_inv, 0);
+    gl.Uniform1i(impl_->u_oled_entire, 0);
+    gl.Uniform1f(impl_->u_oled_contrast, 1.0f);
 
     gl.ActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, impl_->brdf_lut_tex);
@@ -2454,6 +2668,70 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
         }
         }
     }
+
+    // ---- Pass 1a: Snap-on 3D Pmod Cards (OLED with live GL_R8 glass & tilted ACL) ----
+    if (impl_->pmod_oled_vao != 0u) {
+        if (const auto tf = pmod_oled_card_transform(frame.pmod_cards.oled_port)) {
+            gl.BindVertexArray(impl_->pmod_oled_vao);
+            gl.UniformMatrix4fv(impl_->u_model, 1, GL_FALSE, tf->model.m.data());
+            if (impl_->pmod_oled_body_range.index_count > 0u) {
+                const void* body_off = reinterpret_cast<const void*>(
+                    static_cast<std::uintptr_t>(impl_->pmod_oled_body_range.index_offset) * sizeof(uint32_t));
+                gl.Uniform1i(impl_->u_draw_mode, 2);
+                glDrawElements(
+                    GL_TRIANGLES,
+                    static_cast<GLsizei>(impl_->pmod_oled_body_range.index_count),
+                    GL_UNSIGNED_INT,
+                    body_off);
+            }
+            if (impl_->pmod_oled_glass_range.index_count > 0u) {
+                const void* glass_off = reinterpret_cast<const void*>(
+                    static_cast<std::uintptr_t>(impl_->pmod_oled_glass_range.index_offset) * sizeof(uint32_t));
+                gl.ActiveTexture(GL_TEXTURE2);
+                glBindTexture(GL_TEXTURE_2D, impl_->pmod_oled_tex);
+                gl.Uniform1i(impl_->u_oled_on, (frame.pmod_cards.oled_valid && frame.pmod_cards.oled_display_on) ? 1 : 0);
+                gl.Uniform1i(impl_->u_oled_inv, frame.pmod_cards.oled_inverted ? 1 : 0);
+                gl.Uniform1i(impl_->u_oled_entire, frame.pmod_cards.oled_entire_on ? 1 : 0);
+                gl.Uniform1f(impl_->u_oled_contrast, static_cast<float>(frame.pmod_cards.oled_contrast) / 255.0f);
+                gl.Uniform1i(impl_->u_draw_mode, 3);
+                glDrawElements(
+                    GL_TRIANGLES,
+                    static_cast<GLsizei>(impl_->pmod_oled_glass_range.index_count),
+                    GL_UNSIGNED_INT,
+                    glass_off);
+
+                // Restore DISP1 OLED texture & default OLED uniforms cleanly
+                gl.ActiveTexture(GL_TEXTURE2);
+                glBindTexture(GL_TEXTURE_2D, impl_->oled_tex);
+                gl.Uniform1i(impl_->u_oled_on, 1);
+                gl.Uniform1i(impl_->u_oled_inv, 0);
+                gl.Uniform1i(impl_->u_oled_entire, 0);
+                gl.Uniform1f(impl_->u_oled_contrast, 1.0f);
+            }
+            gl.UniformMatrix4fv(impl_->u_model, 1, GL_FALSE, identity.m.data());
+        }
+    }
+    if (impl_->pmod_acl_vao != 0u) {
+        if (const auto tf = pmod_acl_card_transform(
+                frame.pmod_cards.acl_port,
+                frame.pmod_cards.acl_pitch_deg,
+                frame.pmod_cards.acl_roll_deg)) {
+            gl.BindVertexArray(impl_->pmod_acl_vao);
+            gl.UniformMatrix4fv(impl_->u_model, 1, GL_FALSE, tf->model.m.data());
+            if (impl_->pmod_acl_body_range.index_count > 0u) {
+                const void* body_off = reinterpret_cast<const void*>(
+                    static_cast<std::uintptr_t>(impl_->pmod_acl_body_range.index_offset) * sizeof(uint32_t));
+                gl.Uniform1i(impl_->u_draw_mode, 2);
+                glDrawElements(
+                    GL_TRIANGLES,
+                    static_cast<GLsizei>(impl_->pmod_acl_body_range.index_count),
+                    GL_UNSIGNED_INT,
+                    body_off);
+            }
+            gl.UniformMatrix4fv(impl_->u_model, 1, GL_FALSE, identity.m.data());
+        }
+    }
+    gl.BindVertexArray(0);
 
     // ---- Pass 1b: HDR Indicator Rings & 3D Pmod Pin Logic Overlays ----
     // Note: Legacy mode 0 circular LED glow billboards are retired; all 12 LEDs now emit pure linear HDR
@@ -2713,14 +2991,20 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
     }
     gl.Uniform1f(impl_->cmp_bloom_strength, bloom_strength);
 
-    const uint32_t hover_mrt_id =
-        (frame.hovered && frame.hovered->kind == PickHit::Kind::Part && frame.hovered->id > 0u)
-            ? (frame.hovered->id + 1u)
-            : 0u;
-    const uint32_t select_mrt_id =
-        (frame.selected && frame.selected->kind == PickHit::Kind::Part && frame.selected->id > 0u)
-            ? (frame.selected->id + 1u)
-            : 0u;
+    const auto mrt_id_for_hit = [](const std::optional<PickHit>& hit) noexcept -> uint32_t {
+        if (!hit) {
+            return 0u;
+        }
+        if (hit->kind == PickHit::Kind::Part && hit->id > 0u) {
+            return hit->id + 1u;
+        }
+        if (hit->kind == PickHit::Kind::PmodCard && hit->card_part_id > 0u) {
+            return static_cast<uint32_t>(hit->card_part_id) + 1u;
+        }
+        return 0u;
+    };
+    const uint32_t hover_mrt_id = mrt_id_for_hit(frame.hovered);
+    const uint32_t select_mrt_id = mrt_id_for_hit(frame.selected);
     const bool has_cross_parts =
         (frame.cross_highlight_part_min <= frame.cross_highlight_part_max) &&
         (frame.cross_highlight_part_min > 0u);

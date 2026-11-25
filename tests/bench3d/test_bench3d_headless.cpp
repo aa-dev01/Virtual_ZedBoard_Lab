@@ -2,11 +2,14 @@
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
+#include "bench/3d/pmod_cards.hpp"
+#include "bench/3d/png_writer.hpp"
 #include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/silkscreen.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/workbench_layout.hpp"
+#include "bench/3d/workspace3d.hpp"
 #include "ipc/board_visual.hpp"
 #include "ipc/transport.hpp"
 #include "worker/pmod_visual_bridge.hpp"
@@ -599,6 +602,57 @@ void test_scene_picking() {
     const auto ortho_hit = scene.pick(sw3_sp.x, sw3_sp.y, vp);
     require(ortho_hit.has_value() && ortho_hit->kind == PickHit::Kind::Part && ortho_hit->id == sw3->id,
             "picking failed in ortho mode");
+
+    // Verify BenchScene::pick() hits attached 3D Pmod OLED (100) and tilted ACL (101) cards, and misses when detached
+    {
+        scene.camera().ortho_mode = false;
+        scene.camera().apply_preset(CameraPreset::TopDown, true);
+
+        SceneInput card_in = in;
+        card_in.pmod_cards.oled_port = 1; // JB
+        card_in.pmod_cards.acl_port = 3;  // JD
+        card_in.pmod_cards.acl_pitch_deg = 28.0f;
+        card_in.pmod_cards.acl_roll_deg = -22.0f;
+        card_in.pmod_cards.oled_valid = true;
+        card_in.pmod_cards.oled_display_on = true;
+
+        SceneFrame card_f = scene.step(card_in, vp, 0.016f, true);
+        require(card_f.pmod_cards.oled_port == 1 && card_f.pmod_cards.acl_port == 3,
+                "SceneFrame must carry attached PmodCardsRenderState");
+
+        const auto oled_tf = pmod_oled_card_transform(1);
+        const auto acl_tf = pmod_acl_card_transform(3, 28.0f, -22.0f);
+        require(oled_tf.has_value() && acl_tf.has_value(), "expected valid OLED & ACL card transforms");
+
+        const Vec2 oled_sp = project_to_screen(oled_tf->obb.center, card_f.view_proj, vp);
+        const auto oled_hit = scene.pick(oled_sp.x, oled_sp.y, vp);
+        require(oled_hit.has_value() &&
+                oled_hit->kind == PickHit::Kind::PmodCard &&
+                oled_hit->id == kPmodCardPartIdOled &&
+                oled_hit->card_part_id == kPmodCardPartIdOled &&
+                oled_hit->card_port == 1,
+                "BenchScene::pick() must return PmodCard hit (100) on attached OLED card");
+
+        const Vec2 acl_sp = project_to_screen(acl_tf->obb.center, card_f.view_proj, vp);
+        const auto acl_hit = scene.pick(acl_sp.x, acl_sp.y, vp);
+        require(acl_hit.has_value() &&
+                acl_hit->kind == PickHit::Kind::PmodCard &&
+                acl_hit->id == kPmodCardPartIdAcl &&
+                acl_hit->card_part_id == kPmodCardPartIdAcl &&
+                acl_hit->card_port == 3,
+                "BenchScene::pick() must return PmodCard hit (101) on attached tilted ACL card");
+
+        // Detach both cards: picking those exact screen points must no longer return PmodCard
+        SceneInput det_in = in;
+        det_in.pmod_cards = PmodCardsRenderState{};
+        (void)scene.step(det_in, vp, 0.016f, true);
+        const auto oled_miss = scene.pick(oled_sp.x, oled_sp.y, vp);
+        const auto acl_miss = scene.pick(acl_sp.x, acl_sp.y, vp);
+        require(!oled_miss.has_value() || oled_miss->kind != PickHit::Kind::PmodCard,
+                "detached OLED card point must not pick as PmodCard");
+        require(!acl_miss.has_value() || acl_miss->kind != PickHit::Kind::PmodCard,
+                "detached ACL card point must not pick as PmodCard");
+    }
 
     std::cout << "PASS bench3d.scene-picking\n";
 }
@@ -2401,6 +2455,770 @@ void test_probe_mask_sync() {
     std::cout << "probe-mask-sync: OK\n";
 }
 
+void test_png_writer() {
+    auto read_be32 = [](const std::vector<uint8_t>& b, std::size_t off) -> uint32_t {
+        return (static_cast<uint32_t>(b[off]) << 24u) |
+               (static_cast<uint32_t>(b[off + 1u]) << 16u) |
+               (static_cast<uint32_t>(b[off + 2u]) << 8u) |
+               static_cast<uint32_t>(b[off + 3u]);
+    };
+    auto read_le16 = [](const std::vector<uint8_t>& b, std::size_t off) -> uint16_t {
+        return static_cast<uint16_t>(static_cast<uint16_t>(b[off]) |
+                                     (static_cast<uint16_t>(b[off + 1u]) << 8u));
+    };
+    auto crc32_ref = [](const uint8_t* p, std::size_t n) -> uint32_t {
+        uint32_t c = 0xFFFFFFFFu;
+        for (std::size_t i = 0u; i < n; ++i) {
+            c ^= p[i];
+            for (int k = 0; k < 8; ++k) {
+                c = ((c & 1u) != 0u) ? (0xEDB88320u ^ (c >> 1u)) : (c >> 1u);
+            }
+        }
+        return c ^ 0xFFFFFFFFu;
+    };
+    auto adler32_ref = [](const std::vector<uint8_t>& d) -> uint32_t {
+        uint32_t s1 = 1u;
+        uint32_t s2 = 0u;
+        for (uint8_t v : d) {
+            s1 = (s1 + v) % 65521u;
+            s2 = (s2 + s1) % 65521u;
+        }
+        return (s2 << 16u) | s1;
+    };
+    auto verify_png = [&](const std::vector<uint8_t>& png,
+                          uint32_t exp_w,
+                          uint32_t exp_h,
+                          std::vector<uint8_t>& out_raw_filtered,
+                          std::size_t& out_block_count) {
+        static constexpr std::array<uint8_t, 8> kSig{
+            0x89u, 0x50u, 0x4Eu, 0x47u, 0x0Du, 0x0Au, 0x1Au, 0x0Au};
+        require(png.size() >= 8u + 25u + 12u + 12u, "PNG buffer too small");
+        for (std::size_t i = 0u; i < 8u; ++i) {
+            require(png[i] == kSig[i], "PNG signature mismatch");
+        }
+        std::size_t pos = 8u;
+        bool saw_ihdr = false;
+        bool saw_iend = false;
+        std::vector<uint8_t> idat_payload;
+        while (pos < png.size()) {
+            require(pos + 12u <= png.size(), "truncated PNG chunk header");
+            const uint32_t len = read_be32(png, pos);
+            require(pos + 12u + static_cast<std::size_t>(len) <= png.size(), "truncated PNG chunk payload");
+            const std::string_view type(reinterpret_cast<const char*>(png.data() + pos + 4u), 4u);
+            const uint32_t got_crc = read_be32(png, pos + 8u + static_cast<std::size_t>(len));
+            const uint32_t exp_crc = crc32_ref(png.data() + pos + 4u, 4u + static_cast<std::size_t>(len));
+            require(got_crc == exp_crc, "PNG chunk CRC-32 mismatch for " + std::string(type));
+            if (type == "IHDR") {
+                require(len == 13u, "IHDR length must be 13");
+                require(read_be32(png, pos + 8u) == exp_w, "IHDR width mismatch");
+                require(read_be32(png, pos + 12u) == exp_h, "IHDR height mismatch");
+                require(png[pos + 16u] == 8u && png[pos + 17u] == 6u &&
+                        png[pos + 18u] == 0u && png[pos + 19u] == 0u && png[pos + 20u] == 0u,
+                        "IHDR RGBA8 fields mismatch");
+                saw_ihdr = true;
+            } else if (type == "IDAT") {
+                idat_payload.insert(
+                    idat_payload.end(),
+                    png.begin() + static_cast<std::ptrdiff_t>(pos + 8u),
+                    png.begin() + static_cast<std::ptrdiff_t>(pos + 8u + len));
+            } else if (type == "IEND") {
+                require(len == 0u, "IEND length must be 0");
+                saw_iend = true;
+            }
+            pos += 12u + static_cast<std::size_t>(len);
+        }
+        require(saw_ihdr && saw_iend && !idat_payload.empty(), "missing IHDR/IDAT/IEND");
+        require(idat_payload.size() >= 6u, "zlib stream too short");
+        const uint32_t cmf = idat_payload[0];
+        const uint32_t flg = idat_payload[1];
+        require((cmf & 0x0Fu) == 8u, "zlib CM must be 8 (deflate)");
+        require(((cmf * 256u + flg) % 31u) == 0u, "zlib FCHECK invalid");
+
+        out_raw_filtered.clear();
+        out_block_count = 0u;
+        std::size_t zpos = 2u;
+        const std::size_t zend = idat_payload.size() - 4u;
+        bool bfinal = false;
+        while (!bfinal) {
+            require(zpos + 5u <= zend, "truncated stored deflate block header");
+            const uint8_t hdr = idat_payload[zpos++];
+            bfinal = (hdr & 1u) != 0u;
+            require((hdr & 0x06u) == 0u, "expected stored deflate block (BTYPE=00)");
+            const uint16_t blen = read_le16(idat_payload, zpos);
+            const uint16_t bnlen = read_le16(idat_payload, zpos + 2u);
+            zpos += 4u;
+            require(static_cast<uint16_t>(blen ^ bnlen) == 0xFFFFu, "deflate LEN/NLEN mismatch");
+            require(zpos + blen <= zend, "deflate block exceeds IDAT bounds");
+            out_raw_filtered.insert(
+                out_raw_filtered.end(),
+                idat_payload.begin() + static_cast<std::ptrdiff_t>(zpos),
+                idat_payload.begin() + static_cast<std::ptrdiff_t>(zpos + blen));
+            zpos += blen;
+            ++out_block_count;
+        }
+        require(zpos == zend, "trailing bytes before zlib Adler-32 trailer");
+        const uint32_t got_adler = read_be32(idat_payload, zend);
+        const uint32_t exp_adler = adler32_ref(out_raw_filtered);
+        require(got_adler == exp_adler, "zlib Adler-32 checksum mismatch");
+        require(out_raw_filtered.size() == static_cast<std::size_t>(exp_h) * (1u + static_cast<std::size_t>(exp_w) * 4u),
+                "decompressed scanline byte count mismatch");
+    };
+
+    // 1. Small 4x3 image with flip_y = false and flip_y = true
+    constexpr uint32_t kW = 4u;
+    constexpr uint32_t kH = 3u;
+    std::vector<uint8_t> pixels(kW * kH * 4u);
+    for (uint32_t y = 0u; y < kH; ++y) {
+        for (uint32_t x = 0u; x < kW; ++x) {
+            const std::size_t idx = (y * kW + x) * 4u;
+            pixels[idx + 0u] = static_cast<uint8_t>(y * 80u + x * 10u);
+            pixels[idx + 1u] = static_cast<uint8_t>(255u - y * 60u);
+            pixels[idx + 2u] = static_cast<uint8_t>(x * 50u + 7u);
+            pixels[idx + 3u] = 255u;
+        }
+    }
+
+    std::vector<uint8_t> png_normal;
+    require(encode_png_rgba(kW, kH, pixels.data(), png_normal, false), "encode_png_rgba(normal) failed");
+    std::vector<uint8_t> raw_normal;
+    std::size_t blocks_normal = 0u;
+    verify_png(png_normal, kW, kH, raw_normal, blocks_normal);
+    require(blocks_normal == 1u, "small PNG should use 1 deflate block");
+    for (uint32_t y = 0u; y < kH; ++y) {
+        const std::size_t row_off = y * (1u + kW * 4u);
+        require(raw_normal[row_off] == 0u, "scanline filter byte must be 0");
+        for (std::size_t b = 0u; b < kW * 4u; ++b) {
+            require(raw_normal[row_off + 1u + b] == pixels[y * kW * 4u + b], "normal pixel mismatch");
+        }
+    }
+
+    std::vector<uint8_t> png_flip;
+    require(encode_png_rgba(kW, kH, pixels.data(), png_flip, true), "encode_png_rgba(flip_y) failed");
+    std::vector<uint8_t> raw_flip;
+    std::size_t blocks_flip = 0u;
+    verify_png(png_flip, kW, kH, raw_flip, blocks_flip);
+    for (uint32_t y = 0u; y < kH; ++y) {
+        const std::size_t row_off = y * (1u + kW * 4u);
+        const uint32_t src_y = kH - 1u - y;
+        require(raw_flip[row_off] == 0u, "flipped scanline filter byte must be 0");
+        for (std::size_t b = 0u; b < kW * 4u; ++b) {
+            require(raw_flip[row_off + 1u + b] == pixels[src_y * kW * 4u + b], "flip_y pixel order mismatch");
+        }
+    }
+
+    // 2. Multi-block (> 65535 bytes) image: 200x100 => 80100 filtered bytes => 2 stored deflate blocks
+    constexpr uint32_t kBigW = 200u;
+    constexpr uint32_t kBigH = 100u;
+    std::vector<uint8_t> big_px(kBigW * kBigH * 4u);
+    for (std::size_t i = 0u; i < big_px.size(); ++i) {
+        big_px[i] = static_cast<uint8_t>((i * 37u + 13u) & 0xFFu);
+    }
+    std::vector<uint8_t> big_png;
+    require(encode_png_rgba(kBigW, kBigH, big_px.data(), big_png, false), "multi-block encode_png_rgba failed");
+    std::vector<uint8_t> big_raw;
+    std::size_t big_blocks = 0u;
+    verify_png(big_png, kBigW, kBigH, big_raw, big_blocks);
+    require(big_blocks == 2u, "expected 2 stored deflate blocks for 80100-byte payload");
+
+    // 3. Atomic disk write + readback verification
+    std::string tmpl = (std::filesystem::temp_directory_path() / "vzlab_png_test_XXXXXX").string();
+    char* created = ::mkdtemp(tmpl.data());
+    require(created != nullptr, "mkdtemp failed for png_writer test");
+    const std::filesystem::path tmp_dir(created);
+    struct DirCleanup {
+        std::filesystem::path dir;
+        ~DirCleanup() {
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+        }
+    } cleanup{tmp_dir};
+
+    const auto png_path = tmp_dir / "nested" / "capture.png";
+    std::string err;
+    require(write_png_rgba(png_path, kBigW, kBigH, big_px.data(), err, false),
+            "write_png_rgba failed: " + err);
+    require(std::filesystem::exists(png_path), "written PNG file does not exist");
+    struct stat png_st{};
+    require(::lstat(png_path.c_str(), &png_st) == 0 && S_ISREG(png_st.st_mode),
+            "written PNG must be a regular file");
+    require((png_st.st_mode & 0777u) == 0600u,
+            "written PNG must have exclusive 0600 permissions");
+    for (const auto& entry : std::filesystem::directory_iterator(png_path.parent_path())) {
+        require(entry.path().filename().string().rfind(".vzlab_png_tmp_", 0u) != 0u,
+                "leaked temporary PNG file found: " + entry.path().string());
+    }
+    std::ifstream ifs(png_path, std::ios::binary);
+    std::vector<uint8_t> file_bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    require(file_bytes == big_png, "written PNG file bytes do not match encode_png_rgba");
+
+    // 4. Invalid inputs rejected cleanly (and leave no leaked temp files)
+    std::vector<uint8_t> dummy;
+    require(!encode_png_rgba(0u, 10u, pixels.data(), dummy), "width=0 must fail");
+    require(!encode_png_rgba(10u, 0u, pixels.data(), dummy), "height=0 must fail");
+    require(!encode_png_rgba(4u, 3u, nullptr, dummy), "rgba=nullptr must fail");
+    require(!encode_png_rgba(20000u, 20000u, pixels.data(), dummy), "oversized dimensions must fail");
+    require(!write_png_rgba({}, kW, kH, pixels.data(), err), "empty path must fail");
+    require(!write_png_rgba(tmp_dir / "nested" / "bad.png", 0u, kH, pixels.data(), err),
+            "write_png_rgba with width=0 must fail");
+    require(!std::filesystem::exists(tmp_dir / "nested" / "bad.png"),
+            "failed write_png_rgba must not create output file");
+
+    std::cout << "PASS bench3d.png-writer (multi_block_bytes=" << big_png.size()
+              << ", blocks=" << big_blocks << ")\n";
+}
+
+void test_workspace3d() {
+    // 1. Legacy v1 JSON (from sealed bench::serialize_workspace_json) loads cleanly with has_3d_state=false
+    vzlab::bench::WorkspaceConfig legacy{};
+    legacy.profile = "pl";
+    legacy.switches = 0x5Au;
+    legacy.buttons = 0x05u;
+    legacy.analyzer_armed = true;
+    legacy.trigger.kind = vzlab::ipc::TriggerKind::rising_edge;
+    legacy.trigger.net_id = 18u;
+    legacy.faults.push_back({27u, vzlab::ipc::FaultKind::stuck_1, 1ULL});
+    const std::string legacy_json = vzlab::bench::serialize_workspace_json(legacy);
+
+    Workspace3dConfig parsed_legacy{};
+    std::string err;
+    require(parse_workspace3d_json(legacy_json, parsed_legacy, err),
+            "parse_workspace3d_json failed on legacy v1 JSON: " + err);
+    require(!parsed_legacy.has_3d_state, "legacy v1 JSON must have has_3d_state=false");
+    require(parsed_legacy.base.switches == 0x5Au && parsed_legacy.base.buttons == 0x05u &&
+            parsed_legacy.base.analyzer_armed && parsed_legacy.base.faults.size() == 1u &&
+            parsed_legacy.base.faults[0].net_id == 27u,
+            "legacy base fields mismatch");
+
+    // 2. Full 3D workspace round-trip (camera + layout + probed_pmod_nets + OLED/ACL cards)
+    Workspace3dConfig cfg{};
+    cfg.base = legacy;
+    cfg.has_3d_state = true;
+    cfg.camera = {12.5f, 3.25f, -8.75f, 32.5f, 41.25f, 385.5f, 28.5f, true, 2};
+    cfg.layout = {false, true, false, 240.0f, 340.0f, 1, 2, false, true};
+    cfg.probed_pmod_nets = {27u, 35u, 43u, 58u, 35u}; // includes duplicate 35 to test dedupe
+    cfg.pmod_cards = {1, 3, 22.5f, -18.75f, 45.0f, true, true, 0.75f, 24.5f};
+
+    const std::string json_3d = serialize_workspace3d_json(cfg);
+
+    // 2a. Sealed bench::parse_workspace_json MUST still parse base fields cleanly!
+    vzlab::bench::WorkspaceConfig base_only{};
+    require(vzlab::bench::parse_workspace_json(json_3d, base_only, err),
+            "sealed bench::parse_workspace_json rejected 3D workspace JSON: " + err);
+    require(base_only.switches == 0x5Au && base_only.buttons == 0x05u &&
+            base_only.trigger.net_id == 18u && base_only.faults.size() == 1u,
+            "sealed bench::parse_workspace_json base field mismatch");
+
+    // 2b. Full parse_workspace3d_json round-trip
+    Workspace3dConfig rt{};
+    require(parse_workspace3d_json(json_3d, rt, err),
+            "parse_workspace3d_json round-trip failed: " + err);
+    require(rt.has_3d_state, "round-trip must preserve has_3d_state=true");
+    require(approx(rt.camera.target_x_mm, 12.5f, 1e-2f) &&
+            approx(rt.camera.target_y_mm, 3.25f, 1e-2f) &&
+            approx(rt.camera.target_z_mm, -8.75f, 1e-2f) &&
+            approx(rt.camera.yaw_deg, 32.5f, 1e-2f) &&
+            approx(rt.camera.pitch_deg, 41.25f, 1e-2f) &&
+            approx(rt.camera.distance_mm, 385.5f, 1e-2f) &&
+            approx(rt.camera.fov_deg, 28.5f, 1e-2f) &&
+            rt.camera.ortho_mode && rt.camera.preset == 2,
+            "camera round-trip mismatch");
+    require(!rt.layout.bottom_open && rt.layout.right_open && !rt.layout.full_bleed &&
+            approx(rt.layout.bottom_px, 240.0f, 1.0f) &&
+            approx(rt.layout.right_px, 340.0f, 1.0f) &&
+            rt.layout.theme_id == 1 && rt.layout.lighting_rig == 2 &&
+            !rt.layout.show_pin_overlays && rt.layout.show_labels,
+            "layout round-trip mismatch");
+    require(rt.probed_pmod_nets == std::vector<uint32_t>({27u, 35u, 43u, 58u}),
+            "probed_pmod_nets dedupe/round-trip mismatch");
+    require(rt.pmod_cards.oled_port == 1 && rt.pmod_cards.acl_port == 3 &&
+            approx(rt.pmod_cards.acl_pitch_deg, 22.5f, 1e-2f) &&
+            approx(rt.pmod_cards.acl_roll_deg, -18.75f, 1e-2f) &&
+            approx(rt.pmod_cards.acl_yaw_deg, 45.0f, 1e-2f) &&
+            rt.pmod_cards.acl_free_fall && rt.pmod_cards.acl_vibration &&
+            approx(rt.pmod_cards.acl_vib_amp_g, 0.75f, 1e-2f) &&
+            approx(rt.pmod_cards.acl_vib_freq_hz, 24.5f, 1e-2f),
+            "pmod_cards round-trip mismatch");
+
+    // 2c. Hand-edited float syntax inside bench3d also parses cleanly
+    const std::string hand_float_json = R"JSON({
+      "schema_version": 1,
+      "profile": "pl",
+      "switches": 12,
+      "bench3d": {
+        "version": 1,
+        "camera": { "yaw_deg": 26.5, "pitch_deg": 35.25, "distance_mm": 474.5 },
+        "pmod_cards": { "oled_port": 0, "acl_port": 2, "acl_pitch_deg": -15.5, "acl_roll_deg": 10.25 }
+      }
+    })JSON";
+    Workspace3dConfig hand{};
+    require(parse_workspace3d_json(hand_float_json, hand, err),
+            "hand-edited float bench3d JSON failed: " + err);
+    require(hand.has_3d_state && hand.base.switches == 12u &&
+            approx(hand.camera.yaw_deg, 26.5f, 1e-3f) &&
+            approx(hand.pmod_cards.acl_pitch_deg, -15.5f, 1e-3f),
+            "hand-edited float values mismatch");
+
+    // 2d. Atomic save/load file round-trip
+    std::string tmpl = (std::filesystem::temp_directory_path() / "vzlab_ws3d_test_XXXXXX").string();
+    char* created = ::mkdtemp(tmpl.data());
+    require(created != nullptr, "mkdtemp failed for workspace3d test");
+    const std::filesystem::path ws_path = std::filesystem::path(created) / "session.vzlab.json";
+    struct WsCleanup {
+        std::filesystem::path dir;
+        ~WsCleanup() {
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+        }
+    } cleanup{std::filesystem::path(created)};
+    require(save_workspace3d_file(ws_path, cfg, err), "save_workspace3d_file failed: " + err);
+    struct stat ws_st{};
+    require(::lstat(ws_path.c_str(), &ws_st) == 0 && S_ISREG(ws_st.st_mode),
+            "saved workspace3d file must be a regular file");
+    require((ws_st.st_mode & 0777u) == 0600u,
+            "saved workspace3d file must have exclusive 0600 permissions");
+    Workspace3dConfig loaded{};
+    require(load_workspace3d_file(ws_path, loaded, err), "load_workspace3d_file failed: " + err);
+    require(loaded.has_3d_state && loaded.pmod_cards.acl_port == 3 && loaded.pmod_cards.oled_port == 1,
+            "file round-trip mismatch");
+
+    // 3. Negative validation checks
+    auto expect_reject = [&](std::string_view bad_json, std::string_view label) {
+        Workspace3dConfig bad_out{};
+        std::string bad_err;
+        require(!parse_workspace3d_json(bad_json, bad_out, bad_err) && !bad_err.empty(),
+                "expected rejection for: " + std::string(label));
+    };
+
+    expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"oled_port":2,"acl_port":2}}})",
+                  "port collision oled==acl");
+    expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"oled_port":4}}})",
+                  "oled_port out of range");
+    expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"oled_port":18446744073709551615}}})",
+                  "oled_port UINT64_MAX must not wrap to -1");
+    expect_reject(R"({"schema_version":1,"bench3d":{"version":1},"bench3d":{"version":1}})",
+                  "duplicate root bench3d key");
+    expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"acl_pitch_deg":95.0}}})",
+                  "acl_pitch_deg > 90");
+    expect_reject(R"({"schema_version":1,"bench3d":{"camera":{"pitch_deg":120.0}}})",
+                  "camera pitch_deg > 90");
+    expect_reject(R"({"schema_version":1,"bench3d":{"camera":{"distance_mm":1e309}}})",
+                  "overflow/Inf float");
+    expect_reject(R"({"schema_version":1,"bench3d":{"camera":{"yaw_deg":"NaN"}}})",
+                  "NaN string for numeric field");
+    expect_reject(R"({"schema_version":1,"bench3d":{"probed_pmod_nets":[26]}})",
+                  "probed net < 27");
+    expect_reject(R"({"schema_version":1,"bench3d":{"probed_pmod_nets":[59]}})",
+                  "probed net > 58");
+    expect_reject(R"({"schema_version":1,"bench3d":{"probed_pmod_nets":[27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43]}})",
+                  "probed_pmod_nets > 16");
+
+    std::cout << "PASS bench3d.workspace3d\n";
+}
+
+void test_pmod_cards_geometry() {
+    // 1. Validate OLED and ACL procedural meshes
+    const PmodCardMesh oled_mesh = generate_pmod_oled_card_mesh();
+    const PmodCardMesh acl_mesh = generate_pmod_acl_card_mesh();
+
+    auto validate_card_mesh = [](const PmodCardMesh& m, uint16_t expected_pid, bool expect_glass) {
+        require(!m.vertices.empty() && !m.indices.empty(), "empty Pmod card mesh");
+        require((m.indices.size() % 3u) == 0u, "card indices not divisible by 3");
+        require(m.body.index_count > 0u && (m.body.index_count % 3u) == 0u, "invalid body DrawRange");
+        require(m.body.index_offset + m.body.index_count <= m.indices.size(), "body DrawRange OOB");
+        require(m.body.owner_part_id == expected_pid, "body owner_part_id mismatch");
+        if (expect_glass) {
+            require(m.glass.kind == SubmeshKind::OledGlass && m.glass.index_count == 6u,
+                    "OLED glass DrawRange must be a 2-triangle quad (6 indices)");
+            require(m.glass.index_offset + m.glass.index_count <= m.indices.size(), "glass DrawRange OOB");
+            require(m.glass.owner_part_id == expected_pid, "glass owner_part_id mismatch");
+            float min_u = 1e9f, max_u = -1e9f, min_v = 1e9f, max_v = -1e9f;
+            for (uint32_t i = 0u; i < m.glass.index_count; ++i) {
+                const Vertex& v = m.vertices[m.indices[m.glass.index_offset + i]];
+                min_u = std::min(min_u, v.uv.x);
+                max_u = std::max(max_u, v.uv.x);
+                min_v = std::min(min_v, v.uv.y);
+                max_v = std::max(max_v, v.uv.y);
+            }
+            require(approx(min_u, 0.0f) && approx(max_u, 1.0f) &&
+                    approx(min_v, 0.0f) && approx(max_v, 1.0f),
+                    "OLED glass quad UVs must span exact [0..1]");
+        } else {
+            require(m.glass.index_count == 0u, "ACL card must not have glass indices");
+        }
+        for (const auto& v : m.vertices) {
+            require(std::isfinite(v.pos.x) && std::isfinite(v.pos.y) && std::isfinite(v.pos.z),
+                    "non-finite card vertex position");
+            require(approx(length(v.normal), 1.0f, 1e-3f), "card vertex normal not unit length");
+            require(v.part_id == expected_pid, "card vertex part_id mismatch");
+        }
+        for (uint32_t idx : m.indices) {
+            require(idx < m.vertices.size(), "card index out of bounds");
+        }
+    };
+
+    validate_card_mesh(oled_mesh, kPmodCardPartIdOled, true);
+    validate_card_mesh(acl_mesh, kPmodCardPartIdAcl, false);
+
+    // 2. Verify exact mount positions & outward directions on all 4 headers JA..JD
+    require(!pmod_card_mount(-1).has_value() && !pmod_card_mount(4).has_value(),
+            "invalid port indices must return nullopt");
+    for (int port = 0; port < 4; ++port) {
+        const auto m = pmod_card_mount(port);
+        require(m.has_value(), "missing mount for port " + std::to_string(port));
+        require(m->header_part_id == static_cast<uint32_t>(28 + port), "header_part_id mismatch");
+        require(approx(m->origin_mm.y, 4.35f, 1e-3f), "mount y must match receptacle center 4.35 mm");
+        if (port <= 1) {
+            // JA/JB along bottom edge -> outward +Z
+            require(approx(m->outward_dir.x, 0.0f) && approx(m->outward_dir.z, 1.0f),
+                    "JA/JB outward_dir must be +Z");
+        } else {
+            // JC/JD along left edge (yaw=-90) -> outward -X
+            require(approx(m->outward_dir.x, -1.0f) && approx(m->outward_dir.z, 0.0f),
+                    "JC/JD outward_dir must be -X");
+        }
+        const auto otf = pmod_oled_card_transform(port);
+        const auto atf = pmod_acl_card_transform(port, 30.0f, -20.0f);
+        require(otf.has_value() && atf.has_value(), "card transforms must succeed for port");
+        require(approx(length(otf->obb.axis_x), 1.0f) && approx(length(otf->obb.axis_y), 1.0f) &&
+                approx(length(otf->obb.axis_z), 1.0f), "OLED OBB axes not unit");
+        require(approx(dot(atf->obb.axis_x, atf->obb.axis_y), 0.0f) &&
+                approx(dot(atf->obb.axis_y, atf->obb.axis_z), 0.0f) &&
+                approx(dot(atf->obb.axis_x, atf->obb.axis_z), 0.0f),
+                "tilted ACL OBB axes not orthogonal");
+    }
+
+    // 3. Ray-vs-OBB picking for plugged-in OLED (JB=1) and tilted ACL (JD=3)
+    const auto oled_jb = pmod_oled_card_transform(1);
+    const auto acl_jd = pmod_acl_card_transform(3, 35.0f, -25.0f);
+    require(oled_jb.has_value() && acl_jd.has_value(), "transforms required");
+
+    PmodCardHit hit{};
+    // Top-down ray aimed straight at OLED center
+    require(pick_pmod_cards({oled_jb->obb.center.x, 80.0f, oled_jb->obb.center.z},
+                            {0.0f, -1.0f, 0.0f}, 1, 3, 35.0f, -25.0f, hit),
+            "expected ray hit on Pmod OLED card");
+    require(hit.part_id == kPmodCardPartIdOled && hit.port == 1u && hit.t_hit > 0.0f,
+            "OLED ray hit fields mismatch");
+
+    // Top-down ray aimed straight at tilted ACL center
+    require(pick_pmod_cards({acl_jd->obb.center.x, 80.0f, acl_jd->obb.center.z},
+                            {0.0f, -1.0f, 0.0f}, 1, 3, 35.0f, -25.0f, hit),
+            "expected ray hit on tilted Pmod ACL card");
+    require(hit.part_id == kPmodCardPartIdAcl && hit.port == 3u && hit.t_hit > 0.0f,
+            "tilted ACL ray hit fields mismatch");
+
+    // Verify off-card ray misses cleanly
+    require(!pick_pmod_cards({0.0f, 80.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 1, 3, 35.0f, -25.0f, hit),
+            "board-center ray should miss Pmod cards");
+
+    // Verify NaN/Inf ray origin/direction are rejected cleanly
+    const float qnan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    require(!pick_pmod_cards({qnan, 80.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 1, 3, 35.0f, -25.0f, hit),
+            "NaN ray_origin must return false");
+    require(!pick_pmod_cards({0.0f, 80.0f, 0.0f}, {qnan, -1.0f, 0.0f}, 1, 3, 35.0f, -25.0f, hit),
+            "NaN ray_dir must return false");
+    require(!pick_pmod_cards({inf, 80.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 1, 3, 35.0f, -25.0f, hit),
+            "Inf ray_origin must return false");
+    require(!pick_pmod_cards({0.0f, 80.0f, 0.0f}, {0.0f, -inf, 0.0f}, 1, 3, 35.0f, -25.0f, hit),
+            "Inf ray_dir must return false");
+
+    // 4. Drag delta helper clamping & NaN safety
+    float pitch = 0.0f;
+    float roll = 0.0f;
+    apply_acl_drag_delta(1000.0f, -1000.0f, pitch, roll);
+    require(approx(pitch, 85.0f) && approx(roll, 85.0f), "drag must clamp to +85 deg");
+    apply_acl_drag_delta(-2000.0f, 2000.0f, pitch, roll);
+    require(approx(pitch, -85.0f) && approx(roll, -85.0f), "drag must clamp to -85 deg");
+    apply_acl_drag_delta(std::numeric_limits<float>::quiet_NaN(), 10.0f, pitch, roll);
+    require(approx(pitch, -85.0f) && approx(roll, -85.0f), "NaN drag must be ignored");
+
+    // 5. Verify golden ZedBoard mesh & silkscreen hashes remain untouched
+    constexpr uint64_t kExpectedMeshHash = 0xdfa3b3c378afda0fULL;
+    constexpr uint64_t kExpectedSilk512Hash = 0x844eab783870257dULL;
+    require(hash_mesh(generate_zedboard_mesh()) == kExpectedMeshHash,
+            "golden ZedBoard mesh hash regressed");
+    require(bake_pcb_textures(512u).hash() == kExpectedSilk512Hash,
+            "golden ZedBoard silkscreen hash regressed");
+
+    std::cout << "PASS bench3d.pmod-cards-geometry (oled_tris=" << (oled_mesh.indices.size() / 3u)
+              << ", acl_tris=" << (acl_mesh.indices.size() / 3u) << ")\n";
+}
+
+void test_pmod_cards_live_worker(
+    const std::string& vzlabctl_override,
+    const std::string& worker_override) {
+    using namespace vzlab::ipc;
+
+    // 0. Quick pack/unpack unit validation on PmodAclCommand
+    {
+        PmodAclCommand ok_cmd{};
+        ok_cmd.acl_port = 3u;
+        ok_cmd.oled_port = 1u;
+        ok_cmd.flags = kPmodAclCmdKeepKinematics;
+        ok_cmd.pitch_mdeg = 45000;
+        ok_cmd.roll_mdeg = -30000;
+        PmodAclCommand decoded{};
+        require(unpack_pmod_acl_set(pack_pmod_acl_set(ok_cmd), decoded), "valid PmodAclCommand must unpack");
+        require(decoded.acl_port == 3u && decoded.oled_port == 1u &&
+                decoded.flags == kPmodAclCmdKeepKinematics &&
+                decoded.pitch_mdeg == 45000 && decoded.roll_mdeg == -30000,
+                "unpacked PmodAclCommand mismatch");
+
+        PmodAclCommand bad = ok_cmd;
+        bad.acl_port = 1u; // collides with oled_port=1
+        require(!unpack_pmod_acl_set(pack_pmod_acl_set(bad), decoded), "port collision must fail unpack");
+
+        bad = ok_cmd;
+        bad.pitch_mdeg = 95000;
+        require(!unpack_pmod_acl_set(pack_pmod_acl_set(bad), decoded), "pitch > 90000 must fail unpack");
+
+        bad = ok_cmd;
+        bad.flags = 1u << 12u;
+        require(!unpack_pmod_acl_set(pack_pmod_acl_set(bad), decoded), "unknown flags must fail unpack");
+
+        bad = ok_cmd;
+        bad.version = 99u;
+        require(!unpack_pmod_acl_set(pack_pmod_acl_set(bad), decoded), "bad version must fail unpack");
+    }
+
+    LiveWorkerFixture fx("vzlab_pcard", vzlabctl_override, worker_override);
+
+    // 1. Initial BoardVisualState has both cards detached
+    BoardVisualState st0{};
+    fx.wait_visual([](const BoardVisualState& s) { return s.epoch >= 1u; }, st0, "initial state");
+    require((st0.flags & kVisualFlagPmodAclValid) == 0u, "initial kVisualFlagPmodAclValid must be 0");
+    require((st0.flags & kVisualFlagOled1Valid) == 0u, "initial kVisualFlagOled1Valid must be 0");
+    require(st0.pmod_acl.acl_port == kPmodPortDetached && st0.pmod_acl.oled_port == kPmodPortDetached,
+            "initial card ports must be kPmodPortDetached");
+
+    // 1b. OLED-only attach (acl_port=detached, oled_port=1) publishes kVisualFlagOled1Valid & pmod_acl.oled_port==1
+    {
+        PmodAclCommand oled_only{};
+        oled_only.acl_port = kPmodPortDetached;
+        oled_only.oled_port = 1u;
+        const Message rep = fx.send_msg(pack_pmod_acl_set(oled_only));
+        require(rep.status == Status::ok, "OLED-only attach failed");
+    }
+
+    BoardVisualState st_oled_only{};
+    fx.wait_visual(
+        [&](const BoardVisualState& s) {
+            return s.epoch > st0.epoch &&
+                   (s.flags & kVisualFlagOled1Valid) != 0u &&
+                   (s.flags & kVisualFlagPmodAclValid) == 0u &&
+                   s.pmod_acl.oled_port == 1u &&
+                   s.pmod_acl.acl_port == kPmodPortDetached;
+        },
+        st_oled_only,
+        "OLED-only attach state");
+
+    // 2. Attach ACL on JD (port 3) and OLED on JB (port 1)
+    {
+        PmodAclCommand attach{};
+        attach.acl_port = 3u;
+        attach.oled_port = 1u;
+        const Message rep = fx.send_msg(pack_pmod_acl_set(attach));
+        require(rep.status == Status::ok,
+                "attach kOpPmodAclSet failed: status=" + std::to_string(rep.status) +
+                " diag=" + std::string(rep.diagnostic));
+    }
+
+    BoardVisualState st_att{};
+    fx.wait_visual(
+        [](const BoardVisualState& s) {
+            return (s.flags & kVisualFlagPmodAclValid) != 0u &&
+                   (s.flags & kVisualFlagOled1Valid) != 0u &&
+                   s.pmod_acl.acl_port == 3u &&
+                   s.pmod_acl.oled_port == 1u;
+        },
+        st_att,
+        "attached ACL(JD) + OLED(JB)");
+    require(st_att.pmod_acl.raw_x == 0 && st_att.pmod_acl.raw_y == 0 && st_att.pmod_acl.raw_z == 256,
+            "level ACL expected raw (0, 0, 256), got (" +
+            std::to_string(st_att.pmod_acl.raw_x) + "," +
+            std::to_string(st_att.pmod_acl.raw_y) + "," +
+            std::to_string(st_att.pmod_acl.raw_z) + ")");
+    require(st_att.pmod_acl.sample_count >= 1u, "attached ACL sample_count must be >= 1");
+
+    // 3. Tilt ACL: pitch = +45 deg, roll = -30 deg, yaw = +15 deg
+    {
+        PmodAclCommand tilt{};
+        tilt.pitch_mdeg = 45000;
+        tilt.roll_mdeg = -30000;
+        tilt.yaw_mdeg = 15000;
+        const Message rep = fx.send_msg(pack_pmod_acl_set(tilt));
+        require(rep.status == Status::ok, "tilt kOpPmodAclSet failed");
+    }
+
+    BoardVisualState st_tilt{};
+    fx.wait_visual(
+        [&](const BoardVisualState& s) {
+            return s.epoch > st_att.epoch &&
+                   s.pmod_acl.sample_count > st_att.pmod_acl.sample_count &&
+                   s.pmod_acl.pitch_cdeg == 4500;
+        },
+        st_tilt,
+        "tilted ACL state");
+    require(st_tilt.pmod_acl.pitch_cdeg == 4500 &&
+            st_tilt.pmod_acl.roll_cdeg == -3000 &&
+            st_tilt.pmod_acl.yaw_cdeg == 1500,
+            "tilted ACL centidegrees mismatch");
+    // Expected: ax = -sin(45) = -0.7071 -> -181; ay = cos(45)*sin(-30) = -0.3536 -> -91; az = cos(45)*cos(-30) = +0.6124 -> +157
+    require(st_tilt.pmod_acl.raw_x >= -184 && st_tilt.pmod_acl.raw_x <= -178,
+            "tilted raw_x mismatch: " + std::to_string(st_tilt.pmod_acl.raw_x));
+    require(st_tilt.pmod_acl.raw_y >= -94 && st_tilt.pmod_acl.raw_y <= -88,
+            "tilted raw_y mismatch: " + std::to_string(st_tilt.pmod_acl.raw_y));
+    require(st_tilt.pmod_acl.raw_z >= 154 && st_tilt.pmod_acl.raw_z <= 160,
+            "tilted raw_z mismatch: " + std::to_string(st_tilt.pmod_acl.raw_z));
+
+    // 3b. Updating oled_port with acl_port=unchanged + kPmodAclCmdKeepKinematics preserves ACL pitch/roll!
+    {
+        PmodAclCommand move_oled{};
+        move_oled.flags = kPmodAclCmdKeepKinematics;
+        move_oled.acl_port = kPmodPortUnchanged;
+        move_oled.oled_port = 2u; // JC
+        // Intentionally leave pitch_mdeg/roll_mdeg at 0 to verify they are NOT overwritten
+        const Message rep = fx.send_msg(pack_pmod_acl_set(move_oled));
+        require(rep.status == Status::ok, "kPmodAclCmdKeepKinematics OLED move failed");
+    }
+
+    BoardVisualState st_keep_kin{};
+    fx.wait_visual(
+        [&](const BoardVisualState& s) {
+            return s.epoch > st_tilt.epoch &&
+                   s.pmod_acl.oled_port == 2u &&
+                   s.pmod_acl.acl_port == 3u;
+        },
+        st_keep_kin,
+        "keep-kinematics OLED move");
+    require(st_keep_kin.pmod_acl.pitch_cdeg == 4500 &&
+            st_keep_kin.pmod_acl.roll_cdeg == -3000 &&
+            st_keep_kin.pmod_acl.yaw_cdeg == 1500,
+            "kPmodAclCmdKeepKinematics failed to preserve ACL tilt");
+
+    // Move OLED back to JB (port 1) for collision test below
+    {
+        PmodAclCommand restore_oled{};
+        restore_oled.flags = kPmodAclCmdKeepKinematics;
+        restore_oled.acl_port = kPmodPortUnchanged;
+        restore_oled.oled_port = 1u;
+        const Message rep = fx.send_msg(pack_pmod_acl_set(restore_oled));
+        require(rep.status == Status::ok, "restore OLED to JB failed");
+    }
+    BoardVisualState st_restored{};
+    fx.wait_visual(
+        [&](const BoardVisualState& s) {
+            return s.epoch > st_keep_kin.epoch && s.pmod_acl.oled_port == 1u;
+        },
+        st_restored,
+        "restored OLED on JB");
+
+    // 4. Enable free-fall -> raw_x/y/z drop to 0 and kPmodAclVisualFreeFall set
+    {
+        PmodAclCommand ff{};
+        ff.flags = kPmodAclCmdFreeFall;
+        ff.pitch_mdeg = 45000;
+        ff.roll_mdeg = -30000;
+        const Message rep = fx.send_msg(pack_pmod_acl_set(ff));
+        require(rep.status == Status::ok, "free-fall kOpPmodAclSet failed");
+    }
+
+    BoardVisualState st_ff{};
+    fx.wait_visual(
+        [&](const BoardVisualState& s) {
+            return s.epoch > st_tilt.epoch &&
+                   s.pmod_acl.sample_count > st_tilt.pmod_acl.sample_count &&
+                   (s.pmod_acl.flags & kPmodAclVisualFreeFall) != 0u;
+        },
+        st_ff,
+        "free-fall ACL state");
+    require(st_ff.pmod_acl.raw_x == 0 && st_ff.pmod_acl.raw_y == 0 && st_ff.pmod_acl.raw_z == 0,
+            "free-fall must drive raw_x/y/z to 0");
+
+    // 5. Trigger shock impulse (+4g along Z for 40 ms) -> saturates raw_z to +511 (10-bit +/-2g full-scale)
+    {
+        PmodAclCommand shock{};
+        shock.flags = kPmodAclCmdShock;
+        shock.shock_mg = 4000;
+        shock.shock_dur_ms = 40u;
+        const Message rep = fx.send_msg(pack_pmod_acl_set(shock));
+        require(rep.status == Status::ok, "shock kOpPmodAclSet failed");
+    }
+
+    BoardVisualState st_shock{};
+    fx.wait_visual(
+        [&](const BoardVisualState& s) {
+            return s.epoch > st_ff.epoch &&
+                   s.pmod_acl.sample_count > st_ff.pmod_acl.sample_count &&
+                   (s.pmod_acl.flags & kPmodAclVisualShock) != 0u;
+        },
+        st_shock,
+        "shock impulse ACL state");
+    require(st_shock.pmod_acl.raw_z == 511,
+            "4g shock impulse expected saturated raw_z=511, got " +
+            std::to_string(st_shock.pmod_acl.raw_z));
+
+    // 5b. Verify 40 ms shock remains active across short sub-ms simulation advances (e.g., 5 x 200 ns = 1 us)
+    BoardVisualState st_shock_after = st_shock;
+    for (int step_i = 0; step_i < 5; ++step_i) {
+        Message adv{};
+        adv.op = Op::advance;
+        adv.value = 20u; // 20 cycles = 200 ns << 40 ms
+        const Message adv_rep = fx.send_msg(adv);
+        require(adv_rep.status == Status::ok, "sub-ms advance during shock failed");
+        fx.wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.sim_time_ps > st_shock_after.sim_time_ps || s.epoch >= st_shock_after.epoch;
+            },
+            st_shock_after,
+            "sub-ms advance shock persistence");
+        require((st_shock_after.pmod_acl.flags & kPmodAclVisualShock) != 0u,
+                "40 ms shock must stay active across short sub-ms advances");
+        require(st_shock_after.pmod_acl.raw_z == 511,
+                "40 ms shock raw_z must stay saturated during sub-ms advances");
+    }
+
+    // 6. Port-collision check: moving ACL onto port 1 (where OLED is already attached) -> Status::invalid
+    {
+        PmodAclCommand collide{};
+        collide.acl_port = 1u;
+        collide.oled_port = kPmodPortUnchanged;
+        const Message rep = fx.send_msg(pack_pmod_acl_set(collide));
+        require(rep.status == Status::invalid,
+                "port collision must return Status::invalid, got " + std::to_string(rep.status));
+        require(rep.diagnostic[0] != '\0', "port collision must return descriptive diagnostic");
+    }
+
+    // 7. Detach both cards -> clears both flags and restores kPmodPortDetached
+    {
+        PmodAclCommand detach{};
+        detach.acl_port = kPmodPortDetached;
+        detach.oled_port = kPmodPortDetached;
+        const Message rep = fx.send_msg(pack_pmod_acl_set(detach));
+        require(rep.status == Status::ok, "detach kOpPmodAclSet failed");
+    }
+
+    BoardVisualState st_det{};
+    fx.wait_visual(
+        [&](const BoardVisualState& s) {
+            return s.epoch > st_shock.epoch &&
+                   (s.flags & kVisualFlagPmodAclValid) == 0u &&
+                   (s.flags & kVisualFlagOled1Valid) == 0u &&
+                   s.pmod_acl.acl_port == kPmodPortDetached &&
+                   s.pmod_acl.oled_port == kPmodPortDetached;
+        },
+        st_det,
+        "detached cards");
+
+    fx.shutdown_cleanly();
+
+    std::cout << "PASS bench3d.pmod-cards-live-worker (tilt_raw="
+              << st_tilt.pmod_acl.raw_x << "," << st_tilt.pmod_acl.raw_y << "," << st_tilt.pmod_acl.raw_z
+              << ", shock_z=" << st_shock.pmod_acl.raw_z
+              << ", samples=" << st_shock.pmod_acl.sample_count << ")\n";
+}
+
 } // namespace
 
 int sc_main(int argc, char** argv) {
@@ -2448,11 +3266,23 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "probe-mask-sync") {
             test_probe_mask_sync();
         }
+        if (selected_case.empty() || selected_case == "png-writer") {
+            test_png_writer();
+        }
+        if (selected_case.empty() || selected_case == "workspace3d") {
+            test_workspace3d();
+        }
+        if (selected_case.empty() || selected_case == "pmod-cards-geometry") {
+            test_pmod_cards_geometry();
+        }
         if (selected_case.empty() || selected_case == "ipc-v12-live-worker") {
             test_ipc_v12_live_worker(vzlabctl_path, worker_path);
         }
         if (selected_case.empty() || selected_case == "pmod-mux-live-worker") {
             test_pmod_mux_live_worker(vzlabctl_path, worker_path);
+        }
+        if (selected_case.empty() || selected_case == "pmod-cards-live-worker") {
+            test_pmod_cards_live_worker(vzlabctl_path, worker_path);
         }
         if (!selected_case.empty() &&
             selected_case != "board-model" &&
@@ -2463,8 +3293,12 @@ int sc_main(int argc, char** argv) {
             selected_case != "theme-contrast" &&
             selected_case != "board-visual-ipc" &&
             selected_case != "probe-mask-sync" &&
+            selected_case != "png-writer" &&
+            selected_case != "workspace3d" &&
+            selected_case != "pmod-cards-geometry" &&
             selected_case != "ipc-v12-live-worker" &&
-            selected_case != "pmod-mux-live-worker") {
+            selected_case != "pmod-mux-live-worker" &&
+            selected_case != "pmod-cards-live-worker") {
             std::cerr << "Unknown test case: " << selected_case << "\n";
             return 2;
         }

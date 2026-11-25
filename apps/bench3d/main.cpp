@@ -2,10 +2,13 @@
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/gl_renderer.hpp"
 #include "bench/3d/math.hpp"
+#include "bench/3d/pmod_cards.hpp"
+#include "bench/3d/png_writer.hpp"
 #include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/workbench_layout.hpp"
+#include "bench/3d/workspace3d.hpp"
 #include "bench/controls.hpp"
 #include "bench/pmod_widgets.hpp"
 #include "bench/waveform.hpp"
@@ -408,7 +411,7 @@ bool is_actionable_hover(const std::optional<PickHit>& hit) noexcept {
     if (!hit.has_value()) {
         return false;
     }
-    if (hit->kind == PickHit::Kind::PmodPin) {
+    if (hit->kind == PickHit::Kind::PmodPin || hit->kind == PickHit::Kind::PmodCard) {
         return true;
     }
     const PartSpec* part = find_part_by_id(hit->id);
@@ -540,113 +543,19 @@ std::optional<std::filesystem::path> ensure_private_screenshot_dir() {
     return base;
 }
 
-bool create_unique_screenshot_ppm(
+std::optional<std::filesystem::path> pick_unique_screenshot_png_path(
     const std::filesystem::path& dir,
-    const std::string& base_name,
-    uint32_t w,
-    uint32_t h,
-    const std::vector<uint8_t>& rgba,
-    std::filesystem::path& out_ppm_path,
-    std::filesystem::path& out_png_path) {
+    const std::string& base_name) {
+    std::error_code ec;
     for (int attempt = 0; attempt < 100; ++attempt) {
         const std::string stem = (attempt == 0) ? base_name : (base_name + "-" + std::to_string(attempt));
-        const std::filesystem::path ppm_cand = dir / (stem + ".ppm");
-        const int fd = ::open(ppm_cand.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
-        if (fd < 0) {
-            if (errno == EEXIST) {
-                continue;
-            }
-            return false;
+        const std::filesystem::path cand = dir / (stem + ".png");
+        if (!std::filesystem::exists(cand, ec) && !ec) {
+            return cand;
         }
-        if (!write_ppm_fd(fd, w, h, rgba)) {
-            std::error_code rm_ec;
-            std::filesystem::remove(ppm_cand, rm_ec);
-            return false;
-        }
-        out_ppm_path = ppm_cand;
-        out_png_path = dir / (stem + ".png");
-        return true;
+        ec.clear();
     }
-    return false;
-}
-
-bool try_convert_ppm_to_png_bounded(
-    const std::filesystem::path& ppm_path,
-    const std::filesystem::path& png_path,
-    const std::atomic<bool>& cancel_flag,
-    int timeout_ms = 5000) {
-    const std::filesystem::path parent = ppm_path.parent_path();
-    std::string tmpl = (parent / ".vzlab-png-XXXXXX").string();
-    std::vector<char> tmpl_buf(tmpl.begin(), tmpl.end());
-    tmpl_buf.push_back('\0');
-    if (::mkdtemp(tmpl_buf.data()) == nullptr) {
-        return false;
-    }
-    const std::filesystem::path tmp_dir(tmpl_buf.data());
-    const std::filesystem::path tmp_png = tmp_dir / "out.png";
-
-    struct TempDirGuard {
-        std::filesystem::path dir;
-        ~TempDirGuard() {
-            std::error_code ec;
-            std::filesystem::remove_all(dir, ec);
-        }
-    } guard{tmp_dir};
-
-    const std::string src_arg = ppm_path.string();
-    const std::string dst_arg = tmp_png.string();
-
-    const pid_t pid = ::fork();
-    if (pid < 0) {
-        return false;
-    }
-    if (pid == 0) {
-        const int devnull = ::open("/dev/null", O_RDWR);
-        if (devnull >= 0) {
-            (void)::dup2(devnull, STDIN_FILENO);
-            (void)::dup2(devnull, STDOUT_FILENO);
-            (void)::dup2(devnull, STDERR_FILENO);
-            if (devnull > STDERR_FILENO) {
-                ::close(devnull);
-            }
-        }
-        ::execlp("magick", "magick", src_arg.c_str(), dst_arg.c_str(), static_cast<char*>(nullptr));
-        ::_exit(127);
-    }
-
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-    int status = 0;
-    bool exited = false;
-    while (true) {
-        const pid_t r = ::waitpid(pid, &status, WNOHANG);
-        if (r == pid) {
-            exited = true;
-            break;
-        }
-        if (r < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            break;
-        }
-        if (cancel_flag.load() || std::chrono::steady_clock::now() >= deadline) {
-            (void)::kill(pid, SIGKILL);
-            while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-            }
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(25));
-    }
-
-    if (!exited || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        return false;
-    }
-    // Atomically publish without following symlinks or overwriting existing targets
-    if (::linkat(AT_FDCWD, tmp_png.c_str(), AT_FDCWD, png_path.c_str(), 0) != 0) {
-        return false;
-    }
-    (void)::chmod(png_path.c_str(), 0600);
-    return true;
+    return std::nullopt;
 }
 
 bool verify_trusted_socket_path(const std::filesystem::path& sock_path, std::string& reason) {
@@ -731,6 +640,8 @@ public:
         bool socket_explicit{false};
         bool demo_mode{false};
         bool force_software{false};
+        int window_width{1440};
+        int window_height{900};
         CameraPreset initial_preset{CameraPreset::IsometricDesk};
         bool initial_ortho{false};
         ThemeId initial_theme{ThemeId::ObsidianStudio};
@@ -739,8 +650,13 @@ public:
         bool deterministic{false};
         std::optional<uint32_t> hover_part_id{};
         std::vector<uint32_t> initial_probe_nets{};
+        int initial_pmod_oled_port{-1};
+        int initial_pmod_acl_port{-1};
+        float initial_acl_pitch_deg{0.0f};
+        float initial_acl_roll_deg{0.0f};
         std::filesystem::path smoke_out{};
         std::filesystem::path window_out{};
+        std::filesystem::path screenshot_out{};
     };
 
     explicit Bench3dApp(Options opts)
@@ -748,7 +664,8 @@ public:
         , renderer_(opts_.force_software)
         , active_theme_(opts_.initial_theme)
         , active_rig_(opts_.initial_rig) {
-        if (opts_.smoke_out.empty() && opts_.window_out.empty() && !opts_.socket_explicit && !opts_.demo_mode) {
+        if (opts_.smoke_out.empty() && opts_.window_out.empty() && opts_.screenshot_out.empty() &&
+            !opts_.socket_explicit && !opts_.demo_mode) {
             std::string reason;
             if (!verify_trusted_socket_path(opts_.socket_path, reason)) {
                 opts_.demo_mode = true;
@@ -759,7 +676,21 @@ public:
         active_preset_ = static_cast<int>(opts_.initial_preset);
 
         oled_.load_demo_pattern();
-        if (!opts_.smoke_out.empty() || !opts_.window_out.empty()) {
+        pmod_oled_demo_.load_demo_pattern();
+        pmod_cards_.oled_port = opts_.initial_pmod_oled_port;
+        pmod_cards_.acl_port = opts_.initial_pmod_acl_port;
+        pmod_cards_.acl_pitch_deg = std::clamp(opts_.initial_acl_pitch_deg, -85.0f, 85.0f);
+        pmod_cards_.acl_roll_deg = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
+        sync_demo_acl_from_state();
+        cli_requested_pmod_cards_ =
+            (opts_.initial_pmod_oled_port >= 0) ||
+            (opts_.initial_pmod_acl_port >= 0) ||
+            (std::abs(opts_.initial_acl_pitch_deg) > 1e-4f) ||
+            (std::abs(opts_.initial_acl_roll_deg) > 1e-4f);
+        pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
+        pmod_oled_tex_dirty_ = true;
+
+        if (!opts_.smoke_out.empty() || !opts_.window_out.empty() || !opts_.screenshot_out.empty()) {
             demo_switches_ = 0xA5u;
             demo_press_count_ = 0u;
             demo_eth_link_ = true;
@@ -784,12 +715,7 @@ public:
         }
     }
 
-    ~Bench3dApp() {
-        export_cancel_.store(true);
-        if (png_export_future_.valid()) {
-            png_export_future_.wait();
-        }
-    }
+    ~Bench3dApp() = default;
 
     void init_gl() {
         renderer_.init();
@@ -807,12 +733,49 @@ public:
         if (!live()) {
             return false;
         }
-        if (client_ && client_->visual_attached() && !has_visual_state_ && !visual_expired_) {
-            if (!visual_attach_wait_since_.has_value()) {
-                return false;
+        if (client_ && client_->visual_attached() && !visual_expired_) {
+            const bool need_visual = !has_visual_state_;
+            bool need_cards = false;
+            if (cli_requested_pmod_cards_ || pending_pmod_cards_sync_ || has_pending_pmod_cards_command()) {
+                if (pending_pmod_cards_sync_ || has_pending_pmod_cards_command()) {
+                    need_cards = true;
+                } else {
+                    if (pmod_cards_.oled_port >= 0 &&
+                        (!has_live_pmod_oled_ ||
+                         live_pmod_oled_port_ != static_cast<uint8_t>(pmod_cards_.oled_port))) {
+                        need_cards = true;
+                    }
+                    if (pmod_cards_.acl_port >= 0) {
+                        const int want_pitch_cdeg = static_cast<int>(std::clamp(
+                            std::llround(static_cast<double>(pmod_cards_.acl_pitch_deg) * 100.0),
+                            -9000LL, 9000LL));
+                        const int want_roll_cdeg = static_cast<int>(std::clamp(
+                            std::llround(static_cast<double>(pmod_cards_.acl_roll_deg) * 100.0),
+                            -9000LL, 9000LL));
+                        const bool port_ok =
+                            has_live_pmod_acl_ &&
+                            live_pmod_acl_port_ == static_cast<uint8_t>(pmod_cards_.acl_port) &&
+                            live_pmod_acl_.acl_port == static_cast<uint8_t>(pmod_cards_.acl_port);
+                        const bool tilt_ok =
+                            port_ok &&
+                            std::abs(static_cast<int>(live_pmod_acl_.pitch_cdeg) - want_pitch_cdeg) <= 2 &&
+                            std::abs(static_cast<int>(live_pmod_acl_.roll_cdeg) - want_roll_cdeg) <= 2;
+                        if (!tilt_ok) {
+                            need_cards = true;
+                        }
+                    }
+                }
             }
-            if ((SteadyClock::now() - *visual_attach_wait_since_) < kVisualAttachWarmupTimeout) {
-                return false;
+            if (need_visual || need_cards) {
+                if (!visual_attach_wait_since_.has_value()) {
+                    return false;
+                }
+                const auto wait_limit = need_cards
+                    ? std::chrono::milliseconds(1800)
+                    : kVisualAttachWarmupTimeout;
+                if ((SteadyClock::now() - *visual_attach_wait_since_) < wait_limit) {
+                    return false;
+                }
             }
         }
         return true;
@@ -828,7 +791,6 @@ public:
                external_dirty_ ||
                scroll_to_probed_net_.has_value() ||
                toast_remaining_s_ > 0.0f ||
-               png_export_future_.valid() ||
                !renderer_.stats().pcb_bake_done ||
                (fbo_w_ != pending_fbo_w_ || fbo_h_ != pending_fbo_h_) ||
                (opts_.demo_mode && demo_running_ && !opts_.deterministic);
@@ -848,13 +810,6 @@ public:
 
         if (toast_remaining_s_ > 0.0f) {
             toast_remaining_s_ = std::max(0.0f, toast_remaining_s_ - dt_s);
-            changed = true;
-        }
-        if (png_export_future_.valid() &&
-            png_export_future_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            if (const auto png_msg = png_export_future_.get(); png_msg.has_value()) {
-                show_toast(*png_msg);
-            }
             changed = true;
         }
 
@@ -943,6 +898,21 @@ public:
                                 pending_arm_req_id_.reset();
                                 pending_arm_retrying_ = false;
                                 pending_arm_deferred_ = false;
+                            }
+                            if (action.message.op == ipc::kOpPmodAclSet) {
+                                pending_pmod_cards_sync_ = false;
+                                if (has_visual_state_) {
+                                    const uint8_t vis_oled = visual_state_.pmod_acl.oled_port;
+                                    const uint8_t vis_acl = visual_state_.pmod_acl.acl_port;
+                                    pmod_cards_.oled_port = (vis_oled <= 3u) ? static_cast<int>(vis_oled) : -1;
+                                    pmod_cards_.acl_port = (vis_acl <= 3u) ? static_cast<int>(vis_acl) : -1;
+                                    if (pmod_cards_.acl_port < 0) {
+                                        dragging_acl_card_ = false;
+                                    }
+                                    prune_stale_card_selection();
+                                    sync_demo_acl_from_state();
+                                    external_dirty_ = true;
+                                }
                             }
                             ++controls_.rejected;
                             status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
@@ -1038,8 +1008,14 @@ public:
                         changed = true;
                     }
                 }
+                if (!opts_.demo_mode && live() && pending_pmod_cards_sync_ &&
+                    controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                    if (send_pmod_cards_command(false)) {
+                        changed = true;
+                    }
+                }
                 if (!live()) {
-                    const bool had_visual = has_visual_state_ || oled_live_uploaded_;
+                    const bool had_visual = has_visual_state_ || oled_live_uploaded_ || has_live_pmod_oled_ || has_live_pmod_acl_;
                     visual_state_ = ipc::BoardVisualState{};
                     has_visual_state_ = false;
                     last_visual_epoch_ = 0u;
@@ -1051,6 +1027,7 @@ public:
                     v11_advance_without_visual_since_.reset();
                     visual_attach_wait_since_.reset();
                     clear_live_oled();
+                    clear_live_pmod_cards();
                     if (had_visual) {
                         changed = true;
                     }
@@ -1083,6 +1060,7 @@ public:
                                 visual_expired_ = true;
                                 v11_advance_without_visual_since_.reset();
                                 clear_live_oled();
+                                clear_live_pmod_cards();
                                 changed = true;
                             }
                         }
@@ -1093,12 +1071,13 @@ public:
                         const bool valid = (next_vis.flags & ipc::kVisualFlagValid) != 0u;
                         const bool fresh_epoch = (next_vis.epoch != last_visual_epoch_);
                         if (!valid) {
-                            if (has_visual_state_ || oled_live_uploaded_ || fresh_epoch) {
+                            if (has_visual_state_ || oled_live_uploaded_ || has_live_pmod_oled_ || has_live_pmod_acl_ || fresh_epoch) {
                                 visual_state_ = ipc::BoardVisualState{};
                                 has_visual_state_ = false;
                                 last_visual_epoch_ = next_vis.epoch;
                                 v11_advance_without_visual_since_.reset();
                                 clear_live_oled();
+                                clear_live_pmod_cards();
                                 changed = true;
                             }
                         } else if (fresh_epoch) {
@@ -1137,6 +1116,51 @@ public:
                             } else if (oled_live_uploaded_) {
                                 clear_live_oled();
                                 changed = true;
+                            }
+
+                            if ((next_vis.flags & ipc::kVisualFlagOled1Valid) != 0u) {
+                                const auto& ov1 = next_vis.oled[1];
+                                if (!has_live_pmod_oled_ ||
+                                    ov1.frame_seq != last_pmod_oled_frame_seq_ ||
+                                    ov1.display_on != live_pmod_oled_.display_on ||
+                                    ov1.inverted != live_pmod_oled_.inverted ||
+                                    ov1.entire_on != live_pmod_oled_.entire_on ||
+                                    ov1.contrast != live_pmod_oled_.contrast ||
+                                    ov1.gddram != live_pmod_oled_.gddram) {
+                                    live_pmod_oled_ = ov1;
+                                    last_pmod_oled_frame_seq_ = ov1.frame_seq;
+                                    has_live_pmod_oled_ = true;
+                                    renderer_.upload_pmod_oled_gddram(live_pmod_oled_.gddram.data());
+                                    pmod_oled_tex_dirty_ = false;
+                                    changed = true;
+                                }
+                            } else if (has_live_pmod_oled_) {
+                                live_pmod_oled_ = ipc::OledVisualFrame{};
+                                last_pmod_oled_frame_seq_ = 0u;
+                                has_live_pmod_oled_ = false;
+                                renderer_.upload_pmod_oled_gddram(nullptr);
+                                pmod_oled_tex_dirty_ = false;
+                                changed = true;
+                            }
+
+                            // Always mirror both card port assignments from valid IPC v12 visual packets
+                            // regardless of kVisualFlagPmodAclValid (e.g., OLED-only attach).
+                            live_pmod_acl_port_ = next_vis.pmod_acl.acl_port;
+                            live_pmod_oled_port_ = next_vis.pmod_acl.oled_port;
+                            if ((next_vis.flags & ipc::kVisualFlagPmodAclValid) != 0u) {
+                                live_pmod_acl_ = next_vis.pmod_acl;
+                                has_live_pmod_acl_ = true;
+                                // Never overwrite pmod_cards_.acl_pitch_deg/roll_deg while dragging_acl_card_ is active!
+                                changed = true;
+                            } else {
+                                const bool had_acl = has_live_pmod_acl_;
+                                live_pmod_acl_ = ipc::PmodAclVisualState{};
+                                live_pmod_acl_.acl_port = live_pmod_acl_port_;
+                                live_pmod_acl_.oled_port = live_pmod_oled_port_;
+                                has_live_pmod_acl_ = false;
+                                if (had_acl) {
+                                    changed = true;
+                                }
                             }
                         } else {
                             handle_stalled_visual();
@@ -1206,6 +1230,10 @@ public:
             rmb_tracking_ = false;
             rmb_dragged_ = false;
             rmb_press_hit_.reset();
+            if (dragging_acl_card_) {
+                dragging_acl_card_ = false;
+                send_pmod_cards_command(false);
+            }
             if (held_3d_button_.has_value()) {
                 press_button(*held_3d_button_, false, false);
                 held_3d_button_.reset();
@@ -1452,6 +1480,16 @@ public:
                 static_cast<float>(oled_.contrast) / 255.0f);
             oled_dirty_ = false;
         }
+        if (pmod_oled_tex_dirty_) {
+            if (opts_.demo_mode) {
+                renderer_.upload_pmod_oled_gddram(pmod_oled_demo_.gddram.data());
+            } else if (has_live_pmod_oled_) {
+                renderer_.upload_pmod_oled_gddram(live_pmod_oled_.gddram.data());
+            } else {
+                renderer_.upload_pmod_oled_gddram(nullptr);
+            }
+            pmod_oled_tex_dirty_ = false;
+        }
         renderer_.render(frame, fbo_w_, fbo_h_);
 
         // 1. Full-bleed 3D Viewport FIRST (always behind floating chrome)
@@ -1639,6 +1677,22 @@ public:
         return json_out.good();
     }
 
+    bool write_screenshot_png(
+        const std::filesystem::path& png_path,
+        uint32_t win_w,
+        uint32_t win_h,
+        std::string& err) const {
+        err.clear();
+        std::vector<uint8_t> rgba;
+        if (!GlRenderer::read_default_framebuffer_rgba(win_w, win_h, rgba) ||
+            rgba.size() != static_cast<std::size_t>(win_w) * win_h * 4u) {
+            err = "failed to read default framebuffer RGBA pixels";
+            return false;
+        }
+        // read_default_framebuffer_rgba already converts GL bottom-up rows to top-down scanlines.
+        return write_png_rgba(png_path, win_w, win_h, rgba.data(), err, false);
+    }
+
 private:
     static bool same_rect(const Rect& a, const Rect& b) noexcept {
         return std::abs(a.x - b.x) < 0.5f &&
@@ -1683,6 +1737,155 @@ private:
         last_oled_frame_seq_ = 0u;
     }
 
+    void clear_live_pmod_cards() noexcept {
+        live_pmod_acl_ = ipc::PmodAclVisualState{};
+        live_pmod_acl_port_ = ipc::kPmodPortDetached;
+        live_pmod_oled_port_ = ipc::kPmodPortDetached;
+        has_live_pmod_acl_ = false;
+        if (has_live_pmod_oled_) {
+            live_pmod_oled_ = ipc::OledVisualFrame{};
+            has_live_pmod_oled_ = false;
+            pmod_oled_tex_dirty_ = true;
+        }
+        last_pmod_oled_frame_seq_ = 0u;
+    }
+
+    bool has_pending_pmod_cards_command() const noexcept {
+        for (const auto& act : controls_.queue) {
+            if (act.message.op == ipc::kOpPmodAclSet) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void prune_stale_card_selection() noexcept {
+        const auto& sel = scene_.selected();
+        if (!sel.has_value() || sel->kind != PickHit::Kind::PmodCard) {
+            return;
+        }
+        if (sel->card_part_id == kPmodCardPartIdOled) {
+            if (pmod_cards_.oled_port < 0 || sel->card_port != static_cast<uint8_t>(pmod_cards_.oled_port)) {
+                scene_.set_selected(std::nullopt);
+            }
+        } else if (sel->card_part_id == kPmodCardPartIdAcl) {
+            if (pmod_cards_.acl_port < 0 || sel->card_port != static_cast<uint8_t>(pmod_cards_.acl_port)) {
+                scene_.set_selected(std::nullopt);
+            }
+        }
+    }
+
+    static constexpr const char* pmod_port_name(int port) noexcept {
+        switch (port) {
+        case 0: return "JA";
+        case 1: return "JB";
+        case 2: return "JC";
+        case 3: return "JD";
+        default: return "Detached";
+        }
+    }
+
+    void sync_demo_acl_from_state() noexcept {
+        pmod_acl_demo_.pitch_deg = std::clamp(pmod_cards_.acl_pitch_deg, -85.0f, 85.0f);
+        pmod_acl_demo_.roll_deg = std::clamp(pmod_cards_.acl_roll_deg, -85.0f, 85.0f);
+        pmod_acl_demo_.yaw_deg = std::clamp(pmod_cards_.acl_yaw_deg, -180.0f, 180.0f);
+        pmod_acl_demo_.free_fall = pmod_cards_.acl_free_fall;
+        pmod_acl_demo_.vibration_enabled = pmod_cards_.acl_vibration;
+        pmod_acl_demo_.vib_amp_g = std::clamp(pmod_cards_.acl_vib_amp_g, 0.0f, 16.0f);
+        pmod_acl_demo_.vib_freq_hz = std::clamp(pmod_cards_.acl_vib_freq_hz, 0.0f, 500.0f);
+        pmod_acl_demo_.manual_xyz = false;
+        acl_ = pmod_acl_demo_;
+    }
+
+    bool send_pmod_cards_command(bool trigger_shock = false) {
+        if (pmod_cards_.oled_port < -1 || pmod_cards_.oled_port > 3) {
+            pmod_cards_.oled_port = -1;
+        }
+        if (pmod_cards_.acl_port < -1 || pmod_cards_.acl_port > 3) {
+            pmod_cards_.acl_port = -1;
+        }
+        if (pmod_cards_.oled_port >= 0 && pmod_cards_.acl_port == pmod_cards_.oled_port) {
+            pmod_cards_.acl_port = -1;
+        }
+        if (pmod_cards_.acl_port < 0) {
+            dragging_acl_card_ = false;
+        }
+        prune_stale_card_selection();
+        pmod_cards_.acl_pitch_deg = std::isfinite(pmod_cards_.acl_pitch_deg)
+            ? std::clamp(pmod_cards_.acl_pitch_deg, -85.0f, 85.0f) : 0.0f;
+        pmod_cards_.acl_roll_deg = std::isfinite(pmod_cards_.acl_roll_deg)
+            ? std::clamp(pmod_cards_.acl_roll_deg, -85.0f, 85.0f) : 0.0f;
+        pmod_cards_.acl_yaw_deg = std::isfinite(pmod_cards_.acl_yaw_deg)
+            ? std::clamp(pmod_cards_.acl_yaw_deg, -180.0f, 180.0f) : 0.0f;
+        pmod_cards_.acl_vib_amp_g = std::isfinite(pmod_cards_.acl_vib_amp_g)
+            ? std::clamp(pmod_cards_.acl_vib_amp_g, 0.0f, 16.0f) : 0.25f;
+        pmod_cards_.acl_vib_freq_hz = std::isfinite(pmod_cards_.acl_vib_freq_hz)
+            ? std::clamp(pmod_cards_.acl_vib_freq_hz, 0.0f, 500.0f) : 12.0f;
+
+        sync_demo_acl_from_state();
+        if (trigger_shock) {
+            pmod_acl_demo_.trigger_shock(4u);
+            acl_.trigger_shock(4u);
+        }
+        external_dirty_ = true;
+
+        if (opts_.demo_mode) {
+            if (pmod_cards_.oled_port >= 0) {
+                pmod_oled_tex_dirty_ = true;
+            }
+            pending_pmod_cards_sync_ = false;
+            return true;
+        }
+
+        if (!live()) {
+            pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
+            return false;
+        }
+
+        ipc::PmodAclCommand cmd{};
+        cmd.version = ipc::kPmodAclCmdVersion;
+        cmd.flags = 0u;
+        if (pmod_cards_.acl_free_fall) {
+            cmd.flags |= ipc::kPmodAclCmdFreeFall;
+        }
+        if (pmod_cards_.acl_vibration) {
+            cmd.flags |= ipc::kPmodAclCmdVibration;
+        }
+        if (trigger_shock) {
+            cmd.flags |= ipc::kPmodAclCmdShock;
+            cmd.shock_mg = 4000;
+            cmd.shock_dur_ms = 40u;
+        }
+        cmd.acl_port = (pmod_cards_.acl_port >= 0 && pmod_cards_.acl_port <= 3)
+            ? static_cast<uint8_t>(pmod_cards_.acl_port)
+            : ipc::kPmodPortDetached;
+        cmd.oled_port = (pmod_cards_.oled_port >= 0 && pmod_cards_.oled_port <= 3)
+            ? static_cast<uint8_t>(pmod_cards_.oled_port)
+            : ipc::kPmodPortDetached;
+        cmd.pitch_mdeg = std::clamp(
+            static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_pitch_deg) * 1000.0)),
+            -90000, 90000);
+        cmd.roll_mdeg = std::clamp(
+            static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_roll_deg) * 1000.0)),
+            -90000, 90000);
+        cmd.yaw_mdeg = std::clamp(
+            static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_yaw_deg) * 1000.0)),
+            -180000, 180000);
+        cmd.vib_amp_mg = std::clamp(
+            static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_vib_amp_g) * 1000.0)),
+            0, 16000);
+        cmd.vib_freq_mhz = std::clamp(
+            static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_vib_freq_hz) * 1000.0)),
+            0, 500000);
+
+        if (controls_.command(ipc::pack_pmod_acl_set(cmd))) {
+            pending_pmod_cards_sync_ = false;
+            return true;
+        }
+        pending_pmod_cards_sync_ = true;
+        return false;
+    }
+
     void reset_session_state() noexcept {
         controls_.reset();
         has_snapshot_ = false;
@@ -1698,6 +1901,9 @@ private:
         v11_advance_without_visual_since_.reset();
         visual_attach_wait_since_.reset();
         clear_live_oled();
+        clear_live_pmod_cards();
+        dragging_acl_card_ = false;
+        pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
         analyzer_status_ = AnalyzerStatus{};
         analyzer_status_fence_.reset();
         analyzer_events_.clear();
@@ -2286,6 +2492,25 @@ private:
         in.show_pin_overlays = show_pin_overlays_;
         in.probed_pmod_mask = compute_probed_pmod_mask();
         in.cross_highlight_net = hovered_analyzer_net_;
+        in.pmod_cards.oled_port = pmod_cards_.oled_port;
+        in.pmod_cards.acl_port = pmod_cards_.acl_port;
+        in.pmod_cards.acl_pitch_deg = pmod_cards_.acl_pitch_deg;
+        in.pmod_cards.acl_roll_deg = pmod_cards_.acl_roll_deg;
+        if (opts_.demo_mode) {
+            in.pmod_cards.oled_valid = (pmod_cards_.oled_port >= 0);
+            in.pmod_cards.oled_display_on = pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on;
+            in.pmod_cards.oled_inverted = pmod_oled_demo_.inverted;
+            in.pmod_cards.oled_entire_on = pmod_oled_demo_.entire_on;
+            in.pmod_cards.oled_contrast = pmod_oled_demo_.contrast;
+            in.pmod_cards.oled_frame_seq = static_cast<uint32_t>(pmod_oled_demo_.frame_seq);
+        } else if (has_live_pmod_oled_) {
+            in.pmod_cards.oled_valid = true;
+            in.pmod_cards.oled_display_on = (live_pmod_oled_.display_on != 0u);
+            in.pmod_cards.oled_inverted = (live_pmod_oled_.inverted != 0u);
+            in.pmod_cards.oled_entire_on = (live_pmod_oled_.entire_on != 0u);
+            in.pmod_cards.oled_contrast = live_pmod_oled_.contrast;
+            in.pmod_cards.oled_frame_seq = live_pmod_oled_.frame_seq;
+        }
         if (opts_.demo_mode) {
             in.switches_val = demo_switches_;
             in.buttons_val = demo_buttons_;
@@ -3037,7 +3262,16 @@ private:
             pressed_hit_ = current_hover;
             left_dragging_ = false;
             pressed_interactive_part_ = false;
-            if (current_hover && current_hover->kind == PickHit::Kind::Part) {
+            if (current_hover && current_hover->kind == PickHit::Kind::PmodCard) {
+                if (current_hover->card_part_id == kPmodCardPartIdAcl) {
+                    dragging_acl_card_ = true;
+                    pressed_interactive_part_ = true;
+                    scene_.set_selected(current_hover);
+                } else if (current_hover->card_part_id == kPmodCardPartIdOled) {
+                    pressed_interactive_part_ = true;
+                    scene_.set_selected(current_hover);
+                }
+            } else if (current_hover && current_hover->kind == PickHit::Kind::Part) {
                 if (const PartSpec* part = find_part_by_id(current_hover->id)) {
                     if (part->kind == PartKind::TactButton && part->bit_index >= 0) {
                         pressed_interactive_part_ = true;
@@ -3050,7 +3284,23 @@ private:
             }
         }
 
-        if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f) && !pressed_interactive_part_) {
+        if (dragging_acl_card_ && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+            const ImVec2 d = io.MouseDelta;
+            if (std::abs(d.x) > 1e-4f || std::abs(d.y) > 1e-4f) {
+                left_dragging_ = true;
+                apply_acl_drag_delta(d.x, d.y, pmod_cards_.acl_pitch_deg, pmod_cards_.acl_roll_deg);
+                sync_demo_acl_from_state();
+                external_dirty_ = true;
+                if (!opts_.demo_mode) {
+                    const uint64_t now_ns = monotonic_ns();
+                    if ((now_ns - last_acl_drag_send_ns_) >= 50'000'000ULL) {
+                        send_pmod_cards_command(false);
+                        last_acl_drag_send_ns_ = now_ns;
+                    }
+                }
+            }
+        } else if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f) && !pressed_interactive_part_) {
             left_dragging_ = true;
             const ImVec2 d = io.MouseDelta;
             if (io.KeyShift) {
@@ -3062,7 +3312,18 @@ private:
             }
         }
 
+        if (dragging_acl_card_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            dragging_acl_card_ = false;
+            send_pmod_cards_command(false);
+            last_acl_drag_send_ns_ = monotonic_ns();
+        }
+
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+            if (dragging_acl_card_) {
+                dragging_acl_card_ = false;
+                send_pmod_cards_command(false);
+                last_acl_drag_send_ns_ = monotonic_ns();
+            }
             if (held_3d_button_.has_value()) {
                 press_button(*held_3d_button_, false, false);
                 held_3d_button_.reset();
@@ -3273,28 +3534,21 @@ private:
         char stamp[32];
         std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local_tm);
 
-        const std::string base_name = std::string("vzlab-bench3d-") + stamp;
-        std::filesystem::path ppm_path;
-        std::filesystem::path png_path;
-        if (!create_unique_screenshot_ppm(*dir, base_name, w, h, rgba, ppm_path, png_path)) {
-            show_toast("Failed to save screenshot PPM", true);
+        const std::string base_name = std::string("zedboard_") + stamp;
+        const auto png_path = pick_unique_screenshot_png_path(*dir, base_name);
+        if (!png_path.has_value()) {
+            show_toast("Failed to allocate unique screenshot PNG path", true);
             return;
         }
 
-        // Report the saved PPM immediately; run optional PNG conversion off the UI thread with a deadline.
-        show_toast("Saved " + ppm_path.filename().string());
-        if (!png_export_future_.valid()) {
-            png_export_future_ = std::async(
-                std::launch::async,
-                [ppm_path, png_path, cancel = &export_cancel_]() -> std::optional<std::string> {
-                    if (try_convert_ppm_to_png_bounded(ppm_path, png_path, *cancel, 5000)) {
-                        std::error_code rm_ec;
-                        std::filesystem::remove(ppm_path, rm_ec);
-                        return std::string("Saved ") + png_path.filename().string();
-                    }
-                    return std::nullopt;
-                });
+        std::string err;
+        // read_rgba_pixels already converts OpenGL bottom-up rows to top-down scanlines.
+        if (!write_png_rgba(*png_path, w, h, rgba.data(), err, false)) {
+            show_toast("Failed to save screenshot PNG: " + err, true);
+            return;
         }
+        (void)::chmod(png_path->c_str(), 0600);
+        show_toast("Saved " + png_path->filename().string());
     }
 
     struct CalloutDetails {
@@ -3310,6 +3564,67 @@ private:
     };
 
     std::optional<CalloutDetails> describe_hover_callout(const PickHit& hit) const {
+        if (hit.kind == PickHit::Kind::PmodCard) {
+            const char* pname = pmod_port_name(hit.card_port);
+            CalloutDetails d{};
+            if (hit.card_part_id == kPmodCardPartIdOled) {
+                const bool on = opts_.demo_mode
+                    ? (pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on)
+                    : (has_live_pmod_oled_ && live_pmod_oled_.display_on != 0u);
+                const unsigned contrast = opts_.demo_mode
+                    ? static_cast<unsigned>(pmod_oled_demo_.contrast)
+                    : (has_live_pmod_oled_ ? static_cast<unsigned>(live_pmod_oled_.contrast) : 0u);
+                d.badge = std::string("Pmod OLED \xC2\xB7 Port ") + pname;
+                d.title = "128x32 SSD1306 Snap-On Display";
+                d.status_line = std::string(on ? "ON" : "OFF") + " \xC2\xB7 Contrast " + std::to_string(contrast);
+                d.hint = "Click to select Pmod OLED";
+                if (const auto tf = pmod_oled_card_transform(hit.card_port)) {
+                    d.world_anchor = tf->obb.center + Vec3{0.0f, 3.0f, 0.0f};
+                } else {
+                    d.world_anchor = hit.hit_mm;
+                }
+                return d;
+            }
+            if (hit.card_part_id == kPmodCardPartIdAcl) {
+                float gx = 0.0f;
+                float gy = 0.0f;
+                float gz = 1.0f;
+                if (!opts_.demo_mode && has_live_pmod_acl_) {
+                    gx = static_cast<float>(live_pmod_acl_.raw_x) / 256.0f;
+                    gy = static_cast<float>(live_pmod_acl_.raw_y) / 256.0f;
+                    gz = static_cast<float>(live_pmod_acl_.raw_z) / 256.0f;
+                } else {
+                    const bench::Vec3 g = pmod_acl_demo_.gravity_vector();
+                    gx = g.x;
+                    gy = g.y;
+                    gz = g.z;
+                }
+                char tbuf[64];
+                std::snprintf(
+                    tbuf, sizeof(tbuf),
+                    "Pitch %+.1f\xC2\xB0 \xC2\xB7 Roll %+.1f\xC2\xB0",
+                    static_cast<double>(pmod_cards_.acl_pitch_deg),
+                    static_cast<double>(pmod_cards_.acl_roll_deg));
+                char sbuf[72];
+                std::snprintf(
+                    sbuf, sizeof(sbuf),
+                    "X %+.2fg  Y %+.2fg  Z %+.2fg",
+                    static_cast<double>(gx),
+                    static_cast<double>(gy),
+                    static_cast<double>(gz));
+                d.badge = std::string("Pmod ACL (ADXL345) \xC2\xB7 Port ") + pname;
+                d.title = tbuf;
+                d.status_line = sbuf;
+                d.hint = "Drag LMB to tilt";
+                if (const auto tf = pmod_acl_card_transform(hit.card_port, pmod_cards_.acl_pitch_deg, pmod_cards_.acl_roll_deg)) {
+                    d.world_anchor = tf->obb.center + Vec3{0.0f, 3.0f, 0.0f};
+                } else {
+                    d.world_anchor = hit.hit_mm;
+                }
+                return d;
+            }
+            return std::nullopt;
+        }
         if (hit.kind == PickHit::Kind::PmodPin) {
             const auto pins = pmod_pin_specs();
             for (const auto& pin : pins) {
@@ -3952,6 +4267,23 @@ private:
     std::string format_pick_badge(const std::optional<PickHit>& hit) const {
         if (!hit) {
             return {};
+        }
+        if (hit->kind == PickHit::Kind::PmodCard) {
+            const char* pname = pmod_port_name(hit->card_port);
+            if (hit->card_part_id == kPmodCardPartIdOled) {
+                return std::string("Pmod OLED \xC2\xB7 Port ") + pname;
+            }
+            if (hit->card_part_id == kPmodCardPartIdAcl) {
+                char buf[96];
+                std::snprintf(
+                    buf, sizeof(buf),
+                    "Pmod ACL \xC2\xB7 Port %s \xC2\xB7 P %+.1f\xC2\xB0 R %+.1f\xC2\xB0",
+                    pname,
+                    static_cast<double>(pmod_cards_.acl_pitch_deg),
+                    static_cast<double>(pmod_cards_.acl_roll_deg));
+                return buf;
+            }
+            return std::string("Pmod Card \xC2\xB7 Port ") + pname;
         }
         if (hit->kind == PickHit::Kind::PmodPin) {
             const auto pins = pmod_pin_specs();
@@ -5339,6 +5671,41 @@ private:
             ImGui::TextWrapped("Click any component or Pmod pin on the 3D board to inspect.");
             ImGui::PopStyleColor();
             ImGui::PopFont();
+        } else if (sel->kind == PickHit::Kind::PmodCard) {
+            const char* pname = pmod_port_name(sel->card_port);
+            if (sel->card_part_id == kPmodCardPartIdOled) {
+                ui::pin_badge(ui_ctx_, pname);
+                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+                ImGui::TextUnformatted("Pmod OLED (SSD1306)");
+                ImGui::PopFont();
+                const bool on = opts_.demo_mode
+                    ? (pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on)
+                    : (has_live_pmod_oled_ && live_pmod_oled_.display_on != 0u);
+                const unsigned contrast = opts_.demo_mode
+                    ? static_cast<unsigned>(pmod_oled_demo_.contrast)
+                    : (has_live_pmod_oled_ ? static_cast<unsigned>(live_pmod_oled_.contrast) : 0u);
+                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+                ImGui::TextColored(
+                    ui::to_imvec4(t.text_secondary),
+                    "128x32 SPI \xC2\xB7 %s \xC2\xB7 Contrast %u",
+                    on ? "ON" : "OFF",
+                    contrast);
+                ImGui::PopFont();
+            } else if (sel->card_part_id == kPmodCardPartIdAcl) {
+                ui::pin_badge(ui_ctx_, pname);
+                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+                ImGui::TextUnformatted("Pmod ACL (ADXL345)");
+                ImGui::PopFont();
+                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+                ImGui::TextColored(
+                    ui::to_imvec4(t.text_secondary),
+                    "Pitch %+.1f\xC2\xB0 \xC2\xB7 Roll %+.1f\xC2\xB0 \xC2\xB7 Drag LMB to tilt",
+                    static_cast<double>(pmod_cards_.acl_pitch_deg),
+                    static_cast<double>(pmod_cards_.acl_roll_deg));
+                ImGui::PopFont();
+            }
         } else if (sel->kind == PickHit::Kind::PmodPin) {
             const auto pins = pmod_pin_specs();
             for (const auto& pin : pins) {
@@ -5842,6 +6209,260 @@ private:
         }
 
         ui::end_studio_card(ui_ctx_);
+
+        // ---- 5. 3D PMOD CARDS (SNAP-ON) Collapsible Studio Section ----
+        {
+            ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(8.0f)));
+            const ImVec2 hdr_p = ImGui::GetCursorScreenPos();
+            const float hdr_w = std::max(ui_ctx_.px(100.0f), ImGui::GetContentRegionAvail().x);
+            const float hdr_h = ui_ctx_.px(22.0f);
+            if (ImGui::InvisibleButton("##TogglePmodCardsSec", ImVec2(hdr_w, hdr_h), ImGuiButtonFlags_EnableNav)) {
+                pmod_cards_section_open_ = !pmod_cards_section_open_;
+                external_dirty_ = true;
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
+            ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
+            const float chev_r = ui_ctx_.px(3.2f);
+            const ImVec2 chev_c(std::round(hdr_p.x + ui_ctx_.px(5.0f)), std::round(hdr_p.y + hdr_h * 0.5f));
+            const ImU32 chev_col = ui::to_imu32(t.text_secondary);
+            if (pmod_cards_section_open_) {
+                const ImVec2 pts[3]{
+                    {chev_c.x - chev_r, chev_c.y - chev_r * 0.45f},
+                    {chev_c.x, chev_c.y + chev_r * 0.55f},
+                    {chev_c.x + chev_r, chev_c.y - chev_r * 0.45f},
+                };
+                dl->AddPolyline(pts, 3, chev_col, ImDrawFlags_None, ui_ctx_.px(1.5f));
+            } else {
+                const ImVec2 pts[3]{
+                    {chev_c.x - chev_r * 0.45f, chev_c.y - chev_r},
+                    {chev_c.x + chev_r * 0.55f, chev_c.y},
+                    {chev_c.x - chev_r * 0.45f, chev_c.y + chev_r},
+                };
+                dl->AddPolyline(pts, 3, chev_col, ImDrawFlags_None, ui_ctx_.px(1.5f));
+            }
+            const char* sec_title = "3D PMOD CARDS (SNAP-ON)";
+            const ImVec2 tsz = ImGui::CalcTextSize(sec_title);
+            dl->AddText(
+                ImVec2(std::round(hdr_p.x + ui_ctx_.px(14.0f)), std::round(hdr_p.y + (hdr_h - tsz.y) * 0.5f)),
+                ui::to_imu32(t.text_secondary),
+                sec_title);
+            const int attached_cnt = (pmod_cards_.oled_port >= 0 ? 1 : 0) + (pmod_cards_.acl_port >= 0 ? 1 : 0);
+            char cnt_buf[20];
+            std::snprintf(cnt_buf, sizeof(cnt_buf), "%d attached", attached_cnt);
+            const ImVec2 csz = ImGui::CalcTextSize(cnt_buf);
+            dl->AddText(
+                ImVec2(std::round(hdr_p.x + hdr_w - csz.x), std::round(hdr_p.y + (hdr_h - csz.y) * 0.5f)),
+                ui::to_imu32(attached_cnt > 0 ? t.accent_live : t.text_muted),
+                cnt_buf);
+            ImGui::PopFont();
+        }
+        if (pmod_cards_section_open_) {
+            ui::begin_studio_card(ui_ctx_, "##CardPmodCards3d", 10.0f);
+            const float cw = std::max(ui_ctx_.px(120.0f), ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f);
+            static constexpr const char* kPortItems[] = {"Detached", "JA", "JB", "JC", "JD"};
+
+            // --- Pmod OLED Card Controls ---
+            {
+                const bool oled_attached = (pmod_cards_.oled_port >= 0 && pmod_cards_.oled_port <= 3);
+                const bool oled_on = opts_.demo_mode
+                    ? (oled_attached && pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on)
+                    : (has_live_pmod_oled_ && live_pmod_oled_.display_on != 0u);
+                const unsigned contrast = opts_.demo_mode
+                    ? static_cast<unsigned>(pmod_oled_demo_.contrast)
+                    : (has_live_pmod_oled_ ? static_cast<unsigned>(live_pmod_oled_.contrast) : 0u);
+
+                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+                ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod OLED");
+                ImGui::PopFont();
+                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+                char oled_badge[36];
+                if (!oled_attached) {
+                    std::snprintf(oled_badge, sizeof(oled_badge), "DETACHED");
+                } else {
+                    std::snprintf(oled_badge, sizeof(oled_badge), "%s \xC2\xB7 C:%u", oled_on ? "ON" : "OFF", contrast);
+                }
+                ui::status_chip(
+                    ui_ctx_,
+                    oled_badge,
+                    !oled_attached ? t.text_muted : (oled_on ? t.accent_live : t.accent_primary));
+
+                int oled_idx = oled_attached ? (pmod_cards_.oled_port + 1) : 0;
+                if (ui::studio_combo(
+                        ui_ctx_, "##Card3dOledPort", oled_idx, kPortItems, IM_ARRAYSIZE(kPortItems),
+                        cw, "Snap-on 3D Pmod OLED header port", false, 28.0f)) {
+                    const int desired_port = oled_idx - 1;
+                    if (desired_port >= 0 && desired_port == pmod_cards_.acl_port) {
+                        show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod ACL", true);
+                    } else if (desired_port != pmod_cards_.oled_port) {
+                        pmod_cards_.oled_port = desired_port;
+                        send_pmod_cards_command(false);
+                    }
+                }
+                if (opts_.demo_mode && oled_attached) {
+                    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
+                    const bool demo_on = pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on;
+                    if (ui::pill_button(ui_ctx_, "##CardOledDemoPat", "Demo Pattern", demo_on && !pmod_oled_demo_.inverted, std::nullopt, false, false, "Toggle 3D Pmod OLED demo pattern", 26.0f)) {
+                        if (demo_on) {
+                            pmod_oled_demo_.display_on = false;
+                        } else {
+                            pmod_oled_demo_.load_demo_pattern();
+                        }
+                        pmod_oled_tex_dirty_ = true;
+                        external_dirty_ = true;
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                    if (ui::pill_button(ui_ctx_, "##CardOledDemoInv", "Invert", pmod_oled_demo_.inverted, std::nullopt, false, false, "Invert 3D Pmod OLED pixels", 26.0f)) {
+                        pmod_oled_demo_.inverted = !pmod_oled_demo_.inverted;
+                        external_dirty_ = true;
+                    }
+                }
+            }
+
+            ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+            {
+                const ImVec2 sp = ImGui::GetCursorScreenPos();
+                dl->AddLine(sp, ImVec2(sp.x + cw, sp.y), ui::to_imu32(t.border, 0.75f), 1.0f);
+            }
+            ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+
+            // --- Pmod ACL (ADXL345) Card Controls ---
+            {
+                const bool acl_attached = (pmod_cards_.acl_port >= 0 && pmod_cards_.acl_port <= 3);
+                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+                ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod ACL (ADXL345)");
+                ImGui::PopFont();
+
+                int acl_idx = acl_attached ? (pmod_cards_.acl_port + 1) : 0;
+                if (ui::studio_combo(
+                        ui_ctx_, "##Card3dAclPort", acl_idx, kPortItems, IM_ARRAYSIZE(kPortItems),
+                        cw, "Snap-on 3D Pmod ACL header port", false, 28.0f)) {
+                    const int desired_port = acl_idx - 1;
+                    if (desired_port >= 0 && desired_port == pmod_cards_.oled_port) {
+                        show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod OLED", true);
+                    } else if (desired_port != pmod_cards_.acl_port) {
+                        pmod_cards_.acl_port = desired_port;
+                        send_pmod_cards_command(false);
+                    }
+                }
+
+                if (acl_attached) {
+                    bool acl_changed = false;
+                    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::SliderFloat("##CardAclPitch", &pmod_cards_.acl_pitch_deg, -85.0f, 85.0f, "Pitch %+.1f deg")) {
+                        acl_changed = true;
+                    }
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::SliderFloat("##CardAclRoll", &pmod_cards_.acl_roll_deg, -85.0f, 85.0f, "Roll %+.1f deg")) {
+                        acl_changed = true;
+                    }
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::SliderFloat("##CardAclYaw", &pmod_cards_.acl_yaw_deg, -180.0f, 180.0f, "Yaw %+.1f deg")) {
+                        acl_changed = true;
+                    }
+                    ImGui::PopFont();
+
+                    if (ui::pill_button(ui_ctx_, "##CardAclFlat", "Reset Flat", false, std::nullopt, false, false, "Reset ACL card pitch/roll/yaw to 0 deg", 26.0f)) {
+                        pmod_cards_.acl_pitch_deg = 0.0f;
+                        pmod_cards_.acl_roll_deg = 0.0f;
+                        pmod_cards_.acl_yaw_deg = 0.0f;
+                        pmod_cards_.acl_free_fall = false;
+                        pmod_cards_.acl_vibration = false;
+                        acl_changed = true;
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                    if (ui::pill_button(ui_ctx_, "##CardAclShock", "Shock Impulse", false, std::nullopt, false, false, "Inject +4g 40 ms shock impulse into ADXL345", 26.0f)) {
+                        send_pmod_cards_command(true);
+                    }
+
+                    if (ui::studio_toggle(ui_ctx_, "##CardAclFF", "Free-Fall", pmod_cards_.acl_free_fall, "Simulate 0 g free-fall", false)) {
+                        acl_changed = true;
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(10.0f));
+                    if (ui::studio_toggle(ui_ctx_, "##CardAclVib", "Vibration", pmod_cards_.acl_vibration, "Inject sinusoidal vibration", true)) {
+                        acl_changed = true;
+                    }
+                    if (pmod_cards_.acl_vibration) {
+                        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+                        ImGui::SetNextItemWidth(cw);
+                        if (ImGui::SliderFloat("##CardAclVibAmp", &pmod_cards_.acl_vib_amp_g, 0.0f, 4.0f, "Vib Amp %.2f g")) {
+                            acl_changed = true;
+                        }
+                        ImGui::SetNextItemWidth(cw);
+                        if (ImGui::SliderFloat("##CardAclVibFreq", &pmod_cards_.acl_vib_freq_hz, 1.0f, 100.0f, "Vib Freq %.1f Hz")) {
+                            acl_changed = true;
+                        }
+                        ImGui::PopFont();
+                    }
+
+                    if (acl_changed) {
+                        send_pmod_cards_command(false);
+                    }
+
+                    // Live ADXL345 X / Y / Z (g + LSB + INT1/INT2 + samples) telemetry readout
+                    int16_t rx = 0;
+                    int16_t ry = 0;
+                    int16_t rz = 256;
+                    float gx = 0.0f;
+                    float gy = 0.0f;
+                    float gz = 1.0f;
+                    bool int1 = false;
+                    bool int2 = false;
+                    uint32_t samples = 0u;
+                    const bool live_acl = (!opts_.demo_mode && has_live_pmod_acl_);
+                    if (live_acl) {
+                        rx = live_pmod_acl_.raw_x;
+                        ry = live_pmod_acl_.raw_y;
+                        rz = live_pmod_acl_.raw_z;
+                        gx = static_cast<float>(rx) / 256.0f;
+                        gy = static_cast<float>(ry) / 256.0f;
+                        gz = static_cast<float>(rz) / 256.0f;
+                        int1 = (live_pmod_acl_.flags & ipc::kPmodAclVisualInt1) != 0u;
+                        int2 = (live_pmod_acl_.flags & ipc::kPmodAclVisualInt2) != 0u;
+                        samples = live_pmod_acl_.sample_count;
+                    } else {
+                        const bench::Vec3 g = pmod_acl_demo_.gravity_vector();
+                        const auto lsb = pmod_acl_demo_.quantized_full_res_lsb();
+                        gx = g.x;
+                        gy = g.y;
+                        gz = g.z;
+                        rx = lsb[0];
+                        ry = lsb[1];
+                        rz = lsb[2];
+                    }
+
+                    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+                    const ImVec2 tb0 = ImGui::GetCursorScreenPos();
+                    const float tb_h = ui_ctx_.px(72.0f);
+                    const ImVec2 tb1(tb0.x + cw, tb0.y + tb_h);
+                    dl->AddRectFilled(tb0, tb1, ui::to_imu32(t.is_dark ? t.surface1 : t.surface3), ui_ctx_.px(6.0f));
+                    dl->AddRect(tb0, tb1, ui::to_imu32(t.border), ui_ctx_.px(6.0f), ImDrawFlags_None, 1.0f);
+
+                    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
+                    char lbuf[64];
+                    const float lx = std::round(tb0.x + ui_ctx_.px(8.0f));
+                    const float ly = std::round(tb0.y + ui_ctx_.px(6.0f));
+                    const float lstep = ui_ctx_.px(16.0f);
+                    std::snprintf(lbuf, sizeof(lbuf), "X %+.2fg (%+4d)   Y %+.2fg (%+4d)",
+                                  static_cast<double>(gx), static_cast<int>(rx),
+                                  static_cast<double>(gy), static_cast<int>(ry));
+                    dl->AddText(ImVec2(lx, ly), ui::to_imu32(t.text_primary), lbuf);
+                    std::snprintf(lbuf, sizeof(lbuf), "Z %+.2fg (%+4d)",
+                                  static_cast<double>(gz), static_cast<int>(rz));
+                    dl->AddText(ImVec2(lx, ly + lstep), ui::to_imu32(t.accent_live), lbuf);
+                    std::snprintf(lbuf, sizeof(lbuf), "INT1:%d  INT2:%d  Samples:%u%s",
+                                  int1 ? 1 : 0, int2 ? 1 : 0, samples, live_acl ? "" : " (Demo)");
+                    dl->AddText(ImVec2(lx, ly + lstep * 2.0f), ui::to_imu32(t.text_secondary), lbuf);
+                    dl->AddText(ImVec2(lx, ly + lstep * 3.0f), ui::to_imu32(t.text_muted), "Tip: Drag LMB on 3D ACL card to tilt");
+                    ImGui::PopFont();
+                    ImGui::Dummy(ImVec2(cw, tb_h));
+                }
+            }
+            ui::end_studio_card(ui_ctx_);
+        }
     }
 
     void draw_tab_pmod() {
@@ -5953,11 +6574,13 @@ private:
         if (ImGui::IsItemHovered()) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
+        bool pmod_tab_acl_changed = false;
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             const ImVec2 d = ImGui::GetIO().MouseDelta;
             acl_.manual_xyz = false;
-            acl_.roll_deg = std::clamp(acl_.roll_deg + d.x * 0.6f, -180.0f, 180.0f);
-            acl_.pitch_deg = std::clamp(acl_.pitch_deg - d.y * 0.6f, -90.0f, 90.0f);
+            acl_.roll_deg = std::clamp(acl_.roll_deg + d.x * 0.6f, -85.0f, 85.0f);
+            acl_.pitch_deg = std::clamp(acl_.pitch_deg - d.y * 0.6f, -85.0f, 85.0f);
+            pmod_tab_acl_changed = true;
         }
         const ImVec2 center(sc.x + sbox * 0.5f, sc.y + sbox * 0.5f);
         dl->AddCircleFilled(center, rad + ui_ctx_.px(2.0f), ui::to_imu32(t.surface1), 40);
@@ -5998,20 +6621,39 @@ private:
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
         ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Drag sphere to tilt ADXL345");
         ImGui::SetNextItemWidth(acl_w);
-        ImGui::SliderFloat("##AclPitch", &acl_.pitch_deg, -90.0f, 90.0f, "Pitch %.1f deg");
+        if (ImGui::SliderFloat("##AclPitch", &acl_.pitch_deg, -85.0f, 85.0f, "Pitch %.1f deg")) {
+            pmod_tab_acl_changed = true;
+        }
         ImGui::SetNextItemWidth(acl_w);
-        ImGui::SliderFloat("##AclRoll", &acl_.roll_deg, -180.0f, 180.0f, "Roll %.1f deg");
+        if (ImGui::SliderFloat("##AclRoll", &acl_.roll_deg, -85.0f, 85.0f, "Roll %.1f deg")) {
+            pmod_tab_acl_changed = true;
+        }
         ImGui::PopFont();
 
-        ui::studio_toggle(ui_ctx_, "##AclFF", "Free-Fall", acl_.free_fall, "Simulate 0 g free-fall condition", false);
+        if (ui::studio_toggle(ui_ctx_, "##AclFF", "Free-Fall", acl_.free_fall, "Simulate 0 g free-fall condition", false)) {
+            pmod_tab_acl_changed = true;
+        }
         ImGui::SameLine(0.0f, ui_ctx_.px(12.0f));
-        ui::studio_toggle(ui_ctx_, "##AclVib", "Vibration", acl_.vibration_enabled, "Inject sinusoidal vibration noise", true);
+        if (ui::studio_toggle(ui_ctx_, "##AclVib", "Vibration", acl_.vibration_enabled, "Inject sinusoidal vibration noise", true)) {
+            pmod_tab_acl_changed = true;
+        }
+        bool pmod_tab_shock = false;
         if (ui::pill_button(ui_ctx_, "##AclShock", "Shock", false, std::nullopt, false, false, "Inject 4 g shock impulse", 30.0f)) {
             acl_.trigger_shock(4u);
+            pmod_tab_shock = true;
         }
         ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
         if (ui::pill_button(ui_ctx_, "##AclReset", "Level", false, std::nullopt, false, false, "Reset accelerometer to flat 1 g Z", 30.0f)) {
             acl_.reset_level();
+            pmod_tab_acl_changed = true;
+        }
+        if (pmod_tab_acl_changed || pmod_tab_shock) {
+            pmod_cards_.acl_pitch_deg = std::clamp(acl_.pitch_deg, -85.0f, 85.0f);
+            pmod_cards_.acl_roll_deg = std::clamp(acl_.roll_deg, -85.0f, 85.0f);
+            pmod_cards_.acl_yaw_deg = std::clamp(acl_.yaw_deg, -180.0f, 180.0f);
+            pmod_cards_.acl_free_fall = acl_.free_fall;
+            pmod_cards_.acl_vibration = acl_.vibration_enabled;
+            send_pmod_cards_command(pmod_tab_shock);
         }
         ui::end_studio_card(ui_ctx_);
 
@@ -6149,8 +6791,10 @@ private:
         ImGui::InputText("##WsPath", workspace_path_buf_, sizeof(workspace_path_buf_));
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
-        if (ui::pill_button(ui_ctx_, "##WsSave", "Save Preset", false, std::nullopt, false, false, "Save switches, triggers & view range to JSON", 30.0f)) {
-            bench::WorkspaceConfig cfg = workspace_cfg_;
+        if (ui::pill_button(ui_ctx_, "##WsSave", "Save Preset", false, std::nullopt, false, false, "Save switches, triggers, camera, layout, probes & 3D Pmod cards to JSON", 30.0f)) {
+            Workspace3dConfig ws3d{};
+            bench::WorkspaceConfig& cfg = ws3d.base;
+            cfg = workspace_cfg_;
             cfg.schema_version = 1u;
             cfg.profile = opts_.demo_mode ? "demo" : (snapshot_.mode == 0u ? "pl" : "arm");
             cfg.switches = opts_.demo_mode ? demo_switches_ : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[16].bits) : 0u);
@@ -6189,18 +6833,79 @@ private:
                 cfg.analyzer_freerun = demo_freerun_;
                 cfg.analyzer_armed = demo_armed_;
             }
+
+            ws3d.has_3d_state = true;
+            const OrbitCamera& cam = scene_.camera();
+            ws3d.camera = Camera3dState{
+                cam.target.x,
+                cam.target.y,
+                cam.target.z,
+                cam.yaw_deg,
+                cam.pitch_deg,
+                cam.distance_mm,
+                cam.fov_deg,
+                cam.ortho_mode,
+                active_preset_,
+            };
+            ws3d.layout = Layout3dState{
+                layout_.bottom_open,
+                layout_.right_open,
+                layout_.full_bleed,
+                layout_.bottom_px,
+                layout_.right_px,
+                static_cast<int>(active_theme_),
+                static_cast<int>(active_rig_),
+                show_pin_overlays_,
+                false,
+            };
+            ws3d.probed_pmod_nets = probed_pmod_nets_;
+            ws3d.pmod_cards = pmod_cards_;
+
             std::string err;
-            if (bench::save_workspace_file(workspace_path_buf_, cfg, err)) {
+            if (save_workspace3d_file(workspace_path_buf_, ws3d, err)) {
                 workspace_status_ = std::string("Saved ") + workspace_path_buf_;
             } else {
                 workspace_status_ = "Save error: " + err;
             }
         }
         ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-        if (ui::pill_button(ui_ctx_, "##WsLoad", "Load Preset", false, std::nullopt, false, false, "Restore workspace preset JSON", 30.0f)) {
-            bench::WorkspaceConfig cfg{};
+        if (ui::pill_button(ui_ctx_, "##WsLoad", "Load Preset", false, std::nullopt, false, false, "Restore workspace preset JSON (v1 or 3D)", 30.0f)) {
+            Workspace3dConfig ws3d{};
             std::string err;
-            if (bench::load_workspace_file(workspace_path_buf_, cfg, err)) {
+            if (load_workspace3d_file(workspace_path_buf_, ws3d, err)) {
+                if (ws3d.has_3d_state) {
+                    OrbitCamera& cam = scene_.camera();
+                    cam.target = {ws3d.camera.target_x_mm, ws3d.camera.target_y_mm, ws3d.camera.target_z_mm};
+                    cam.yaw_deg = ws3d.camera.yaw_deg;
+                    cam.pitch_deg = std::clamp(ws3d.camera.pitch_deg, 8.0f, 89.5f);
+                    cam.distance_mm = std::clamp(ws3d.camera.distance_mm, 55.0f, 800.0f);
+                    cam.fov_deg = std::clamp(ws3d.camera.fov_deg, 10.0f, 90.0f);
+                    cam.ortho_mode = ws3d.camera.ortho_mode;
+                    cam.transitioning = false;
+                    cam.yaw_vel_deg_s = 0.0f;
+                    cam.pitch_vel_deg_s = 0.0f;
+                    cam.zoom_vel = 0.0f;
+                    cam.target_dirty = true;
+                    active_preset_ = std::clamp(ws3d.camera.preset, 0, 4);
+
+                    layout_.bottom_open = ws3d.layout.bottom_open;
+                    layout_.right_open = ws3d.layout.right_open;
+                    layout_.full_bleed = ws3d.layout.full_bleed;
+                    layout_.bottom_px = std::clamp(ws3d.layout.bottom_px, 100.0f, 2000.0f);
+                    layout_.right_px = std::clamp(ws3d.layout.right_px, 300.0f, 2000.0f);
+                    show_pin_overlays_ = ws3d.layout.show_pin_overlays;
+                    set_theme(static_cast<ThemeId>(std::clamp(ws3d.layout.theme_id, 0, 1)));
+                    set_lighting_rig(static_cast<LightingRig>(std::clamp(ws3d.layout.lighting_rig, 0, 2)));
+
+                    probed_pmod_nets_ = ws3d.probed_pmod_nets;
+                    scroll_to_probed_net_.reset();
+
+                    pmod_cards_ = ws3d.pmod_cards;
+                    send_pmod_cards_command(false);
+                    external_dirty_ = true;
+                }
+
+                bench::WorkspaceConfig& cfg = ws3d.base;
                 selected_net_ = std::clamp(
                     static_cast<int>(cfg.trigger.net_id),
                     0,
@@ -6399,7 +7104,7 @@ private:
             {"SIMULATION",  "Run / Pause",                        "F6/F8",  14},
             {"SIMULATION",  "Step",                               "F7",     15},
             {"SIMULATION",  "Reset",                              "F9",     16},
-            {"EXPORT",      "Export Viewport Screenshot (.ppm / .png)", "", 17},
+            {"EXPORT",      "Export Viewport Screenshot (.png)",  "",       17},
         }};
 
         struct MatchedCmd {
@@ -6684,6 +7389,22 @@ private:
     // Peripherals & UI State
     bench::OledCanvasModel oled_{};
     bench::AclTiltModel acl_{};
+    PmodCards3dState pmod_cards_{};
+    bench::OledCanvasModel pmod_oled_demo_{};
+    bench::AclTiltModel pmod_acl_demo_{};
+    ipc::PmodAclVisualState live_pmod_acl_{};
+    uint8_t live_pmod_acl_port_{ipc::kPmodPortDetached};
+    uint8_t live_pmod_oled_port_{ipc::kPmodPortDetached};
+    bool has_live_pmod_acl_{false};
+    ipc::OledVisualFrame live_pmod_oled_{};
+    bool has_live_pmod_oled_{false};
+    uint32_t last_pmod_oled_frame_seq_{0u};
+    bool pmod_oled_tex_dirty_{true};
+    bool cli_requested_pmod_cards_{false};
+    bool pending_pmod_cards_sync_{false};
+    bool dragging_acl_card_{false};
+    uint64_t last_acl_drag_send_ns_{0u};
+    bool pmod_cards_section_open_{true};
     int active_preset_{1};
     int tier_choice_{0};
     int active_right_tab_{0};
@@ -6695,8 +7416,6 @@ private:
     std::string toast_msg_{};
     bool toast_is_error_{false};
     float toast_remaining_s_{0.0f};
-    std::atomic<bool> export_cancel_{false};
-    std::future<std::optional<std::string>> png_export_future_{};
     bool external_dirty_{true};
     bool last_scene_wants_redraw_{true};
 
@@ -6746,19 +7465,107 @@ int parse_cli_int(std::string_view operand, const char* usage_message) {
     }
 }
 
+float parse_cli_float(std::string_view operand, const char* usage_message) {
+    if (operand.empty() || std::isspace(static_cast<unsigned char>(operand.front())) ||
+        std::isspace(static_cast<unsigned char>(operand.back()))) {
+        throw CliUsageError(usage_message);
+    }
+    const std::string text(operand);
+    char* end = nullptr;
+    errno = 0;
+    const float val = std::strtof(text.c_str(), &end);
+    if (errno == ERANGE || end != text.c_str() + text.size() || !std::isfinite(val)) {
+        throw CliUsageError(usage_message);
+    }
+    return val;
+}
+
+int parse_pmod_port_cli(std::string_view operand, const char* usage_message) {
+    if (operand.size() != 2u) {
+        throw CliUsageError(usage_message);
+    }
+    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(operand[0])));
+    const char c1 = static_cast<char>(std::toupper(static_cast<unsigned char>(operand[1])));
+    if (c0 != 'J' || c1 < 'A' || c1 > 'D') {
+        throw CliUsageError(usage_message);
+    }
+    return static_cast<int>(c1 - 'A');
+}
+
 Bench3dApp::Options parse_cli(int argc, char** argv) {
     Bench3dApp::Options opts{};
     opts.socket_path = default_socket_path();
     std::set<uint32_t> distinct_probe_nets;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
-        if (arg == "--socket" && i + 1 < argc) {
+        if (arg == "--socket" || arg == "--connect") {
+            if (i + 1 >= argc || argv[i + 1][0] == '\0') {
+                throw CliUsageError("Invalid --socket (expected Unix socket path)");
+            }
             opts.socket_path = argv[++i];
             opts.socket_explicit = true;
         } else if (arg == "--demo") {
             opts.demo_mode = true;
         } else if (arg == "--software") {
             opts.force_software = true;
+        } else if (arg == "--light") {
+            opts.initial_theme = ThemeId::PrecisionLab;
+        } else if (arg == "--dark") {
+            opts.initial_theme = ThemeId::ObsidianStudio;
+        } else if (arg == "--size") {
+            constexpr const char* kSizeUsage = "Invalid --size (expected <W>x<H>, e.g. 1440x900)";
+            if (i + 1 >= argc) {
+                throw CliUsageError(kSizeUsage);
+            }
+            const std::string_view sv = argv[++i];
+            const std::size_t xpos = sv.find_first_of("xX");
+            if (xpos == std::string_view::npos || xpos == 0u || xpos + 1u >= sv.size() ||
+                sv.find_first_of("xX", xpos + 1u) != std::string_view::npos) {
+                throw CliUsageError(kSizeUsage);
+            }
+            const int w = parse_cli_int(sv.substr(0u, xpos), kSizeUsage);
+            const int h = parse_cli_int(sv.substr(xpos + 1u), kSizeUsage);
+            if (w < 64 || w > 8192 || h < 64 || h > 8192) {
+                throw CliUsageError(kSizeUsage);
+            }
+            opts.window_width = w;
+            opts.window_height = h;
+        } else if (arg == "--pmod-oled") {
+            constexpr const char* kOledUsage = "Invalid --pmod-oled (expected JA|JB|JC|JD)";
+            if (i + 1 >= argc) {
+                throw CliUsageError(kOledUsage);
+            }
+            opts.initial_pmod_oled_port = parse_pmod_port_cli(argv[++i], kOledUsage);
+        } else if (arg == "--pmod-acl") {
+            constexpr const char* kAclUsage = "Invalid --pmod-acl (expected JA|JB|JC|JD)";
+            if (i + 1 >= argc) {
+                throw CliUsageError(kAclUsage);
+            }
+            opts.initial_pmod_acl_port = parse_pmod_port_cli(argv[++i], kAclUsage);
+        } else if (arg == "--acl-tilt") {
+            constexpr const char* kTiltUsage = "Invalid --acl-tilt (expected <pitch>,<roll> in [-85, 85] deg)";
+            if (i + 1 >= argc) {
+                throw CliUsageError(kTiltUsage);
+            }
+            const std::string_view sv = argv[++i];
+            const std::size_t comma = sv.find(',');
+            if (comma == std::string_view::npos || comma == 0u || comma + 1u >= sv.size() ||
+                sv.find(',', comma + 1u) != std::string_view::npos) {
+                throw CliUsageError(kTiltUsage);
+            }
+            const float pitch = parse_cli_float(sv.substr(0u, comma), kTiltUsage);
+            const float roll = parse_cli_float(sv.substr(comma + 1u), kTiltUsage);
+            if (pitch < -85.0f || pitch > 85.0f || roll < -85.0f || roll > 85.0f) {
+                throw CliUsageError(kTiltUsage);
+            }
+            opts.initial_acl_pitch_deg = pitch;
+            opts.initial_acl_roll_deg = roll;
+        } else if (arg == "--screenshot") {
+            constexpr const char* kShotUsage = "Invalid --screenshot (expected non-empty output PNG path)";
+            if (i + 1 >= argc || argv[i + 1][0] == '\0') {
+                throw CliUsageError(kShotUsage);
+            }
+            opts.screenshot_out = argv[++i];
         } else if (arg == "--preset") {
             if (i + 1 >= argc) {
                 throw CliUsageError("Invalid --preset (expected 0..4 or hero|top|io|pmod|ports|ortho)");
@@ -6809,7 +7616,7 @@ Bench3dApp::Options parse_cli(int argc, char** argv) {
             } else if (th == "light" || th == "precision") {
                 opts.initial_theme = ThemeId::PrecisionLab;
             } else {
-                throw std::runtime_error("Invalid --theme (expected obsidian|light)");
+                throw CliUsageError("Invalid --theme (expected obsidian|light)");
             }
         } else if (arg == "--rig" && i + 1 < argc) {
             const std::string_view rg = argv[++i];
@@ -6820,12 +7627,12 @@ Bench3dApp::Options parse_cli(int argc, char** argv) {
             } else if (rg == "darklab" || rg == "dark" || rg == "low-key" || rg == "lowkey") {
                 opts.initial_rig = LightingRig::DarkLab;
             } else {
-                throw std::runtime_error("Invalid --rig (expected studio|keyshot|low-key|darklab)");
+                throw CliUsageError("Invalid --rig (expected studio|keyshot|low-key|darklab)");
             }
         } else if (arg == "--hover-part" && i + 1 < argc) {
-            const int pid = std::stoi(argv[++i]);
+            const int pid = parse_cli_int(argv[++i], "Invalid --hover-part (expected valid non-zero part id)");
             if (pid <= 0 || find_part_by_id(static_cast<uint32_t>(pid)) == nullptr) {
-                throw std::runtime_error("Invalid --hover-part (expected valid non-zero part id)");
+                throw CliUsageError("Invalid --hover-part (expected valid non-zero part id)");
             }
             opts.hover_part_id = static_cast<uint32_t>(pid);
         } else if (arg == "--deterministic") {
@@ -6837,19 +7644,25 @@ Bench3dApp::Options parse_cli(int argc, char** argv) {
         } else if (arg == "--window-out" && i + 1 < argc) {
             opts.window_out = argv[++i];
         } else {
-            throw std::runtime_error(
-                "usage: vzlab-bench-3d [--socket PATH] [--demo] [--software] "
+            throw CliUsageError(
+                "usage: vzlab-bench-3d [--socket|--connect PATH] [--demo] [--software] [--size WxH] "
                 "[--preset 0..4|hero|top|io|pmod|ports|ortho] [--probe-net 27..58] "
-                "[--theme obsidian|light] [--rig studio|keyshot|darklab] [--hover-part ID] "
-                "[--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH]");
+                "[--pmod-oled JA|JB|JC|JD] [--pmod-acl JA|JB|JC|JD] [--acl-tilt P,R] "
+                "[--theme obsidian|light] [--light|--dark] [--rig studio|keyshot|darklab] [--hover-part ID] "
+                "[--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png]");
         }
+    }
+    if (opts.initial_pmod_oled_port >= 0 &&
+        opts.initial_pmod_acl_port >= 0 &&
+        opts.initial_pmod_oled_port == opts.initial_pmod_acl_port) {
+        throw CliUsageError("Invalid --pmod-acl (port collision: OLED and ACL cannot attach to the same Pmod header)");
     }
     if (!opts.smoke_out.empty()) {
         opts.demo_mode = true;
         opts.builtin_font = true;
         opts.deterministic = true;
     }
-    if (!opts.window_out.empty()) {
+    if (!opts.window_out.empty() || !opts.screenshot_out.empty()) {
         if (!opts.socket_explicit) {
             opts.demo_mode = true;
         }
@@ -6865,7 +7678,8 @@ int main(int argc, char** argv) {
         const Bench3dApp::Options opts = parse_cli(argc, argv);
         const bool is_smoke = !opts.smoke_out.empty();
         const bool is_window_out = !opts.window_out.empty();
-        const bool is_capture = is_smoke || is_window_out;
+        const bool is_screenshot = !opts.screenshot_out.empty();
+        const bool is_capture = is_smoke || is_window_out || is_screenshot;
 
         struct CleanupGuard {
             SDL_Window* window{nullptr};
@@ -6913,7 +7727,7 @@ int main(int argc, char** argv) {
 
         SDL_Window* window = SDL_CreateWindow(
             "Virtual ZedBoard Lab — 3D Studio Workbench",
-            1440, 900, win_flags);
+            opts.window_width, opts.window_height, win_flags);
         if (window == nullptr) {
             throw std::runtime_error(SDL_GetError());
         }
@@ -6968,7 +7782,8 @@ int main(int argc, char** argv) {
         bool needs_redraw = true;
         bool smoke_written = !is_smoke;
         bool window_written = !is_window_out;
-        const bool wait_for_live_window = is_window_out && opts.socket_explicit && !opts.demo_mode;
+        bool screenshot_written = !is_screenshot;
+        const bool wait_for_live_window = (is_window_out || is_screenshot) && opts.socket_explicit && !opts.demo_mode;
         constexpr uint64_t kLiveCaptureTimeoutNs = 10'000'000'000ULL;
         const uint64_t capture_start_ns = SDL_GetTicksNS();
         uint64_t frame_idx = 0u;
@@ -7047,15 +7862,24 @@ int main(int argc, char** argv) {
             GlRenderer::clear_default_framebuffer(uw, uh, theme_tokens(app.active_theme()).cyclorama_edge);
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
-            if (!window_written && frame_idx >= 3u) {
+            if ((!window_written || !screenshot_written) && frame_idx >= 3u) {
                 const bool ready_to_capture = !wait_for_live_window || (live_ready_this_frame && live_ready_frames >= 12u);
                 if (ready_to_capture) {
-                    if (!app.write_window_artifacts(opts.window_out, uw, uh)) {
-                        throw std::runtime_error("Failed to write --window-out verification artifacts");
+                    if (!window_written) {
+                        if (!app.write_window_artifacts(opts.window_out, uw, uh)) {
+                            throw std::runtime_error("Failed to write --window-out verification artifacts");
+                        }
+                        window_written = true;
                     }
-                    window_written = true;
+                    if (!screenshot_written) {
+                        std::string png_err;
+                        if (!app.write_screenshot_png(opts.screenshot_out, uw, uh, png_err)) {
+                            throw std::runtime_error("Failed to write --screenshot PNG: " + png_err);
+                        }
+                        screenshot_written = true;
+                    }
                 } else if ((SDL_GetTicksNS() - capture_start_ns) >= kLiveCaptureTimeoutNs) {
-                    throw std::runtime_error("Timed out waiting for settled worker snapshot before --window-out capture");
+                    throw std::runtime_error("Timed out waiting for settled worker snapshot before capture");
                 }
             }
 
@@ -7076,9 +7900,9 @@ int main(int argc, char** argv) {
                 smoke_written = true;
             }
             if (is_capture) {
-                if (smoke_written && window_written) {
+                if (smoke_written && window_written && screenshot_written) {
                     running = false;
-                } else if (!window_written && wait_for_live_window && frame_idx >= 3u && !live_ready_this_frame) {
+                } else if ((!window_written || !screenshot_written) && wait_for_live_window && frame_idx >= 3u && !live_ready_this_frame) {
                     SDL_DelayNS(5'000'000ULL);
                 }
             }

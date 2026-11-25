@@ -1,10 +1,12 @@
 #include "arm/worker.hpp"
 #include "arm/platform.hpp"
+#include "worker/pmod_card_runtime.hpp"
 #include "worker/pmod_visual_bridge.hpp"
 #include "trace/analyzer.hpp"
 #include "sim/net.hpp"
 #include "ipc/transport.hpp"
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <poll.h>
@@ -275,6 +277,14 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     uint64_t serial=0,boundary=0;const auto start=ipc::monotonic_ns();
     ipc::OledVisualFrame disp1_oled{};
     ipc::PmodPinActivityTracker pmod_activity_tracker{};
+    worker::PmodCardRuntime pmod_cards{};
+    pmod_bridge.set_pin_change_observer([&](uint64_t t_ps, uint32_t changed_mask) {
+        pmod_cards.on_pmod_pins_changed(pmod_mux, t_ps, changed_mask);
+    });
+    struct PmodObserverGuard {
+        worker::PmodVisualBridge& bridge;
+        ~PmodObserverGuard() { bridge.set_pin_change_observer({}); }
+    } pmod_observer_guard{pmod_bridge};
     uint64_t last_visual_time_ps=sc_time_stamp().value();
     uint64_t phy_tx_frames=0u,phy_rx_frames=0u;
     uint8_t phy_activity_q8=0u;
@@ -447,6 +457,8 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
             vst.oled[0]=disp1_oled;
             vst.pmod_pins=pmod_bridge.sample_visual();
             pmod_activity_tracker.update(vst.pmod_pins,dt_ps>0u,pmod_bridge.consume_toggled_mask());
+            pmod_cards.step(pmod_mux,snapshot.time_ps);
+            pmod_cards.populate_visual(vst);
             ipc::publish_board_visual(*visual_mapping.region,vst,force_visual);
         }
         ipc::publish(region,snapshot);ipc::notify(shared.response.value);
@@ -455,8 +467,24 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
         ipc::Message command;
         while(!ipc::full(region.acks) && ipc::pop(region.commands,command)){
             ipc::Message ack=command;ack.kind=ipc::Kind::completed;ack.status=ipc::ok;bool shutdown=false;
+            std::memset(ack.diagnostic, 0, sizeof(ack.diagnostic));
             if(command.generation!=hello.generation)ack.status=ipc::stale;
             else if(command.kind!=ipc::Kind::request || command.layout_version!=ipc::version || command.magic_value!=ipc::magic)ack.status=ipc::invalid;
+            else if(command.op==ipc::kOpPmodAclSet) {
+                ipc::PmodAclCommand cmd{};
+                if(!ipc::unpack_pmod_acl_set(command, cmd)) {
+                    ack.status=ipc::invalid;
+                    std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"invalid PmodAclCommand payload");
+                } else {
+                    std::string pmod_err;
+                    if(!pmod_cards.apply_command(cmd, pmod_err)) {
+                        ack.status=ipc::invalid;
+                        std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"%s",pmod_err.c_str());
+                    } else {
+                        pmod_cards.step(pmod_mux, sc_time_stamp().value());
+                    }
+                }
+            }
             else switch(command.op){
                 case ipc::Op::status:break;
                 case ipc::Op::pause:running=false;break; // supervisor has confirmed QEMU stop first

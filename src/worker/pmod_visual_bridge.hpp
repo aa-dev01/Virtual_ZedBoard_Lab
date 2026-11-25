@@ -198,6 +198,10 @@ public:
         toggled_mask_ = 0u;
     }
 
+    void set_pin_change_observer(std::function<void(uint64_t sim_time_ps, uint32_t changed_mask)> observer) {
+        pin_change_observer_ = std::move(observer);
+    }
+
     uint32_t consume_toggled_mask() noexcept {
         const uint32_t mask = toggled_mask_;
         toggled_mask_ = 0u;
@@ -259,12 +263,18 @@ private:
     }
 
     void on_pmod_net_changed() {
+        uint32_t delta_mask = 0u;
         for (std::size_t i = 0u; i < sim::kPinCount; ++i) {
             const Logic cur = mux_.net_by_index(i).read();
             if (cur != last_observed_[i]) {
                 last_observed_[i] = cur;
-                toggled_mask_ |= (1u << i);
+                const uint32_t bit = 1u << i;
+                toggled_mask_ |= bit;
+                delta_mask |= bit;
             }
+        }
+        if (delta_mask != 0u && static_cast<bool>(pin_change_observer_)) {
+            pin_change_observer_(static_cast<uint64_t>(sc_core::sc_time_stamp().value()), delta_mask);
         }
     }
 
@@ -276,6 +286,7 @@ private:
     std::array<Logic, sim::kPinCount> last_observed_{};
     uint32_t toggled_mask_{0u};
     sc_core::sc_event async_sync_event_{};
+    std::function<void(uint64_t, uint32_t)> pin_change_observer_{};
 };
 
 } // namespace vzlab::worker
