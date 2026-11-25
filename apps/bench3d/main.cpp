@@ -2,6 +2,7 @@
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/gl_renderer.hpp"
 #include "bench/3d/math.hpp"
+#include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/workbench_layout.hpp"
@@ -40,11 +41,13 @@
 #include <future>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <signal.h>
 #include <string>
+#include <stdexcept>
 #include <string_view>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -72,6 +75,115 @@ constexpr const char* kCanonicalNetItems[] = {
     "JD1", "JD2", "JD3", "JD4", "JD7", "JD8", "JD9", "JD10"
 };
 static_assert(IM_ARRAYSIZE(kCanonicalNetItems) == 59, "all 59 canonical nets selectable");
+
+struct PmodPinMeta {
+    uint32_t net_id;
+    const char* name;
+    const char* header;
+    uint8_t pin_number;
+    const char* ball;
+    const char* role;
+};
+
+constexpr std::array<PmodPinMeta, 32> kPmodPinMeta{{
+    // JA (Nets 27..34): LD0..LD7 (PL Out)
+    {27u, "JA1",  "JA",  1u, "Y11",  "LD0 (PL Out)"},
+    {28u, "JA2",  "JA",  2u, "AA11", "LD1 (PL Out)"},
+    {29u, "JA3",  "JA",  3u, "Y10",  "LD2 (PL Out)"},
+    {30u, "JA4",  "JA",  4u, "AA9",  "LD3 (PL Out)"},
+    {31u, "JA7",  "JA",  7u, "AB11", "LD4 (PL Out)"},
+    {32u, "JA8",  "JA",  8u, "AB10", "LD5 (PL Out)"},
+    {33u, "JA9",  "JA",  9u, "AB9",  "LD6 (PL Out)"},
+    {34u, "JA10", "JA", 10u, "AA8",  "LD7 (PL Out)"},
+    // JB (Nets 35..42): SPI + BTN0..3
+    {35u, "JB1",  "JB",  1u, "W12",  "SPI_CS_N"},
+    {36u, "JB2",  "JB",  2u, "W11",  "SPI_MOSI"},
+    {37u, "JB3",  "JB",  3u, "V10",  "SPI_MISO"},
+    {38u, "JB4",  "JB",  4u, "W8",   "SPI_SCLK"},
+    {39u, "JB7",  "JB",  7u, "V12",  "BTN0 (BTNC)"},
+    {40u, "JB8",  "JB",  8u, "W10",  "BTN1 (BTND)"},
+    {41u, "JB9",  "JB",  9u, "V9",   "BTN2 (BTNL)"},
+    {42u, "JB10", "JB", 10u, "V8",   "BTN3 (BTNR)"},
+    // JC (Nets 43..50): I2C_SCL/SDA (OD) + GPIO/Hi-Z (ZedBoard Rev D.2 ballout)
+    {43u, "JC1",  "JC",  1u, "AB7",  "I2C_SCL (OD)"},
+    {44u, "JC2",  "JC",  2u, "AB6",  "I2C_SDA (OD)"},
+    {45u, "JC3",  "JC",  3u, "AA4",  "GPIO / Hi-Z"},
+    {46u, "JC4",  "JC",  4u, "Y4",   "GPIO / Hi-Z"},
+    {47u, "JC7",  "JC",  7u, "R6",   "GPIO / Hi-Z"},
+    {48u, "JC8",  "JC",  8u, "T6",   "GPIO / Hi-Z"},
+    {49u, "JC9",  "JC",  9u, "U4",   "GPIO / Hi-Z"},
+    {50u, "JC10", "JC", 10u, "T4",   "GPIO / Hi-Z"},
+    // JD (Nets 51..58): GPIO/Hi-Z
+    {51u, "JD1",  "JD",  1u, "V7",   "GPIO / Hi-Z"},
+    {52u, "JD2",  "JD",  2u, "W7",   "GPIO / Hi-Z"},
+    {53u, "JD3",  "JD",  3u, "V5",   "GPIO / Hi-Z"},
+    {54u, "JD4",  "JD",  4u, "V4",   "GPIO / Hi-Z"},
+    {55u, "JD7",  "JD",  7u, "W6",   "GPIO / Hi-Z"},
+    {56u, "JD8",  "JD",  8u, "W5",   "GPIO / Hi-Z"},
+    {57u, "JD9",  "JD",  9u, "U6",   "GPIO / Hi-Z"},
+    {58u, "JD10", "JD", 10u, "U5",   "GPIO / Hi-Z"},
+}};
+
+constexpr const PmodPinMeta* find_pmod_pin_meta(uint32_t net_id) noexcept {
+    if (net_id < ipc::kPmodBaseNetId || net_id >= ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+        return nullptr;
+    }
+    return &kPmodPinMeta[net_id - ipc::kPmodBaseNetId];
+}
+
+constexpr const char* pmod_level_label(uint8_t level) noexcept {
+    switch (level) {
+    case ipc::PmodPinLevel::kLow:  return "LOW";
+    case ipc::PmodPinLevel::kHigh: return "HIGH";
+    case ipc::PmodPinLevel::kX:    return "X";
+    case ipc::PmodPinLevel::kZ:    return "Z";
+    default:                       return "?";
+    }
+}
+
+constexpr const char* pmod_level_short(uint8_t level) noexcept {
+    switch (level) {
+    case ipc::PmodPinLevel::kLow:  return "0";
+    case ipc::PmodPinLevel::kHigh: return "1";
+    case ipc::PmodPinLevel::kX:    return "X";
+    case ipc::PmodPinLevel::kZ:    return "Z";
+    default:                       return "?";
+    }
+}
+
+constexpr const char* pmod_dir_label(uint8_t dir) noexcept {
+    switch (dir) {
+    case ipc::PmodPinDir::kHiZ:      return "Hi-Z";
+    case ipc::PmodPinDir::kOutput:   return "Out";
+    case ipc::PmodPinDir::kOpenDrain:return "OD";
+    case ipc::PmodPinDir::kConflict: return "Conflict";
+    default:                         return "?";
+    }
+}
+
+constexpr const char* pmod_fault_label(uint8_t fault) noexcept {
+    switch (fault) {
+    case ipc::PmodPinFault::kNone:   return "NONE";
+    case ipc::PmodPinFault::kStuck0: return "STUCK-0";
+    case ipc::PmodPinFault::kStuck1: return "STUCK-1";
+    case ipc::PmodPinFault::kOpen:   return "OPEN-Z";
+    case ipc::PmodPinFault::kStuckX: return "STUCK-X";
+    case ipc::PmodPinFault::kInvert: return "INVERT";
+    default:                         return "FAULT";
+    }
+}
+
+constexpr uint8_t pmod_pin_fault_from_kind(FaultKind kind) noexcept {
+    switch (kind) {
+    case FaultKind::none:    return ipc::PmodPinFault::kNone;
+    case FaultKind::stuck_0: return ipc::PmodPinFault::kStuck0;
+    case FaultKind::stuck_1: return ipc::PmodPinFault::kStuck1;
+    case FaultKind::open_z:  return ipc::PmodPinFault::kOpen;
+    case FaultKind::force_x: return ipc::PmodPinFault::kStuckX;
+    case FaultKind::invert:  return ipc::PmodPinFault::kInvert;
+    }
+    return ipc::PmodPinFault::kNone;
+}
 
 struct StudioFonts {
     ImFont* sans{nullptr};
@@ -620,11 +732,13 @@ public:
         bool demo_mode{false};
         bool force_software{false};
         CameraPreset initial_preset{CameraPreset::IsometricDesk};
+        bool initial_ortho{false};
         ThemeId initial_theme{ThemeId::ObsidianStudio};
         LightingRig initial_rig{LightingRig::Studio};
         bool builtin_font{false};
         bool deterministic{false};
         std::optional<uint32_t> hover_part_id{};
+        std::vector<uint32_t> initial_probe_nets{};
         std::filesystem::path smoke_out{};
         std::filesystem::path window_out{};
     };
@@ -641,6 +755,7 @@ public:
             }
         }
         scene_.camera().apply_preset(opts_.initial_preset, true);
+        scene_.camera().ortho_mode = opts_.initial_ortho;
         active_preset_ = static_cast<int>(opts_.initial_preset);
 
         oled_.load_demo_pattern();
@@ -659,6 +774,9 @@ public:
         }
 
         seed_demo_waveform();
+        for (const uint32_t nid : opts_.initial_probe_nets) {
+            toggle_probe_net(nid, true, true);
+        }
         if (opts_.hover_part_id.has_value()) {
             if (const PartSpec* p = find_part_by_id(*opts_.hover_part_id)) {
                 scene_.set_hovered(PickHit{PickHit::Kind::Part, p->id, 0.0f, p->center_mm});
@@ -708,6 +826,7 @@ public:
         return last_scene_wants_redraw_ ||
                ui_ctx_.any_animating ||
                external_dirty_ ||
+               scroll_to_probed_net_.has_value() ||
                toast_remaining_s_ > 0.0f ||
                png_export_future_.valid() ||
                !renderer_.stats().pcb_bake_done ||
@@ -747,7 +866,11 @@ public:
 
         if (opts_.demo_mode) {
             if (demo_running_ && !opts_.deterministic) {
+                const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
                 demo_time_ps_ += static_cast<uint64_t>(std::max(1.0f, dt_s * 1e9f));
+                if ((demo_time_ps_ / 1'000'000ULL) != prev_step) {
+                    emit_demo_spi_pmod_events();
+                }
                 changed = true;
             }
             return changed;
@@ -834,11 +957,29 @@ public:
                                 pending_arm_retrying_ = false;
                             }
                             action.complete = true;
+                            if (action.message.op == Op::analyzer_configure ||
+                                action.message.op == Op::analyzer_control) {
+                                // The worker published status while applying this
+                                // command, before acknowledging it: distrust the
+                                // cached status until the next poll completes.
+                                analyzer_status_fence_.on_command_acked();
+                            }
                             action.boundary = reply.boundary;
                             action.snapshot_serial = reply.value;
                             status_message_ = "Confirmed cmd " + std::to_string(reply.command_id) +
                                               " @ " + std::to_string(reply.time_ps) + " ps";
                             status_is_error_ = false;
+                            if (action.message.op == Op::fault_inject) {
+                                const FaultConfig fcfg = unpack_fault_inject(action.message);
+                                if (const PmodPinMeta* meta = find_pmod_pin_meta(fcfg.net_id)) {
+                                    show_toast(std::string("Injected ") + std::string(fault_kind_name(fcfg.kind)) + " on " + meta->name);
+                                }
+                            } else if (action.message.op == Op::fault_clear) {
+                                const uint32_t fnid = unpack_fault_clear(action.message);
+                                if (const PmodPinMeta* meta = find_pmod_pin_meta(fnid)) {
+                                    show_toast(std::string("Cleared fault on ") + meta->name);
+                                }
+                            }
                             if (has_snapshot_ &&
                                 snapshot_.boundary >= action.boundary &&
                                 snapshot_.serial >= action.snapshot_serial) {
@@ -885,6 +1026,15 @@ public:
                         pending_arm_deferred_ = false;
                         status_message_ = "Deferred Arm enqueued";
                         status_is_error_ = false;
+                        changed = true;
+                    }
+                }
+                if (!opts_.demo_mode && live() && pending_probe_mask_sync_ &&
+                    analyzer_status_.status_seq > 0u &&
+                    !analyzer_is_capturing_or_armed() &&
+                    !has_pending_analyzer_command() &&
+                    controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                    if (send_probe_mask_configure()) {
                         changed = true;
                     }
                 }
@@ -1001,9 +1151,30 @@ public:
                     last_v11_leds_ = cur_v11_leds;
                 }
                 if (has_snapshot_) {
-                    analyzer_status_ = latest_analyzer_status(client_->region());
+                    AnalyzerStatus next_analyzer_status{};
+                    const bool polled_new_status = latest_analyzer_status(client_->region(), next_analyzer_status);
+                    if (polled_new_status) {
+                        analyzer_status_ = next_analyzer_status;
+                        changed = true;
+                    }
+                    // Every poll after an analyzer-command ack satisfies the
+                    // fence, even one that returns nothing new (the poll drains
+                    // all ready slots, so the post-apply status is then already
+                    // cached).  Clear the sync only once the gate confirms the
+                    // queue has drained and the cache is fenced-fresh; otherwise
+                    // the resync path re-evaluates.
+                    analyzer_status_fence_.on_status_polled();
+                    if (pending_probe_mask_sync_ &&
+                        probe_mask_sync_decision() == ProbeMaskSyncAction::clear) {
+                        pending_probe_mask_sync_ = false;
+                    }
                     if (!analyzer_paused_) {
+                        const bool had_events = !analyzer_events_.empty();
                         read_analyzer_events(client_->region(), analyzer_events_, 2048);
+                        if (!had_events && !analyzer_events_.empty() && !pending_view_range_.has_value()) {
+                            fit_waveform_requested_ = true;
+                            changed = true;
+                        }
                         frozen_trigger_ps_ = analyzer_status_.trigger_hit
                             ? std::make_optional(analyzer_status_.trigger_time_ps)
                             : std::nullopt;
@@ -1032,13 +1203,30 @@ public:
             mouse_mask_ = 0u;
             accepted_key_buttons_.fill(false);
             controls_.release();
+            rmb_tracking_ = false;
+            rmb_dragged_ = false;
+            rmb_press_hit_.reset();
             if (held_3d_button_.has_value()) {
                 press_button(*held_3d_button_, false, false);
                 held_3d_button_.reset();
             }
             if (opts_.demo_mode && demo_buttons_ != 0u) {
+                const uint16_t prev_buttons = demo_buttons_;
                 demo_buttons_ = 0u;
-                append_demo_event(17u, demo_buttons_);
+                if (!analyzer_paused_) {
+                    const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+                    demo_time_ps_ += 500'000ULL;
+                    const uint64_t t_ps = demo_time_ps_;
+                    append_demo_event_at(t_ps, 17u, demo_buttons_);
+                    for (std::size_t bit = 0u; bit < 4u; ++bit) {
+                        if ((prev_buttons & (1u << bit)) != 0u) {
+                            emit_demo_pmod_pin_events_at(t_ps, 12u + bit, 13u + bit);
+                        }
+                    }
+                    if ((t_ps / 1'000'000ULL) != prev_step) {
+                        emit_demo_spi_pmod_events();
+                    }
+                }
                 external_dirty_ = true;
             } else {
                 demo_buttons_ = 0u;
@@ -1124,8 +1312,7 @@ public:
         }
         if (down && key == SDLK_SPACE) {
             if (!nav_focused_item) {
-                analyzer_paused_ = !analyzer_paused_;
-                external_dirty_ = true;
+                set_analyzer_paused(!analyzer_paused_);
             }
             return;
         }
@@ -1277,6 +1464,9 @@ public:
         if (rects.bottom_drawer.h > 0.0f) {
             draw_bottom_splitter(rects.bottom_splitter, rects.bottom_drawer.h / dpi_scale, logical_h, dpi_scale);
             draw_bottom_drawer(rects.bottom_drawer);
+        } else if (hovered_analyzer_net_.has_value()) {
+            hovered_analyzer_net_.reset();
+            external_dirty_ = true;
         }
         if (rects.right_drawer.w > 0.0f) {
             draw_right_splitter(rects.right_splitter, rects.right_drawer.w / dpi_scale, logical_w, dpi_scale);
@@ -1509,6 +1699,7 @@ private:
         visual_attach_wait_since_.reset();
         clear_live_oled();
         analyzer_status_ = AnalyzerStatus{};
+        analyzer_status_fence_.reset();
         analyzer_events_.clear();
         frozen_trigger_ps_.reset();
         pending_view_range_.reset();
@@ -1516,6 +1707,12 @@ private:
         pending_arm_req_id_.reset();
         pending_arm_retrying_ = false;
         pending_arm_deferred_ = false;
+        for (const uint32_t nid : probed_pmod_nets_) {
+            if (nid >= ipc::kPmodBaseNetId && nid < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+                analyzer_channel_mask_ |= (1ULL << nid);
+            }
+        }
+        pending_probe_mask_sync_ = !probed_pmod_nets_.empty();
         keyboard_mask_ = 0u;
         mouse_mask_ = 0u;
         accepted_key_buttons_.fill(false);
@@ -1546,8 +1743,18 @@ private:
         }
         if (opts_.demo_mode) {
             demo_switches_ ^= static_cast<uint8_t>(1u << bit);
-            append_demo_event(16u, demo_switches_);
-            append_demo_event(18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+            if (!analyzer_paused_) {
+                const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+                demo_time_ps_ += 500'000ULL;
+                const uint64_t t_ps = demo_time_ps_;
+                const uint8_t next_leds = static_cast<uint8_t>(demo_switches_ ^ demo_press_count_);
+                append_demo_event_at(t_ps, 16u, demo_switches_);
+                append_demo_event_at(t_ps, 18u, next_leds);
+                emit_demo_pmod_pin_events_at(t_ps, 0u, 8u);
+                if ((t_ps / 1'000'000ULL) != prev_step) {
+                    emit_demo_spi_pmod_events();
+                }
+            }
             external_dirty_ = true;
         } else if (live()) {
             controls_.toggle(bit);
@@ -1562,11 +1769,34 @@ private:
                 if (down && !was_down) {
                     demo_buttons_ |= mask;
                     ++demo_press_count_;
-                    append_demo_event(17u, demo_buttons_);
-                    append_demo_event(18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+                    if (!analyzer_paused_) {
+                        const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+                        demo_time_ps_ += 500'000ULL;
+                        const uint64_t t_ps = demo_time_ps_;
+                        append_demo_event_at(t_ps, 17u, demo_buttons_);
+                        append_demo_event_at(t_ps, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+                        emit_demo_pmod_pin_events_at(t_ps, 0u, 8u);
+                        if (bit < 4u) {
+                            emit_demo_pmod_pin_events_at(t_ps, 12u + bit, 13u + bit);
+                        }
+                        if ((t_ps / 1'000'000ULL) != prev_step) {
+                            emit_demo_spi_pmod_events();
+                        }
+                    }
                 } else if (!down && was_down) {
                     demo_buttons_ &= static_cast<uint16_t>(~mask);
-                    append_demo_event(17u, demo_buttons_);
+                    if (!analyzer_paused_) {
+                        const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+                        demo_time_ps_ += 500'000ULL;
+                        const uint64_t t_ps = demo_time_ps_;
+                        append_demo_event_at(t_ps, 17u, demo_buttons_);
+                        if (bit < 4u) {
+                            emit_demo_pmod_pin_events_at(t_ps, 12u + bit, 13u + bit);
+                        }
+                        if ((t_ps / 1'000'000ULL) != prev_step) {
+                            emit_demo_spi_pmod_events();
+                        }
+                    }
                 }
             } else if (bit < 9u) {
                 const uint16_t mask = static_cast<uint16_t>(1u << bit);
@@ -1577,6 +1807,7 @@ private:
                         demo_press_count_ = 0u;
                         demo_armed_ = false;
                         demo_freerun_ = false;
+                        demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
                         seed_demo_waveform();
                     }
                 } else {
@@ -1608,6 +1839,7 @@ private:
             demo_buttons_ = 0u;
             demo_armed_ = false;
             demo_freerun_ = false;
+            demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
             pending_view_range_.reset();
             seed_demo_waveform();
             external_dirty_ = true;
@@ -1618,8 +1850,13 @@ private:
 
     void trigger_step() {
         if (opts_.demo_mode) {
+            const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
             demo_time_ps_ += 1'000'000ULL;
-            append_demo_event(0u, (demo_time_ps_ / 1'000'000ULL) & 1ULL);
+            const uint64_t t_ps = demo_time_ps_;
+            append_demo_event_at(t_ps, 0u, (t_ps / 1'000'000ULL) & 1ULL);
+            if ((t_ps / 1'000'000ULL) != prev_step) {
+                emit_demo_spi_pmod_events();
+            }
             external_dirty_ = true;
         } else if (live() && has_snapshot_ && snapshot_.mode == 0u) {
             controls_.command(Op::step);
@@ -1629,6 +1866,7 @@ private:
     void trigger_run_pause() {
         if (opts_.demo_mode) {
             demo_running_ = !demo_running_;
+            emit_demo_spi_pmod_events();
             external_dirty_ = true;
         } else if (live()) {
             const bool is_running = (snapshot_.state == State::running);
@@ -1658,9 +1896,184 @@ private:
             controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
             return;
         }
+        const TriggerConfig cfg = build_current_trigger_config();
+        Message msg{};
+        pack_analyzer_configure(msg, cfg);
+        msg.request_id = next_req_id_++;
+        if (controls_.command(msg)) {
+            pending_arm_req_id_ = msg.request_id;
+            pending_arm_channel_mask_ = cfg.channel_mask;
+            pending_arm_retrying_ = false;
+            pending_arm_deferred_ = false;
+            pending_probe_mask_sync_ = false;
+        }
+    }
+
+    static void apply_pmod_fault_overlay(ipc::PmodPinVisual& pv, uint8_t fault) noexcept {
+        pv.fault = fault;
+        switch (fault) {
+        case ipc::PmodPinFault::kStuck0:
+            pv.level = ipc::PmodPinLevel::kLow;
+            break;
+        case ipc::PmodPinFault::kStuck1:
+            pv.level = ipc::PmodPinLevel::kHigh;
+            break;
+        case ipc::PmodPinFault::kOpen:
+            pv.level = ipc::PmodPinLevel::kZ;
+            pv.direction = ipc::PmodPinDir::kHiZ;
+            break;
+        case ipc::PmodPinFault::kStuckX:
+            pv.level = ipc::PmodPinLevel::kX;
+            pv.direction = ipc::PmodPinDir::kConflict;
+            break;
+        case ipc::PmodPinFault::kInvert:
+            if (pv.level == ipc::PmodPinLevel::kLow) {
+                pv.level = ipc::PmodPinLevel::kHigh;
+            } else if (pv.level == ipc::PmodPinLevel::kHigh) {
+                pv.level = ipc::PmodPinLevel::kLow;
+            }
+            break;
+        case ipc::PmodPinFault::kNone:
+        default:
+            break;
+        }
+    }
+
+    std::array<ipc::PmodPinVisual, 32> synthesize_demo_pmod_pins(bool apply_faults = true) const noexcept {
+        std::array<ipc::PmodPinVisual, 32> pins{};
+        const uint8_t demo_leds = static_cast<uint8_t>(demo_switches_ ^ demo_press_count_);
+        const uint64_t tick_step = demo_time_ps_ / 1'000'000ULL;
+
+        // JA1..JA4, JA7..JA10 (indices 0..7): LD0..LD7 push-pull output
+        for (std::size_t i = 0u; i < 8u; ++i) {
+            pins[i].direction = ipc::PmodPinDir::kOutput;
+            pins[i].level = (((demo_leds >> i) & 1u) != 0u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow;
+        }
+
+        // JB1..JB4 (indices 8..11): SPI CS_N, MOSI, MISO, SCLK
+        pins[8].direction = ipc::PmodPinDir::kOutput;
+        pins[8].level = demo_running_
+            ? (((tick_step / 4ULL) & 1ULL) != 0ULL ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow)
+            : ipc::PmodPinLevel::kLow;
+        pins[9].direction = ipc::PmodPinDir::kOutput;
+        pins[9].level = (((0xA5u >> (tick_step & 7ULL)) & 1u) != 0u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow;
+        pins[10].direction = ipc::PmodPinDir::kOutput;
+        pins[10].level = ipc::PmodPinLevel::kLow;
+        pins[11].direction = ipc::PmodPinDir::kOutput;
+        pins[11].level = ((tick_step & 1ULL) != 0ULL) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow;
+
+        // JB7..JB10 (indices 12..15): BTN0..BTN3
+        for (std::size_t i = 0u; i < 4u; ++i) {
+            pins[12u + i].direction = ipc::PmodPinDir::kOutput;
+            pins[12u + i].level = (((demo_buttons_ >> i) & 1u) != 0u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow;
+        }
+
+        // JC1..JC2 (indices 16..17): I2C_SCL / I2C_SDA open-drain pulled high
+        pins[16].direction = ipc::PmodPinDir::kOpenDrain;
+        pins[16].level = ipc::PmodPinLevel::kHigh;
+        pins[17].direction = ipc::PmodPinDir::kOpenDrain;
+        pins[17].level = ipc::PmodPinLevel::kHigh;
+
+        // JC3..JD10 (indices 18..31): GPIO / Hi-Z
+        for (std::size_t i = 18u; i < 32u; ++i) {
+            pins[i].direction = ipc::PmodPinDir::kHiZ;
+            pins[i].level = ipc::PmodPinLevel::kZ;
+        }
+
+        if (apply_faults) {
+            for (std::size_t i = 0u; i < 32u; ++i) {
+                if (demo_pmod_faults_[i] != ipc::PmodPinFault::kNone) {
+                    apply_pmod_fault_overlay(pins[i], demo_pmod_faults_[i]);
+                }
+            }
+        }
+        return pins;
+    }
+
+    // Version-neutral wording unless the client genuinely fell back to IPC v11
+    // (visual region not attached); a missing/stale v12 sample is not a v11 fallback.
+    const char* pmod_unavailable_label() const noexcept {
+        if (!live()) {
+            return "Unavailable";
+        }
+        if (client_ && !client_->visual_attached()) {
+            return "Unavailable (IPC v11)";
+        }
+        return "Unavailable (no visual sample)";
+    }
+
+    bool has_valid_pmod_visual() const noexcept {
+        return opts_.demo_mode ||
+               (live() && has_visual_state_ && ((visual_state_.flags & ipc::kVisualFlagPmodValid) != 0u));
+    }
+
+    ipc::PmodPinVisual current_pmod_pin_visual(uint32_t net_id) const noexcept {
+        ipc::PmodPinVisual pv{};
+        pv.direction = ipc::PmodPinDir::kHiZ;
+        pv.level = ipc::PmodPinLevel::kZ;
+        if (net_id < ipc::kPmodBaseNetId || net_id >= ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+            return pv;
+        }
+        const std::size_t idx = static_cast<std::size_t>(net_id - ipc::kPmodBaseNetId);
+        if (opts_.demo_mode) {
+            return synthesize_demo_pmod_pins()[idx];
+        }
+        if (has_visual_state_ && live() && ((visual_state_.flags & ipc::kVisualFlagPmodValid) != 0u)) {
+            return visual_state_.pmod_pins[idx];
+        }
+        return pv;
+    }
+
+    bool is_pmod_net_probed(uint32_t net_id) const noexcept {
+        return std::find(probed_pmod_nets_.begin(), probed_pmod_nets_.end(), net_id) != probed_pmod_nets_.end();
+    }
+
+    uint32_t compute_probed_pmod_mask() const noexcept {
+        uint32_t mask = 0u;
+        for (const uint32_t nid : probed_pmod_nets_) {
+            if (nid >= ipc::kPmodBaseNetId && nid < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+                mask |= (1u << (nid - ipc::kPmodBaseNetId));
+            }
+        }
+        return mask;
+    }
+
+    uint64_t required_probed_channel_mask() const noexcept {
+        uint64_t mask = 0ULL;
+        for (const uint32_t nid : probed_pmod_nets_) {
+            if (nid >= ipc::kPmodBaseNetId && nid < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+                mask |= (1ULL << nid);
+            }
+        }
+        return mask;
+    }
+
+    bool analyzer_is_capturing_or_armed() const noexcept {
+        return analyzer_status_.state == AnalyzerState::armed ||
+               analyzer_status_.state == AnalyzerState::triggered ||
+               analyzer_status_.state == AnalyzerState::freerun ||
+               analyzer_status_.state == AnalyzerState::captured;
+    }
+
+    bool has_pending_analyzer_command() const noexcept {
+        if (pending_arm_deferred_ || pending_arm_req_id_.has_value() || pending_arm_retrying_) {
+            return true;
+        }
+        for (const auto& act : controls_.queue) {
+            if (act.message.op == Op::analyzer_configure || act.message.op == Op::analyzer_control) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    TriggerConfig build_current_trigger_config() const noexcept {
         TriggerConfig cfg{};
-        cfg.kind = static_cast<TriggerKind>(selected_kind_);
-        cfg.net_id = static_cast<uint32_t>(selected_net_);
+        cfg.kind = static_cast<TriggerKind>(std::clamp(selected_kind_, 0, 6));
+        cfg.net_id = static_cast<uint32_t>(std::clamp(
+            selected_net_,
+            0,
+            static_cast<int>(IM_ARRAYSIZE(kCanonicalNetItems)) - 1));
         if (workspace_cfg_.trigger.mask != 0ULL) {
             cfg.mask = workspace_cfg_.trigger.mask;
             cfg.expected = workspace_cfg_.trigger.expected;
@@ -1674,20 +2087,205 @@ private:
         cfg.qual_expected = workspace_cfg_.trigger.qual_expected;
         cfg.channel_mask = analyzer_channel_mask_;
         cfg.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
-        cfg.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
-        Message msg{};
-        pack_analyzer_configure(msg, cfg);
-        msg.request_id = next_req_id_++;
-        if (controls_.command(msg)) {
-            pending_arm_req_id_ = msg.request_id;
-            pending_arm_channel_mask_ = cfg.channel_mask;
-            pending_arm_retrying_ = false;
-            pending_arm_deferred_ = false;
+        cfg.pause_on_trigger = (pause_on_trigger_ && snapshot_.mode == 0u) ? 1u : 0u;
+        return cfg;
+    }
+
+    ProbeMaskSyncAction probe_mask_sync_decision() const noexcept {
+        ProbeMaskSyncInput in{};
+        in.required_mask = required_probed_channel_mask();
+        in.status_seq = analyzer_status_.status_seq;
+        in.active_mask = analyzer_status_.active_config.channel_mask;
+        in.awaiting_status_poll = analyzer_status_fence_.awaiting_poll;
+        in.command_pending = has_pending_analyzer_command();
+        in.capturing_or_armed = analyzer_is_capturing_or_armed();
+        return decide_probe_mask_sync(in);
+    }
+
+    bool send_probe_mask_configure() {
+        switch (probe_mask_sync_decision()) {
+        case ProbeMaskSyncAction::keep_pending:
+            pending_probe_mask_sync_ = true;
+            return false;
+        case ProbeMaskSyncAction::clear:
+            pending_probe_mask_sync_ = false;
+            return true;
+        case ProbeMaskSyncAction::send:
+            break;
+        }
+        const TriggerConfig cfg = widen_probe_config(analyzer_status_.active_config, required_probed_channel_mask());
+        // Stay pending after a successful enqueue: the flag is only cleared
+        // once a fenced-fresh status (polled after the command ack) shows the
+        // mask applied.
+        pending_probe_mask_sync_ = true;
+        return controls_.command(ipc::pack_analyzer_configure(cfg));
+    }
+
+    void toggle_probe_net(uint32_t net_id, bool force_enable = false, bool silent = false) {
+        const PmodPinMeta* meta = find_pmod_pin_meta(net_id);
+        if (meta == nullptr) {
+            return;
+        }
+        const auto it = std::find(probed_pmod_nets_.begin(), probed_pmod_nets_.end(), net_id);
+        if (it != probed_pmod_nets_.end()) {
+            if (force_enable) {
+                layout_.bottom_open = true;
+                scroll_to_probed_net_ = net_id;
+                external_dirty_ = true;
+                return;
+            }
+            probed_pmod_nets_.erase(it);
+            if (scroll_to_probed_net_.has_value() && *scroll_to_probed_net_ == net_id) {
+                scroll_to_probed_net_.reset();
+            }
+            if (!silent) {
+                show_toast(std::string("Removed probe ") + meta->name + " (Net " + std::to_string(net_id) + ")");
+            }
+            external_dirty_ = true;
+            return;
+        }
+        if (probed_pmod_nets_.size() >= 16u) {
+            if (!silent) {
+                show_toast("Maximum 16 Pmod probes active", true);
+            }
+            return;
+        }
+        probed_pmod_nets_.push_back(net_id);
+        layout_.bottom_open = true;
+        const float target_bottom = 286.0f + static_cast<float>(std::min<std::size_t>(probed_pmod_nets_.size(), 3u)) * 24.0f;
+        if (layout_.bottom_px < target_bottom) {
+            layout_.bottom_px = target_bottom;
+        }
+        scroll_to_probed_net_ = net_id;
+
+        const uint64_t ch_bit = 1ULL << net_id;
+        const bool mask_changed = (analyzer_channel_mask_ & ch_bit) == 0ULL;
+        analyzer_channel_mask_ |= ch_bit;
+        const bool worker_missing_bit = !opts_.demo_mode && live() &&
+            (analyzer_status_.status_seq == 0u || (analyzer_status_.active_config.channel_mask & ch_bit) == 0ULL);
+        bool deferred_sync = false;
+        if ((mask_changed || pending_probe_mask_sync_ || worker_missing_bit) && !opts_.demo_mode && live()) {
+            pending_probe_mask_sync_ = true;
+            if (!send_probe_mask_configure()) {
+                deferred_sync = true;
+            }
+        }
+        if (!silent) {
+            if (deferred_sync) {
+                show_toast(std::string("Probed ") + meta->name + " locally; worker channel mask will sync when disarmed/re-armed");
+            } else {
+                show_toast(std::string("Probed ") + meta->name + " (Net " + std::to_string(net_id) + ")");
+            }
+        }
+        external_dirty_ = true;
+    }
+
+    void inject_pin_fault(uint32_t net_id, FaultKind kind) {
+        const PmodPinMeta* meta = find_pmod_pin_meta(net_id);
+        if (meta == nullptr) {
+            return;
+        }
+        if (opts_.demo_mode) {
+            const std::size_t idx = static_cast<std::size_t>(net_id - ipc::kPmodBaseNetId);
+            demo_pmod_faults_[idx] = pmod_pin_fault_from_kind(kind);
+            if (!analyzer_paused_) {
+                const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+                demo_time_ps_ += 500'000ULL;
+                const uint64_t t_ps = demo_time_ps_;
+                emit_demo_pmod_pin_events_at(t_ps, idx, idx + 1u);
+                if ((t_ps / 1'000'000ULL) != prev_step) {
+                    emit_demo_spi_pmod_events();
+                }
+            }
+            show_toast(std::string("Injected ") + std::string(fault_kind_name(kind)) + " on " + meta->name);
+            external_dirty_ = true;
+        } else if (live()) {
+            if (!controls_.command(pack_fault_inject({net_id, kind, 1ULL}))) {
+                show_toast("Command queue full: fault request dropped", true);
+            } else {
+                show_toast(std::string("Fault inject queued: ") + std::string(fault_kind_name(kind)) + " on " + meta->name);
+            }
+            external_dirty_ = true;
+        } else {
+            show_toast("Connect to a live worker or use Demo mode to inject faults", true);
+        }
+    }
+
+    void clear_pin_fault(uint32_t net_id) {
+        const PmodPinMeta* meta = find_pmod_pin_meta(net_id);
+        if (meta == nullptr) {
+            return;
+        }
+        if (opts_.demo_mode) {
+            const std::size_t idx = static_cast<std::size_t>(net_id - ipc::kPmodBaseNetId);
+            demo_pmod_faults_[idx] = ipc::PmodPinFault::kNone;
+            if (!analyzer_paused_) {
+                const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+                demo_time_ps_ += 500'000ULL;
+                const uint64_t t_ps = demo_time_ps_;
+                emit_demo_pmod_pin_events_at(t_ps, idx, idx + 1u);
+                if ((t_ps / 1'000'000ULL) != prev_step) {
+                    emit_demo_spi_pmod_events();
+                }
+            }
+            show_toast(std::string("Cleared fault on ") + meta->name);
+            external_dirty_ = true;
+        } else if (live()) {
+            if (!controls_.command(pack_fault_clear(net_id))) {
+                show_toast("Command queue full: fault request dropped", true);
+            } else {
+                show_toast(std::string("Fault clear queued on ") + meta->name);
+            }
+            external_dirty_ = true;
+        }
+    }
+
+    bool matches_board_highlight(uint32_t ch_net_id) const noexcept {
+        const auto& active_hit = scene_.hovered().has_value() ? scene_.hovered() : scene_.selected();
+        if (!active_hit.has_value()) {
+            return false;
+        }
+        if (active_hit->kind == PickHit::Kind::PmodPin) {
+            return ch_net_id == active_hit->id;
+        }
+        const PartSpec* part = find_part_by_id(active_hit->id);
+        if (part == nullptr) {
+            return false;
+        }
+        switch (part->kind) {
+        case PartKind::SlideSwitch:
+            return part->interactive && ch_net_id == 16u;
+        case PartKind::LedSmd:
+            return part->signal_net_id == 18 && ch_net_id == 18u;
+        case PartKind::TactButton:
+            return part->signal_net_id == 17 && ch_net_id == 17u;
+        case PartKind::Heatsink:
+            return ch_net_id == 0u;
+        case PartKind::PmodHeader2x6:
+            if (part->id == 28u) {
+                return ch_net_id >= 27u && ch_net_id <= 34u;
+            }
+            if (part->id == 29u) {
+                return (ch_net_id >= 21u && ch_net_id <= 25u) || (ch_net_id >= 35u && ch_net_id <= 42u);
+            }
+            if (part->id == 30u) {
+                return ch_net_id == 10u || ch_net_id == 11u || ch_net_id == 26u ||
+                       (ch_net_id >= 43u && ch_net_id <= 50u);
+            }
+            if (part->id == 31u) {
+                return ch_net_id >= 51u && ch_net_id <= 58u;
+            }
+            return false;
+        default:
+            return false;
         }
     }
 
     SceneInput build_scene_input() const noexcept {
         SceneInput in{};
+        in.show_pin_overlays = show_pin_overlays_;
+        in.probed_pmod_mask = compute_probed_pmod_mask();
+        in.cross_highlight_net = hovered_analyzer_net_;
         if (opts_.demo_mode) {
             in.switches_val = demo_switches_;
             in.buttons_val = demo_buttons_;
@@ -1697,6 +2295,8 @@ private:
             in.eth_act = demo_eth_act_;
             in.power_good = true;
             in.done_led = demo_done_led_;
+            in.has_pmod_visual = true;
+            in.pmod_pins = synthesize_demo_pmod_pins();
             return in;
         }
         in.oled_active = oled_.display_on && oled_.vdd_on && oled_.vbat_on;
@@ -1728,6 +2328,10 @@ private:
             in.done_led = in.led_duty[ipc::kBoardLedDone] > 0.01f;
             in.eth_link = phy_valid && (in.led_duty[ipc::kBoardLedEthLink] > 0.01f);
             in.eth_act = phy_valid && (in.led_duty[ipc::kBoardLedEthAct] > 0.01f);
+            if ((visual_state_.flags & ipc::kVisualFlagPmodValid) != 0u) {
+                in.has_pmod_visual = true;
+                in.pmod_pins = visual_state_.pmod_pins;
+            }
         } else {
             in.power_good = snapshot_.state != State::exited;
             in.done_led = snapshot_.boundary > 0u;
@@ -1766,29 +2370,60 @@ private:
 
     void seed_demo_waveform() {
         demo_events_.clear();
+        demo_spi_last_levels_.reset();
+        demo_spi_last_raw_.reset();
         uint64_t t = 0ULL;
         uint64_t seq = 1ULL;
 
-        auto push_ev = [&](uint64_t time_ps, uint32_t net_id, uint8_t width, uint64_t bits) {
+        auto push_ev = [&](uint64_t time_ps, uint32_t net_id, uint8_t width, uint64_t bits, uint64_t x_m = 0ULL, uint64_t z_m = 0ULL) {
             EventSlot ev{};
             ev.time_ps = time_ps;
             ev.sequence = seq++;
             ev.net_id = net_id;
             ev.value.width = width;
             ev.value.bits = bits;
+            ev.value.x = x_m;
+            ev.value.z = z_m;
             demo_events_.push_back(ev);
+        };
+
+        auto push_pmod_ev = [&](uint64_t time_ps, std::size_t idx, uint8_t base_level) {
+            ipc::PmodPinVisual pv{};
+            pv.level = base_level;
+            if (demo_pmod_faults_[idx] != ipc::PmodPinFault::kNone) {
+                apply_pmod_fault_overlay(pv, demo_pmod_faults_[idx]);
+            }
+            const uint64_t b = (pv.level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL;
+            const uint64_t xm = (pv.level == ipc::PmodPinLevel::kX) ? 1ULL : 0ULL;
+            const uint64_t zm = (pv.level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
+            push_ev(time_ps, ipc::kPmodBaseNetId + static_cast<uint32_t>(idx), 1u, b, xm, zm);
         };
 
         const uint8_t final_sw = demo_switches_;
         const uint8_t final_ld = static_cast<uint8_t>(demo_switches_ ^ demo_press_count_);
 
-        // Initial bus, SPI & I2C idle states at t = 0
+        // Initial bus, SPI, I2C & Pmod JA..JD states at t = 0
         push_ev(0ULL, 16u, 8u, 0x00u);
         push_ev(0ULL, 18u, 8u, 0x00u);
         push_ev(0ULL, 22u, 1u, 1u);
         push_ev(0ULL, 23u, 1u, 0u);
         push_ev(0ULL, 10u, 1u, 1u);
         push_ev(0ULL, 11u, 1u, 1u);
+        for (std::size_t b = 0u; b < 8u; ++b) {
+            push_pmod_ev(0ULL, b, ipc::PmodPinLevel::kLow);
+        }
+        push_pmod_ev(0ULL, 8u, ipc::PmodPinLevel::kHigh);  // JB1 SPI_CS_N
+        push_pmod_ev(0ULL, 9u, ipc::PmodPinLevel::kLow);   // JB2 SPI_MOSI
+        push_pmod_ev(0ULL, 10u, ipc::PmodPinLevel::kLow);  // JB3 SPI_MISO
+        push_pmod_ev(0ULL, 11u, ipc::PmodPinLevel::kLow);  // JB4 SPI_SCLK
+        for (std::size_t b = 0u; b < 4u; ++b) {
+            push_pmod_ev(0ULL, 12u + b, ipc::PmodPinLevel::kLow);
+        }
+        push_pmod_ev(0ULL, 16u, ipc::PmodPinLevel::kHigh); // JC1 I2C_SCL
+        push_pmod_ev(0ULL, 17u, ipc::PmodPinLevel::kHigh); // JC2 I2C_SDA
+        for (std::size_t i = 18u; i < 32u; ++i) {
+            push_pmod_ev(0ULL, i, ipc::PmodPinLevel::kZ);
+        }
 
         for (int i = 0; i < 64; ++i) {
             push_ev(t, 0u, 1u, static_cast<uint64_t>(i & 1));
@@ -1796,48 +2431,223 @@ private:
             if (i == 12) {
                 push_ev(t, 16u, 8u, 0x3Cu);
                 push_ev(t, 18u, 8u, 0x3Cu);
+                for (std::size_t b = 0u; b < 8u; ++b) {
+                    push_pmod_ev(t, b, ((0x3Cu >> b) & 1u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+                }
             } else if (i == 28) {
                 push_ev(t, 16u, 8u, 0x5Au);
                 push_ev(t, 18u, 8u, 0x5Au);
+                for (std::size_t b = 0u; b < 8u; ++b) {
+                    push_pmod_ev(t, b, ((0x5Au >> b) & 1u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+                }
             } else if (i == 44) {
                 push_ev(t, 16u, 8u, final_sw);
                 push_ev(t, 18u, 8u, final_ld);
+                for (std::size_t b = 0u; b < 8u; ++b) {
+                    push_pmod_ev(t, b, ((final_ld >> b) & 1u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+                }
             }
 
             if (i % 4 == 0) {
-                push_ev(t, 21u, 1u, static_cast<uint64_t>((i / 4) & 1));
+                const uint64_t sclk = static_cast<uint64_t>((i / 4) & 1);
+                push_ev(t, 21u, 1u, sclk);
+                push_pmod_ev(t, 11u, sclk ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
             }
             if (i == 4 || i == 60) {
-                push_ev(t, 22u, 1u, (i == 4) ? 0u : 1u);
+                const uint64_t cs_n = (i == 4) ? 0u : 1u;
+                push_ev(t, 22u, 1u, cs_n);
+                push_pmod_ev(t, 8u, cs_n ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
             }
             if (i >= 4 && i < 60 && (i % 8 == 0)) {
-                push_ev(t, 23u, 1u, static_cast<uint64_t>((0xA5u >> ((i / 8) & 7)) & 1u));
+                const uint64_t mosi = static_cast<uint64_t>((0xA5u >> ((i / 8) & 7)) & 1u);
+                push_ev(t, 23u, 1u, mosi);
+                push_pmod_ev(t, 9u, mosi ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
             }
             t += 1'000'000ULL;
         }
         demo_time_ps_ = t;
+        const auto end_pins = synthesize_demo_pmod_pins();
+        demo_spi_last_levels_.emplace();
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            const std::size_t idx = 8u + k;
+            const auto& pv = end_pins[idx];
+            (*demo_spi_last_levels_)[k] = pv.level;
+            const uint64_t b = (pv.level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL;
+            const uint64_t xm = (pv.level == ipc::PmodPinLevel::kX) ? 1ULL : 0ULL;
+            const uint64_t zm = (pv.level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
+            push_ev(demo_time_ps_, ipc::kPmodBaseNetId + static_cast<uint32_t>(idx), 1u, b, xm, zm);
+        }
+        // Raw SPI source nets are recorded fault-free at the same timestamp as
+        // their JB pin aliases; pin faults only affect the aliases.
+        const auto end_raw = synthesize_demo_pmod_pins(false);
+        demo_spi_last_raw_.emplace();
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            const uint8_t level = end_raw[8u + k].level;
+            (*demo_spi_last_raw_)[k] = level;
+            if (kDemoSpiRawNets[k] != 0u) {
+                push_ev(demo_time_ps_, kDemoSpiRawNets[k], 1u, (level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL);
+            }
+        }
         view_start_ps_ = 0ULL;
         view_end_ps_ = std::max<uint64_t>(t, 64'000'000ULL);
         base_span_ps_ = view_end_ps_ - view_start_ps_;
     }
 
-    void append_demo_event(uint32_t net_id, uint64_t bits) {
+    // Drops the oldest `drop_count` demo events while preserving each channel's
+    // effective value at the new history boundary: any channel that would lose
+    // all samples at or before the boundary (e.g. a signal held since its seeded
+    // t=0 event) gets one baseline event re-inserted at the boundary timestamp.
+    // Baselines keep their original (smaller) sequence numbers, so ordering by
+    // (time, sequence) stays valid and back().sequence stays monotonic.
+    void trim_demo_history(std::size_t drop_count) {
+        if (drop_count == 0u || demo_events_.empty()) {
+            return;
+        }
+        if (drop_count >= demo_events_.size()) {
+            demo_events_.clear();
+            return;
+        }
+        const auto split = demo_events_.begin() + static_cast<std::ptrdiff_t>(drop_count);
+        const uint64_t boundary_ps = split->time_ps;
+
+        std::map<uint32_t, EventSlot> last_dropped;
+        for (auto it = demo_events_.begin(); it != split; ++it) {
+            last_dropped[it->net_id] = *it;
+        }
+        for (auto it = split; it != demo_events_.end() && !last_dropped.empty(); ++it) {
+            if (it->time_ps > boundary_ps) {
+                break;
+            }
+            last_dropped.erase(it->net_id);
+        }
+
+        std::vector<EventSlot> baselines;
+        baselines.reserve(last_dropped.size());
+        for (auto& [net_id, ev] : last_dropped) {
+            (void)net_id;
+            ev.time_ps = boundary_ps;
+            baselines.push_back(ev);
+        }
+        std::sort(baselines.begin(), baselines.end(), [](const EventSlot& a, const EventSlot& b) {
+            return a.sequence < b.sequence;
+        });
+
+        demo_events_.erase(demo_events_.begin(), split);
+        demo_events_.insert(demo_events_.begin(), baselines.begin(), baselines.end());
+    }
+
+    void append_demo_event_at(uint64_t t_ps, uint32_t net_id, uint64_t bits, uint64_t x_m = 0ULL, uint64_t z_m = 0ULL) {
         if (analyzer_paused_) {
             return;
         }
-        demo_time_ps_ += 500'000ULL;
         EventSlot ev{};
-        ev.time_ps = demo_time_ps_;
-        ev.sequence = demo_events_.size() + 1u;
+        ev.time_ps = t_ps;
+        ev.sequence = demo_events_.empty() ? 1ULL : (demo_events_.back().sequence + 1ULL);
         ev.net_id = net_id;
         ev.value.width = (net_id == 16u || net_id == 18u || net_id == 17u) ? 8u : 1u;
         ev.value.bits = bits;
+        ev.value.x = x_m;
+        ev.value.z = z_m;
         demo_events_.push_back(ev);
-        if (demo_events_.size() > 1024u) {
-            demo_events_.erase(demo_events_.begin(), demo_events_.begin() + 256);
+        if (demo_events_.size() > 4096u) {
+            trim_demo_history(512u);
         }
-        if (demo_time_ps_ > view_end_ps_) {
-            view_end_ps_ = demo_time_ps_ + 2'000'000ULL;
+        if (t_ps > view_end_ps_) {
+            view_end_ps_ = t_ps + 2'000'000ULL;
+        }
+    }
+
+    void emit_demo_pmod_pin_events_at(uint64_t t_ps, std::size_t idx_begin, std::size_t idx_end) {
+        if (analyzer_paused_) {
+            return;
+        }
+        const auto pins = synthesize_demo_pmod_pins();
+        const std::size_t end_clamped = std::min<std::size_t>(idx_end, pins.size());
+        for (std::size_t i = idx_begin; i < end_clamped; ++i) {
+            const auto& pv = pins[i];
+            const uint64_t b = (pv.level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL;
+            const uint64_t xm = (pv.level == ipc::PmodPinLevel::kX) ? 1ULL : 0ULL;
+            const uint64_t zm = (pv.level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
+            append_demo_event_at(t_ps, ipc::kPmodBaseNetId + static_cast<uint32_t>(i), b, xm, zm);
+            if (demo_spi_last_levels_.has_value() && i >= 8u && i < 12u) {
+                (*demo_spi_last_levels_)[i - 8u] = pv.level;
+            }
+        }
+    }
+
+    // Records the fault-free SPI source nets (CS_N/MOSI/SCLK) that back the JB1..JB4
+    // pin aliases. Pin faults never apply to these raw nets.
+    void emit_demo_spi_raw_sources_at(uint64_t t_ps, bool force) {
+        if (analyzer_paused_) {
+            return;
+        }
+        const auto raw = synthesize_demo_pmod_pins(false);
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            const uint8_t level = raw[8u + k].level;
+            if (kDemoSpiRawNets[k] != 0u &&
+                (force || !demo_spi_last_raw_.has_value() || (*demo_spi_last_raw_)[k] != level)) {
+                append_demo_event_at(t_ps, kDemoSpiRawNets[k], (level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL);
+            }
+        }
+        if (!demo_spi_last_raw_.has_value()) {
+            demo_spi_last_raw_.emplace();
+        }
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            (*demo_spi_last_raw_)[k] = raw[8u + k].level;
+        }
+    }
+
+    // Samples sw/btn/led, all 32 Pmod pins and the raw SPI source nets at a fresh timestamp.
+    // Used when demo inputs change outside the toggle/press paths (analyzer resume after a
+    // freeze, workspace preset load): history recorded earlier is left untouched. A no-op
+    // while Freeze is active; resume records the baseline instead.
+    void record_demo_baseline() {
+        if (!opts_.demo_mode || analyzer_paused_) {
+            return;
+        }
+        demo_time_ps_ += 500'000ULL;
+        const uint64_t t_ps = demo_time_ps_;
+        append_demo_event_at(t_ps, 16u, demo_switches_);
+        append_demo_event_at(t_ps, 17u, demo_buttons_);
+        append_demo_event_at(t_ps, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+        emit_demo_pmod_pin_events_at(t_ps, 0u, ipc::kPmodPinCount);
+        emit_demo_spi_raw_sources_at(t_ps, true);
+        external_dirty_ = true;
+    }
+
+    void set_analyzer_paused(bool paused) {
+        if (analyzer_paused_ == paused) {
+            return;
+        }
+        analyzer_paused_ = paused;
+        external_dirty_ = true;
+        if (!paused) {
+            record_demo_baseline();
+        }
+    }
+
+    void emit_demo_spi_pmod_events() {
+        if (analyzer_paused_) {
+            return;
+        }
+        emit_demo_spi_raw_sources_at(demo_time_ps_, false);
+        const auto pins = synthesize_demo_pmod_pins();
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            const std::size_t idx = 8u + k;
+            const uint8_t level = pins[idx].level;
+            if (demo_spi_last_levels_.has_value() && (*demo_spi_last_levels_)[k] == level) {
+                continue;
+            }
+            const uint64_t b = (level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL;
+            const uint64_t xm = (level == ipc::PmodPinLevel::kX) ? 1ULL : 0ULL;
+            const uint64_t zm = (level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
+            append_demo_event_at(demo_time_ps_, ipc::kPmodBaseNetId + static_cast<uint32_t>(idx), b, xm, zm);
+        }
+        if (!demo_spi_last_levels_.has_value()) {
+            demo_spi_last_levels_.emplace();
+        }
+        for (std::size_t k = 0u; k < 4u; ++k) {
+            (*demo_spi_last_levels_)[k] = pins[8u + k].level;
         }
     }
 
@@ -2259,7 +3069,9 @@ private:
             }
             if (!left_dragging_ && pressed_hit_.has_value()) {
                 scene_.set_selected(pressed_hit_);
-                if (pressed_hit_->kind == PickHit::Kind::Part) {
+                if (pressed_hit_->kind == PickHit::Kind::PmodPin) {
+                    toggle_probe_net(pressed_hit_->id);
+                } else if (pressed_hit_->kind == PickHit::Kind::Part) {
                     if (const PartSpec* part = find_part_by_id(pressed_hit_->id)) {
                         if (part->kind == PartKind::SlideSwitch && part->interactive && part->bit_index >= 0) {
                             toggle_switch(static_cast<unsigned>(part->bit_index));
@@ -2276,9 +3088,27 @@ private:
             pressed_interactive_part_ = false;
         }
 
+        if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+            rmb_press_pos_ = io.MousePos;
+            rmb_press_hit_ = scene_.pick(io.MousePos.x, io.MousePos.y, r, safe_r);
+            rmb_tracking_ = true;
+            rmb_dragged_ = false;
+        }
+
+        if (rmb_tracking_ && ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+            const float dx = io.MousePos.x - rmb_press_pos_.x;
+            const float dy = io.MousePos.y - rmb_press_pos_.y;
+            if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 3.0f) || (dx * dx + dy * dy) >= 9.0f) {
+                rmb_dragged_ = true;
+            }
+        }
+
         if ((hovered || active) &&
-            (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 1.0f) ||
+            (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 3.0f) ||
              ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 1.0f))) {
+            if (rmb_tracking_ && ImGui::IsMouseDragging(ImGuiMouseButton_Right, 3.0f)) {
+                rmb_dragged_ = true;
+            }
             const ImVec2 d = io.MouseDelta;
             if (io.KeyShift || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 1.0f)) {
                 const float pan_s = scene_.camera().distance_mm * 0.0014f;
@@ -2289,8 +3119,128 @@ private:
             }
         }
 
+        if (rmb_tracking_ && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+            const float dx = io.MousePos.x - rmb_press_pos_.x;
+            const float dy = io.MousePos.y - rmb_press_pos_.y;
+            if (!rmb_dragged_ &&
+                (dx * dx + dy * dy) < 25.0f &&
+                rmb_press_hit_.has_value() &&
+                rmb_press_hit_->kind == PickHit::Kind::PmodPin) {
+                context_menu_pin_net_ = rmb_press_hit_->id;
+                scene_.set_selected(rmb_press_hit_);
+                ImGui::OpenPopup("##PinContextMenu");
+                external_dirty_ = true;
+            }
+            rmb_tracking_ = false;
+            rmb_dragged_ = false;
+            rmb_press_hit_.reset();
+        }
+
         if (hovered && std::abs(io.MouseWheel) > 1e-4f) {
             scene_.camera().zoom(io.MouseWheel);
+        }
+
+        // Themed per-pin right-click context menu (Probe / Trigger / Fault Injection)
+        {
+            const ThemeTokens& t = *ui_ctx_.theme;
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_ctx_.px(8.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(10.0f), ui_ctx_.px(8.0f)));
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, ui::to_imvec4(t.surface1, 0.98f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ui::to_imvec4(t.border));
+            if (ImGui::BeginPopup("##PinContextMenu")) {
+                if (context_menu_pin_net_.has_value()) {
+                    const uint32_t net_id = *context_menu_pin_net_;
+                    const PmodPinMeta* meta = find_pmod_pin_meta(net_id);
+                    const bool pmod_valid = has_valid_pmod_visual();
+                    const ipc::PmodPinVisual pv = pmod_valid ? current_pmod_pin_visual(net_id) : ipc::PmodPinVisual{};
+                    const uint8_t active_fault = pmod_valid
+                        ? pv.fault
+                        : (live() && ((analyzer_status_.active_fault_mask & (1ULL << net_id)) != 0ULL)
+                            ? pmod_pin_fault_from_kind(static_cast<FaultKind>(analyzer_status_.net_fault_kind[net_id]))
+                            : static_cast<uint8_t>(ipc::PmodPinFault::kNone));
+                    const bool probed = is_pmod_net_probed(net_id);
+                    const bool can_fault = opts_.demo_mode || live();
+
+                    if (meta != nullptr) {
+                        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+                        ImGui::TextColored(
+                            ui::to_imvec4(t.text_primary),
+                            "%s \xC2\xB7 Pin %u \xC2\xB7 Net %u (%s)",
+                            meta->name,
+                            static_cast<unsigned>(meta->pin_number),
+                            net_id,
+                            meta->ball);
+                        ImGui::PopFont();
+                        ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+                        if (!pmod_valid) {
+                            if (active_fault != ipc::PmodPinFault::kNone) {
+                                ImGui::TextColored(
+                                    ui::to_imvec4(t.accent_danger),
+                                    "%s \xC2\xB7 FAULT: %s",
+                                    pmod_unavailable_label(),
+                                    pmod_fault_label(active_fault));
+                            } else {
+                                ImGui::TextColored(
+                                    ui::to_imvec4(t.text_secondary),
+                                    "%s \xC2\xB7 %s",
+                                    pmod_unavailable_label(),
+                                    meta->role);
+                            }
+                        } else if (active_fault != ipc::PmodPinFault::kNone) {
+                            ImGui::TextColored(
+                                ui::to_imvec4(t.accent_danger),
+                                "%s \xC2\xB7 %s \xC2\xB7 FAULT: %s",
+                                pmod_level_label(pv.level),
+                                pmod_dir_label(pv.direction),
+                                pmod_fault_label(active_fault));
+                        } else {
+                            ImGui::TextColored(
+                                ui::to_imvec4(t.text_secondary),
+                                "%s \xC2\xB7 %s \xC2\xB7 %s",
+                                pmod_level_label(pv.level),
+                                pmod_dir_label(pv.direction),
+                                meta->role);
+                        }
+                        ImGui::PopFont();
+                    }
+                    ImGui::Separator();
+
+                    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+                    if (ImGui::MenuItem(probed ? "Remove Probe" : "Probe in Analyzer")) {
+                        toggle_probe_net(net_id);
+                    }
+                    if (ImGui::MenuItem("Set as Analyzer Trigger")) {
+                        selected_net_ = static_cast<int>(net_id);
+                        layout_.bottom_open = true;
+                        show_toast(std::string("Analyzer trigger set to ") + (meta ? meta->name : ("Net " + std::to_string(net_id))));
+                        external_dirty_ = true;
+                    }
+                    ImGui::Separator();
+                    if (ImGui::MenuItem("Inject Stuck-0", nullptr, active_fault == ipc::PmodPinFault::kStuck0, can_fault)) {
+                        inject_pin_fault(net_id, FaultKind::stuck_0);
+                    }
+                    if (ImGui::MenuItem("Inject Stuck-1", nullptr, active_fault == ipc::PmodPinFault::kStuck1, can_fault)) {
+                        inject_pin_fault(net_id, FaultKind::stuck_1);
+                    }
+                    if (ImGui::MenuItem("Inject Open (Float Z)", nullptr, active_fault == ipc::PmodPinFault::kOpen, can_fault)) {
+                        inject_pin_fault(net_id, FaultKind::open_z);
+                    }
+                    if (ImGui::MenuItem("Inject Stuck-X", nullptr, active_fault == ipc::PmodPinFault::kStuckX, can_fault)) {
+                        inject_pin_fault(net_id, FaultKind::force_x);
+                    }
+                    if (ImGui::MenuItem("Inject Invert", nullptr, active_fault == ipc::PmodPinFault::kInvert, can_fault)) {
+                        inject_pin_fault(net_id, FaultKind::invert);
+                    }
+                    ImGui::Separator();
+                    if (ImGui::MenuItem("Clear Fault", nullptr, false, can_fault && active_fault != ipc::PmodPinFault::kNone)) {
+                        clear_pin_fault(net_id);
+                    }
+                    ImGui::PopFont();
+                }
+                ImGui::EndPopup();
+            }
+            ImGui::PopStyleColor(2);
+            ImGui::PopStyleVar(2);
         }
 
         ImGui::End();
@@ -2350,6 +3300,11 @@ private:
     struct CalloutDetails {
         std::string badge;
         std::string title;
+        std::string status_line;
+        std::string fault_badge;
+        bool probed_badge{false};
+        uint8_t logic_level{ipc::PmodPinLevel::kLow};
+        bool has_logic_level{false};
         std::string hint;
         Vec3 world_anchor{};
     };
@@ -2359,11 +3314,39 @@ private:
             const auto pins = pmod_pin_specs();
             for (const auto& pin : pins) {
                 if (pin.net_id == hit.id) {
+                    const PmodPinMeta* meta = find_pmod_pin_meta(pin.net_id);
+                    const bool pmod_valid = has_valid_pmod_visual();
+                    const ipc::PmodPinVisual pv = pmod_valid ? current_pmod_pin_visual(pin.net_id) : ipc::PmodPinVisual{};
+                    const uint8_t active_fault = pmod_valid
+                        ? pv.fault
+                        : (live() && ((analyzer_status_.active_fault_mask & (1ULL << pin.net_id)) != 0ULL)
+                            ? pmod_pin_fault_from_kind(static_cast<FaultKind>(analyzer_status_.net_fault_kind[pin.net_id]))
+                            : static_cast<uint8_t>(ipc::PmodPinFault::kNone));
                     CalloutDetails d{};
-                    d.badge = std::string(pin.port_name) + "1 · Pin " + std::to_string(static_cast<unsigned>(pin.pin_number));
-                    d.title = "Pmod Signal · Net " + std::to_string(pin.net_id) + " = " + format_net_bit(pin.net_id, 0u);
-                    d.hint = "Click to inspect pin";
-                    d.world_anchor = pin.pin_tip_mm;
+                    if (meta != nullptr) {
+                        d.badge = std::string(meta->name) + " \xC2\xB7 Pin " +
+                                  std::to_string(static_cast<unsigned>(meta->pin_number)) +
+                                  " (" + meta->ball + ")";
+                        d.title = "Net " + std::to_string(pin.net_id) + " \xC2\xB7 " + meta->role;
+                    } else {
+                        d.badge = std::string(pin.port_name) + " \xC2\xB7 Pin " +
+                                  std::to_string(static_cast<unsigned>(pin.pin_number));
+                        d.title = "Pmod Signal \xC2\xB7 Net " + std::to_string(pin.net_id);
+                    }
+                    if (pmod_valid) {
+                        d.status_line = std::string(pmod_level_label(pv.level)) + " \xC2\xB7 " + pmod_dir_label(pv.direction);
+                        d.logic_level = pv.level;
+                        d.has_logic_level = true;
+                    } else {
+                        d.status_line = pmod_unavailable_label();
+                        d.has_logic_level = false;
+                    }
+                    if (active_fault != ipc::PmodPinFault::kNone) {
+                        d.fault_badge = std::string("FAULT: ") + pmod_fault_label(active_fault);
+                    }
+                    d.probed_badge = is_pmod_net_probed(pin.net_id);
+                    d.hint = "Click: Probe \xC2\xB7 Right-click: Fault";
+                    d.world_anchor = {pin.pin_tip_mm.x, pin.pin_tip_mm.y + 0.6f, pin.pin_tip_mm.z};
                     return d;
                 }
             }
@@ -2500,6 +3483,24 @@ private:
         const ImVec2 hint_sz = ImGui::CalcTextSize(details->hint.c_str());
         ImGui::PopFont();
 
+        const bool has_mid_row = !details->status_line.empty() || !details->fault_badge.empty() || details->probed_badge;
+        ImVec2 status_sz(0.0f, 0.0f);
+        ImVec2 fault_sz(0.0f, 0.0f);
+        ImVec2 probed_sz(0.0f, 0.0f);
+        if (has_mid_row) {
+            ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(12));
+            if (!details->status_line.empty()) {
+                status_sz = ImGui::CalcTextSize(details->status_line.c_str());
+            }
+            if (!details->fault_badge.empty()) {
+                fault_sz = ImGui::CalcTextSize(details->fault_badge.c_str());
+            }
+            if (details->probed_badge) {
+                probed_sz = ImGui::CalcTextSize("PROBED");
+            }
+            ImGui::PopFont();
+        }
+
         const float pad_x = ui_ctx_.px(11.0f);
         const float pad_y = ui_ctx_.px(8.0f);
         const float chip_px = ui_ctx_.px(7.0f);
@@ -2510,8 +3511,29 @@ private:
         const float top_row_h = std::max(chip_h, title_sz.y);
         const float row_gap = ui_ctx_.px(4.0f);
 
-        const float card_w = std::max(top_row_w, hint_sz.x) + pad_x * 2.0f;
-        const float card_h = top_row_h + row_gap + hint_sz.y + pad_y * 2.0f;
+        const float tag_px = ui_ctx_.px(6.0f);
+        const float tag_gap = ui_ctx_.px(6.0f);
+        float mid_row_w = 0.0f;
+        float mid_row_h = 0.0f;
+        if (has_mid_row) {
+            if (!details->status_line.empty()) {
+                mid_row_w += status_sz.x;
+                mid_row_h = std::max(mid_row_h, status_sz.y + ui_ctx_.px(4.0f));
+            }
+            if (details->probed_badge) {
+                if (mid_row_w > 0.0f) mid_row_w += tag_gap;
+                mid_row_w += probed_sz.x + tag_px * 2.0f;
+                mid_row_h = std::max(mid_row_h, probed_sz.y + ui_ctx_.px(4.0f));
+            }
+            if (!details->fault_badge.empty()) {
+                if (mid_row_w > 0.0f) mid_row_w += tag_gap;
+                mid_row_w += fault_sz.x + tag_px * 2.0f;
+                mid_row_h = std::max(mid_row_h, fault_sz.y + ui_ctx_.px(4.0f));
+            }
+        }
+
+        const float card_w = std::max({top_row_w, mid_row_w, hint_sz.x}) + pad_x * 2.0f;
+        const float card_h = top_row_h + (has_mid_row ? (row_gap + mid_row_h) : 0.0f) + row_gap + hint_sz.y + pad_y * 2.0f;
 
         const float elbow_dx = ui_ctx_.px(26.0f);
         const float elbow_dy = ui_ctx_.px(26.0f);
@@ -2571,9 +3593,61 @@ private:
             details->title.c_str());
         ImGui::PopFont();
 
+        float row_y = cp0.y + pad_y + top_row_h + row_gap;
+        if (has_mid_row) {
+            float mx = cp0.x + pad_x;
+            ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(12));
+            if (!details->status_line.empty()) {
+                ColorRgba st_col = t.text_primary;
+                if (details->has_logic_level) {
+                    switch (details->logic_level) {
+                    case ipc::PmodPinLevel::kHigh: st_col = ColorRgba::from_hex_string("#22D47E"); break;
+                    case ipc::PmodPinLevel::kLow:  st_col = t.text_secondary; break;
+                    case ipc::PmodPinLevel::kX:    st_col = ColorRgba::from_hex_string("#F5A524"); break;
+                    case ipc::PmodPinLevel::kZ:    st_col = ColorRgba::from_hex_string("#8B949E"); break;
+                    default: break;
+                    }
+                }
+                fg->AddText(
+                    ImVec2(std::round(mx), std::round(row_y + (mid_row_h - status_sz.y) * 0.5f)),
+                    ui::to_imu32(st_col),
+                    details->status_line.c_str());
+                mx += status_sz.x + tag_gap;
+            }
+            if (details->probed_badge) {
+                const float pw = probed_sz.x + tag_px * 2.0f;
+                const float ph = probed_sz.y + ui_ctx_.px(3.0f);
+                const ImVec2 pp0(std::round(mx), std::round(row_y + (mid_row_h - ph) * 0.5f));
+                const ImVec2 pp1(pp0.x + pw, pp0.y + ph);
+                const ColorRgba cyan = ColorRgba::from_hex_string("#38BDF8");
+                fg->AddRectFilled(pp0, pp1, ui::to_imu32(cyan.with_alpha(t.is_dark ? 0.22f : 0.16f)), ui_ctx_.px(4.0f));
+                fg->AddRect(pp0, pp1, ui::to_imu32(cyan.with_alpha(0.80f)), ui_ctx_.px(4.0f), ImDrawFlags_None, 1.0f);
+                fg->AddText(
+                    ImVec2(std::round(pp0.x + tag_px), std::round(pp0.y + (ph - probed_sz.y) * 0.5f)),
+                    ui::to_imu32(t.is_dark ? cyan : ColorRgba::from_hex_string("#0284C7")),
+                    "PROBED");
+                mx += pw + tag_gap;
+            }
+            if (!details->fault_badge.empty()) {
+                const float fw = fault_sz.x + tag_px * 2.0f;
+                const float fh = fault_sz.y + ui_ctx_.px(3.0f);
+                const ImVec2 fp0(std::round(mx), std::round(row_y + (mid_row_h - fh) * 0.5f));
+                const ImVec2 fp1(fp0.x + fw, fp0.y + fh);
+                const ColorRgba crimson = ColorRgba::from_hex_string("#EF4444");
+                fg->AddRectFilled(fp0, fp1, ui::to_imu32(crimson.with_alpha(t.is_dark ? 0.26f : 0.18f)), ui_ctx_.px(4.0f));
+                fg->AddRect(fp0, fp1, ui::to_imu32(crimson.with_alpha(0.88f)), ui_ctx_.px(4.0f), ImDrawFlags_None, 1.0f);
+                fg->AddText(
+                    ImVec2(std::round(fp0.x + tag_px), std::round(fp0.y + (fh - fault_sz.y) * 0.5f)),
+                    ui::to_imu32(t.is_dark ? ColorRgba::from_hex_string("#FCA5A5") : ColorRgba::from_hex_string("#B91C1C")),
+                    details->fault_badge.c_str());
+            }
+            ImGui::PopFont();
+            row_y += mid_row_h + row_gap;
+        }
+
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
         fg->AddText(
-            ImVec2(std::round(cp0.x + pad_x), std::round(cp0.y + pad_y + top_row_h + row_gap)),
+            ImVec2(std::round(cp0.x + pad_x), std::round(row_y)),
             ui::to_imu32(t.text_secondary),
             details->hint.c_str());
         ImGui::PopFont();
@@ -2922,7 +3996,16 @@ private:
             if (net_id == 16u) return (bit < 8u && ((demo_switches_ >> bit) & 1u)) ? "1" : "0";
             if (net_id == 17u) return (bit < 16u && ((demo_buttons_ >> bit) & 1u)) ? "1" : "0";
             if (net_id == 18u) return (bit < 8u && (((demo_switches_ ^ demo_press_count_) >> bit) & 1u)) ? "1" : "0";
+            if (net_id >= ipc::kPmodBaseNetId && net_id < ipc::kPmodBaseNetId + ipc::kPmodPinCount && bit == 0u) {
+                return pmod_level_short(current_pmod_pin_visual(net_id).level);
+            }
             return "0";
+        }
+        if (net_id >= ipc::kPmodBaseNetId && net_id < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+            if (bit == 0u && has_valid_pmod_visual()) {
+                return pmod_level_short(current_pmod_pin_visual(net_id).level);
+            }
+            return "?";
         }
         if (has_snapshot_ && net_id < ipc::signal_count) {
             const Value& v = snapshot_.signals[net_id];
@@ -3341,8 +4424,7 @@ private:
                     false,
                     analyzer_paused_ ? "Resume live waveform capture (Space)" : "Freeze waveform capture (Space)",
                     30.0f)) {
-                analyzer_paused_ = !analyzer_paused_;
-                external_dirty_ = true;
+                set_analyzer_paused(!analyzer_paused_);
             }
         }
 
@@ -3448,6 +4530,8 @@ private:
                 frozen_trigger_ps_.reset();
                 if (opts_.demo_mode) {
                     demo_events_.clear();
+                    demo_spi_last_levels_.reset();
+                    demo_spi_last_raw_.reset();
                     demo_armed_ = false;
                     external_dirty_ = true;
                 } else if (is_live) {
@@ -3463,22 +4547,32 @@ private:
         const float toolbar_h = ui_ctx_.px(44.0f) + static_cast<float>(row_count - 1) * row_step;
         ImGui::SetCursorScreenPos(ImVec2(tb_org.x, tb_org.y + toolbar_h));
 
-        // ---- Waveform Canvas (Sticky 24 px Time Ruler + Compact 23/26 px 8-Lane Fit) ----
+        // ---- Waveform Canvas (Sticky 24 px Time Ruler + Base 8 Lanes + Dynamic Probed Pmod Tracks) ----
         struct ChannelInfo {
             uint32_t net_id;
-            const char* name;
+            std::string name;
             bool is_bus;
+            bool is_pmod_probe;
         };
-        static constexpr ChannelInfo kChannels[] = {
-            {0u,  "clk",      false},
-            {16u, "switches", true},
-            {18u, "leds",     true},
-            {21u, "spi_sclk", false},
-            {22u, "spi_cs_n", false},
-            {23u, "spi_mosi", false},
-            {10u, "i2c_scl",  false},
-            {11u, "i2c_sda",  false},
-        };
+        std::vector<ChannelInfo> channels;
+        channels.reserve(8u + probed_pmod_nets_.size());
+        channels.push_back({0u,  "clk",      false, false});
+        channels.push_back({16u, "switches", true,  false});
+        channels.push_back({18u, "leds",     true,  false});
+        channels.push_back({21u, "spi_sclk", false, false});
+        channels.push_back({22u, "spi_cs_n", false, false});
+        channels.push_back({23u, "spi_mosi", false, false});
+        channels.push_back({10u, "i2c_scl",  false, false});
+        channels.push_back({11u, "i2c_sda",  false, false});
+        for (const uint32_t nid : probed_pmod_nets_) {
+            const PmodPinMeta* meta = find_pmod_pin_meta(nid);
+            channels.push_back({
+                nid,
+                meta != nullptr ? std::string(meta->name) : ("Pmod" + std::to_string(nid)),
+                false,
+                true,
+            });
+        }
 
         const ImVec2 canvas_avail = ImGui::GetContentRegionAvail();
         const float canvas_w = std::max(ui_ctx_.px(260.0f), canvas_avail.x);
@@ -3557,13 +4651,13 @@ private:
         win_dl->AddLine(ImVec2(x_start, p0.y), ImVec2(x_start, y_lanes), ui::to_imu32(t.border), 1.0f);
         win_dl->AddLine(ImVec2(p0.x, y_lanes), ImVec2(p0.x + canvas_w, y_lanes), ui::to_imu32(t.border), 1.0f);
 
-        // Compute total lanes height (exact 23 px for 1-bit, 26 px for 8-bit buses -> 190 px total for 8 lanes)
+        // Compute total lanes height (exact 23 px for 1-bit, 26 px for 8-bit buses)
         float total_lanes_h = 0.0f;
-        std::array<float, IM_ARRAYSIZE(kChannels)> lane_ys{};
-        std::array<float, IM_ARRAYSIZE(kChannels)> lane_hs{};
-        for (std::size_t ch = 0; ch < IM_ARRAYSIZE(kChannels); ++ch) {
+        std::vector<float> lane_ys(channels.size(), 0.0f);
+        std::vector<float> lane_hs(channels.size(), 0.0f);
+        for (std::size_t ch = 0; ch < channels.size(); ++ch) {
             lane_ys[ch] = total_lanes_h;
-            lane_hs[ch] = ui_ctx_.px(kChannels[ch].is_bus ? 26.0f : 23.0f);
+            lane_hs[ch] = ui_ctx_.px(channels[ch].is_bus ? 26.0f : 23.0f);
             total_lanes_h += lane_hs[ch];
         }
 
@@ -3573,6 +4667,7 @@ private:
         const ImGuiWindowFlags scroll_flags =
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
         bool wheel_handled = false;
+        std::optional<uint32_t> unprobe_requested;
         if (ImGui::BeginChild("##WaveLanesScroll", ImVec2(canvas_w - 2.0f, std::max(ui_ctx_.px(32.0f), lanes_viewport_h - 2.0f)), ImGuiChildFlags_None, scroll_flags)) {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 l0 = ImGui::GetCursorScreenPos();
@@ -3584,6 +4679,24 @@ private:
             ImGui::InvisibleButton("##WaveTrackInteract", ImVec2(l_wave_w, total_lanes_h), ImGuiButtonFlags_MouseButtonLeft);
             const bool wave_hovered = ImGui::IsItemHovered();
             const bool wave_active = ImGui::IsItemActive();
+
+            // Bidirectional cross-highlighting: detect hovered Analyzer track row (label OR waveform)
+            std::optional<uint32_t> next_hovered_analyzer_net;
+            if (ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+                io.MousePos.x >= l0.x && io.MousePos.x <= l0.x + canvas_w - 2.0f) {
+                for (std::size_t ch = 0; ch < channels.size(); ++ch) {
+                    const float ry0 = l0.y + lane_ys[ch];
+                    const float ry1 = ry0 + lane_hs[ch];
+                    if (io.MousePos.y >= ry0 && io.MousePos.y < ry1) {
+                        next_hovered_analyzer_net = channels[ch].net_id;
+                        break;
+                    }
+                }
+            }
+            if (next_hovered_analyzer_net != hovered_analyzer_net_) {
+                hovered_analyzer_net_ = next_hovered_analyzer_net;
+                external_dirty_ = true;
+            }
 
             if (wave_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                 fit_waveform_requested_ = true;
@@ -3645,12 +4758,25 @@ private:
                 : 1.0;
             const uint64_t probe_ps = view_start_ps_ + static_cast<uint64_t>(crosshair_u * static_cast<double>(span));
 
-            // Alternating wave_stripe lane backgrounds
-            for (std::size_t ch = 0; ch < IM_ARRAYSIZE(kChannels); ++ch) {
+            // Alternating wave_stripe lane backgrounds + bidirectional cross-highlight wash
+            const ColorRgba amber_hi = ColorRgba::from_hex_string("#F5A524");
+            for (std::size_t ch = 0; ch < channels.size(); ++ch) {
+                const float ly0 = l0.y + lane_ys[ch];
+                const float ly1 = ly0 + lane_hs[ch];
                 if ((ch & 1u) == 1u) {
-                    const float ly0 = l0.y + lane_ys[ch];
-                    const float ly1 = ly0 + lane_hs[ch];
                     dl->AddRectFilled(ImVec2(l0.x, ly0), ImVec2(l0.x + canvas_w - 2.0f, ly1), ui::to_imu32(t.wave_stripe));
+                }
+                const bool board_match = matches_board_highlight(channels[ch].net_id);
+                const bool self_hover = hovered_analyzer_net_.has_value() && (*hovered_analyzer_net_ == channels[ch].net_id);
+                if (board_match || self_hover) {
+                    dl->AddRectFilled(
+                        ImVec2(l0.x, ly0),
+                        ImVec2(l0.x + canvas_w - 2.0f, ly1),
+                        ui::to_imu32(amber_hi, board_match ? (t.is_dark ? 0.14f : 0.12f) : (t.is_dark ? 0.08f : 0.07f)));
+                    dl->AddRectFilled(
+                        ImVec2(l0.x, ly0),
+                        ImVec2(l0.x + ui_ctx_.px(3.0f), ly1),
+                        ui::to_imu32(amber_hi, board_match ? 0.96f : 0.72f));
                 }
             }
 
@@ -3701,23 +4827,97 @@ private:
                 return res;
             };
 
-            for (std::size_t ch = 0; ch < IM_ARRAYSIZE(kChannels); ++ch) {
-                const auto& info = kChannels[ch];
+            std::optional<std::pair<float, float>> target_scroll_row_y;
+            const bool pmod_valid_now = has_valid_pmod_visual();
+            for (std::size_t ch = 0; ch < channels.size(); ++ch) {
+                const auto& info = channels[ch];
                 const float rh = lane_hs[ch];
                 const float y_row0 = l0.y + lane_ys[ch];
                 const float y_row1 = y_row0 + rh;
                 const float y_mid = (y_row0 + y_row1) * 0.5f;
                 const float y_hi = y_row0 + ui_ctx_.px(4.0f);
                 const float y_lo = y_row1 - ui_ctx_.px(4.0f);
+                if (info.is_pmod_probe && scroll_to_probed_net_.has_value() && info.net_id == *scroll_to_probed_net_) {
+                    target_scroll_row_y = std::make_pair(lane_ys[ch], lane_ys[ch] + rh);
+                }
 
-                // Channel Name (Mono 13, text_secondary)
+                const ipc::PmodPinVisual pv = (info.is_pmod_probe && pmod_valid_now)
+                    ? current_pmod_pin_visual(info.net_id)
+                    : ipc::PmodPinVisual{};
+                const bool has_pin_fault = info.is_pmod_probe &&
+                    (pmod_valid_now
+                        ? (pv.fault != ipc::PmodPinFault::kNone)
+                        : (live() && ((analyzer_status_.active_fault_mask & (1ULL << info.net_id)) != 0ULL)));
+
+                // Channel Name (Mono 13, cyan probe dot for probed Pmod tracks)
+                float lbl_x = l0.x + ui_ctx_.px(10.0f);
+                if (info.is_pmod_probe) {
+                    const ColorRgba probe_dot_col = has_pin_fault
+                        ? ColorRgba::from_hex_string("#EF4444")
+                        : ColorRgba::from_hex_string("#38BDF8");
+                    dl->AddCircleFilled(
+                        ImVec2(std::round(l0.x + ui_ctx_.px(10.5f)), std::round(y_mid)),
+                        ui_ctx_.px(3.0f),
+                        ui::to_imu32(probe_dot_col),
+                        12);
+                    lbl_x = l0.x + ui_ctx_.px(18.0f);
+                }
                 ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
-                const ImVec2 lbl_sz = ImGui::CalcTextSize(info.name);
+                const ImVec2 lbl_sz = ImGui::CalcTextSize(info.name.c_str());
                 dl->AddText(
-                    ImVec2(std::round(l0.x + ui_ctx_.px(10.0f)), std::round(y_mid - lbl_sz.y * 0.5f)),
-                    ui::to_imu32(t.text_secondary),
-                    info.name);
+                    ImVec2(std::round(lbl_x), std::round(y_mid - lbl_sz.y * 0.5f)),
+                    ui::to_imu32(info.is_pmod_probe ? t.text_primary : t.text_secondary),
+                    info.name.c_str());
                 ImGui::PopFont();
+
+                if (has_pin_fault) {
+                    ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(10));
+                    const ImVec2 flt_sz = ImGui::CalcTextSize("FLT");
+                    const float flt_w = flt_sz.x + ui_ctx_.px(6.0f);
+                    const float flt_h = ui_ctx_.px(14.0f);
+                    const ImVec2 fp0(std::round(lbl_x + lbl_sz.x + ui_ctx_.px(5.0f)), std::round(y_mid - flt_h * 0.5f));
+                    const ColorRgba crim = ColorRgba::from_hex_string("#EF4444");
+                    dl->AddRectFilled(fp0, ImVec2(fp0.x + flt_w, fp0.y + flt_h), ui::to_imu32(crim, 0.24f), ui_ctx_.px(3.0f));
+                    dl->AddText(
+                        ImVec2(std::round(fp0.x + ui_ctx_.px(3.0f)), std::round(fp0.y + (flt_h - flt_sz.y) * 0.5f)),
+                        ui::to_imu32(t.is_dark ? ColorRgba::from_hex_string("#FCA5A5") : ColorRgba::from_hex_string("#B91C1C")),
+                        "FLT");
+                    ImGui::PopFont();
+                }
+
+                // Inline '×' unprobe button for Pmod probe tracks (keyboard navigable)
+                float chip_right_anchor = lx_start - ui_ctx_.px(8.0f);
+                if (info.is_pmod_probe) {
+                    const float btn_sz = ui_ctx_.px(17.0f);
+                    const ImVec2 bx0(std::round(lx_start - btn_sz - ui_ctx_.px(5.0f)), std::round(y_mid - btn_sz * 0.5f));
+                    const ImVec2 bx1(bx0.x + btn_sz, bx0.y + btn_sz);
+                    ImGui::SetCursorScreenPos(bx0);
+                    ImGui::PushID(static_cast<int>(1000u + info.net_id));
+                    const bool rm_clk = ImGui::InvisibleButton("##UnprobePin", ImVec2(btn_sz, btn_sz), ImGuiButtonFlags_EnableNav);
+                    const bool rm_hov = ImGui::IsItemHovered();
+                    const bool rm_focus = ui::show_keyboard_focus_ring();
+                    ImGui::PopID();
+                    if (rm_hov) {
+                        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                        dl->AddRectFilled(bx0, bx1, ui::to_imu32(t.surface_hover), ui_ctx_.px(3.5f));
+                        ui::studio_tooltip(ui_ctx_, "Remove pin probe");
+                    }
+                    if (rm_focus) {
+                        ui::draw_focus_ring(ui_ctx_, dl, bx0, bx1, ui_ctx_.px(3.5f));
+                    }
+                    ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(12));
+                    const char* x_glyph = "\xC3\x97";
+                    const ImVec2 xsz = ImGui::CalcTextSize(x_glyph);
+                    dl->AddText(
+                        ImVec2(std::round(bx0.x + (btn_sz - xsz.x) * 0.5f), std::round(bx0.y + (btn_sz - xsz.y) * 0.5f)),
+                        ui::to_imu32(rm_hov ? t.text_primary : t.text_muted),
+                        x_glyph);
+                    ImGui::PopFont();
+                    if (rm_clk) {
+                        unprobe_requested = info.net_id;
+                    }
+                    chip_right_anchor = bx0.x - ui_ctx_.px(4.0f);
+                }
 
                 // Right-aligned Value Chip (Mono 12, 42 px for 8-bit hex buses, 22 px for 1-bit)
                 const ProbeResult pr = probe_channel(info.net_id, probe_ps);
@@ -3759,6 +4959,11 @@ private:
                         chip_bg = t.wave_accent.with_alpha(t.is_dark ? 0.20f : 0.14f);
                         chip_fg = t.wave_accent;
                     }
+                    if (has_pin_fault) {
+                        const ColorRgba crim = ColorRgba::from_hex_string("#EF4444");
+                        chip_bg = crim.with_alpha(t.is_dark ? 0.28f : 0.18f);
+                        chip_fg = t.is_dark ? ColorRgba::from_hex_string("#FCA5A5") : ColorRgba::from_hex_string("#B91C1C");
+                    }
                     chip_txt[0] = bit_ch;
                     chip_txt[1] = '\0';
                 }
@@ -3767,7 +4972,7 @@ private:
                 const ImVec2 csz = ImGui::CalcTextSize(chip_txt);
                 const float chip_w = info.is_bus ? std::max(ui_ctx_.px(42.0f), csz.x + ui_ctx_.px(10.0f)) : ui_ctx_.px(22.0f);
                 const float chip_h = ui_ctx_.px(18.0f);
-                const ImVec2 cp0(std::round(lx_start - chip_w - ui_ctx_.px(8.0f)), std::round(y_mid - chip_h * 0.5f));
+                const ImVec2 cp0(std::round(chip_right_anchor - chip_w), std::round(y_mid - chip_h * 0.5f));
                 const ImVec2 cp1(cp0.x + chip_w, cp0.y + chip_h);
                 dl->AddRectFilled(cp0, cp1, ui::to_imu32(chip_bg), ui_ctx_.px(4.0f));
                 dl->AddText(
@@ -3777,7 +4982,7 @@ private:
                 ImGui::PopFont();
 
                 // Horizontal lane hairline
-                if (ch + 1u < IM_ARRAYSIZE(kChannels)) {
+                if (ch + 1u < channels.size()) {
                     dl->AddLine(ImVec2(lx_start, y_row1), ImVec2(l0.x + canvas_w - 2.0f, y_row1), grid_col, 1.0f);
                 }
 
@@ -3907,40 +5112,65 @@ private:
                     ImGui::PopFont();
                 } else {
                     // 1-bit digital signal lane
-                    auto base = vzlab::bench::build_channel_waveform(
-                        events, info.net_id, 0u, view_start_ps_, view_end_ps_, cols, trig_ps);
-                    auto pyr = vzlab::bench::build_waveform_pyramid(base, 3);
-                    const std::size_t lvl = (span > 1'000'000ULL && pyr.size() > 2) ? 2 :
-                                            ((span > 100'000ULL && pyr.size() > 1) ? 1 : 0);
-                    const auto& wave = pyr[lvl];
-                    const std::size_t n_cols = wave.columns.size();
-                    const float col_w = (n_cols > 0u) ? (l_wave_w / static_cast<float>(n_cols)) : l_wave_w;
-
-                    for (std::size_t k = 0; k < n_cols; ++k) {
-                        const auto& c = wave.columns[k];
-                        const float x0 = lx_start + static_cast<float>(k) * col_w;
-                        const float x1 = lx_start + static_cast<float>(k + 1u) * col_w;
-                        if (c.contains_trigger) {
-                            dl->AddLine(ImVec2(x0, l0.y), ImVec2(x0, l0.y + total_lanes_h), trig_col, ui_ctx_.px(1.5f));
+                    std::optional<uint64_t> first_ev_ps;
+                    if (info.is_pmod_probe) {
+                        for (const auto& ev : events) {
+                            if (ev.net_id == info.net_id) {
+                                first_ev_ps = ev.time_ps;
+                                break;
+                            }
                         }
-                        if (c.transition_count > 1u) {
-                            dl->AddRectFilled(ImVec2(x0, y_hi), ImVec2(x1, y_lo), busy_fill);
-                            dl->AddLine(ImVec2(x0, y_hi), ImVec2(x1, y_hi), busy_edge);
-                            dl->AddLine(ImVec2(x0, y_lo), ImVec2(x1, y_lo), busy_edge);
-                        } else if (c.state_mask & 0x04u) {
-                            dl->AddRectFilled(ImVec2(x0, y_hi), ImVec2(x1, y_lo), x_col);
-                        } else if ((c.state_mask & 0x08u) || c.first_state == trace::BitState::z) {
-                            dl->AddLine(ImVec2(x0, y_mid), ImVec2(x1, y_mid), z_col, ui_ctx_.px(1.5f));
-                        } else if (c.transition_count == 0u) {
-                            const float yv = (c.first_state == trace::BitState::one) ? y_hi : y_lo;
-                            dl->AddLine(ImVec2(x0, yv), ImVec2(x1, yv), wave_col, ui_ctx_.px(1.5f));
-                        } else {
-                            const float y0 = (c.first_state == trace::BitState::one) ? y_hi : y_lo;
-                            const float y1 = (c.last_state == trace::BitState::one) ? y_hi : y_lo;
-                            const float xm = (x0 + x1) * 0.5f;
-                            dl->AddLine(ImVec2(x0, y0), ImVec2(xm, y0), wave_col, ui_ctx_.px(1.5f));
-                            dl->AddLine(ImVec2(xm, y0), ImVec2(xm, y1), wave_col, ui_ctx_.px(1.5f));
-                            dl->AddLine(ImVec2(xm, y1), ImVec2(x1, y1), wave_col, ui_ctx_.px(1.5f));
+                    }
+                    if (!info.is_pmod_probe || first_ev_ps.has_value()) {
+                        auto base = vzlab::bench::build_channel_waveform(
+                            events, info.net_id, 0u, view_start_ps_, view_end_ps_, cols, trig_ps);
+                        auto pyr = vzlab::bench::build_waveform_pyramid(base, 3);
+                        const std::size_t lvl = (span > 1'000'000ULL && pyr.size() > 2) ? 2 :
+                                                ((span > 100'000ULL && pyr.size() > 1) ? 1 : 0);
+                        const auto& wave = pyr[lvl];
+                        const std::size_t n_cols = wave.columns.size();
+                        const float col_w = (n_cols > 0u) ? (l_wave_w / static_cast<float>(n_cols)) : l_wave_w;
+                        const ImU32 lane_wave_col = has_pin_fault
+                            ? ui::to_imu32(ColorRgba::from_hex_string("#EF4444"))
+                            : wave_col;
+                        const bool clip_before_first =
+                            info.is_pmod_probe && first_ev_ps.has_value() && (*first_ev_ps > view_start_ps_);
+                        const float first_x = clip_before_first
+                            ? (lx_start + std::clamp(
+                                  static_cast<float>(static_cast<double>(*first_ev_ps - view_start_ps_) / static_cast<double>(span)),
+                                  0.0f, 1.0f) * l_wave_w)
+                            : lx_start;
+
+                        for (std::size_t k = 0; k < n_cols; ++k) {
+                            const auto& c = wave.columns[k];
+                            const float x0 = lx_start + static_cast<float>(k) * col_w;
+                            const float x1 = lx_start + static_cast<float>(k + 1u) * col_w;
+                            if (c.contains_trigger) {
+                                dl->AddLine(ImVec2(x0, l0.y), ImVec2(x0, l0.y + total_lanes_h), trig_col, ui_ctx_.px(1.5f));
+                            }
+                            if (clip_before_first && x1 <= first_x) {
+                                continue;
+                            }
+                            const float dx0 = clip_before_first ? std::max(x0, first_x) : x0;
+                            if (c.transition_count > 1u) {
+                                dl->AddRectFilled(ImVec2(dx0, y_hi), ImVec2(x1, y_lo), busy_fill);
+                                dl->AddLine(ImVec2(dx0, y_hi), ImVec2(x1, y_hi), busy_edge);
+                                dl->AddLine(ImVec2(dx0, y_lo), ImVec2(x1, y_lo), busy_edge);
+                            } else if (c.state_mask & 0x04u) {
+                                dl->AddRectFilled(ImVec2(dx0, y_hi), ImVec2(x1, y_lo), x_col);
+                            } else if ((c.state_mask & 0x08u) || c.first_state == trace::BitState::z) {
+                                dl->AddLine(ImVec2(dx0, y_mid), ImVec2(x1, y_mid), z_col, ui_ctx_.px(1.5f));
+                            } else if (c.transition_count == 0u) {
+                                const float yv = (c.first_state == trace::BitState::one) ? y_hi : y_lo;
+                                dl->AddLine(ImVec2(dx0, yv), ImVec2(x1, yv), lane_wave_col, ui_ctx_.px(1.5f));
+                            } else {
+                                const float y0 = (c.first_state == trace::BitState::one) ? y_hi : y_lo;
+                                const float y1 = (c.last_state == trace::BitState::one) ? y_hi : y_lo;
+                                const float xm = (dx0 + x1) * 0.5f;
+                                dl->AddLine(ImVec2(dx0, y0), ImVec2(xm, y0), lane_wave_col, ui_ctx_.px(1.5f));
+                                dl->AddLine(ImVec2(xm, y0), ImVec2(xm, y1), lane_wave_col, ui_ctx_.px(1.5f));
+                                dl->AddLine(ImVec2(xm, y1), ImVec2(x1, y1), lane_wave_col, ui_ctx_.px(1.5f));
+                            }
                         }
                     }
                 }
@@ -3977,9 +5207,44 @@ private:
 
             ImGui::SetCursorScreenPos(l0);
             ImGui::Dummy(ImVec2(canvas_w - 2.0f, total_lanes_h));
+            if (scroll_to_probed_net_.has_value()) {
+                if (!target_scroll_row_y.has_value()) {
+                    scroll_to_probed_net_.reset();
+                } else {
+                    const float row_top = target_scroll_row_y->first;
+                    const float row_bottom = target_scroll_row_y->second;
+                    const float view_h = ImGui::GetWindowHeight();
+                    const float scroll_y = ImGui::GetScrollY();
+                    const float scroll_max_y = ImGui::GetScrollMaxY();
+                    const float needed_max_y = std::max(0.0f, total_lanes_h - view_h);
+
+                    if (row_bottom <= view_h) {
+                        if (scroll_y > row_top) {
+                            ImGui::SetScrollY(row_top);
+                        }
+                        scroll_to_probed_net_.reset();
+                    } else {
+                        const float target_scroll = std::max(0.0f, row_bottom - view_h);
+                        if (scroll_max_y + 0.5f < std::min(target_scroll, needed_max_y)) {
+                            ImGui::SetScrollY(scroll_max_y);
+                            external_dirty_ = true;
+                        } else {
+                            if (row_top < scroll_y) {
+                                ImGui::SetScrollY(std::clamp(row_top, 0.0f, scroll_max_y));
+                            } else if (row_bottom > scroll_y + view_h) {
+                                ImGui::SetScrollY(std::clamp(target_scroll, 0.0f, scroll_max_y));
+                            }
+                            scroll_to_probed_net_.reset();
+                        }
+                    }
+                }
+            }
         }
         ImGui::EndChild();
         ImGui::PopStyleVar(1);
+        if (unprobe_requested.has_value()) {
+            toggle_probe_net(*unprobe_requested);
+        }
 
         if (drawer_cramped) {
             ImGui::SetCursorScreenPos(ImVec2(p0.x, p0.y + canvas_h));
@@ -4078,18 +5343,77 @@ private:
             const auto pins = pmod_pin_specs();
             for (const auto& pin : pins) {
                 if (pin.net_id == sel->id) {
+                    const PmodPinMeta* meta = find_pmod_pin_meta(pin.net_id);
+                    const bool pmod_valid = has_valid_pmod_visual();
+                    const ipc::PmodPinVisual pv = pmod_valid ? current_pmod_pin_visual(pin.net_id) : ipc::PmodPinVisual{};
+                    const uint8_t active_fault = pmod_valid
+                        ? pv.fault
+                        : (live() && ((analyzer_status_.active_fault_mask & (1ULL << pin.net_id)) != 0ULL)
+                            ? pmod_pin_fault_from_kind(static_cast<FaultKind>(analyzer_status_.net_fault_kind[pin.net_id]))
+                            : static_cast<uint8_t>(ipc::PmodPinFault::kNone));
+                    const bool probed = is_pmod_net_probed(pin.net_id);
+                    const bool can_fault = opts_.demo_mode || live();
+
                     char badge[24];
-                    std::snprintf(badge, sizeof(badge), "%.*s P%u",
-                                  static_cast<int>(pin.port_name.size()), pin.port_name.data(),
-                                  static_cast<unsigned>(pin.pin_number));
+                    if (meta != nullptr) {
+                        std::snprintf(badge, sizeof(badge), "%s · %s", meta->name, meta->ball);
+                    } else {
+                        std::snprintf(badge, sizeof(badge), "%.*s P%u",
+                                      static_cast<int>(pin.port_name.size()), pin.port_name.data(),
+                                      static_cast<unsigned>(pin.pin_number));
+                    }
                     ui::pin_badge(ui_ctx_, badge);
                     ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
                     ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-                    ImGui::Text("Pmod Signal Pin");
+                    ImGui::Text("%s", meta != nullptr ? meta->role : "Pmod Signal Pin");
                     ImGui::PopFont();
-                    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
-                    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Net %u  \xC2\xB7  Value %s", pin.net_id, format_net_bit(pin.net_id, 0u).c_str());
+                    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+                    if (pmod_valid) {
+                        ImGui::TextColored(
+                            ui::to_imvec4(t.text_secondary),
+                            "Net %u \xC2\xB7 %s \xC2\xB7 %s%s%s",
+                            pin.net_id,
+                            pmod_level_label(pv.level),
+                            pmod_dir_label(pv.direction),
+                            active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 FAULT: " : "",
+                            active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
+                    } else {
+                        ImGui::TextColored(
+                            ui::to_imvec4(t.text_secondary),
+                            "Net %u \xC2\xB7 %s%s%s",
+                            pin.net_id,
+                            pmod_unavailable_label(),
+                            active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 FAULT: " : "",
+                            active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
+                    }
                     ImGui::PopFont();
+
+                    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+                    if (ui::pill_button(ui_ctx_, "##SelPinProbe", probed ? "Unprobe" : "Probe", probed, std::nullopt, !probed, false, "Toggle Logic Analyzer probe for this pin", 26.0f)) {
+                        toggle_probe_net(pin.net_id);
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                    if (ui::pill_button(ui_ctx_, "##SelPinTrig", "Trigger", selected_net_ == static_cast<int>(pin.net_id), std::nullopt, false, false, "Set as Logic Analyzer trigger net", 26.0f)) {
+                        selected_net_ = static_cast<int>(pin.net_id);
+                        layout_.bottom_open = true;
+                        external_dirty_ = true;
+                    }
+                    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
+                    if (ui::pill_button(ui_ctx_, "##SelPinS0", "S0", active_fault == ipc::PmodPinFault::kStuck0, std::nullopt, false, !can_fault, "Inject Stuck-0 fault", 24.0f)) {
+                        inject_pin_fault(pin.net_id, FaultKind::stuck_0);
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                    if (ui::pill_button(ui_ctx_, "##SelPinS1", "S1", active_fault == ipc::PmodPinFault::kStuck1, std::nullopt, false, !can_fault, "Inject Stuck-1 fault", 24.0f)) {
+                        inject_pin_fault(pin.net_id, FaultKind::stuck_1);
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                    if (ui::pill_button(ui_ctx_, "##SelPinOz", "Open", active_fault == ipc::PmodPinFault::kOpen, std::nullopt, false, !can_fault, "Inject Open-Z fault", 24.0f)) {
+                        inject_pin_fault(pin.net_id, FaultKind::open_z);
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                    if (ui::pill_button(ui_ctx_, "##SelPinClr", "Clear", false, std::nullopt, false, !can_fault || active_fault == ipc::PmodPinFault::kNone, "Clear pin fault", 24.0f)) {
+                        clear_pin_fault(pin.net_id);
+                    }
                     break;
                 }
             }
@@ -4690,6 +6014,28 @@ private:
             acl_.reset_level();
         }
         ui::end_studio_card(ui_ctx_);
+
+        ui::section_label(ui_ctx_, "3D PIN OVERLAYS");
+        ui::begin_studio_card(ui_ctx_, "##CardPinOverlays");
+        if (ui::studio_toggle(
+                ui_ctx_,
+                "##ShowPinOverlays",
+                "Pin Overlays",
+                show_pin_overlays_,
+                "Toggle live 0/1/X/Z logic beads and fault/probe rings on JA..JD",
+                false)) {
+            external_dirty_ = true;
+        }
+        ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
+        ImGui::TextColored(
+            ui::to_imvec4(t.text_secondary),
+            "1:Green \xC2\xB7 0:Slate \xC2\xB7 X:Amber \xC2\xB7 Z:Ring");
+        ImGui::TextColored(
+            ui::to_imvec4(t.text_secondary),
+            "Probe:Cyan \xC2\xB7 Fault:Crimson \xC2\xB7 Probed: %zu",
+            probed_pmod_nets_.size());
+        ImGui::PopFont();
+        ui::end_studio_card(ui_ctx_);
     }
 
     void draw_tab_decoders() {
@@ -4861,17 +6207,23 @@ private:
                     static_cast<int>(IM_ARRAYSIZE(kCanonicalNetItems)) - 1);
                 selected_kind_ = std::clamp(static_cast<int>(cfg.trigger.kind), 0, 6);
                 pause_on_trigger_ = (cfg.trigger.pause_on_trigger != 0u);
-                const uint64_t loaded_ch_mask =
+                uint64_t loaded_ch_mask =
                     (cfg.channel_mask != 0ULL)
                         ? cfg.channel_mask
                         : ((cfg.trigger.channel_mask != 0ULL) ? cfg.trigger.channel_mask : 0xFFFFFFFFFFFFFFFFULL);
+                loaded_ch_mask |= required_probed_channel_mask();
                 analyzer_channel_mask_ = loaded_ch_mask;
+                cfg.channel_mask = loaded_ch_mask;
+                cfg.trigger.channel_mask = loaded_ch_mask;
 
                 if (opts_.demo_mode) {
                     demo_switches_ = cfg.switches;
                     demo_buttons_ = cfg.buttons;
                     demo_freerun_ = cfg.analyzer_freerun;
                     demo_armed_ = cfg.analyzer_armed && !cfg.analyzer_freerun;
+                    // Switches/buttons changed without a toggle event: record the new source
+                    // and pin levels so waveforms match the board (skipped while frozen).
+                    record_demo_baseline();
                     external_dirty_ = true;
                 } else if (live()) {
                     pending_arm_req_id_.reset();
@@ -4887,16 +6239,17 @@ private:
                     trig_cfg.net_id = static_cast<uint32_t>(selected_net_);
                     trig_cfg.kind = static_cast<TriggerKind>(selected_kind_);
                     trig_cfg.channel_mask = loaded_ch_mask;
-                    trig_cfg.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
+                    trig_cfg.pause_on_trigger = (pause_on_trigger_ && snapshot_.mode == 0u) ? 1u : 0u;
                     if (trig_cfg.post_trigger_limit == 0u) {
                         trig_cfg.post_trigger_limit = 4096u;
                     }
                     Message trig_msg{};
                     pack_analyzer_configure(trig_msg, trig_cfg);
 
+                    bool queued_mask = false;
                     if (cfg.analyzer_freerun) {
-                        controls_.command(trig_msg);
-                        controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask));
+                        queued_mask = controls_.command(trig_msg);
+                        queued_mask = controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask)) && queued_mask;
                     } else if (cfg.analyzer_armed) {
                         trig_msg.request_id = next_req_id_++;
                         if (controls_.command(trig_msg)) {
@@ -4904,11 +6257,15 @@ private:
                             pending_arm_channel_mask_ = loaded_ch_mask;
                             pending_arm_retrying_ = false;
                             pending_arm_deferred_ = false;
+                            queued_mask = true;
                         }
                     } else {
-                        controls_.command(trig_msg);
+                        queued_mask = controls_.command(trig_msg);
                         controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
                     }
+                    pending_probe_mask_sync_ = !queued_mask && !probed_pmod_nets_.empty();
+                } else {
+                    pending_probe_mask_sync_ = !probed_pmod_nets_.empty();
                 }
                 constexpr uint64_t kMaxSpan = 100'000'000'000'000ULL;
                 const uint64_t loaded_span = (cfg.view_end_ps > cfg.view_start_ps)
@@ -5023,7 +6380,7 @@ private:
             const char* shortcut;
             int action_id;
         };
-        static constexpr std::array<CmdItem, 18> kCommands{{
+        static constexpr std::array<CmdItem, 19> kCommands{{
             {"CAMERA",      "Hero 3/4",                           "Ctrl+2", 0},
             {"CAMERA",      "Top-Down",                           "Ctrl+1", 1},
             {"CAMERA",      "OLED & I/O",                         "Ctrl+3", 2},
@@ -5038,6 +6395,7 @@ private:
             {"DRAWERS",     "Toggle Logic Analyzer",              "",       11},
             {"DRAWERS",     "Toggle Inspector",                   "",       12},
             {"DIAGNOSTICS", "Toggle Telemetry HUD",               "F3",     13},
+            {"OVERLAYS",    "Toggle Pin Overlays",                "",       18},
             {"SIMULATION",  "Run / Pause",                        "F6/F8",  14},
             {"SIMULATION",  "Step",                               "F7",     15},
             {"SIMULATION",  "Reset",                              "F9",     16},
@@ -5102,6 +6460,7 @@ private:
             case 15: trigger_step(); break;
             case 16: trigger_reset(); break;
             case 17: export_viewport_screenshot(); break;
+            case 18: show_pin_overlays_ = !show_pin_overlays_; external_dirty_ = true; break;
             default: break;
             }
             palette_open_ = false;
@@ -5280,6 +6639,8 @@ private:
     uint64_t pending_arm_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
     bool pending_arm_retrying_{false};
     bool pending_arm_deferred_{false};
+    bool pending_probe_mask_sync_{false};
+    AnalyzerStatusFence analyzer_status_fence_{};
 
     // Standalone demo state
     bool demo_running_{false};
@@ -5293,6 +6654,10 @@ private:
     bool demo_done_led_{false};
     uint64_t demo_time_ps_{0u};
     std::vector<EventSlot> demo_events_{};
+    std::optional<std::array<uint8_t, 4>> demo_spi_last_levels_{};
+    std::optional<std::array<uint8_t, 4>> demo_spi_last_raw_{};
+    // Raw SPI source nets behind JB1..JB4 (CS_N, MOSI, MISO, SCLK); 0 = no raw net.
+    static constexpr std::array<uint32_t, 4> kDemoSpiRawNets{22u, 23u, 0u, 21u};
 
     // Analyzer & Decoders & Faults & Workspace
     AnalyzerStatus analyzer_status_{};
@@ -5343,16 +6708,48 @@ private:
     uint64_t pending_fbo_since_ns_{0u};
     uint64_t last_fbo_apply_ns_{0u};
 
-    // Viewport mouse interaction state
+    // Viewport mouse interaction & M3B Pmod probe/overlay state
     std::optional<PickHit> pressed_hit_{};
     std::optional<unsigned> held_3d_button_{};
     bool left_dragging_{false};
     bool pressed_interactive_part_{false};
+    ImVec2 rmb_press_pos_{0.0f, 0.0f};
+    std::optional<PickHit> rmb_press_hit_{};
+    bool rmb_tracking_{false};
+    bool rmb_dragged_{false};
+    std::optional<uint32_t> context_menu_pin_net_{};
+    bool show_pin_overlays_{true};
+    std::array<uint8_t, 32> demo_pmod_faults_{};
+    std::vector<uint32_t> probed_pmod_nets_{};
+    std::optional<uint32_t> hovered_analyzer_net_{};
+    std::optional<uint32_t> scroll_to_probed_net_{};
 };
+
+struct CliUsageError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// Parses an entire decimal operand: rejects empty input, trailing junk, and overflow.
+int parse_cli_int(std::string_view operand, const char* usage_message) {
+    const std::string text(operand);
+    try {
+        std::size_t pos = 0u;
+        const int value = std::stoi(text, &pos);
+        if (pos != text.size()) {
+            throw CliUsageError(usage_message);
+        }
+        return value;
+    } catch (const std::invalid_argument&) {
+        throw CliUsageError(usage_message);
+    } catch (const std::out_of_range&) {
+        throw CliUsageError(usage_message);
+    }
+}
 
 Bench3dApp::Options parse_cli(int argc, char** argv) {
     Bench3dApp::Options opts{};
     opts.socket_path = default_socket_path();
+    std::set<uint32_t> distinct_probe_nets;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--socket" && i + 1 < argc) {
@@ -5362,12 +6759,49 @@ Bench3dApp::Options parse_cli(int argc, char** argv) {
             opts.demo_mode = true;
         } else if (arg == "--software") {
             opts.force_software = true;
-        } else if (arg == "--preset" && i + 1 < argc) {
-            const int p = std::stoi(argv[++i]);
-            if (p < 0 || p > 4) {
-                throw std::runtime_error("Invalid --preset (expected 0..4)");
+        } else if (arg == "--preset") {
+            if (i + 1 >= argc) {
+                throw CliUsageError("Invalid --preset (expected 0..4 or hero|top|io|pmod|ports|ortho)");
             }
-            opts.initial_preset = static_cast<CameraPreset>(p);
+            const std::string_view pv = argv[++i];
+            if (pv == "hero") {
+                opts.initial_preset = CameraPreset::IsometricDesk;
+            } else if (pv == "top") {
+                opts.initial_preset = CameraPreset::TopDown;
+            } else if (pv == "io") {
+                opts.initial_preset = CameraPreset::OledIoCloseUp;
+            } else if (pv == "pmod") {
+                opts.initial_preset = CameraPreset::PmodEdge;
+            } else if (pv == "ports") {
+                opts.initial_preset = CameraPreset::EthernetPorts;
+            } else if (pv == "ortho") {
+                opts.initial_preset = CameraPreset::TopDown;
+                opts.initial_ortho = true;
+            } else {
+                constexpr const char* kPresetUsage =
+                    "Invalid --preset (expected 0..4 or hero|top|io|pmod|ports|ortho)";
+                const int p = parse_cli_int(pv, kPresetUsage);
+                if (p < 0 || p > 4) {
+                    throw CliUsageError(kPresetUsage);
+                }
+                opts.initial_preset = static_cast<CameraPreset>(p);
+            }
+        } else if (arg == "--probe-net") {
+            if (i + 1 >= argc) {
+                throw CliUsageError("Invalid --probe-net (expected 27..58)");
+            }
+            const int nid = parse_cli_int(argv[++i], "Invalid --probe-net (expected 27..58)");
+            if (nid < static_cast<int>(ipc::kPmodBaseNetId) ||
+                nid >= static_cast<int>(ipc::kPmodBaseNetId + ipc::kPmodPinCount)) {
+                throw CliUsageError("Invalid --probe-net (expected 27..58)");
+            }
+            const uint32_t unid = static_cast<uint32_t>(nid);
+            if (distinct_probe_nets.insert(unid).second) {
+                if (distinct_probe_nets.size() > 16u) {
+                    throw CliUsageError("Too many distinct --probe-net values (maximum 16 Pmod probes supported)");
+                }
+                opts.initial_probe_nets.push_back(unid);
+            }
         } else if (arg == "--theme" && i + 1 < argc) {
             const std::string_view th = argv[++i];
             if (th == "obsidian" || th == "dark") {
@@ -5404,7 +6838,8 @@ Bench3dApp::Options parse_cli(int argc, char** argv) {
             opts.window_out = argv[++i];
         } else {
             throw std::runtime_error(
-                "usage: vzlab-bench-3d [--socket PATH] [--demo] [--software] [--preset 0..4] "
+                "usage: vzlab-bench-3d [--socket PATH] [--demo] [--software] "
+                "[--preset 0..4|hero|top|io|pmod|ports|ortho] [--probe-net 27..58] "
                 "[--theme obsidian|light] [--rig studio|keyshot|darklab] [--hover-part ID] "
                 "[--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH]");
         }
@@ -5658,6 +7093,9 @@ int main(int argc, char** argv) {
         }
 
         return 0;
+    } catch (const CliUsageError& e) {
+        std::cerr << "vzlab-bench-3d: " << e.what() << '\n';
+        return 2;
     } catch (const std::exception& e) {
         std::cerr << "vzlab-bench-3d: " << e.what() << '\n';
         return 1;

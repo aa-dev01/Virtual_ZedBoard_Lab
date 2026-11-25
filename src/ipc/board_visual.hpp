@@ -17,6 +17,8 @@ inline constexpr uint64_t kBoardVisualAttachMagic = 0x565a4c4142564154ULL; // "V
 inline constexpr uint32_t kBoardVisualVersion = 12u;
 inline constexpr uint32_t kBoardVisualSlotCount = 3u;
 inline constexpr uint32_t kBoardLedCount = 12u;
+inline constexpr uint32_t kPmodPinCount = 32u;
+inline constexpr uint32_t kPmodBaseNetId = 27u;
 
 inline constexpr uint32_t kBoardVisualRoleWorker = 1u;
 inline constexpr uint32_t kBoardVisualRoleClient = 2u;
@@ -68,12 +70,42 @@ struct OledVisualFrame {
     std::array<uint8_t, 512> gddram{};
 };
 
+enum PmodPinDir : uint8_t {
+    kHiZ = 0u,
+    kOutput = 1u,
+    kOpenDrain = 2u,
+    kConflict = 3u,
+};
+
+enum PmodPinLevel : uint8_t {
+    kLow = 0u,
+    kHigh = 1u,
+    kX = 2u,
+    kZ = 3u,
+};
+
+enum PmodPinFault : uint8_t {
+    kNone = 0u,
+    kStuck0 = 1u,
+    kStuck1 = 2u,
+    kOpen = 3u,
+    kStuckX = 4u,
+    kInvert = 5u,
+};
+
 struct PmodPinVisual {
     uint8_t direction{0};
     uint8_t level{0};
     uint8_t fault{0};
     uint8_t activity_q8{0};
 };
+
+inline constexpr bool operator==(const PmodPinVisual& a, const PmodPinVisual& b) noexcept {
+    return a.direction == b.direction &&
+           a.level == b.level &&
+           a.fault == b.fault &&
+           a.activity_q8 == b.activity_q8;
+}
 
 struct alignas(8) BoardVisualState {
     uint64_t epoch{0};
@@ -435,6 +467,55 @@ struct GemNonTapTxCounter {
         prev_comp = comp;
         return tgo_rising || sub_tick_comp_rising;
     }
+};
+
+class PmodPinActivityTracker {
+public:
+    void reset() noexcept {
+        prev_level_.fill(0u);
+        prev_fault_.fill(0u);
+        activity_q8_.fill(0u);
+        initialized_ = false;
+    }
+
+    void update(
+        std::array<PmodPinVisual, kPmodPinCount>& pins,
+        bool simulation_progressed,
+        uint32_t toggled_mask = 0u) noexcept {
+        if (!initialized_) {
+            for (std::size_t i = 0u; i < kPmodPinCount; ++i) {
+                prev_level_[i] = pins[i].level;
+                prev_fault_[i] = pins[i].fault;
+                activity_q8_[i] = 0u;
+                pins[i].activity_q8 = 0u;
+            }
+            initialized_ = true;
+            return;
+        }
+        for (std::size_t i = 0u; i < kPmodPinCount; ++i) {
+            const bool toggled = ((toggled_mask >> i) & 1u) != 0u;
+            const bool changed = toggled || (pins[i].level != prev_level_[i]) || (pins[i].fault != prev_fault_[i]);
+            if (changed) {
+                activity_q8_[i] = 255u;
+                prev_level_[i] = pins[i].level;
+                prev_fault_[i] = pins[i].fault;
+            } else if (simulation_progressed && activity_q8_[i] > 0u) {
+                const uint8_t a = activity_q8_[i];
+                activity_q8_[i] = (a >= 32u) ? static_cast<uint8_t>((static_cast<unsigned>(a) * 3u) / 4u) : 0u;
+            }
+            pins[i].activity_q8 = activity_q8_[i];
+        }
+    }
+
+    uint8_t activity(std::size_t index) const noexcept {
+        return index < kPmodPinCount ? activity_q8_[index] : 0u;
+    }
+
+private:
+    std::array<uint8_t, kPmodPinCount> prev_level_{};
+    std::array<uint8_t, kPmodPinCount> prev_fault_{};
+    std::array<uint8_t, kPmodPinCount> activity_q8_{};
+    bool initialized_{false};
 };
 
 namespace detail {

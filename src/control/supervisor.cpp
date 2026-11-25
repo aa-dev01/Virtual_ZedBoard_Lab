@@ -21,11 +21,17 @@ extern char** environ;
 namespace vzlab::control {
 namespace {
 using namespace ipc;
+struct HeldAck {
+    Message ack{};
+    uint64_t required_status_seq{0};
+};
 struct Peer {
     Fd socket;
     Shared shared;
     std::deque<Message> output;
+    std::deque<HeldAck> held_acks;
     size_t pending{};
+    uint64_t relayed_status_seq{0};
     VisualMapping visual_shared;
     bool visual_attached{false};
     uint64_t last_visual_epoch{0};
@@ -52,6 +58,7 @@ public:
             shared_=Shared{};
             worker_visual_.reset(); last_worker_visual_epoch_=0;
             latest_visual_=BoardVisualState{}; has_latest_visual_=false;
+            analyzer_status_=AnalyzerStatus{}; has_analyzer_status_=false;
             snapshot_={}; snapshot_.generation=generation_;
             snapshot_.state=State::exited; snapshot_.mode=arm_?(arm_->mode()):0;
             throw; // retain the original setup diagnostic
@@ -62,6 +69,7 @@ private:
         generation_=ipc::generation(); next_id_=1; serial_=0; shared_=create_shared(generation_,1);
         worker_visual_.reset(); last_worker_visual_epoch_=0;
         latest_visual_=BoardVisualState{}; has_latest_visual_=false;
+        analyzer_status_=AnalyzerStatus{}; has_analyzer_status_=false;
         {
             std::string visual_err;
             const uint32_t vgen=visual_generation_tag(generation_);
@@ -142,13 +150,15 @@ public:
                 {pidfd_.value,POLLIN,0},{shared_.response.value,POLLIN,0},{log_.value,POLLIN,0},
                 {arm_?arm_->event():-1,POLLIN,0},{arm_?arm_->uart_event():-1,POLLIN,0},{arm_?arm_->log_event():-1,POLLIN,0},{arm_?arm_->terminal_event():-1,arm_?arm_->terminal_events():short(0),0},
                 {arm_?arm_->input_event():-1,POLLOUT,0}};
-            for(auto& peer:peers_) pollers.push_back({peer?peer->socket.value:-1,static_cast<short>(peer?((peer->output.size()+2*peer->pending<62?POLLIN:0)|(!peer->output.empty()?POLLOUT:0)):0),0});
-            int rc; do { rc=poll(pollers.data(),pollers.size(),-1); } while(rc<0 && errno==EINTR);
+            for(auto& peer:peers_) pollers.push_back({peer?peer->socket.value:-1,static_cast<short>(peer?((peer->output.size()+peer->held_acks.size()+2*peer->pending<62?POLLIN:0)|(!peer->output.empty()?POLLOUT:0)):0),0});
+            const bool holding = pid_ > 0 && has_held_acks();
+            int rc; do { rc=poll(pollers.data(),pollers.size(),holding?1:-1); } while(rc<0 && errno==EINTR);
             if(rc<0) throw Error("supervisor poll failed");
             if(pollers[1].revents) { finish=true; continue; }
             if(pollers[4].revents) collect_log();
             if(arm_) arm_->collect();
             if(pollers[3].revents) { ipc::drain(shared_.response.value); collect(); }
+            else if(holding) { collect(); }
             if(pid_>0 && pollers[2].revents) { collect(); exited_child(); }
             if(arm_ && pid_>0 && pollers[5].revents) {
                 const auto why="QEMU peer exited; whole platform lost; "+arm_->diagnostic();
@@ -295,6 +305,38 @@ private:
         }
         return false;
     }
+    bool has_held_acks() const noexcept {
+        for(const auto& peer:peers_) if(peer && !peer->held_acks.empty()) return true;
+        return false;
+    }
+    void relay_analyzer_status(const AnalyzerStatus& ast) {
+        analyzer_status_ = ast;
+        has_analyzer_status_ = true;
+        for(auto& peer:peers_) if(peer) {
+            publish_analyzer_status(peer->shared.region(), ast);
+            if(ast.status_seq > peer->relayed_status_seq) peer->relayed_status_seq = ast.status_seq;
+            notify(peer->shared.notify.value);
+        }
+    }
+    void release_ready_acks() {
+        for(size_t n=0; n<peers_.size(); ++n) {
+            if(!peers_[n] || peers_[n]->held_acks.empty()) continue;
+            auto& peer=*peers_[n];
+            bool released=false;
+            while(!peer.held_acks.empty() &&
+                  peer.relayed_status_seq >= peer.held_acks.front().required_status_seq) {
+                peer.output.push_back(peer.held_acks.front().ack);
+                peer.held_acks.pop_front();
+                released=true;
+            }
+            if(released) {
+                try { flush(*peers_[n]); } catch(...) { close_peer(n); }
+#ifdef VZLAB_CONTROL_TESTS
+                if(ack_delivered_hook_ && peers_[n]) ack_delivered_hook_(*this,n);
+#endif
+            }
+        }
+    }
     void accept_peer() {
         Fd socket(accept4(listener_.value,nullptr,nullptr,SOCK_CLOEXEC|SOCK_NONBLOCK)); if(!socket) return;
         size_t index=0; while(index<peers_.size() && peers_[index]) ++index;
@@ -307,11 +349,12 @@ private:
         if(pid_>0 && shared_.memory) {
             AnalyzerStatus ast{};
             if(latest_analyzer_status(shared_.region(),generation_,ast)) {
-                analyzer_status_ = ast;
-                has_analyzer_status_ = true;
+                relay_analyzer_status(ast);
+                release_ready_acks();
             }
             if(has_analyzer_status_) {
                 publish_analyzer_status(peer.shared.region(),analyzer_status_);
+                peer.relayed_status_seq = analyzer_status_.status_seq;
             }
             const uint64_t w_cursor = load(shared_.region().analyzer.write_cursor);
             const uint64_t start = w_cursor > analyzer_capacity ? (w_cursor - analyzer_capacity) : 0;
@@ -366,7 +409,7 @@ private:
             const bool transition_pending=arm_ && platform_control && std::any_of(pending_.begin(),pending_.end(),[](const auto& p){
                 return p && (p->op==Op::pause || p->op==Op::resume || p->op==Op::shutdown);
             });
-            if(slot==pending_.end() || peers_[n]->output.size()+2*peers_[n]->pending>=60 || next_id_==UINT64_MAX || full(shared_.region().commands) || transition_pending) {
+            if(slot==pending_.end() || peers_[n]->output.size()+peers_[n]->held_acks.size()+2*peers_[n]->pending>=60 || next_id_==UINT64_MAX || full(shared_.region().commands) || transition_pending) {
                 reply.status=Status::again;
                 if(transition_pending) std::snprintf(reply.diagnostic,sizeof(reply.diagnostic),"ARM platform transition pending; no effects admitted; retry explicitly after its completion");
             }
@@ -392,6 +435,13 @@ private:
     }
     void collect() {
         if(pid_<0) return; // dead-generation publications cannot revive a session
+        // The worker publishes snapshot and analyzer status BEFORE pushing a
+        // command's acknowledgement, stamping ack.extra with the required
+        // analyzer status_seq. Preserve that order end-to-end: pop the acks
+        // first (their acquire makes every earlier worker publication visible),
+        // queue them in per-peer FIFO held_acks with ack.extra stripped, relay
+        // worker publications to the peer regions, and only release held acks
+        // once relayed_status_seq >= required_status_seq.
         Message ack;
         while(pop(shared_.region().acks,ack)) {
             if(ack.generation!=generation_) throw Error("stale worker acknowledgement");
@@ -400,8 +450,9 @@ private:
             const auto p=**it; it->reset();
             if(p.peer<peers_.size() && peers_[p.peer]) {
                 auto& peer=*peers_[p.peer]; --peer.pending; ack.request_id=p.request;
-                peer.output.push_back(ack);
-                try { flush(peer); } catch(...) { close_peer(p.peer); }
+                const uint64_t required_status_seq = ack.extra;
+                ack.extra = 0;
+                peer.held_acks.push_back(HeldAck{ack, required_status_seq});
             }
         }
         notify(shared_.notify.value); // Also wakes a worker blocked on ack capacity.
@@ -419,12 +470,7 @@ private:
         }
         AnalyzerStatus ast{};
         if(latest_analyzer_status(shared_.region(),generation_,ast)) {
-            analyzer_status_ = ast;
-            has_analyzer_status_ = true;
-            for(auto& peer:peers_) if(peer) {
-                publish_analyzer_status(peer->shared.region(),ast);
-                notify(peer->shared.notify.value);
-            }
+            relay_analyzer_status(ast);
         }
         const uint64_t w_cursor = load(shared_.region().analyzer.write_cursor);
         for(auto& peer:peers_) if(peer) {
@@ -458,6 +504,7 @@ private:
                 }
             }
         }
+        release_ready_acks();
     }
     void invalidate_peer_visuals() noexcept {
         for(auto& peer:peers_) if(peer && peer->visual_attached && peer->visual_shared.region!=nullptr) {
@@ -474,6 +521,20 @@ private:
     }
     void lose_clients(const std::string& why,bool close=true) {
         invalidate_clients();
+        if(!close) {
+            for(auto& peer:peers_) if(peer && !peer->held_acks.empty()) {
+                while(!peer->held_acks.empty()) {
+                    const auto held=peer->held_acks.front();
+                    peer->held_acks.pop_front();
+                    Message reply; reply.kind=Kind::session_lost; reply.status=Status::lost;
+                    reply.generation=held.ack.generation;
+                    reply.command_id=held.ack.command_id;
+                    reply.request_id=held.ack.request_id;
+                    std::snprintf(reply.diagnostic,sizeof(reply.diagnostic),"%s",why.c_str());
+                    peer->output.push_back(reply);
+                }
+            }
+        }
         for(auto& pending:pending_) {
             if(pending && pending->peer<peers_.size() && peers_[pending->peer]) {
                 Message reply; reply.kind=Kind::session_lost; reply.status=Status::lost;
@@ -503,6 +564,7 @@ private:
         store(shared_.region().alive,0); pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
         worker_visual_.reset(); last_worker_visual_epoch_=0;
         latest_visual_=BoardVisualState{}; has_latest_visual_=false;
+        analyzer_status_=AnalyzerStatus{}; has_analyzer_status_=false;
         if(arm_) {arm_->stop();snapshot_.uart=arm_->terminal_status();}
         // The supervisor connection outlives its worker. In particular, a
         // queued local restart/stop request must survive a simultaneous exit.
@@ -558,6 +620,9 @@ private:
     VisualMapping worker_visual_; uint64_t last_worker_visual_epoch_{0};
     BoardVisualState latest_visual_{}; bool has_latest_visual_{false};
     AnalyzerStatus analyzer_status_{}; bool has_analyzer_status_{false};
+#ifdef VZLAB_CONTROL_TESTS
+    void (*ack_delivered_hook_)(Supervisor&,size_t){nullptr};
+#endif
     std::unique_ptr<ArmPair> arm_;
     std::array<std::optional<Peer>,8> peers_;
     std::array<std::optional<Pending>,queue_size> pending_;

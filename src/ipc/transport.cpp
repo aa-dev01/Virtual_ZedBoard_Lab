@@ -24,6 +24,11 @@ sockaddr_un address(const std::filesystem::path& path) {
     if(path.string().size()>=sizeof(addr.sun_path)) throw Error("AF_UNIX path too long");
     std::memcpy(addr.sun_path,path.c_str(),path.string().size()+1); return addr;
 }
+bool analyzer_status_newer(const AnalyzerStatus& a, const AnalyzerStatus& b) noexcept {
+    return a.status_seq > b.status_seq ||
+           (a.status_seq == b.status_seq &&
+            (a.config_epoch + a.written_events > b.config_epoch + b.written_events));
+}
 }
 Fd::~Fd() { if(value>=0) ::close(value); }
 Fd& Fd::operator=(Fd&& other) noexcept { if(this!=&other) { if(value>=0) ::close(value); value=std::exchange(other.value,-1); } return *this; }
@@ -170,10 +175,48 @@ uint64_t generation() { uint64_t gen=0; while(!gen) if(getrandom(&gen,sizeof(gen
 uint64_t monotonic_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 void publish_analyzer_status(Region& r, const AnalyzerStatus& status) {
+    for(unsigned attempt = 0; attempt < 8; ++attempt) {
+        // Pass 1: prefer free slots so unread ready slots stay intact.
+        for(auto& slot : r.analyzer.status_slots) {
+            if(claim(slot.ownership, free_slot, writing)) {
+                slot.value = status;
+                store(slot.ownership, ready);
+                return;
+            }
+        }
+        // Pass 2: evict the strictly oldest ready slot only when >= 2 slots
+        // are ready, preserving the sole newest ready slot for the consumer.
+        size_t ready_count = 0;
+        size_t oldest_idx = 0;
+        AnalyzerStatus oldest_val{};
+        for(size_t i = 0; i < r.analyzer.status_slots.size(); ++i) {
+            auto& slot = r.analyzer.status_slots[i];
+            const auto st = load(slot.ownership);
+            if(st == free_slot && claim(slot.ownership, free_slot, writing)) {
+                slot.value = status;
+                store(slot.ownership, ready);
+                return;
+            }
+            if(st == ready) {
+                const AnalyzerStatus v = slot.value;
+                if(ready_count == 0 || analyzer_status_newer(oldest_val, v)) {
+                    oldest_idx = i;
+                    oldest_val = v;
+                }
+                ++ready_count;
+            }
+        }
+        if(ready_count >= 2 &&
+           claim(r.analyzer.status_slots[oldest_idx].ownership, ready, writing)) {
+            r.analyzer.status_slots[oldest_idx].value = status;
+            store(r.analyzer.status_slots[oldest_idx].ownership, ready);
+            return;
+        }
+    }
+    // Defensive fallback if an artificial caller pinned >= 2 slots: only use a
+    // free slot, never evicting a sole ready slot.
     for(auto& slot : r.analyzer.status_slots) {
-        bool owned = claim(slot.ownership, free_slot, writing);
-        if(!owned && claim(slot.ownership, ready, writing)) owned = true;
-        if(owned) {
+        if(claim(slot.ownership, free_slot, writing)) {
             slot.value = status;
             store(slot.ownership, ready);
             return;
@@ -182,19 +225,41 @@ void publish_analyzer_status(Region& r, const AnalyzerStatus& status) {
 }
 
 bool latest_analyzer_status(Region& r, uint64_t gen, AnalyzerStatus& out) {
+    static_assert(snapshot_slots <= 32, "writing_mask requires snapshot_slots <= 32");
     validate(r, gen, r.header.role);
     bool found = false;
-    for(auto& slot : r.analyzer.status_slots) {
-        if(claim(slot.ownership, ready, reading)) {
-            const auto value = slot.value;
-            store(slot.ownership, free_slot);
-            if(!found || value.status_seq > out.status_seq ||
-               (value.status_seq == out.status_seq &&
-                (value.config_epoch + value.written_events > out.config_epoch + out.written_events))) {
-                out = value;
-                found = true;
+    uint32_t prev_writing_mask = 0;
+    for(unsigned pass = 0; pass < 8; ++pass) {
+        uint32_t writing_mask = 0;
+        bool claimed_any = false;
+        for(size_t i = 0; i < r.analyzer.status_slots.size(); ++i) {
+            auto& slot = r.analyzer.status_slots[i];
+            const auto state = load(slot.ownership);
+            if(state == writing) {
+                writing_mask |= (uint32_t{1} << i);
+                continue;
+            }
+            if(state == ready) {
+                if(claim(slot.ownership, ready, reading)) {
+                    const auto value = slot.value;
+                    store(slot.ownership, free_slot);
+                    claimed_any = true;
+                    if(!found || analyzer_status_newer(value, out)) {
+                        out = value;
+                        found = true;
+                    }
+                } else {
+                    // Single consumer: only the producer can transition
+                    // ready -> writing, so record this slot as writing to
+                    // trigger a re-scan of earlier slots holding newer status.
+                    writing_mask |= (uint32_t{1} << i);
+                }
             }
         }
+        if(writing_mask == 0) break;
+        const bool single_slot_writing = (writing_mask & (writing_mask - 1u)) == 0u;
+        if(pass > 0 && !claimed_any && single_slot_writing && writing_mask == prev_writing_mask) break;
+        prev_writing_mask = writing_mask;
     }
     return found;
 }

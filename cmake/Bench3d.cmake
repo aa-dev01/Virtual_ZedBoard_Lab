@@ -1,7 +1,7 @@
 if(BUILD_TESTING)
   add_executable(vzlab-bench3d-tests "${CMAKE_CURRENT_LIST_DIR}/../tests/bench3d/test_bench3d_headless.cpp")
   vzlab_library(vzlab-bench3d-tests)
-  target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_common)
+  target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_sim vzlab_common)
   add_dependencies(vzlab-bench3d-tests vzlabctl vzlab-plsim)
   foreach(case
       board-model
@@ -10,7 +10,8 @@ if(BUILD_TESTING)
       scene-picking
       workbench-layout
       theme-contrast
-      board-visual-ipc)
+      board-visual-ipc
+      probe-mask-sync)
     add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
     set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 15)
   endforeach()
@@ -19,6 +20,11 @@ if(BUILD_TESTING)
       --vzlabctl $<TARGET_FILE:vzlabctl>
       --worker $<TARGET_FILE:vzlab-plsim>)
   set_tests_properties(bench3d.ipc-v12-live-worker PROPERTIES TIMEOUT 20)
+  add_test(NAME bench3d.pmod-mux-live-worker
+    COMMAND vzlab-bench3d-tests --case pmod-mux-live-worker
+      --vzlabctl $<TARGET_FILE:vzlabctl>
+      --worker $<TARGET_FILE:vzlab-plsim>)
+  set_tests_properties(bench3d.pmod-mux-live-worker PROPERTIES TIMEOUT 45)
 endif()
 
 if(VZLAB_BENCH)
@@ -60,6 +66,11 @@ if(VZLAB_BENCH)
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bench3d/check_boundary.py"
         --bin $<TARGET_FILE:vzlab-bench-3d>)
     set_tests_properties(bench3d.process-link-boundary PROPERTIES TIMEOUT 10)
+
+    add_test(NAME bench3d.cli-usage
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bench3d/cli_usage.py"
+        --bin $<TARGET_FILE:vzlab-bench-3d>)
+    set_tests_properties(bench3d.cli-usage PROPERTIES TIMEOUT 30)
 
     add_test(NAME bench3d.gl-smoke-llvmpipe
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bench3d/gl_smoke.py"

@@ -24,6 +24,14 @@ if(BUILD_TESTING)
     add_test(NAME control.disconnect-${mode} COMMAND vzlab-control-failure-tests ${mode})
     set_tests_properties(control.disconnect-${mode} PROPERTIES TIMEOUT 10)
   endforeach()
+  # PR #29 review: analyzer status reaches the peer region no later than the
+  # command acknowledgement (same friend seam as the failure fixture).
+  add_executable(vzlab-control-status-order-tests tests/control/supervisor_status_order.cpp src/control/arm_pair.cpp)
+  vzlab_library(vzlab-control-status-order-tests)
+  target_compile_definitions(vzlab-control-status-order-tests PRIVATE VZLAB_CONTROL_TESTS=1)
+  target_link_libraries(vzlab-control-status-order-tests PRIVATE vzlab_ipc)
+  add_test(NAME control.supervisor-status-before-ack COMMAND vzlab-control-status-order-tests)
+  set_tests_properties(control.supervisor-status-before-ack PROPERTIES TIMEOUT 10)
   # Instrument every project source in the focused memory-error executable,
   # rather than linking its transport/control dependencies uninstrumented.
   include(CheckCXXSourceCompiles)

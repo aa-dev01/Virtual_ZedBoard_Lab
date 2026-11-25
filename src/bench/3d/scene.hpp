@@ -3,6 +3,7 @@
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/workbench_layout.hpp"
+#include "ipc/board_visual.hpp"
 
 #include <algorithm>
 #include <array>
@@ -286,6 +287,11 @@ struct SceneInput {
     uint16_t led_x_mask{0u};
     uint16_t led_z_mask{0u};
     uint16_t led_fault_mask{0u};
+    bool has_pmod_visual{false};
+    bool show_pin_overlays{true};
+    std::array<ipc::PmodPinVisual, 32> pmod_pins{};
+    uint32_t probed_pmod_mask{0u};
+    std::optional<uint32_t> cross_highlight_net{};
 
     bool operator==(const SceneInput&) const noexcept = default;
 };
@@ -300,6 +306,13 @@ struct SceneFrame {
     std::array<LedVisualState, 12> leds{};
     std::optional<PickHit> hovered;
     std::optional<PickHit> selected;
+    bool has_pmod_visual{false};
+    bool show_pin_overlays{true};
+    std::array<ipc::PmodPinVisual, 32> pmod_pins{};
+    uint32_t probed_pmod_mask{0u};
+    std::optional<uint8_t> cross_highlight_pmod_index{};
+    uint16_t cross_highlight_part_min{0xFFFFu};
+    uint16_t cross_highlight_part_max{0u};
     bool ortho_mode{false};
     bool needs_redraw{false};
 };
@@ -519,6 +532,44 @@ public:
             frame.leds[kEmissiveEthAct] = in.eth_act
                 ? LedVisualState{255u, 190u, 40u, 1.0f, false, false, false}
                 : LedVisualState{48u, 36u, 14u, 0.0f, false, false, false};
+        }
+
+        frame.has_pmod_visual = in.has_pmod_visual;
+        frame.show_pin_overlays = in.show_pin_overlays;
+        frame.pmod_pins = in.pmod_pins;
+        frame.probed_pmod_mask = in.probed_pmod_mask;
+        frame.cross_highlight_pmod_index.reset();
+        frame.cross_highlight_part_min = 0xFFFFu;
+        frame.cross_highlight_part_max = 0u;
+        if (in.cross_highlight_net.has_value()) {
+            const uint32_t net = *in.cross_highlight_net;
+            if (net >= ipc::kPmodBaseNetId && net < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+                frame.cross_highlight_pmod_index = static_cast<uint8_t>(net - ipc::kPmodBaseNetId);
+            } else if (net == 16u) {
+                // SW7..SW0 (part IDs 1..8)
+                frame.cross_highlight_part_min = 1u;
+                frame.cross_highlight_part_max = 8u;
+            } else if (net == 18u) {
+                // LD7..LD0 (part IDs 9..16)
+                frame.cross_highlight_part_min = 9u;
+                frame.cross_highlight_part_max = 16u;
+            } else if (net == 17u) {
+                // BTNC, BTND, BTNL, BTNR, BTNU (part IDs 18..22)
+                frame.cross_highlight_part_min = 18u;
+                frame.cross_highlight_part_max = 22u;
+            } else if (net == 0u) {
+                // Zynq-7000 XC7Z020 Heatsink (part ID 50)
+                frame.cross_highlight_part_min = 50u;
+                frame.cross_highlight_part_max = 50u;
+            } else if (net >= 21u && net <= 25u) {
+                // SPI signals -> JB Pmod header (part ID 29)
+                frame.cross_highlight_part_min = 29u;
+                frame.cross_highlight_part_max = 29u;
+            } else if (net == 10u || net == 11u || net == 26u) {
+                // I2C signals -> JC Pmod header (part ID 30)
+                frame.cross_highlight_part_min = 30u;
+                frame.cross_highlight_part_max = 30u;
+            }
         }
 
         const bool input_changed = !(in == last_input_);

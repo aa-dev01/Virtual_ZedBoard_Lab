@@ -1,16 +1,16 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Phases 1A–6 M1 Qualified on `stable`; Phase 6 M2 Active on `feat/phase6-m2-ipc-v12-visual-telemetry`)
+## 1. Current Baseline (Phases 1A–6 M2 Qualified on `stable`; Phase 6 M3 Active on `feat/phase6-m3-pmod-mux-pin-probing`)
 
-- **Integration Baseline:** `stable` at commit `956625a6` (PR #27 merging Phase 6 M1 + Studio Hardware Workbench, Authentic Rev D 3D Overhaul & Wave 5: **347 / 347** `full-release`, **190 / 190** `vhdl-ubsan`; Phase 4/5 provenance sealed since PR #21 `adb773ad`).
-- **Active Feature Branch:** `feat/phase6-m2-ipc-v12-visual-telemetry` (branched from `stable` `956625a6` / PR #27) — **Phase 6 Milestone M2 (`#24`)**: Additive Companion IPC v12 `BoardVisualState` Live Visual Telemetry, Live PL/ARM Worker Telemetry Publishers, `vzlab-bench-3d` Live Visual Streaming, and 5 Studio UI Polish Refinements.
+- **Integration Baseline:** `stable` at commit `b7c3b082` (PR #28 merging Phase 6 M2 `#24`: **349 / 349** `full-release`, **192 / 192** `vhdl-ubsan`; Phase 4/5 provenance sealed since PR #21 `adb773ad`).
+- **Active Feature Branch:** `feat/phase6-m3-pmod-mux-pin-probing` (branched from `stable` `b7c3b082` / PR #28) — **Phase 6 Milestone M3 (`#25`)**: Live `PmodMux` & IPC v12 `pmod_pins[32]`, 3D Per-Pin Logic Overlays, Interactive Pin Probing, Fault Context Menu & Bidirectional Cross-Highlighting.
 - **Subagent & Review Configuration:** Multi-model delegation via [`AGENTS.md`](../AGENTS.md) — **Gemini 4 Neon** (`Model='inherit'` / `model='gemini-4-neon-high'`) for architectural thinking, planning, design specs, and `codebase-scout` guidance; **Gemini 4 Hydrogen** (`Model='flash'` / `model='gemini-4-hydrogen-high'`) for repetitive `flash-worker`/`repo-cleaner` build/test loops, log capture, and documentation synchronization — plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification and GitHub Issue tracking (`docs/agents/{issue-tracker,triage-labels,domain}.md`).
 - **Verification Coverage:**
-  - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad` → Phase 6 M1, PR #27 `956625a6`):** **347 / 347** `build/full-release` and **190 / 190** `build/vhdl-ubsan` passing, with `test_phase4_provenance` (`phase4.source-integrity` **50** sealed deliverables + `phase4.retained-evidence` **6** retained artifacts) passing cleanly.
-  - **Phase 6 Milestone M2 (`#24`, `feat/phase6-m2-ipc-v12-visual-telemetry`, `-j6`, clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`):**
-    - **`build/full-release`**: **349 / 349 passed** (`phase4.source-integrity` PASS, including newly registered `bench3d.board-visual-ipc` and `bench3d.ipc-v12-live-worker`).
-    - **`build/vhdl-ubsan`**: **192 / 192 passed** (`phase4.source-integrity` PASS, 0 UBSan runtime errors).
-    - **CodeRabbit Audit & Visual Verification:** Local CodeRabbit audit resolved all **11** actionable findings (3 major, 8 minor) plus `phy_speed_code` enum consistency; `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA) verified across Obsidian Studio Demo, Precision Lab Demo, and live `vzlabctl` + `vzlab-plsim` `IPC v12` worker execution.
+  - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad` → Phase 6 M2, PR #28 `b7c3b082`):** **349 / 349** `build/full-release` and **192 / 192** `build/vhdl-ubsan` passing, with `test_phase4_provenance` (`phase4.source-integrity` **50** sealed deliverables + `phase4.retained-evidence` **6** retained artifacts) passing cleanly.
+  - **Phase 6 Milestone M3 (`#25`, `feat/phase6-m3-pmod-mux-pin-probing`, clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`):**
+    - **`build/full-release`**: **353 / 353 passed** (100%, 358.16 s, fresh `VZLAB_SMP_TEST_OUTPUT`), including `13` `bench3d.*` CTests (adding `bench3d.pmod-mux-live-worker`, `bench3d.cli-usage`, `bench3d.probe-mask-sync`) and new `control.supervisor-status-before-ack` (20/20 consecutive 8,000-pub / 800-ack 2-thread SPSC stress runs PASS); `phase4.source-integrity` PASS (`0/50` sealed files modified).
+    - **`build/vhdl-ubsan`**: **195 / 195 passed** (100%, 28.74 s, `phase4.source-integrity` PASS `0/50` sealed files modified, 0 UBSan runtime errors; 20/20 consecutive SPSC stress runs PASS).
+    - **CodeRabbit Audit & Visual Verification:** Local CodeRabbit CLI audit completed (`0` major issues; `3` minor fixes in `apps/bench3d/main.cpp` resolved); three `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA, FreeType-light) verified: `pmod_overlays_demo_gpu.png`, `pmod_live_probe_fault_gpu.png`, `pmod_light_gpu.png`.
 - **Environment & Qualification Evidence:**
   - Native Fedora 44 (`x86_64`, kernel `7.3.3-200.fc44.x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Ninja `1.13.2`, Wayland OpenGL 4.6 Mesa 26.2.7 `AMD Radeon 860M Graphics` 1160×800, `/dev/net/tun`); all `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
   - Retained provenance manifests, verbatim CTest logs, and Wayland display diagnostics live in [`docs/validation/phase4/`](validation/phase4/qualification-summary.md).
@@ -173,7 +173,7 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
 
 ### Roadmap Completion Status (`docs/PHASE5.md` & `docs/adr/0001-phase6-3d-zedboard-bench.md`)
 - **Phases 1A–5C (17 / 17 sub-phases):** Complete and qualified on `stable` (`adb773ad`, PR #21).
-- **Phase 6 (3D ZedBoard Workbench, Issue `#22`):** Milestone **M1 (`#23`)** + Studio Workbench / Authentic Rev D 3D & Wave 5 merged to `stable` (`956625a6`, PR #27); Milestone **M2 (`#24`)** complete and verified on `feat/phase6-m2-ipc-v12-visual-telemetry`; Milestones **M3 (`#25`)** and **M4 (`#26`)** queued next.
+- **Phase 6 (3D ZedBoard Workbench, Issue `#22`):** Milestones **M1 (`#23`)** + Studio Workbench / Authentic Rev D 3D & Wave 5 (PR #27 `956625a6`) and **M2 (`#24`)** (PR #28 `b7c3b082`, `#24` closed) merged to `stable`; Milestone **M3 (`#25`)** complete and verified on `feat/phase6-m3-pmod-mux-pin-probing`; Milestone **M4 (`#26`)** queued next.
 
 ---
 
@@ -214,9 +214,9 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
 
 ---
 
-## 6. Phase 6 Milestone M2: Additive Companion IPC v12 Visual Telemetry & Studio UI Polish (`feat/phase6-m2-ipc-v12-visual-telemetry`, Issue `#24`)
+## 6. Phase 6 Milestone M2: Additive Companion IPC v12 Visual Telemetry & Studio UI Polish (Merged via PR #28 `b7c3b082`, Issue `#24` Closed)
 
-- **Branch & Base:** `feat/phase6-m2-ipc-v12-visual-telemetry` branched off `stable` `956625a6` (PR #27).
+- **Commit & Base:** Merged to `stable` at `b7c3b082` via PR #28 from `feat/phase6-m2-ipc-v12-visual-telemetry` (branched off `956625a6` / PR #27); Issue `#24` closed.
 - **Additive Companion IPC v12 (`src/ipc/board_visual.hpp`, `src/ipc/transport.{hpp,cpp}`, `src/control/supervisor.cpp`):**
   - Preserves 100% IPC v11 wire compatibility (`src/ipc/protocol.hpp` and `tests/pmod/test_pmod_mux.cpp` unchanged; zero sealed Phase 4/5 files modified).
   - Companion sealed `memfd` (`BoardVisualState` 1280 B, triple-buffered seqlock `BoardVisualRegion` 4160 B), passed via `--visual-fd` (`posix_spawn_file_actions` collision-safe FD relocation) to `vzlab-plsim` and attached opt-in per peer via `SOCK_SEQPACKET` + `SCM_RIGHTS` (`request_board_visual_shared` / `board_visual_attach`), with multi-peer `epoch`-gated relay in `Supervisor::collect()`.
@@ -233,6 +233,32 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
     - **`build/full-release`**: **349 / 349 passed** (`phase4.source-integrity` PASS).
     - **`build/vhdl-ubsan`**: **192 / 192 passed** (`phase4.source-integrity` PASS).
   - Verified `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA): Obsidian Studio Demo, Precision Lab Demo, and live `vzlabctl` + `vzlab-plsim` `IPC v12` worker capture.
-- **Next Milestone:** Phase 6 Milestones **M3 (`#25`)** and **M4 (`#26`)**.
+
+---
+
+## 7. Phase 6 Milestone M3: Live `PmodMux`, 3D Per-Pin Logic Overlays, Pin Probing & Cross-Highlighting (`feat/phase6-m3-pmod-mux-pin-probing`, Issue `#25`)
+
+- **Branch & Base:** `feat/phase6-m3-pmod-mux-pin-probing` branched off `stable` `b7c3b082` (PR #28).
+- **Live `PmodMux` & IPC v12 `pmod_pins[32]` (`src/ipc/board_visual.hpp`, `src/worker/pmod_visual_bridge.hpp`, `src/worker/worker.cpp`, `src/arm/worker.cpp`):**
+  - Instantiated `sim::PmodMux` (`27..58`) directly inside both PL and ARM/DMA/SMP workers via shared unsealed `src/worker/pmod_visual_bridge.hpp` (`PmodVisualBridge`, `PmodPinActivityTracker`), preserving exact `1280 B` `BoardVisualState` ABI and zero sealed Phase 4/5 edits.
+  - Populated 32-pin telemetry (`PmodPinDir`, `PmodPinLevel`, `PmodPinFault`, `activity_q8`) + `kVisualFlagPmodValid`, seeded `Analyzer` on startup / `analyzer_configure` / `analyzer_control`, and routed `Op::fault_inject`/`Op::fault_clear` (`27..58` and `0xFFFFFFFFu`) alongside existing nets.
+- **3D Per-Pin Logic Overlays & Bidirectional Cross-Highlighting (`src/bench/3d/scene.hpp`, `src/bench/3d/gl_renderer.cpp`):**
+  - Pass 1b billboard shader `u_ring_mode == 3` compact logic beads (`1` emerald, `0` slate, `X` amber, `Z` hollow gray ring) with dark bezel + crimson fault halo + cyan probe collar + amber cross-highlight ring, plus Pass 3 `u_cross_id_min/max` silhouette outlines (`kExpectedMeshHash == 0xdfa3b3c378afda0fULL` and `meshgen.hpp` unchanged).
+- **`vzlab-bench-3d` Pin Probing, Fault Menu & Metadata (`apps/bench3d/main.cpp`):**
+  - Digilent ZedBoard Rev D Zynq-7020 CLG484 ball (`Y11..U5`) and role lookup + rich `PmodPin` HUD callouts & live pin state badges.
+  - Left-click click-to-probe into dynamic Logic Analyzer tracks (`probed_pmod_nets_`, inline `×` unprobe, live 4-state `EventSlot` extraction + Demo SPI sync past 64 µs, queue-full retry for `analyzer_configure`).
+  - Non-drag right-click `##PinContextMenu` per-pin fault injection/clearing (Live + Demo), bidirectional waveform ↔ 3D board cross-highlighting, and CLI `--preset` / `--probe-net` flags.
+- **Review Hardening (Rounds 2–8, `src/bench/3d/probe_mask_sync.hpp`, `src/control/supervisor.cpp`, `src/ipc/transport.cpp`, `tests/control/supervisor_status_order.cpp`):**
+  - Added header-only `src/bench/3d/probe_mask_sync.hpp` (`AnalyzerStatusFence` + `decide_probe_mask_sync` + `widen_probe_config`) for non-disruptive probe-mask reconciliation across acks.
+  - Enforced `Supervisor::collect()` status-before-ack relay ordering (`src/control/supervisor.cpp`) and oldest-`ready`-slot-evicting triple-buffer status transport (`src/ipc/transport.cpp`, zero supervisor event-loop spin-wait) with wrap-safe `latest_analyzer_status()` re-scan.
+- **Verification & Quality Gates (`cmake/Bench3d.cmake`, `tests/bench3d/test_bench3d_headless.cpp`, `tests/control/supervisor_status_order.cpp`):**
+  - Registered `bench3d.pmod-mux-live-worker`, `bench3d.cli-usage`, `bench3d.probe-mask-sync` (`13` `bench3d.*` CTests total), and `control.supervisor-status-before-ack`.
+  - Local CodeRabbit CLI audit + PR #29 review rounds completed (`0` major issues; all inline threads resolved).
+  - Dual-profile CTest results (clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`):
+    - **`build/full-release`**: **353 / 353 passed** (100%, 358.16 s, fresh `VZLAB_SMP_TEST_OUTPUT`; 20/20 consecutive 8,000-pub / 800-ack 2-thread SPSC stress runs PASS).
+    - **`build/vhdl-ubsan`**: **195 / 195 passed** (100%, 28.74 s, 0 UBSan errors; 20/20 consecutive SPSC stress runs PASS).
+    - **`phase4.source-integrity`**: PASS (`0/50` sealed files modified).
+  - Three `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA, FreeType-light): `pmod_overlays_demo_gpu.png`, `pmod_live_probe_fault_gpu.png`, `pmod_light_gpu.png`.
+- **Next Milestone:** Phase 6 Milestone **M4 (`#26`)**.
 
 
