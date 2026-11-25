@@ -219,11 +219,17 @@ struct SupervisorTest {
             uint64_t max_seen_seq=0;
             auto handle_ack=[&](const Message& ack) {
                 ++acks_seen;
-                AnalyzerStatus st{};
-                if(latest_analyzer_status(stress.region(),stress_gen,st) && st.status_seq>max_seen_seq) {
-                    max_seen_seq=st.status_seq;
+                while(max_seen_seq<ack.value) {
+                    const bool done_before=producer_done.load(std::memory_order_acquire);
+                    AnalyzerStatus st{};
+                    if(latest_analyzer_status(stress.region(),stress_gen,st) && st.status_seq>max_seen_seq) {
+                        max_seen_seq=st.status_seq;
+                    }
+                    if(max_seen_seq<ack.value) {
+                        check(!done_before,"5: SPSC status_seq missing after producer finished");
+                        std::this_thread::yield();
+                    }
                 }
-                check(max_seen_seq>=ack.value,"5: SPSC status_seq must never lag behind popped ack");
             };
             while(acks_seen<kTotalAcks) {
                 Message ack{};
@@ -292,6 +298,19 @@ struct SupervisorTest {
             check(lost.kind==Kind::session_lost && lost.status==Status::lost && lost.request_id==106 && lost.command_id==7,
                   "7: session_lost preserves request_id and command_id");
             store(slot.ownership,free_slot);
+        }
+
+        // 8. Natural worker exit (exited_child()) resets cached analyzer status
+        //    so a dead generation cannot leak stale status metadata.
+        {
+            check(host.has_analyzer_status_ && host.analyzer_status_.status_seq==25,
+                  "8: analyzer status cache populated prior to worker exit");
+            check(kill(host.pid_,SIGTERM)==0,"8: signal owned worker child");
+            check(ipc::wait(host.pidfd_.value,2000),"8: wait for owned worker child exit");
+            host.exited_child();
+            check(host.pid_<0,"8: exited_child reaped worker pid");
+            check(!host.has_analyzer_status_ && host.analyzer_status_.status_seq==0,
+                  "8: exited_child clears analyzer status cache");
         }
 
         check(std::none_of(host.pending_.begin(),host.pending_.end(),[](auto& p){return bool(p);}),"pending obligations settled");

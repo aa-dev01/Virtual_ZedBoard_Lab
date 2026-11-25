@@ -58,6 +58,7 @@ public:
             shared_=Shared{};
             worker_visual_.reset(); last_worker_visual_epoch_=0;
             latest_visual_=BoardVisualState{}; has_latest_visual_=false;
+            analyzer_status_=AnalyzerStatus{}; has_analyzer_status_=false;
             snapshot_={}; snapshot_.generation=generation_;
             snapshot_.state=State::exited; snapshot_.mode=arm_?(arm_->mode()):0;
             throw; // retain the original setup diagnostic
@@ -68,6 +69,7 @@ private:
         generation_=ipc::generation(); next_id_=1; serial_=0; shared_=create_shared(generation_,1);
         worker_visual_.reset(); last_worker_visual_epoch_=0;
         latest_visual_=BoardVisualState{}; has_latest_visual_=false;
+        analyzer_status_=AnalyzerStatus{}; has_analyzer_status_=false;
         {
             std::string visual_err;
             const uint32_t vgen=visual_generation_tag(generation_);
@@ -562,6 +564,7 @@ private:
         store(shared_.region().alive,0); pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
         worker_visual_.reset(); last_worker_visual_epoch_=0;
         latest_visual_=BoardVisualState{}; has_latest_visual_=false;
+        analyzer_status_=AnalyzerStatus{}; has_analyzer_status_=false;
         if(arm_) {arm_->stop();snapshot_.uart=arm_->terminal_status();}
         // The supervisor connection outlives its worker. In particular, a
         // queued local restart/stop request must survive a simultaneous exit.
