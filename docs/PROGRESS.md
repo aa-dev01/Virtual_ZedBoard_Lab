@@ -8,8 +8,8 @@
 - **Verification Coverage:**
   - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad` → Phase 6 M2, PR #28 `b7c3b082`):** **349 / 349** `build/full-release` and **192 / 192** `build/vhdl-ubsan` passing, with `test_phase4_provenance` (`phase4.source-integrity` **50** sealed deliverables + `phase4.retained-evidence` **6** retained artifacts) passing cleanly.
   - **Phase 6 Milestone M3 (`#25`, `feat/phase6-m3-pmod-mux-pin-probing`, clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`):**
-    - **`build/vhdl-ubsan`**: **193 / 193 passed** (post-final-edit full suite, `phase4.source-integrity` PASS `0/50` sealed files modified, 0 UBSan runtime errors).
-    - **`build/full-release`**: **350 / 350 passed** (pre-final `apps/bench3d/main.cpp` polish full suite, including newly registered `bench3d.pmod-mux-live-worker`, `11` `bench3d.*` CTests total) + **41 / 41 passed** (`bench3d|phase4|ipc|control|linux.build-provenance|vhdl.hardening.provenance` post-final-edit targeted suite; `phase4.source-integrity` PASS `0/50` sealed files modified).
+    - **`build/full-release`**: **353 / 353 passed** (100%, 358.16 s, fresh `VZLAB_SMP_TEST_OUTPUT`), including `13` `bench3d.*` CTests (adding `bench3d.pmod-mux-live-worker`, `bench3d.cli-usage`, `bench3d.probe-mask-sync`) and new `control.supervisor-status-before-ack` (20/20 consecutive 8,000-pub / 800-ack 2-thread SPSC stress runs PASS); `phase4.source-integrity` PASS (`0/50` sealed files modified).
+    - **`build/vhdl-ubsan`**: **195 / 195 passed** (100%, 28.74 s, `phase4.source-integrity` PASS `0/50` sealed files modified, 0 UBSan runtime errors; 20/20 consecutive SPSC stress runs PASS).
     - **CodeRabbit Audit & Visual Verification:** Local CodeRabbit CLI audit completed (`0` major issues; `3` minor fixes in `apps/bench3d/main.cpp` resolved); three `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA, FreeType-light) verified: `pmod_overlays_demo_gpu.png`, `pmod_live_probe_fault_gpu.png`, `pmod_light_gpu.png`.
 - **Environment & Qualification Evidence:**
   - Native Fedora 44 (`x86_64`, kernel `7.3.3-200.fc44.x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Ninja `1.13.2`, Wayland OpenGL 4.6 Mesa 26.2.7 `AMD Radeon 860M Graphics` 1160×800, `/dev/net/tun`); all `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
@@ -248,12 +248,15 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
   - Digilent ZedBoard Rev D Zynq-7020 CLG484 ball (`Y11..U5`) and role lookup + rich `PmodPin` HUD callouts & live pin state badges.
   - Left-click click-to-probe into dynamic Logic Analyzer tracks (`probed_pmod_nets_`, inline `×` unprobe, live 4-state `EventSlot` extraction + Demo SPI sync past 64 µs, queue-full retry for `analyzer_configure`).
   - Non-drag right-click `##PinContextMenu` per-pin fault injection/clearing (Live + Demo), bidirectional waveform ↔ 3D board cross-highlighting, and CLI `--preset` / `--probe-net` flags.
-- **Verification & Quality Gates (`cmake/Bench3d.cmake`, `tests/bench3d/test_bench3d_headless.cpp`):**
-  - Registered new CTest `bench3d.pmod-mux-live-worker` (`11` `bench3d.*` CTests total).
-  - Local CodeRabbit CLI audit completed (`0` major issues; `3` minor fixes in `apps/bench3d/main.cpp` resolved).
+- **Review Hardening (Rounds 2–8, `src/bench/3d/probe_mask_sync.hpp`, `src/control/supervisor.cpp`, `src/ipc/transport.cpp`, `tests/control/supervisor_status_order.cpp`):**
+  - Added header-only `src/bench/3d/probe_mask_sync.hpp` (`AnalyzerStatusFence` + `decide_probe_mask_sync` + `widen_probe_config`) for non-disruptive probe-mask reconciliation across acks.
+  - Enforced `Supervisor::collect()` status-before-ack relay ordering (`src/control/supervisor.cpp`) and oldest-`ready`-slot-evicting triple-buffer status transport (`src/ipc/transport.cpp`, zero supervisor event-loop spin-wait) with wrap-safe `latest_analyzer_status()` re-scan.
+- **Verification & Quality Gates (`cmake/Bench3d.cmake`, `tests/bench3d/test_bench3d_headless.cpp`, `tests/control/supervisor_status_order.cpp`):**
+  - Registered `bench3d.pmod-mux-live-worker`, `bench3d.cli-usage`, `bench3d.probe-mask-sync` (`13` `bench3d.*` CTests total), and `control.supervisor-status-before-ack`.
+  - Local CodeRabbit CLI audit + PR #29 review rounds completed (`0` major issues; all inline threads resolved).
   - Dual-profile CTest results (clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`):
-    - **`build/vhdl-ubsan`**: **193 / 193 passed** (post-final-edit full suite).
-    - **`build/full-release`**: **350 / 350 passed** (pre-final `apps/bench3d/main.cpp` polish full suite) + **41 / 41 passed** (`bench3d|phase4|ipc|control|linux.build-provenance|vhdl.hardening.provenance` post-final-edit targeted suite).
+    - **`build/full-release`**: **353 / 353 passed** (100%, 358.16 s, fresh `VZLAB_SMP_TEST_OUTPUT`; 20/20 consecutive 8,000-pub / 800-ack 2-thread SPSC stress runs PASS).
+    - **`build/vhdl-ubsan`**: **195 / 195 passed** (100%, 28.74 s, 0 UBSan errors; 20/20 consecutive SPSC stress runs PASS).
     - **`phase4.source-integrity`**: PASS (`0/50` sealed files modified).
   - Three `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA, FreeType-light): `pmod_overlays_demo_gpu.png`, `pmod_live_probe_fault_gpu.png`, `pmod_light_gpu.png`.
 - **Next Milestone:** Phase 6 Milestone **M4 (`#26`)**.

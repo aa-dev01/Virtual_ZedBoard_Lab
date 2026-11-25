@@ -5,7 +5,9 @@
 // At that instant the hook acts as the client: it reads the ack from its
 // socket and performs exactly one non-blocking peer-region status poll.
 #include "control/supervisor.cpp"
+#include <atomic>
 #include <cstdlib>
+#include <thread>
 
 namespace vzlab::control {
 namespace {
@@ -79,20 +81,145 @@ struct SupervisorTest {
         check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==101,"idle-worker ack delivered");
         check(!observed.status_found,"no duplicate status fabricated");
 
-        // 3. A worker status write that never completes is waited for only
-        //    boundedly: the ack is still delivered, and the status is relayed
-        //    by the pass after the write lands.
+        // 3. A stuck writing slot on an unrelated slot does not stall the
+        //    supervisor event loop (no spin-wait): the ack is delivered
+        //    immediately, and the status is relayed on the pass after the
+        //    write finishes.
         auto& slot=host.shared_.region().analyzer.status_slots[0];
         check(claim(slot.ownership,free_slot,writing),"simulate in-flight worker status write");
         worker_ack(host,3,102);
         const uint64_t t0=monotonic_ns();
         collect_once(host);
-        check(monotonic_ns()-t0<500'000'000u,"bounded wait for in-flight status write");
+        check(monotonic_ns()-t0<50'000'000u,"no spin-wait for stuck writing slot");
         check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==102,"ack delivered despite stuck write");
         AnalyzerStatus late{}; late.state=AnalyzerState::armed; late.status_seq=7; late.active_config.net_id=13;
         slot.value=late; store(slot.ownership,ready);
         collect_once(host);
         check(latest_analyzer_status(host.peers_[0]->shared.region(),host.generation_,drained) && drained.status_seq==7,"late status relayed next pass");
+
+        // 4. Slot replacement policy & PRRT_kwDOVTY2g867n8cc regression:
+        //    publish_analyzer_status() prefers free slots, otherwise evicts
+        //    strictly the oldest ready slot when >= 2 slots are ready, never
+        //    overwriting the sole newest ready slot.
+        {
+            const uint64_t sgen=generation();
+            Shared s=create_shared(sgen,1);
+            auto& slots=s.region().analyzer.status_slots;
+            auto make_status=[](uint64_t seq,uint32_t net=0) {
+                AnalyzerStatus st{};
+                st.state=AnalyzerState::armed;
+                st.status_seq=seq;
+                st.active_config.net_id=net;
+                return st;
+            };
+
+            // 4a. Free slots preferred over overwriting ready slots.
+            publish_analyzer_status(s.region(),make_status(10));
+            publish_analyzer_status(s.region(),make_status(11));
+            check(load(slots[0].ownership)==ready && slots[0].value.status_seq==10,"4a: slot[0] holds seq=10");
+            check(load(slots[1].ownership)==ready && slots[1].value.status_seq==11,"4a: slot[1] holds seq=11");
+            check(load(slots[2].ownership)==free_slot,"4a: slot[2] remains free");
+
+            // 4b. When all 3 slots are ready, evict strictly the oldest ready slot.
+            publish_analyzer_status(s.region(),make_status(12));
+            check(load(slots[2].ownership)==ready && slots[2].value.status_seq==12,"4b: slot[2] holds seq=12");
+            publish_analyzer_status(s.region(),make_status(13));
+            check(load(slots[0].ownership)==ready && slots[0].value.status_seq==13,"4b: oldest slot[0] replaced by seq=13");
+            check(load(slots[1].ownership)==ready && slots[1].value.status_seq==11,"4b: slot[1] untouched");
+            check(load(slots[2].ownership)==ready && slots[2].value.status_seq==12,"4b: slot[2] untouched");
+
+            // 4c. With one slot reading, evict the older of the two remaining ready slots.
+            check(claim(slots[1].ownership,ready,reading),"4c: claim slot[1] for reading");
+            publish_analyzer_status(s.region(),make_status(14));
+            check(load(slots[2].ownership)==ready && slots[2].value.status_seq==14,"4c: older ready slot[2] replaced by seq=14");
+            check(load(slots[0].ownership)==ready && slots[0].value.status_seq==13,"4c: newest slot[0] untouched");
+            check(load(slots[1].ownership)==reading,"4c: reading slot[1] untouched");
+            store(slots[1].ownership,free_slot);
+            AnalyzerStatus out{};
+            check(latest_analyzer_status(s.region(),sgen,out) && out.status_seq==14,"4c: latest returns seq=14");
+        }
+
+        // 4d. Supervisor end-to-end: older status + command status in slots 0 and 1,
+        //     slot 2 pinned to writing (active newer write); collect() relays seq=21
+        //     alongside the command ack without waiting on slot 2.
+        worker_status(host,20,40);
+        worker_status(host,21,41);
+        worker_ack(host,4,103);
+        auto& slot2=host.shared_.region().analyzer.status_slots[2];
+        check(claim(slot2.ownership,free_slot,writing),"4d: pin slot[2] to writing");
+        collect_once(host);
+        check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==103,"4d: ack delivered");
+        check(observed.status_found && observed.status.status_seq==21 && observed.status.active_config.net_id==41,
+              "4d: command status seq=21 relayed despite active newer write in slot[2]");
+        store(slot2.ownership,free_slot);
+
+        // 5. 2-thread SPSC concurrency stress test: producer publishes 8,000
+        //    monotonic status_seq values and pushes an ack every 10 publications;
+        //    consumer asserts max_seen_seq >= ack.value on every single ack.
+        {
+            constexpr uint64_t kTotalPubs=8000;
+            constexpr uint64_t kAckStride=10;
+            constexpr uint64_t kTotalAcks=kTotalPubs/kAckStride;
+            const uint64_t stress_gen=generation();
+            Shared stress=create_shared(stress_gen,1);
+            std::atomic<bool> producer_done{false};
+            std::atomic<bool> abort_producer{false};
+            std::thread producer([&]() {
+                for(uint64_t seq=1;seq<=kTotalPubs;++seq) {
+                    if(abort_producer.load(std::memory_order_acquire)) break;
+                    AnalyzerStatus st{};
+                    st.state=AnalyzerState::armed;
+                    st.status_seq=seq;
+                    st.active_config.net_id=static_cast<uint32_t>(seq&0x3Fu);
+                    publish_analyzer_status(stress.region(),st);
+                    if(seq%kAckStride==0) {
+                        Message ack{};
+                        ack.kind=Kind::completed;
+                        ack.status=Status::ok;
+                        ack.generation=stress_gen;
+                        ack.command_id=seq/kAckStride;
+                        ack.value=seq;
+                        while(!push(stress.region().acks,ack)) {
+                            if(abort_producer.load(std::memory_order_acquire)) break;
+                            std::this_thread::yield();
+                        }
+                    }
+                }
+                producer_done.store(true,std::memory_order_release);
+            });
+            struct ThreadGuard {
+                std::thread& t;
+                std::atomic<bool>& abort_flag;
+                ~ThreadGuard() {
+                    abort_flag.store(true,std::memory_order_release);
+                    if(t.joinable()) t.join();
+                }
+            } guard{producer,abort_producer};
+
+            uint64_t acks_seen=0;
+            uint64_t max_seen_seq=0;
+            auto handle_ack=[&](const Message& ack) {
+                ++acks_seen;
+                AnalyzerStatus st{};
+                if(latest_analyzer_status(stress.region(),stress_gen,st) && st.status_seq>max_seen_seq) {
+                    max_seen_seq=st.status_seq;
+                }
+                check(max_seen_seq>=ack.value,"5: SPSC status_seq must never lag behind popped ack");
+            };
+            while(acks_seen<kTotalAcks) {
+                Message ack{};
+                if(pop(stress.region().acks,ack)) {
+                    handle_ack(ack);
+                } else if(producer_done.load(std::memory_order_acquire)) {
+                    check(pop(stress.region().acks,ack),"5: producer exited before all acks observed");
+                    handle_ack(ack);
+                } else {
+                    std::this_thread::yield();
+                }
+            }
+            producer.join();
+            check(acks_seen==kTotalAcks && max_seen_seq==kTotalPubs,"5: SPSC stress observed all 800 acks and final status");
+        }
 
         check(std::none_of(host.pending_.begin(),host.pending_.end(),[](auto& p){return bool(p);}),"pending obligations settled");
         check(host.peers_[0]->pending==0 && host.peers_[0]->output.empty(),"no undelivered acks");

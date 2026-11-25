@@ -10,7 +10,6 @@
 #include <optional>
 #include <memory>
 #include <poll.h>
-#include <sched.h>
 #include <spawn.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
@@ -397,8 +396,11 @@ private:
         // command's acknowledgement. Preserve that order end-to-end: pop the
         // acks first (their acquire makes every earlier worker publication
         // visible), relay those publications to the peer regions, and only
-        // then deliver the acks. A peer that observes an ack can therefore
-        // poll its region and find the status the command produced.
+        // then deliver the acks. publish_analyzer_status() preserves the newest
+        // unread ready slot across overwrites (free slots first, otherwise
+        // evicting strictly the oldest ready slot), so no event-loop spin-wait
+        // is needed; a peer that observes an ack can poll its region and find
+        // the status the command produced.
         Message ack;
         std::vector<size_t> acked_peers;
         while(pop(shared_.region().acks,ack)) {
@@ -426,16 +428,7 @@ private:
             for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
         }
         AnalyzerStatus ast{};
-        bool fresh_status=latest_analyzer_status(shared_.region(),generation_,ast);
-        if(!fresh_status && !acked_peers.empty() && status_write_in_flight()) {
-            // A newer worker status may be overwriting the slot that held the
-            // acked command's status. That write is a bounded copy; wait for
-            // it so the ack is never delivered ahead of a relayable status.
-            const uint64_t deadline=monotonic_ns()+2'000'000u;
-            while(status_write_in_flight() && monotonic_ns()<deadline) sched_yield();
-            fresh_status=latest_analyzer_status(shared_.region(),generation_,ast);
-        }
-        if(fresh_status) {
+        if(latest_analyzer_status(shared_.region(),generation_,ast)) {
             analyzer_status_ = ast;
             has_analyzer_status_ = true;
             for(auto& peer:peers_) if(peer) {
@@ -478,13 +471,9 @@ private:
         for(const size_t n:acked_peers) if(n<peers_.size() && peers_[n]) {
             try { flush(*peers_[n]); } catch(...) { close_peer(n); }
 #ifdef VZLAB_CONTROL_TESTS
-            if(ack_delivered_hook_) ack_delivered_hook_(*this,n);
+            if(ack_delivered_hook_ && peers_[n]) ack_delivered_hook_(*this,n);
 #endif
         }
-    }
-    bool status_write_in_flight() const {
-        for(const auto& slot:shared_.region().analyzer.status_slots) if(load(slot.ownership)==writing) return true;
-        return false;
     }
     void invalidate_peer_visuals() noexcept {
         for(auto& peer:peers_) if(peer && peer->visual_attached && peer->visual_shared.region!=nullptr) {
