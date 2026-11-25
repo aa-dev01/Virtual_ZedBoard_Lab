@@ -33,9 +33,10 @@ struct SupervisorTest {
         AnalyzerStatus st{}; st.state=AnalyzerState::armed; st.status_seq=seq; st.active_config.net_id=net;
         publish_analyzer_status(host.shared_.region(),st);
     }
-    static void worker_ack(Supervisor& host,uint64_t command_id,uint64_t request_id) {
+    static void worker_ack(Supervisor& host,uint64_t command_id,uint64_t request_id,uint64_t required_status_seq) {
         Message ack; ack.kind=Kind::completed; ack.status=Status::ok;
         ack.generation=host.generation_; ack.command_id=command_id;
+        ack.extra=required_status_seq;
         check(push(host.shared_.region().acks,ack),"ack ring capacity");
         host.pending_[command_id-1]=Pending{command_id,request_id,0,Op::analyzer_configure};
         ++host.peers_[0]->pending;
@@ -63,10 +64,10 @@ struct SupervisorTest {
 
         // 1. Worker order: status published, then ack pushed; one collect()
         //    pass sees both. The client's first post-ack poll must find it.
-        worker_status(host,5,11); worker_ack(host,1,100);
+        worker_status(host,5,11); worker_ack(host,1,100,5);
         collect_once(host);
         check(observed.deliveries==1 && observed.ack_received,"ack delivered once");
-        check(observed.ack.kind==Kind::completed && observed.ack.request_id==100,"ack identity");
+        check(observed.ack.kind==Kind::completed && observed.ack.request_id==100 && observed.ack.extra==0,"ack identity and stripped extra");
         check(observed.status_found,"status visible in peer region when the ack is delivered");
         check(observed.status.status_seq==5 && observed.status.active_config.net_id==11,"relayed status is the command's");
 
@@ -76,26 +77,44 @@ struct SupervisorTest {
         collect_once(host); // relays seq 6 without any ack
         check(observed.deliveries==0,"no ack, no delivery");
         check(latest_analyzer_status(host.peers_[0]->shared.region(),host.generation_,drained) && drained.status_seq==6,"pre-ack status relayed");
-        worker_ack(host,2,101);
+        worker_ack(host,2,101,6);
         collect_once(host);
-        check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==101,"idle-worker ack delivered");
+        check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==101 && observed.ack.extra==0,"idle-worker ack delivered");
         check(!observed.status_found,"no duplicate status fabricated");
 
-        // 3. A stuck writing slot on an unrelated slot does not stall the
-        //    supervisor event loop (no spin-wait): the ack is delivered
-        //    immediately, and the status is relayed on the pass after the
-        //    write finishes.
+        // 3. Held ack until required status arrives (PRRT_kwDOVTY2g86775dE):
+        //    if the required status_seq has not yet been relayed (e.g. its slot
+        //    is still in writing), collect() returns promptly without spinning
+        //    and holds the ack until a status with status_seq >= required is
+        //    relayed to that peer.
         auto& slot=host.shared_.region().analyzer.status_slots[0];
         check(claim(slot.ownership,free_slot,writing),"simulate in-flight worker status write");
-        worker_ack(host,3,102);
+        worker_ack(host,3,102,7);
         const uint64_t t0=monotonic_ns();
         collect_once(host);
         check(monotonic_ns()-t0<50'000'000u,"no spin-wait for stuck writing slot");
-        check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==102,"ack delivered despite stuck write");
+        check(observed.deliveries==0,"ack held while required status seq=7 is not yet relayed");
+        check(host.peers_[0]->held_acks.size()==1,"one held ack queued");
+        check(host.peers_[0]->output.empty(),"held ack not queued into peer output");
+        Message premature{};
+        check(!receive(controller.value,premature),"peer socket receives nothing while ack is held");
         AnalyzerStatus late{}; late.state=AnalyzerState::armed; late.status_seq=7; late.active_config.net_id=13;
         slot.value=late; store(slot.ownership,ready);
         collect_once(host);
-        check(latest_analyzer_status(host.peers_[0]->shared.region(),host.generation_,drained) && drained.status_seq==7,"late status relayed next pass");
+        check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==102 && observed.ack.extra==0,"held ack released after required status relayed");
+        check(observed.status_found && observed.status.status_seq==7 && observed.status.active_config.net_id==13,"required status visible when held ack delivered");
+        check(host.peers_[0]->held_acks.empty(),"held_acks drained after release");
+
+        // 3b. Unrelated stuck writing slot when required_status_seq is already
+        //     relayed: ack is delivered immediately without blocking.
+        check(claim(slot.ownership,free_slot,writing),"3b: pin slot[0] to writing");
+        worker_ack(host,4,103,7);
+        const uint64_t t1=monotonic_ns();
+        collect_once(host);
+        check(monotonic_ns()-t1<50'000'000u,"3b: no spin-wait for unrelated stuck writing slot");
+        check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==103 && observed.ack.extra==0,"3b: ack delivered immediately when required status already relayed");
+        check(!observed.status_found,"3b: no duplicate status fabricated");
+        store(slot.ownership,free_slot);
 
         // 4. Slot replacement policy & PRRT_kwDOVTY2g867n8cc regression:
         //    publish_analyzer_status() prefers free slots, otherwise evicts
@@ -144,11 +163,11 @@ struct SupervisorTest {
         //     alongside the command ack without waiting on slot 2.
         worker_status(host,20,40);
         worker_status(host,21,41);
-        worker_ack(host,4,103);
+        worker_ack(host,5,104,21);
         auto& slot2=host.shared_.region().analyzer.status_slots[2];
         check(claim(slot2.ownership,free_slot,writing),"4d: pin slot[2] to writing");
         collect_once(host);
-        check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==103,"4d: ack delivered");
+        check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==104 && observed.ack.extra==0,"4d: ack delivered");
         check(observed.status_found && observed.status.status_seq==21 && observed.status.active_config.net_id==41,
               "4d: command status seq=21 relayed despite active newer write in slot[2]");
         store(slot2.ownership,free_slot);
@@ -221,8 +240,62 @@ struct SupervisorTest {
             check(acks_seen==kTotalAcks && max_seen_seq==kTotalPubs,"5: SPSC stress observed all 800 acks and final status");
         }
 
+        // 6. Peer onboarding: accept_peer() consuming a fresh worker status
+        //    must relay it to ALL existing peers (as well as the new peer)
+        //    without duplicating it on subsequent idle collect() passes.
+        {
+            worker_status(host,25,55);
+            worker_ack(host,6,105,25);
+            Fd peer2_client=connect(path);
+            host.accept_peer();
+            check(host.peers_[1].has_value(),"6: second peer accepted into slot 1");
+            check(host.peers_[0]->relayed_status_seq==25,"6: existing peer 0 relayed_status_seq updated to 25");
+            check(host.peers_[1]->relayed_status_seq==25,"6: new peer 1 relayed_status_seq initialized to 25");
+            Message hello2{};
+            Shared peer2_shared=receive_shared(peer2_client.value,2,hello2);
+            AnalyzerStatus p2_status{};
+            check(latest_analyzer_status(peer2_shared.region(),host.generation_,p2_status) &&
+                  p2_status.status_seq==25 && p2_status.active_config.net_id==55,
+                  "6: new peer 2 observes seq=25 on first poll");
+            check(!latest_analyzer_status(peer2_shared.region(),host.generation_,p2_status),
+                  "6: new peer 2 receives seq=25 exactly once");
+
+            collect_once(host);
+            check(observed.deliveries==1 && observed.ack_received && observed.ack.request_id==105 && observed.ack.extra==0,
+                  "6: existing peer 0 ack delivered on collect() with idle worker");
+            check(observed.status_found && observed.status.status_seq==25 && observed.status.active_config.net_id==55,
+                  "6: existing peer 0 observes seq=25 relayed during accept_peer()");
+            check(!latest_analyzer_status(host.peers_[0]->shared.region(),host.generation_,drained),
+                  "6: existing peer 0 received seq=25 exactly once (no duplicate)");
+
+            collect_once(host);
+            check(observed.deliveries==0,"6: idle follow-up collect delivers no ack");
+            check(!latest_analyzer_status(host.peers_[0]->shared.region(),host.generation_,drained),
+                  "6: idle follow-up collect does not duplicate status to peer 0");
+
+            host.close_peer(1);
+            check(!host.peers_[1].has_value(),"6: peer 1 closed cleanly");
+        }
+
+        // 7. lose_clients(..., false) settles held acks as session_lost on
+        //    worker death so clients never hang waiting for an unreachable seq.
+        {
+            check(claim(slot.ownership,free_slot,writing),"7: pin slot[0] to writing");
+            worker_ack(host,7,106,99);
+            collect_once(host);
+            check(observed.deliveries==0 && host.peers_[0]->held_acks.size()==1,"7: ack held while seq=99 unavailable");
+            host.lose_clients("simulated worker loss",false);
+            check(host.peers_[0]->held_acks.empty(),"7: lose_clients cleared held_acks");
+            check(host.peers_[0]->pending==0,"7: peer pending count remains 0");
+            Message lost{};
+            check(receive(controller.value,lost),"7: peer received session_lost reply for held ack");
+            check(lost.kind==Kind::session_lost && lost.status==Status::lost && lost.request_id==106 && lost.command_id==7,
+                  "7: session_lost preserves request_id and command_id");
+            store(slot.ownership,free_slot);
+        }
+
         check(std::none_of(host.pending_.begin(),host.pending_.end(),[](auto& p){return bool(p);}),"pending obligations settled");
-        check(host.peers_[0]->pending==0 && host.peers_[0]->output.empty(),"no undelivered acks");
+        check(host.peers_[0]->pending==0 && host.peers_[0]->output.empty() && host.peers_[0]->held_acks.empty(),"no undelivered acks");
         std::cout<<"PASS supervisor relays analyzer status before delivering command acks\n";
     }
 };

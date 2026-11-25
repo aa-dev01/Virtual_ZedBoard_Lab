@@ -558,6 +558,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                 default:ack.status=ipc::invalid;std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"ARM/PL supports pause/resume and cold restart; PL-only step/advance/SDA controls are unavailable");break;
             }
             publish();ack.value=snapshot.serial;ack.time_ps=snapshot.time_ps;ack.boundary=snapshot.boundary;
+            ack.extra=analyzer.status().status_seq;
             if(!ipc::push(region.acks,ack))throw ipc::Error("ARM reserved acknowledgement capacity changed");
             ipc::notify(shared.response.value);
             if(shutdown)return 0;

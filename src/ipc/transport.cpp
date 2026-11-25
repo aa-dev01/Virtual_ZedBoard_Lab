@@ -257,7 +257,8 @@ bool latest_analyzer_status(Region& r, uint64_t gen, AnalyzerStatus& out) {
             }
         }
         if(writing_mask == 0) break;
-        if(pass > 0 && !claimed_any && writing_mask == prev_writing_mask) break;
+        const bool single_slot_writing = (writing_mask & (writing_mask - 1u)) == 0u;
+        if(pass > 0 && !claimed_any && single_slot_writing && writing_mask == prev_writing_mask) break;
         prev_writing_mask = writing_mask;
     }
     return found;

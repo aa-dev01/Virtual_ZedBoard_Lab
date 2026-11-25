@@ -331,6 +331,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                 session.fail(e.what()); running=false; ack.status=ipc::Status::fault;
             }
             publish(); ack.value=snapshot.serial; ack.time_ps=now_ps(); ack.boundary=boundary.boundary;
+            ack.extra=analyzer.status().status_seq;
             std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"%s",session.diagnostic().c_str());
             if(!ipc::push(region.acks,ack)) throw ipc::Error("reserved acknowledgement capacity changed");
             ipc::notify(shared.response.value);
