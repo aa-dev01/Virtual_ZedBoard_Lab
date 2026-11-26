@@ -208,7 +208,7 @@ set_property PACKAGE_PIN P16 [get_ports btnc]
             "\n".join(
                 [
                     f"set_property PACKAGE_PIN {ball} [get_ports {{seg[{i}]}}]"
-                    for i, ball in enumerate(["AB7", "AB6", "AA4", "Y4", "V7", "W7", "V5", "V4"])
+                    for i, ball in enumerate(["AB7", "AB6", "Y4", "AA4", "V7", "W7", "V5", "V4"])
                 ]
             )
             + "\n",
@@ -260,18 +260,55 @@ set_property PACKAGE_PIN P16 [get_ports btnc]
 
         huge_idx = d / "huge_idx.xdc"
         huge_idx.write_text(f"set_property PACKAGE_PIN T22 [get_ports {{led[{'9' * 5000}]}}]\n", encoding="utf-8")
-        try:
-            parse_xdc(huge_idx)
-        except XdcParseError as exc:
-            assert "[stage: xdc-parse]" in str(exc), str(exc)
-        else:
-            raise AssertionError("expected XdcParseError on oversized bit index")
+        for idx_expr in ("9" * 5000, "65536", "-65536", "9999999"):
+            huge_idx.write_text(f"set_property PACKAGE_PIN T22 [get_ports {{led[{idx_expr}]}}]\n", encoding="utf-8")
+            try:
+                parse_xdc(huge_idx)
+            except XdcParseError as exc:
+                assert "[stage: xdc-parse]" in str(exc), str(exc)
+            else:
+                raise AssertionError(f"expected XdcParseError on oversized bit index {idx_expr}")
+
+        # Verify oversized index rejection still holds with PYTHONINTMAXSTRDIGITS=0
+        env_no_limit = os.environ.copy()
+        env_no_limit["PYTHONINTMAXSTRDIGITS"] = "0"
+        huge_idx.write_text(f"set_property PACKAGE_PIN T22 [get_ports {{led[{'9' * 5000}]}}]\n", encoding="utf-8")
+        sub_huge = subprocess.run(
+            [sys.executable, str(ROOT / "tools/zedboard_xdc.py"), str(huge_idx)],
+            env=env_no_limit,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert sub_huge.returncode != 0 and "[stage: xdc-parse]" in sub_huge.stderr, sub_huge.stderr
+
+        # 5e. Rev D.2 JC pins (Y4->18, AA4->19, T4->22, U4->23), negative bit indices, and backslash-continued # comments
+        jc_neg = d / "jc_neg.xdc"
+        jc_neg.write_bytes(
+            b"# continued comment line 1 \\\r\n"
+            b"set_property PACKAGE_PIN Z99 [get_ports ignored]\r\n"
+            b"# even backslashes do not continue \\\\\n"
+            b"set_property PACKAGE_PIN Y4 [get_ports {jc_p[0]}]\n"
+            b"set_property PACKAGE_PIN AA4 [get_ports {jc_p[1]}]\n"
+            b"set_property PACKAGE_PIN T4 [get_ports {jc_p[2]}]\n"
+            b"set_property PACKAGE_PIN U4 [get_ports {jc_p[3]}]\n"
+            b"set_property PACKAGE_PIN F22 [get_ports {sw[-1]}]\n"
+        )
+        jc_res = parse_xdc(jc_neg)
+        jc_by_ball = {b.ball: b for b in jc_res.bindings}
+        assert len(jc_by_ball) == 5
+        assert (jc_by_ball["Y4"].signal, jc_by_ball["Y4"].index, jc_by_ball["Y4"].line) == ("pmod", 18, 4)
+        assert (jc_by_ball["AA4"].signal, jc_by_ball["AA4"].index) == ("pmod", 19)
+        assert (jc_by_ball["T4"].signal, jc_by_ball["T4"].index) == ("pmod", 22)
+        assert (jc_by_ball["U4"].signal, jc_by_ball["U4"].index) == ("pmod", 23)
+        assert (jc_by_ball["F22"].port_name, jc_by_ball["F22"].bit_index) == ("sw", -1)
 
         # 6. Single-header JA/JB/JC/JD Pmod SSD detection
         header_balls = {
             "JA": ["Y11", "AA11", "Y10", "AA9", "AB11", "AB10", "AB9", "AA8"],
             "JB": ["W12", "W11", "V10", "W8", "V12", "W10", "V9", "V8"],
-            "JC": ["AB7", "AB6", "AA4", "Y4", "R6", "T6", "U4", "T4"],
+            "JC": ["AB7", "AB6", "Y4", "AA4", "R6", "T6", "T4", "U4"],
             "JD": ["V7", "W7", "V5", "V4", "W6", "W5", "U6", "U5"],
         }
         for hdr, balls in header_balls.items():
@@ -469,25 +506,7 @@ endmodule
         inc_res2 = build_user_rtl(inc_sv, cache_build)
         assert not inc_res2.cache_hit and inc_res2.cache_key != inc_res1.cache_key
 
-        # Verify mixed SV top + VHDL submodule (--top names the SV top)
-        mix_dir = d / "mixed"
-        mix_dir.mkdir()
-        (mix_dir / "sub_inv.vhd").write_text(
-            "library ieee; use ieee.std_logic_1164.all;\n"
-            "entity sub_inv is port(a : in std_logic_vector(7 downto 0); y : out std_logic_vector(7 downto 0)); end;\n"
-            "architecture rtl of sub_inv is begin y <= not a; end;\n",
-            encoding="utf-8",
-        )
-        (mix_dir / "top_mix.sv").write_text(
-            "module top_mix(input logic [7:0] sw, output logic [7:0] led);\n"
-            "  sub_inv u_inv(.a(sw), .y(led));\n"
-            "endmodule\n",
-            encoding="utf-8",
-        )
-        mix_res = build_user_rtl(mix_dir, cache_build, top="top_mix")
-        assert mix_res.language == "mixed" and mix_res.top_module == "top_mix"
-
-        # Verify ascending range [0:3] maps endpoint bits correctly and build inside RTL dir ignores cache
+        # Verify ascending range [0:1] maps endpoint bits correctly and build inside RTL dir ignores cache
         asc_dir = d / "asc_proj"
         asc_dir.mkdir()
         asc_sv = asc_dir / "asc_top.sv"
@@ -513,6 +532,112 @@ endmodule
             # sw=0x01 (sw[0]=1, sw[1]=0) -> led[0]=1, led[1]=1 -> leds=0x03
             st_a = asc_sess.probe("inputs", "0x01", "0")
             assert st_a["leds"] == 0x03, st_a
+            # sw=0x00 (sw[0]=0, sw[1]=0) -> led[0]=0, led[1]=1 -> leds=0x02
+            st_b = asc_sess.probe("inputs", "0x00", "0")
+            assert st_b["leds"] == 0x02, st_b
+
+        # Verify PMOD pmod_out -> pmod_in -> led readback reevaluation on output-enabled pins
+        loop_sv = d / "pmod_loopback.sv"
+        loop_sv.write_text(
+            "module pmod_loopback(\n"
+            "    input  logic [7:0] sw,\n"
+            "    output logic [3:0] ja,\n"
+            "    input  logic [3:0] pmod,\n"
+            "    output logic [7:0] led\n"
+            ");\n"
+            "    assign ja = sw[3:0];\n"
+            "    assign led = {4'b0, pmod};\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        loop_res = build_user_rtl(loop_sv, cache_build)
+        with LiveSession(build_dir, loop_res.so_path, d) as loop_sess:
+            st_l1 = loop_sess.probe("inputs", "0x05", "0")
+            assert st_l1["leds"] == 0x05, f"expected pmod readback 0x05, got {st_l1['leds']:#x}"
+            st_l2 = loop_sess.probe("inputs", "0x0A", "0")
+            assert st_l2["leds"] == 0x0A, f"expected pmod readback 0x0A, got {st_l2['leds']:#x}"
+
+        # Verify negative Verilog port range [0:-1] and typedef PACKARRAYDTYPE [-1:-2] with XDC negative index
+        neg_sv = d / "neg_top.sv"
+        neg_sv.write_text(
+            "typedef logic neg_bit_t;\n"
+            "module neg_top(input logic [0:-1] sw, input neg_bit_t [-1:-2] btn, output logic [7:0] led);\n"
+            "  assign led = {4'b0, btn[-1], btn[-2], sw[0], sw[-1]};\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        neg_xdc = d / "neg.xdc"
+        neg_xdc.write_text(
+            "set_property PACKAGE_PIN F22 [get_ports {sw[-1]}]\n"
+            "set_property PACKAGE_PIN G22 [get_ports {sw[0]}]\n"
+            "set_property PACKAGE_PIN P16 [get_ports {btn[-2]}]\n"
+            "set_property PACKAGE_PIN R16 [get_ports {btn[-1]}]\n"
+            + "\n".join(
+                f"set_property PACKAGE_PIN {ball} [get_ports {{led[{i}]}}]"
+                for i, ball in enumerate(["T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"])
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        neg_res = build_user_rtl(neg_sv, cache_build, xdc_path=neg_xdc)
+        with LiveSession(build_dir, neg_res.so_path, d) as neg_sess:
+            st_neg = neg_sess.probe("inputs", "0x02", "0x01")
+            assert st_neg["leds"] == 0x06, f"expected negative range 0x06, got {st_neg['leds']:#x}"
+
+        # Verify --build work --rtl work/rtl discovers HDL inside build dir while ignoring user-rtl-cache
+        nested_build = d / "nested_work"
+        nested_rtl = nested_build / "rtl"
+        nested_rtl.mkdir(parents=True)
+        (nested_rtl / "inside_top.sv").write_text(
+            "module inside_top(input logic [7:0] sw, output logic [7:0] led); assign led = ~sw; endmodule\n",
+            encoding="utf-8",
+        )
+        nested_res1 = build_user_rtl(nested_rtl, nested_build)
+        nested_res2 = build_user_rtl(nested_rtl, nested_build)
+        assert not nested_res1.cache_hit and nested_res2.cache_hit
+
+        # Verify retargeting an include between two files changes cache key even if the chosen header has same name
+        swap_work = d / "swap_proj"
+        swap_rtl = swap_work / "rtl"
+        swap_rtl.mkdir(parents=True)
+        swap_cwd = swap_work / "cwd"
+        swap_cwd.mkdir(parents=True)
+        (swap_cwd / "choice.vh").write_text("localparam logic [7:0] CHOICE = 8'hAA;\n", encoding="utf-8")
+        (swap_rtl / "top_swap.sv").write_text(
+            "module top_swap(input logic [7:0] sw, output logic [7:0] led);\n"
+            '  `include "choice.vh"\n'
+            "  assign led = sw ^ CHOICE;\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        prev_cwd = Path.cwd()
+        try:
+            os.chdir(swap_cwd)
+            swap_res1 = build_user_rtl(swap_rtl, cache_build)
+            # Same-content header placed inside swap_rtl shadows cwd/choice.vh -> include_map changes -> cache miss
+            (swap_rtl / "choice.vh").write_text("localparam logic [7:0] CHOICE = 8'hAA;\n", encoding="utf-8")
+            swap_res2 = build_user_rtl(swap_rtl, cache_build)
+            assert not swap_res2.cache_hit and swap_res2.cache_key != swap_res1.cache_key
+            swap_res3 = build_user_rtl(swap_rtl, cache_build)
+            assert swap_res3.cache_hit and swap_res3.cache_key == swap_res2.cache_key
+        finally:
+            os.chdir(prev_cwd)
+
+        # Verify manifest.json DSO SHA-256 and safe filename verification rejects tampering
+        mdata = json.loads(nested_res1.manifest_path.read_text(encoding="utf-8"))
+        assert mdata["so_name"] == nested_res1.so_path.name and len(mdata["so_sha256"]) == 64
+        tampered_sha = dict(mdata)
+        tampered_sha["so_sha256"] = "0" * 64
+        nested_res1.manifest_path.write_text(json.dumps(tampered_sha), encoding="utf-8")
+        rebuilt_sha = build_user_rtl(nested_rtl, nested_build)
+        assert not rebuilt_sha.cache_hit and rebuilt_sha.so_path.is_file()
+
+        mdata2 = json.loads(rebuilt_sha.manifest_path.read_text(encoding="utf-8"))
+        tampered_name = dict(mdata2)
+        tampered_name["so_name"] = "../evil.so"
+        rebuilt_sha.manifest_path.write_text(json.dumps(tampered_name), encoding="utf-8")
+        rebuilt_name = build_user_rtl(nested_rtl, nested_build)
+        assert not rebuilt_name.cache_hit and rebuilt_name.so_path.is_file()
 
         # Verify two subdirs with distinct local defs.svh each compile against their own header
         inc_a = d / "split_inc" / "a"
@@ -533,6 +658,54 @@ endmodule
         split_res = build_user_rtl(d / "split_inc", cache_build, top="top_split")
         assert split_res.top_module == "top_split"
     print("PASS user_rtl.verilog-e2e")
+
+
+def case_mixed_e2e(build_dir: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix="vzlab-user-mix-e2e-") as td:
+        d = Path(td)
+        cache_build = d / "cache_build"
+
+        # Mixed SV top + VHDL submodule (--top names the SV top)
+        mix_dir = d / "mixed"
+        mix_dir.mkdir()
+        (mix_dir / "sub_inv.vhd").write_text(
+            "library ieee; use ieee.std_logic_1164.all;\n"
+            "entity sub_inv is port(a : in std_logic_vector(7 downto 0); y : out std_logic_vector(7 downto 0)); end;\n"
+            "architecture rtl of sub_inv is\n"
+            '  constant msg : string := "entity ghost is";\n'
+            "begin\n"
+            "  y <= not a;\n"
+            "end;\n",
+            encoding="utf-8",
+        )
+        (mix_dir / "top_mix.sv").write_text(
+            "module top_mix(input logic [7:0] sw, output logic [7:0] led);\n"
+            "  sub_inv u_inv(.a(sw), .y(led));\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        mix_res = build_user_rtl(mix_dir, cache_build, top="top_mix")
+        assert mix_res.language == "mixed" and mix_res.top_module == "top_mix"
+        with LiveSession(build_dir, mix_res.so_path, d) as sess:
+            st = sess.probe("inputs", "0x3C", "0")
+            assert st["leds"] == 0xC3, st
+
+        # Pure VHDL with string literal containing "entity ghost is" must NOT trigger multi-entity ambiguity
+        ghost_vhd = d / "real_only.vhd"
+        ghost_vhd.write_text(
+            "library ieee; use ieee.std_logic_1164.all;\n"
+            "entity real_only is port(sw : in std_logic_vector(7 downto 0); led : out std_logic_vector(7 downto 0)); end;\n"
+            "architecture rtl of real_only is\n"
+            '  constant tag : string := "entity ghost is -- still string";\n'
+            '  constant q : character := \'"\';\n'
+            "begin\n"
+            "  led <= sw;\n"
+            "end;\n",
+            encoding="utf-8",
+        )
+        ghost_res = build_user_rtl(ghost_vhd, cache_build)
+        assert ghost_res.top_module == "real_only"
+    print("PASS user_rtl.mixed-e2e")
 
 
 def case_vhdl08_e2e(build_dir: Path) -> None:
@@ -671,7 +844,7 @@ end rtl;
     print("PASS user_rtl.vhdl93c-e2e")
 
 
-def case_error_diagnostics() -> None:
+def case_error_diagnostics(build_dir: Path | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix="vzlab-user-err-") as td:
         d = Path(td)
         cache_build = d / "cache_build"
@@ -686,15 +859,26 @@ def case_error_diagnostics() -> None:
         else:
             raise AssertionError("expected UserRtlError on bad Verilog syntax")
 
-        # 2. VHDL syntax error
-        bad_vhd = d / "bad.vhd"
-        bad_vhd.write_text("entity bad is port ( clk : in std_logic ); end entity;\narchitecture a of bad is begin broken <= ; end;\n", encoding="utf-8")
+        # 2. VHDL syntax error (only when GHDL is installed)
+        from tools.user_rtl import _find_ghdl
+        has_ghdl = True
         try:
-            build_user_rtl(bad_vhd, cache_build)
-        except UserRtlError as exc:
-            assert "[stage: ghdl-analyze]" in str(exc), str(exc)
-        else:
-            raise AssertionError("expected UserRtlError on bad VHDL syntax")
+            _find_ghdl()
+        except UserRtlError:
+            has_ghdl = False
+        if has_ghdl:
+            bad_vhd = d / "bad.vhd"
+            bad_vhd.write_text(
+                "entity bad is port ( clk : in std_logic ); end entity;\n"
+                "architecture a of bad is begin broken <= ; end;\n",
+                encoding="utf-8",
+            )
+            try:
+                build_user_rtl(bad_vhd, cache_build)
+            except UserRtlError as exc:
+                assert "[stage: ghdl-analyze]" in str(exc), str(exc)
+            else:
+                raise AssertionError("expected UserRtlError on bad VHDL syntax")
 
         # 3. inout port rejection
         inout_v = d / "inout_top.sv"
@@ -705,6 +889,95 @@ def case_error_diagnostics() -> None:
             assert "[stage: verilator-ast]" in str(exc) and "inout" in str(exc).lower(), str(exc)
         else:
             raise AssertionError("expected UserRtlError on inout port")
+
+        # 3b. Unsupported macro-named / angle-bracket `include rejection (while comments/strings/ifdef pass)
+        for bad_inc in ('`include `HDR\n', '`include HDR\n', '`include <defs.svh>\n'):
+            macro_sv = d / "macro_inc.sv"
+            macro_sv.write_text(
+                f"module macro_inc(input logic [7:0] sw, output logic [7:0] led);\n"
+                f"{bad_inc}"
+                f"  assign led = sw;\n"
+                f"endmodule\n",
+                encoding="utf-8",
+            )
+            try:
+                build_user_rtl(macro_sv, cache_build)
+            except UserRtlError as exc:
+                assert "[stage: verilog-include]" in str(exc), str(exc)
+            else:
+                raise AssertionError(f"expected UserRtlError on {bad_inc.strip()}")
+
+        ok_comment_sv = d / "ok_inc_comments.sv"
+        ok_comment_sv.write_text(
+            "`ifdef UNUSED_MACRO\n`endif\n"
+            "`define INCLUDE_LIKE 1\n"
+            "// `include `HDR\n"
+            "/* `include <foo.vh> */\n"
+            'module ok_inc_comments(input logic [7:0] sw, output logic [7:0] led);\n'
+            '  localparam byte S [0:11] = "`include `HDR";\n'
+            "  assign led = sw ^ {7'b0, S[0][0]};\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        ok_comment_res = build_user_rtl(ok_comment_sv, cache_build)
+        assert ok_comment_res.so_path.is_file()
+
+        # 3c. Multi-dimensional packed port [1:0][32:0] and packed struct rejection
+        md_sv = d / "md_packed.sv"
+        md_sv.write_text(
+            "module md_packed(input logic [7:0] sw, output logic [1:0][32:0] led);\n"
+            "  assign led = {58'b0, sw};\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        try:
+            build_user_rtl(md_sv, cache_build)
+        except UserRtlError as exc:
+            assert "[stage: verilator-ast]" in str(exc) and "1D packed" in str(exc), str(exc)
+        else:
+            raise AssertionError("expected UserRtlError on multi-dimensional packed port")
+
+        struct_sv = d / "struct_packed.sv"
+        struct_sv.write_text(
+            "typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;\n"
+            "module struct_packed(input logic [7:0] sw, output p_t led); assign led = sw; endmodule\n",
+            encoding="utf-8",
+        )
+        try:
+            build_user_rtl(struct_sv, cache_build)
+        except UserRtlError as exc:
+            assert "[stage: verilator-ast]" in str(exc), str(exc)
+        else:
+            raise AssertionError("expected UserRtlError on packed struct port")
+
+        # 3d. Verilator $fatal returns non-zero ABI error without crashing worker/probe
+        fatal_sv = d / "fatal_top.sv"
+        fatal_sv.write_text(
+            "module fatal_top(input logic [7:0] sw, output logic [7:0] led);\n"
+            "  always_comb begin\n"
+            "    led = sw;\n"
+            '    if (sw == 8\'hFF) $fatal(1, "bad 0xFF");\n'
+            "  end\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        fatal_res = build_user_rtl(fatal_sv, cache_build)
+        if build_dir is not None:
+            with LiveSession(build_dir, fatal_res.so_path, d) as sess:
+                ok_st = sess.probe("inputs", "0x01", "0")
+                assert ok_st["leds"] == 0x01, ok_st
+                bad_proc = subprocess.run(
+                    [str(build_dir / "vzlab-user-rtl-probe"), str(sess.sock), "inputs", "0xFF", "0"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                assert bad_proc.returncode != 0, "expected non-zero probe failure on $fatal"
+                assert "compiled model evaluation failed" in bad_proc.stderr, bad_proc.stderr
+                # Worker process must remain alive in faulted state (state == 3)
+                after_st = sess.probe("status")
+                assert after_st["state"] == 3, after_st
 
         # 4. .xdc port mismatch
         good_v = d / "good.sv"
@@ -770,7 +1043,7 @@ def main() -> int:
     parser.add_argument(
         "--case",
         required=True,
-        choices=["xdc-parser", "verilog-e2e", "vhdl08-e2e", "vhdl93c-e2e", "error-diagnostics"],
+        choices=["xdc-parser", "verilog-e2e", "mixed-e2e", "vhdl08-e2e", "vhdl93c-e2e", "error-diagnostics"],
     )
     parser.add_argument("--build", type=Path)
     args = parser.parse_args()
@@ -778,13 +1051,15 @@ def main() -> int:
     if args.case == "xdc-parser":
         case_xdc_parser()
     elif args.case == "error-diagnostics":
-        case_error_diagnostics()
+        case_error_diagnostics(args.build.resolve() if args.build else None)
     else:
         if not args.build:
             parser.error("--build is required for live e2e cases")
         b = args.build.resolve()
         if args.case == "verilog-e2e":
             case_verilog_e2e(b)
+        elif args.case == "mixed-e2e":
+            case_mixed_e2e(b)
         elif args.case == "vhdl08-e2e":
             case_vhdl08_e2e(b)
         elif args.case == "vhdl93c-e2e":

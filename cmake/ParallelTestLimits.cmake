@@ -80,6 +80,7 @@ if(BUILD_TESTING)
     bench3d.gl-smoke-llvmpipe
     # User RTL Verilator/GHDL compile & live e2e tests (cmake/UserRtl.cmake)
     user_rtl.verilog-e2e
+    user_rtl.mixed-e2e
     user_rtl.vhdl08-e2e
     user_rtl.vhdl93c-e2e
     user_rtl.error-diagnostics

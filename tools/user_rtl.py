@@ -33,7 +33,7 @@ VHDL_STDS = ("08", "93", "93c")
 _ACTIVE_LOW_RESETS = {"reset_n", "rst_n", "aresetn", "nreset", "nrst"}
 _ACTIVE_HIGH_RESETS = {"reset", "rst", "areset"}
 _RESET_NAMES = _ACTIVE_LOW_RESETS | _ACTIVE_HIGH_RESETS
-_VERILOG_INCLUDE_RE = re.compile(r'`include\s+"([^"]+)"')
+_DIRECTIVE_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
 
 
 class UserRtlError(RuntimeError):
@@ -99,11 +99,14 @@ class UserRtlResult:
     pmod_ssd_hint: str | None
     has_pmod: bool
     has_vga: bool
+    so_sha256: str
 
     def to_manifest_dict(self) -> dict[str, object]:
         return {
             "schema": 1,
             "cache_key": self.cache_key,
+            "so_name": self.so_path.name,
+            "so_sha256": self.so_sha256,
             "so_path": str(self.so_path),
             "top_module": self.top_module,
             "language": self.language,
@@ -173,7 +176,7 @@ def _find_cxx() -> Path:
         if found:
             cand = Path(found)
             if not _is_ccache_wrapper(cand):
-                return cand.resolve()
+                return cand
     for direct in (Path("/usr/bin/c++"), Path("/usr/bin/g++"), Path("/usr/bin/clang++")):
         if direct.is_file() and os.access(direct, os.X_OK) and not _is_ccache_wrapper(direct):
             return direct
@@ -262,8 +265,134 @@ def _discover_rtl_files(rtl_path: Path, exclude_dirs: set[Path] | None = None) -
 
 
 def _strip_verilog_comments(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-    return re.sub(r"//.*", "", text)
+    """Strip Verilog // and /* ... */ comments while respecting string literals."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i < n:
+                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
+                    i += 2
+                    break
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if ch == '"':
+            out.append(" ")
+            i += 1
+            while i < n:
+                if text[i] == "\\":
+                    if i + 1 < n and text[i + 1] == "\n":
+                        out.append("\n")
+                    i += 2
+                    continue
+                if text[i] == '"':
+                    i += 1
+                    break
+                if text[i] == "\n":
+                    out.append("\n")
+                    i += 1
+                    break
+                i += 1
+            out.append(" ")
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _find_verilog_includes(text: str, source_path: Path) -> list[tuple[int, int, str]]:
+    """Locate literal quoted `include directives outside comments and string literals."""
+    spans: list[tuple[int, int, str]] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i < n:
+                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
+                    i += 2
+                    break
+                i += 1
+            continue
+        if ch == '"':
+            i += 1
+            while i < n:
+                if text[i] == "\\":
+                    i += 2
+                    continue
+                if text[i] == '"':
+                    i += 1
+                    break
+                if text[i] == "\n":
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "\\" and i + 1 < n and not text[i + 1].isspace():
+            i += 1
+            while i < n and not text[i].isspace():
+                i += 1
+            continue
+        if ch == "`":
+            m_dir = _DIRECTIVE_IDENT_RE.match(text, i + 1)
+            if m_dir and m_dir.group(0) == "include":
+                p = m_dir.end()
+                while p < n and text[p] in (" ", "\t"):
+                    p += 1
+                if p < n and text[p] == '"':
+                    q = text.find('"', p + 1)
+                    nl = text.find("\n", p + 1)
+                    if q != -1 and (nl == -1 or q < nl):
+                        inc_name = text[p + 1 : q]
+                        if not inc_name:
+                            raise UserRtlError(
+                                f"[stage: verilog-include] {source_path}: empty `include path is unsupported; "
+                                'use literal quoted `include "path"'
+                            )
+                        spans.append((i, q + 1, inc_name))
+                        i = q + 1
+                        continue
+                raise UserRtlError(
+                    f"[stage: verilog-include] {source_path}: macro-named or angle-bracket `include directive "
+                    'is unsupported; use literal quoted `include "path"'
+                )
+            if m_dir:
+                i = m_dir.end()
+                continue
+        i += 1
+    return spans
+
+
+def _rewrite_verilog_includes(text: str, file_includes: dict[str, str], source_path: Path) -> str:
+    spans = _find_verilog_includes(text, source_path)
+    if not spans:
+        return text
+    parts: list[str] = []
+    pos = 0
+    for start, end, inc_name in spans:
+        parts.append(text[pos:start])
+        resolved_key = file_includes.get(inc_name)
+        if resolved_key is None:
+            parts.append(text[start:end])
+        else:
+            parts.append(f'`include "{resolved_key}"')
+        pos = end
+    parts.append(text[pos:])
+    return "".join(parts)
 
 
 def _snapshot_inputs(
@@ -296,10 +425,9 @@ def _snapshot_inputs(
         return f"ext/{digest}/{p.name}"
 
     def _scan_includes(source_path: Path, source_key: str, raw_bytes: bytes) -> None:
-        text = _strip_verilog_comments(raw_bytes.decode("utf-8", errors="ignore"))
+        text = raw_bytes.decode("utf-8", errors="ignore")
         per_file = include_map.setdefault(source_key, {})
-        for m in _VERILOG_INCLUDE_RE.finditer(text):
-            inc_name = m.group(1)
+        for _, _, inc_name in _find_verilog_includes(text, source_path):
             inc_candidates = [
                 source_path.parent / inc_name,
                 base_dir / inc_name,
@@ -346,7 +474,38 @@ def _snapshot_inputs(
 
 
 def _strip_vhdl_comments(text: str) -> str:
-    return "\n".join(line.split("--", 1)[0] for line in text.splitlines())
+    """Strip VHDL -- comments and blank out "..." string literals in one pass."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "-" and i + 1 < n and text[i + 1] == "-":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "'" and i + 2 < n and text[i + 2] == "'":
+            out.append(text[i : i + 3])
+            i += 3
+            continue
+        if ch == '"':
+            out.append(" ")
+            i += 1
+            while i < n:
+                if text[i] == '"':
+                    if i + 1 < n and text[i + 1] == '"':
+                        out.append("  ")
+                        i += 2
+                        continue
+                    out.append(" ")
+                    i += 1
+                    break
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def _discover_vhdl_entities(vhdl_files: list[Path]) -> list[str]:
@@ -510,15 +669,37 @@ def _parse_range_str(range_str: str) -> tuple[int, int] | None:
 def _const_int(node: dict[str, object]) -> int | None:
     if node.get("type") != "CONST":
         return None
-    name = str(node.get("name", ""))
-    if "'sh" in name:
-        _, val = name.split("'sh", 1)
-        return int(val, 16)
-    if "'h" in name:
-        _, val = name.split("'h", 1)
-        return int(val, 16)
+    name = str(node.get("name", "")).strip()
+    m = re.match(r"^(?:(\d+))?'s?h([0-9a-fA-F_]+)$", name)
+    if m:
+        width_s, hex_s = m.groups()
+        val = int(hex_s.replace("_", ""), 16)
+        if width_s:
+            width = int(width_s)
+            if width > 0 and (val & (1 << (width - 1))):
+                val -= 1 << width
+        return val
     if name.lstrip("-").isdigit():
         return int(name)
+    return None
+
+
+def _extract_node_range(node: dict[str, object]) -> tuple[int, int] | None:
+    if "range" in node and isinstance(node["range"], str):
+        parsed = _parse_range_str(node["range"])
+        if parsed is not None:
+            return parsed
+    rangep = node.get("rangep")
+    if isinstance(rangep, list) and rangep:
+        r0 = rangep[0]
+        if isinstance(r0, dict):
+            l_nodes = r0.get("leftp")
+            r_nodes = r0.get("rightp")
+            if isinstance(l_nodes, list) and l_nodes and isinstance(r_nodes, list) and r_nodes:
+                l_val = _const_int(l_nodes[0])
+                r_val = _const_int(r_nodes[0])
+                if l_val is not None and r_val is not None:
+                    return l_val, r_val
     return None
 
 
@@ -540,31 +721,40 @@ def _resolve_dtype(
         if target and target != "UNLINKED":
             return _resolve_dtype(target, dtype_map, seen)
 
-    if ntype in ("BASICDTYPE", "PACKARRAYDTYPE"):
-        if "range" in node and isinstance(node["range"], str):
-            parsed = _parse_range_str(node["range"])
-            if parsed is not None:
-                left, right = parsed
-                return abs(left - right) + 1, left, right, True
-        rangep = node.get("rangep")
-        if isinstance(rangep, list) and rangep:
-            r0 = rangep[0]
-            if isinstance(r0, dict):
-                l_nodes = r0.get("leftp")
-                r_nodes = r0.get("rightp")
-                if isinstance(l_nodes, list) and l_nodes and isinstance(r_nodes, list) and r_nodes:
-                    l_val = _const_int(l_nodes[0])
-                    r_val = _const_int(r_nodes[0])
-                    if l_val is not None and r_val is not None:
-                        return abs(l_val - r_val) + 1, l_val, r_val, True
-        return 1, 0, 0, False
-
     if ntype in ("UNPACKARRAYDTYPE", "NODEARRAYDTYPE"):
         raise UserRtlError(
             f"[stage: verilator-ast] unpacked array port type '{ntype}' is not supported at top-level"
         )
 
-    sub = str(node.get("subDTypep") or node.get("dtypep") or "")
+    if ntype in ("STRUCTDTYPE", "UNIONDTYPE"):
+        raise UserRtlError(
+            "[stage: verilator-ast] packed/unpacked struct or union port types are not supported; "
+            "top-level board ports must be scalar or 1D packed vectors"
+        )
+
+    if ntype == "BASICDTYPE":
+        rng = _extract_node_range(node)
+        if rng is not None:
+            left, right = rng
+            return abs(left - right) + 1, left, right, True
+        return 1, 0, 0, False
+
+    if ntype == "PACKARRAYDTYPE":
+        sub = str(node.get("subDTypep") or node.get("refDTypep") or "")
+        if sub and sub != addr and sub != "UNLINKED":
+            _, _, _, child_is_vec = _resolve_dtype(sub, dtype_map, set(seen))
+            if child_is_vec:
+                raise UserRtlError(
+                    "[stage: verilator-ast] multi-dimensional packed array port is not supported; "
+                    "top-level board ports must be scalar or 1D packed vectors"
+                )
+        rng = _extract_node_range(node)
+        if rng is not None:
+            left, right = rng
+            return abs(left - right) + 1, left, right, True
+        return 1, 0, 0, False
+
+    sub = str(node.get("subDTypep") or node.get("refDTypep") or node.get("dtypep") or "")
     if sub and sub != addr and sub != "UNLINKED":
         return _resolve_dtype(sub, dtype_map, seen)
     return 1, 0, 0, False
@@ -944,7 +1134,22 @@ def _emit_shim_cpp(
         "#include <cstring>",
         "#include <exception>",
         "#include <memory>",
+        "#include <stdexcept>",
+        "#include <string>",
         "#include <type_traits>",
+        "",
+        '__attribute__((visibility("hidden")))',
+        "void vl_fatal(const char* filename, int linenum, const char* hier, const char* msg) VL_MT_UNSAFE {",
+        "    (void)hier;",
+        "    if (VerilatedContext* ctx = Verilated::threadContextp()) {",
+        "        ctx->gotError(true);",
+        "        ctx->gotFinish(true);",
+        "    }",
+        "    Verilated::runFlushCallbacks();",
+        '    const char* file_s = (filename != nullptr && filename[0] != \'\\0\') ? filename : "<rtl>";',
+        '    const char* msg_s = (msg != nullptr && msg[0] != \'\\0\') ? msg : "Verilog $fatal";',
+        '    throw std::runtime_error(std::string(file_s) + ":" + std::to_string(linenum) + ": " + msg_s);',
+        "}",
         "",
         "namespace {",
         "struct Model {",
@@ -956,7 +1161,14 @@ def _emit_shim_cpp(
         "        context.randSeed(static_cast<int>(seed));",
         "        rtl = std::make_unique<Vvzlab_user>(&context);",
         "    }",
-        "    ~Model() { rtl->final(); }",
+        "    ~Model() {",
+        "        try {",
+        "            if (rtl) {",
+        "                rtl->final();",
+        "            }",
+        "        } catch (...) {",
+        "        }",
+        "    }",
         "};",
         "",
         "void write_msg(char* out, size_t n, const char* text) noexcept {",
@@ -990,6 +1202,9 @@ def _emit_shim_cpp(
         "                 const vzlab_model_ext_inputs* ext_in,",
         "                 vzlab_model_outputs* out,",
         "                 vzlab_model_ext_outputs* ext_out) {",
+        "    if (VL_UNLIKELY(m.context.gotError())) {",
+        '        throw std::runtime_error("model is in fatal error state");',
+        "    }",
         "    auto& r = *m.rtl;",
         "    m.context.time(t);",
         "    (void)in;",
@@ -1034,8 +1249,15 @@ def _emit_shim_cpp(
         "        }",
         "        eval_common(*static_cast<Model*>(opaque), t, in, nullptr, out, nullptr);",
         "        return 0;",
-        "    } catch (const std::exception& e) { write_msg(error, n, e.what()); return -1; }",
-        '    catch (...) { write_msg(error, n, "unknown model evaluation failure"); return -1; }',
+        "    } catch (const std::exception& e) {",
+        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
+        "        write_msg(error, n, e.what());",
+        "        return -1;",
+        "    } catch (...) {",
+        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
+        '        write_msg(error, n, "unknown model evaluation failure");',
+        "        return -1;",
+        "    }",
         "}",
         "",
         "int eval_ext(void* opaque,",
@@ -1082,8 +1304,30 @@ def _emit_shim_cpp(
     return "\n".join(lines)
 
 
-def _compute_cache_key(
+def _compute_effective_sources(
     snapshot: dict[str, bytes],
+    vhdl_keys: list[str],
+    include_map: dict[str, dict[str, str]],
+) -> dict[str, bytes]:
+    """Compute rewritten source bytes after Verilog `include path resolution."""
+    vhdl_set = set(vhdl_keys)
+    effective: dict[str, bytes] = {}
+    for rel, raw in snapshot.items():
+        file_includes = include_map.get(rel)
+        if file_includes and rel not in vhdl_set:
+            text = raw.decode("utf-8", errors="ignore")
+            rewritten = _rewrite_verilog_includes(text, file_includes, Path(rel))
+            effective[rel] = rewritten.encode("utf-8")
+        else:
+            effective[rel] = raw
+    return effective
+
+
+def _compute_cache_key(
+    effective_sources: dict[str, bytes],
+    verilog_keys: list[str],
+    vhdl_keys: list[str],
+    include_map: dict[str, dict[str, str]],
     top: str | None,
     implicit_vhdl_stem: str,
     xdc_bytes: bytes | None,
@@ -1091,10 +1335,14 @@ def _compute_cache_key(
     verilator_version: str,
     ghdl_version: str,
 ) -> str:
-    file_entries = [[k, _sha256_bytes(v)] for k, v in sorted(snapshot.items())]
+    file_entries = [[k, _sha256_bytes(v)] for k, v in sorted(effective_sources.items())]
+    sorted_include_map = {k: dict(sorted(v.items())) for k, v in sorted(include_map.items())}
     payload = {
         "schema": "user-rtl-v1",
         "files": file_entries,
+        "verilog_units": verilog_keys,
+        "vhdl_units": vhdl_keys,
+        "include_map": sorted_include_map,
         "top": top or "",
         "implicit_vhdl_stem": implicit_vhdl_stem,
         "xdc_sha256": _sha256_bytes(xdc_bytes) if xdc_bytes is not None else None,
@@ -1109,16 +1357,40 @@ def _compute_cache_key(
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _try_load_cached(cache_key: str, final_manifest: Path, final_so: Path) -> UserRtlResult | None:
-    if not (final_manifest.is_file() and final_so.is_file()):
+def _is_safe_cache_filename(name: object) -> bool:
+    if not isinstance(name, str) or not name or name in (".", ".."):
+        return False
+    if "/" in name or "\\" in name or "\x00" in name or ".." in name:
+        return False
+    return Path(name).name == name
+
+
+def _try_load_cached(cache_key: str, cache_dir: Path, final_manifest: Path) -> UserRtlResult | None:
+    if not final_manifest.is_file():
         return None
     try:
         cached = json.loads(final_manifest.read_text(encoding="utf-8"))
         if cached.get("schema") != 1 or cached.get("cache_key") != cache_key:
             return None
+        so_name = cached.get("so_name")
+        so_sha256 = cached.get("so_sha256")
+        if not _is_safe_cache_filename(so_name):
+            return None
+        if not isinstance(so_sha256, str) or len(so_sha256) != 64:
+            return None
+        so_sha256_norm = so_sha256.lower()
+        if not all(c in "0123456789abcdef" for c in so_sha256_norm):
+            return None
+        so_path = cache_dir / str(so_name)
+        if not so_path.is_file() or so_path.is_symlink():
+            return None
+        if so_path.parent.resolve() != cache_dir.resolve():
+            return None
+        if _sha256_file(so_path) != so_sha256_norm:
+            return None
         bindings = [PinBinding(**item) for item in cached["bindings"]]
         return UserRtlResult(
-            so_path=final_so,
+            so_path=so_path,
             manifest_path=final_manifest,
             cache_key=cache_key,
             cache_hit=True,
@@ -1129,6 +1401,7 @@ def _try_load_cached(cache_key: str, final_manifest: Path, final_so: Path) -> Us
             pmod_ssd_hint=cached.get("pmod_ssd_hint"),
             has_pmod=bool(cached.get("has_pmod")),
             has_vga=bool(cached.get("has_vga")),
+            so_sha256=so_sha256_norm,
         )
     except Exception:
         return None
@@ -1136,31 +1409,18 @@ def _try_load_cached(cache_key: str, final_manifest: Path, final_so: Path) -> Us
 
 def _materialize_snapshot(
     snapshot_root: Path,
-    snapshot: dict[str, bytes],
+    effective_sources: dict[str, bytes],
     verilog_keys: list[str],
     vhdl_keys: list[str],
-    include_map: dict[str, dict[str, str]],
     xdc_bytes: bytes | None,
 ) -> tuple[list[Path], list[Path], list[Path], Path | None]:
     snapshot_root.mkdir(parents=True, exist_ok=True)
     inc_dirs: list[Path] = [snapshot_root]
 
-    for rel, raw in snapshot.items():
+    for rel, content in effective_sources.items():
         dest = snapshot_root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        file_includes = include_map.get(rel)
-        if file_includes and rel not in vhdl_keys:
-            text = raw.decode("utf-8", errors="ignore")
-            def _rewrite_inc(m: re.Match[str]) -> str:
-                inc_name = m.group(1)
-                resolved_key = file_includes.get(inc_name)
-                if resolved_key is None:
-                    return m.group(0)
-                return f'`include "{resolved_key}"'
-            rewritten = _VERILOG_INCLUDE_RE.sub(_rewrite_inc, text)
-            dest.write_text(rewritten, encoding="utf-8")
-        else:
-            dest.write_bytes(raw)
+        dest.write_bytes(content)
 
     staged_verilog = [snapshot_root / k for k in verilog_keys]
     staged_vhdl = [snapshot_root / k for k in vhdl_keys]
@@ -1194,7 +1454,11 @@ def build_user_rtl(
         raise UserRtlError(f"[stage: input] unsupported --vhdl-std {vhdl_std!r} (expected 08, 93, or 93c)")
 
     cache_root = build / "user-rtl-cache"
-    verilog_files, vhdl_files = _discover_rtl_files(rtl, exclude_dirs={build, cache_root})
+    exclude_dirs = {cache_root}
+    search_root = rtl if rtl.is_dir() else rtl.parent
+    if build != search_root and search_root in build.parents:
+        exclude_dirs.add(build)
+    verilog_files, vhdl_files = _discover_rtl_files(rtl, exclude_dirs=exclude_dirs)
     if vhdl_files and verilog_files:
         language = "mixed"
     elif vhdl_files:
@@ -1217,17 +1481,26 @@ def build_user_rtl(
     snapshot, verilog_keys, vhdl_keys, include_map, xdc_bytes = _snapshot_inputs(
         rtl, verilog_files, vhdl_files, xdc
     )
+    effective_sources = _compute_effective_sources(snapshot, vhdl_keys, include_map)
     implicit_vhdl_stem = rtl.stem.lower() if (vhdl_files and not verilog_files and not top) else ""
     cache_key = _compute_cache_key(
-        snapshot, top, implicit_vhdl_stem, xdc_bytes, vhdl_std, verilator_ver, ghdl_ver
+        effective_sources,
+        verilog_keys,
+        vhdl_keys,
+        include_map,
+        top,
+        implicit_vhdl_stem,
+        xdc_bytes,
+        vhdl_std,
+        verilator_ver,
+        ghdl_ver,
     )
     cache_root.mkdir(parents=True, exist_ok=True)
     cache_dir = cache_root / cache_key
     final_manifest = cache_dir / "manifest.json"
-    final_so = cache_dir / "libvzlab_user_model.so"
 
     if not rebuild:
-        hit = _try_load_cached(cache_key, final_manifest, final_so)
+        hit = _try_load_cached(cache_key, cache_dir, final_manifest)
         if hit is not None:
             return hit
 
@@ -1243,7 +1516,7 @@ def build_user_rtl(
                 time.sleep(0.05)
         try:
             if not rebuild:
-                hit = _try_load_cached(cache_key, final_manifest, final_so)
+                hit = _try_load_cached(cache_key, cache_dir, final_manifest)
                 if hit is not None:
                     return hit
 
@@ -1251,7 +1524,7 @@ def build_user_rtl(
             tmp_dir.mkdir(parents=True, exist_ok=False)
             try:
                 staged_verilog, staged_vhdl, inc_dirs, staged_xdc = _materialize_snapshot(
-                    tmp_dir / "snapshot", snapshot, verilog_keys, vhdl_keys, include_map, xdc_bytes
+                    tmp_dir / "snapshot", effective_sources, verilog_keys, vhdl_keys, xdc_bytes
                 )
 
                 xdc_res = None
@@ -1356,6 +1629,7 @@ def build_user_rtl(
                     "-DVM_TRACE_FST=0",
                     "-DVM_TRACE_SAIF=0",
                     "-DVM_TRACE_VCD=0",
+                    "-DVL_USER_FATAL",
                     f"-I{ROOT / 'src'}",
                     "-isystem",
                     str(mdir),
@@ -1415,6 +1689,9 @@ def build_user_rtl(
                     env=env,
                 )
 
+                so_sha256 = _sha256_file(tmp_so)
+                so_name = f"libvzlab_user_model.{so_sha256[:16]}.so"
+                final_so = cache_dir / so_name
                 result = UserRtlResult(
                     so_path=final_so,
                     manifest_path=final_manifest,
@@ -1427,20 +1704,22 @@ def build_user_rtl(
                     pmod_ssd_hint=pmod_ssd_hint,
                     has_pmod=has_pmod,
                     has_vga=has_vga,
+                    so_sha256=so_sha256,
                 )
 
                 manifest_payload = json.dumps(result.to_manifest_dict(), indent=2) + "\n"
                 if not cache_dir.exists():
+                    os.replace(tmp_so, tmp_dir / so_name)
                     (tmp_dir / "manifest.json").write_text(manifest_payload, encoding="utf-8")
                     os.replace(tmp_dir, cache_dir)
                 else:
-                    # Preserve cache_dir & existing inode mappings during --rebuild via per-file atomic replace.
-                    stage_so = cache_dir / f".libvzlab_user_model.so.tmp.{os.getpid()}"
+                    # Preserve existing inode mappings during --rebuild via content-addressed .so + manifest commit.
+                    stage_so = cache_dir / f".{so_name}.tmp.{os.getpid()}"
                     stage_manifest = cache_dir / f".manifest.json.tmp.{os.getpid()}"
                     try:
                         shutil.copy2(tmp_so, stage_so)
-                        stage_manifest.write_text(manifest_payload, encoding="utf-8")
                         os.replace(stage_so, final_so)
+                        stage_manifest.write_text(manifest_payload, encoding="utf-8")
                         os.replace(stage_manifest, final_manifest)
                     finally:
                         stage_so.unlink(missing_ok=True)

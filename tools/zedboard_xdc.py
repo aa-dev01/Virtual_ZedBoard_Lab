@@ -58,12 +58,12 @@ ZEDBOARD_BALLS: dict[str, tuple[str, int]] = {
     # Pmod JC (pins 1..4 -> 16..19, pins 7..10 -> 20..23)
     "AB7": ("pmod", 16),
     "AB6": ("pmod", 17),
-    "AA4": ("pmod", 18),
-    "Y4": ("pmod", 19),
+    "Y4": ("pmod", 18),
+    "AA4": ("pmod", 19),
     "R6": ("pmod", 20),
     "T6": ("pmod", 21),
-    "U4": ("pmod", 22),
-    "T4": ("pmod", 23),
+    "T4": ("pmod", 22),
+    "U4": ("pmod", 23),
     # Pmod JD (pins 1..4 -> 24..27, pins 7..10 -> 28..31)
     "V7": ("pmod", 24),
     "W7": ("pmod", 25),
@@ -90,7 +90,7 @@ ZEDBOARD_BALLS: dict[str, tuple[str, int]] = {
     "Y19": ("vga_vs", 0),
 }
 
-_PORT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_$]*)(?:\[(\d+)\])?$")
+_PORT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_$]*)(?:\[(-?\d+)\])?$")
 
 
 class XdcParseError(RuntimeError):
@@ -137,8 +137,24 @@ def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
             continue
 
         if brace_depth == 0 and not in_quotes and ch == "#" and not "".join(buf).strip():
-            while i < n and text[i] != "\n":
-                i += 1
+            while True:
+                bs_count = 0
+                while i < n and text[i] != "\n":
+                    if text[i] == "\r":
+                        if i + 1 < n and text[i + 1] == "\n":
+                            i += 1
+                            break
+                        bs_count = 0
+                    elif text[i] == "\\":
+                        bs_count += 1
+                    else:
+                        bs_count = 0
+                    i += 1
+                if i < n and text[i] == "\n" and (bs_count % 2 == 1):
+                    i += 1
+                    line += 1
+                    continue
+                break
             continue
 
         if ch == "\\":
@@ -333,10 +349,21 @@ def _parse_get_ports(expr: str, filename: str, line: int) -> tuple[str, int | No
         raise _err(filename, line, f"invalid RTL port reference {port_text!r} in {expr!r}")
     port_name = m.group(1)
     if m.group(2) is not None:
-        try:
-            bit_index: int | None = int(m.group(2))
-        except ValueError as exc:
-            raise _err(filename, line, f"invalid bit index in {port_text!r}: {exc}") from exc
+        bit_str = m.group(2)
+        digits = bit_str.lstrip("-")
+        if len(digits) > 6:
+            raise _err(
+                filename,
+                line,
+                f"bit index {bit_str!r} in {port_text!r} exceeds supported range [-65535..65535]",
+            )
+        bit_index: int | None = int(bit_str)
+        if abs(bit_index) > 65535:
+            raise _err(
+                filename,
+                line,
+                f"bit index {bit_index} in {port_text!r} exceeds supported range [-65535..65535]",
+            )
     else:
         bit_index = None
     return port_name, bit_index

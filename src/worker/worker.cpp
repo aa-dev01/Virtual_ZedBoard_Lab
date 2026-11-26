@@ -209,13 +209,10 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     worker::PmodCardRuntime pmod_cards{};
     pmod_bridge.set_pin_change_observer([&](uint64_t t_ps, uint32_t changed_mask) {
         pmod_cards.on_pmod_pins_changed(pmod_mux, t_ps, changed_mask);
-        if (rtl_pmod_active) {
-            const uint32_t input_mask = ~rtl_pmod_oe;
-            if ((changed_mask & input_mask) != 0u) {
-                const uint32_t now_in = sample_pmod_in_bits();
-                if ((now_in & input_mask) != (rtl_pmod_in_cached & input_mask)) {
-                    session.notify_ext_input_changed();
-                }
+        if (rtl_pmod_active && changed_mask != 0u) {
+            const uint32_t now_in = sample_pmod_in_bits();
+            if (now_in != rtl_pmod_in_cached) {
+                session.notify_ext_input_changed();
             }
         }
     });

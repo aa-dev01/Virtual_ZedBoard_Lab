@@ -4,6 +4,13 @@ if(BUILD_TESTING)
   target_link_libraries(vzlab-user-rtl-probe PRIVATE vzlab_ipc)
   add_dependencies(vzlab-user-rtl-probe vzlabctl vzlab-plsim)
 
+  # GHDL-backed user-RTL tests (mixed-e2e, vhdl08-e2e, vhdl93c-e2e) require either the
+  # pinned GHDL toolchain under .deps/install/ghdl/bin/ghdl or `ghdl` on PATH.
+  find_program(VZLAB_USER_RTL_GHDL
+    NAMES ghdl
+    HINTS "${CMAKE_SOURCE_DIR}/.deps/install/ghdl/bin"
+  )
+
   add_test(NAME user_rtl.xdc-parser
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case xdc-parser)
   set_tests_properties(user_rtl.xdc-parser PROPERTIES TIMEOUT 15)
@@ -12,15 +19,23 @@ if(BUILD_TESTING)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case verilog-e2e --build "${CMAKE_BINARY_DIR}")
   set_tests_properties(user_rtl.verilog-e2e PROPERTIES TIMEOUT 90)
 
-  add_test(NAME user_rtl.vhdl08-e2e
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case vhdl08-e2e --build "${CMAKE_BINARY_DIR}")
-  set_tests_properties(user_rtl.vhdl08-e2e PROPERTIES TIMEOUT 90)
+  if(VZLAB_USER_RTL_GHDL)
+    add_test(NAME user_rtl.mixed-e2e
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case mixed-e2e --build "${CMAKE_BINARY_DIR}")
+    set_tests_properties(user_rtl.mixed-e2e PROPERTIES TIMEOUT 90)
 
-  add_test(NAME user_rtl.vhdl93c-e2e
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case vhdl93c-e2e --build "${CMAKE_BINARY_DIR}")
-  set_tests_properties(user_rtl.vhdl93c-e2e PROPERTIES TIMEOUT 90)
+    add_test(NAME user_rtl.vhdl08-e2e
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case vhdl08-e2e --build "${CMAKE_BINARY_DIR}")
+    set_tests_properties(user_rtl.vhdl08-e2e PROPERTIES TIMEOUT 90)
+
+    add_test(NAME user_rtl.vhdl93c-e2e
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case vhdl93c-e2e --build "${CMAKE_BINARY_DIR}")
+    set_tests_properties(user_rtl.vhdl93c-e2e PROPERTIES TIMEOUT 90)
+  else()
+    message(STATUS "UserRtl: ghdl not found; skipping user_rtl.mixed-e2e, user_rtl.vhdl08-e2e, and user_rtl.vhdl93c-e2e")
+  endif()
 
   add_test(NAME user_rtl.error-diagnostics
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case error-diagnostics)
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case error-diagnostics --build "${CMAKE_BINARY_DIR}")
   set_tests_properties(user_rtl.error-diagnostics PROPERTIES TIMEOUT 60)
 endif()
