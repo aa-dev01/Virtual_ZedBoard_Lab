@@ -2703,6 +2703,48 @@ void test_png_writer() {
         require(ov_bytes == png_normal, "overwrite write_png_rgba did not replace PNG bytes");
     }
 
+    // 3b2. Single-encode unique filename publish (write_png_rgba_unique)
+    {
+        const std::filesystem::path uniq_dir = tmp_dir / "unique";
+        std::filesystem::path p0, p1, p2, p3;
+        require(write_png_rgba_unique(uniq_dir, "shot", kBigW, kBigH, big_px.data(), p0, err, false, 10),
+                "write_png_rgba_unique 1st call failed: " + err);
+        require(p0 == uniq_dir / "shot.png", "expected shot.png, got " + p0.string());
+
+        require(write_png_rgba_unique(uniq_dir, "shot", kW, kH, pixels.data(), p1, err, false, 10),
+                "write_png_rgba_unique 2nd call failed: " + err);
+        require(p1 == uniq_dir / "shot_1.png", "expected shot_1.png, got " + p1.string());
+
+        require(write_png_rgba_unique(uniq_dir, "shot", kW, kH, pixels.data(), p2, err, true, 10),
+                "write_png_rgba_unique 3rd call failed: " + err);
+        require(p2 == uniq_dir / "shot_2.png", "expected shot_2.png, got " + p2.string());
+
+        auto check_file = [](const std::filesystem::path& p, const std::vector<uint8_t>& expected) {
+            struct stat st{};
+            require(::lstat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode),
+                    "unique PNG missing or not regular: " + p.string());
+            require((st.st_mode & 0777) == 0600,
+                    "unique PNG permissions must be 0600: " + p.string());
+            std::ifstream ifs(p, std::ios::binary);
+            std::vector<uint8_t> got((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+            require(got == expected, "unique PNG bytes mismatch for " + p.string());
+        };
+        check_file(p0, big_png);
+        check_file(p1, png_normal);
+        check_file(p2, png_flip);
+
+        // Exhausting max_attempts=3 must fail cleanly and clean up its staged temp file
+        require(!write_png_rgba_unique(uniq_dir, "shot", kW, kH, pixels.data(), p3, err, false, 3) && !err.empty(),
+                "write_png_rgba_unique must fail when max_attempts exhausted");
+        require(p3.empty(), "failed write_png_rgba_unique must leave out_path empty");
+        require(!write_png_rgba_unique(uniq_dir, "../escape", kW, kH, pixels.data(), p3, err, false, 3),
+                "write_png_rgba_unique must reject path traversal in base_name");
+        for (const auto& entry : std::filesystem::directory_iterator(uniq_dir)) {
+            require(entry.path().filename().string().rfind(".vzlab_png_tmp_", 0u) != 0u,
+                    "leaked temporary PNG file in unique dir: " + entry.path().string());
+        }
+    }
+
     // 3c. Negative PNG chunk-order verifier checks (swapped IHDR/IDAT, trailing chunk after IEND, split IDAT)
     {
         auto append_be32 = [](std::vector<uint8_t>& dst, uint32_t v) {
@@ -3032,20 +3074,35 @@ void test_workspace3d() {
                 "load_workspace3d_file must return false without throwing on ELOOP symlink loop");
 
         const auto big_path = cleanup.dir / "oversized.json";
+        const std::string valid_json = serialize_workspace3d_json(cfg);
+        require(valid_json.size() < kMaxWorkspace3dBytes, "valid workspace3d fixture must be below size cap");
         {
-            std::ofstream ofs(big_path, std::ios::binary);
+            std::ofstream ofs(big_path, std::ios::binary | std::ios::trunc);
+            require(ofs.is_open(), "failed to create unpadded valid workspace3d test file");
+            ofs.write(valid_json.data(), static_cast<std::streamsize>(valid_json.size()));
+            require(bool(ofs), "failed writing unpadded valid workspace3d test file");
+        }
+        Workspace3dConfig valid_out{};
+        bad_err.clear();
+        require(load_workspace3d_file(big_path, valid_out, bad_err),
+                "unpadded valid workspace3d file must load cleanly: " + bad_err);
+        require(valid_out.has_3d_state && valid_out.pmod_cards.acl_port == 3,
+                "unpadded valid workspace3d round-trip mismatch");
+
+        {
+            std::ofstream ofs(big_path, std::ios::binary | std::ios::trunc);
             require(ofs.is_open(), "failed to create oversized workspace3d test file");
-            const std::string chunk(65536u, ' ');
-            std::size_t written = 0u;
-            while (written <= kMaxWorkspace3dBytes) {
-                ofs.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-                written += chunk.size();
-            }
-            require(bool(ofs), "failed writing oversized workspace3d test file");
+            ofs.write(valid_json.data(), static_cast<std::streamsize>(valid_json.size()));
+            const std::size_t target_size = kMaxWorkspace3dBytes + 128u;
+            const std::size_t pad_needed = target_size - valid_json.size();
+            const std::string pad(pad_needed, ' ');
+            ofs.write(pad.data(), static_cast<std::streamsize>(pad.size()));
+            require(bool(ofs), "failed writing padded oversized workspace3d test file");
         }
         bad_err.clear();
-        require(!load_workspace3d_file(big_path, bad_out, bad_err) && !bad_err.empty(),
-                "load_workspace3d_file must reject files larger than kMaxWorkspace3dBytes");
+        require(!load_workspace3d_file(big_path, bad_out, bad_err) &&
+                bad_err.find("exceeds maximum") != std::string::npos,
+                "load_workspace3d_file must reject padded valid JSON > kMaxWorkspace3dBytes with size diagnostic, got: " + bad_err);
     }
 
     std::cout << "PASS bench3d.workspace3d\n";
@@ -3203,6 +3260,82 @@ void test_pmod_cards_geometry() {
             "golden ZedBoard mesh hash regressed");
     require(bake_pcb_textures(512u).hash() == kExpectedSilk512Hash,
             "golden ZedBoard silkscreen hash regressed");
+
+    // 6. PmodCardCommandTracker rollback / last-accepted-state regression tests
+    {
+        PmodCardCommandTracker tracker;
+        // Move ACL to JA (-1, 0) -> accepted
+        tracker.mark_edited();
+        tracker.record_enqueued(-1, 0);
+        auto res = tracker.on_reply(false, true, false, {-1, -1}); // transient Status::again
+        require(!res.should_rollback && !res.request_resync && tracker.pending_count() == 1u &&
+                !tracker.last_accepted_ports().has_value(),
+                "transient again reply must keep entry queued without mutating accepted state");
+        res = tracker.on_reply(true, false, false, {-1, -1});
+        require(!res.should_rollback && tracker.empty() &&
+                tracker.last_accepted_ports().has_value() &&
+                *tracker.last_accepted_ports() == std::make_pair(-1, 0),
+                "accepted JA move must record (-1, 0)");
+
+        // Move ACL to JB (-1, 1) -> accepted
+        tracker.mark_edited();
+        tracker.record_enqueued(-1, 1);
+        res = tracker.on_reply(true, false, false, {-1, 0});
+        require(!res.should_rollback && tracker.empty() &&
+                *tracker.last_accepted_ports() == std::make_pair(-1, 1),
+                "accepted JB move must update last_accepted_ports to (-1, 1)");
+
+        // Immediately move ACL to JC (-1, 2) -> rejected while visual_state_ still lags at stale JA (-1, 0)
+        tracker.mark_edited();
+        tracker.record_enqueued(-1, 2);
+        res = tracker.on_reply(false, false, false, {-1, 0});
+        require(res.should_rollback && !res.request_resync &&
+                res.restore_oled_port == -1 && res.restore_acl_port == 1,
+                "rejected JC move must restore last accepted JB (-1, 1), not stale visual JA (-1, 0)");
+
+        // Older rejection while a newer local edit exists (not yet queued) -> preserve edit & request resync
+        tracker.mark_edited();
+        tracker.record_enqueued(-1, 2);
+        tracker.mark_edited(); // newer edit not yet queued
+        res = tracker.on_reply(false, false, false, {-1, 0});
+        require(!res.should_rollback && res.request_resync,
+                "older rejection with newer unqueued edit must preserve edit and request resync");
+
+        // Older rejection while newer local edit IS already queued -> no rollback, no redundant resync
+        tracker.mark_edited();
+        tracker.record_enqueued(-1, 2);
+        tracker.mark_edited();
+        tracker.record_enqueued(-1, 3);
+        res = tracker.on_reply(false, false, false, {-1, 0});
+        require(!res.should_rollback && !res.request_resync && tracker.pending_count() == 1u,
+                "older rejection with newer queued edit must neither roll back nor flag resync");
+        (void)tracker.on_reply(true, false, false, {-1, 0});
+
+        // Rejection while pending_sync is already true -> no rollback
+        tracker.mark_edited();
+        tracker.record_enqueued(0, 3);
+        res = tracker.on_reply(false, false, true, {-1, 0});
+        require(!res.should_rollback && !res.request_resync,
+                "rejection while pending_sync is active must not roll back");
+
+        // First-ever rejection after reset() (no last_accepted_ports) -> falls back to visual state ports
+        tracker.reset();
+        require(tracker.empty() && !tracker.last_accepted_ports().has_value(),
+                "reset() must clear queued entries and last_accepted_ports");
+        tracker.mark_edited();
+        tracker.record_enqueued(1, 2);
+        res = tracker.on_reply(false, false, false, {0, 3});
+        require(res.should_rollback && !res.request_resync &&
+                res.restore_oled_port == 0 && res.restore_acl_port == 3,
+                "first-ever rejection must fall back to visual state ports (0, 3)");
+
+        // First-ever rejection with no visual state -> falls back to (-1, -1)
+        tracker.mark_edited();
+        tracker.record_enqueued(1, 2);
+        res = tracker.on_reply(false, false, false, {-1, -1});
+        require(res.should_rollback && res.restore_oled_port == -1 && res.restore_acl_port == -1,
+                "first-ever rejection with no visual state must fall back to (-1, -1)");
+    }
 
     std::cout << "PASS bench3d.pmod-cards-geometry (oled_tris=" << (oled_mesh.indices.size() / 3u)
               << ", acl_tris=" << (acl_mesh.indices.size() / 3u) << ")\n";

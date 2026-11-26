@@ -7,8 +7,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace vzlab::bench::d3d {
@@ -417,5 +420,91 @@ inline void apply_acl_drag_delta(
     pitch_deg = std::clamp(pitch_deg - dy_px * sensitivity_deg_per_px, -85.0f, 85.0f);
     roll_deg = std::clamp(roll_deg + dx_px * sensitivity_deg_per_px, -85.0f, 85.0f);
 }
+
+struct QueuedPmodCardCmd {
+    uint64_t rev{0u};
+    int oled_port{-1};
+    int acl_port{-1};
+};
+
+struct PmodCardRejectionResult {
+    bool should_rollback{false};
+    bool request_resync{false};
+    int restore_oled_port{-1};
+    int restore_acl_port{-1};
+};
+
+// Tracks queued/in-flight kOpPmodAclSet commands and the last worker-accepted
+// (oled_port, acl_port) pair so a rejected move rolls back to the latest
+// accepted worker state rather than a potentially lagging BoardVisualState sample.
+class PmodCardCommandTracker {
+public:
+    uint64_t config_rev() const noexcept { return config_rev_; }
+    bool empty() const noexcept { return queued_.empty(); }
+    std::size_t pending_count() const noexcept { return queued_.size(); }
+    const std::optional<std::pair<int, int>>& last_accepted_ports() const noexcept {
+        return last_accepted_ports_;
+    }
+
+    uint64_t mark_edited() noexcept {
+        return ++config_rev_;
+    }
+
+    void record_enqueued(int oled_port, int acl_port) {
+        queued_.push_back(QueuedPmodCardCmd{config_rev_, oled_port, acl_port});
+    }
+
+    PmodCardRejectionResult on_reply(
+        bool accepted,
+        bool again,
+        bool pending_sync,
+        std::pair<int, int> visual_fallback_ports = {-1, -1}) noexcept {
+        PmodCardRejectionResult out{};
+        if (again) {
+            return out;
+        }
+        const bool had_entry = !queued_.empty();
+        QueuedPmodCardCmd entry{config_rev_, -1, -1};
+        if (had_entry) {
+            entry = queued_.front();
+            queued_.pop_front();
+        }
+        if (accepted) {
+            if (had_entry) {
+                last_accepted_ports_ = std::make_pair(entry.oled_port, entry.acl_port);
+            }
+            return out;
+        }
+
+        const bool more_queued = !queued_.empty();
+        const bool has_newer_edit = (config_rev_ > entry.rev);
+        if (!has_newer_edit && !pending_sync && !more_queued) {
+            out.should_rollback = true;
+            const auto restore = last_accepted_ports_.value_or(visual_fallback_ports);
+            out.restore_oled_port = restore.first;
+            out.restore_acl_port = restore.second;
+        } else if (has_newer_edit) {
+            const bool current_rev_already_queued =
+                more_queued && (queued_.back().rev == config_rev_);
+            if (!current_rev_already_queued) {
+                out.request_resync = true;
+            }
+        }
+        return out;
+    }
+
+    void reset() noexcept {
+        queued_.clear();
+        last_accepted_ports_.reset();
+        if (config_rev_ == 0u) {
+            config_rev_ = 1u;
+        }
+    }
+
+private:
+    uint64_t config_rev_{1u};
+    std::deque<QueuedPmodCardCmd> queued_{};
+    std::optional<std::pair<int, int>> last_accepted_ports_{};
+};
 
 } // namespace vzlab::bench::d3d

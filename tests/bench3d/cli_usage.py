@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
-"""CLI operand validation for vzlab-bench-3d (--preset / --probe-net / --pmod-* / --acl-tilt / --screenshot / --size)."""
+"""CLI operand validation for vzlab-bench-3d (--preset / --probe-net / --pmod-* / --acl-tilt / --screenshot / --size).
+
+Note: Negative CLI parsing checks and the display-free `--screenshot ./--software`
+parser acceptance check always run without a display. End-to-end `--screenshot`
+PNG rendering requires an available display backend (`DISPLAY`, `WAYLAND_DISPLAY`,
+`SDL_VIDEO_DRIVER`, or `xvfb-run`); when none is present, only the render
+verification step is skipped.
+"""
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -56,10 +64,11 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--bin", type=Path, required=True)
     args = p.parse_args()
+    bin_path = str(args.bin.resolve())
 
     for bad in BAD_ARGS:
         res = subprocess.run(
-            [str(args.bin), "--demo", *bad], capture_output=True, text=True, timeout=10
+            [bin_path, "--demo", *bad], capture_output=True, text=True, timeout=10
         )
         assert res.returncode == 2, (
             f"{bad}: expected CliUsageError exit 2, got {res.returncode}\n"
@@ -67,38 +76,74 @@ def main() -> None:
         )
         assert "Invalid --" in res.stderr, f"{bad}: missing usage diagnostic: {res.stderr!r}"
 
-    # Verify explicitly './'-prefixed dash-leading filename is accepted by --screenshot
-    with tempfile.TemporaryDirectory(prefix="vzlab_cli_shot_") as tmpdir:
-        env = os.environ.copy()
-        env["LIBGL_ALWAYS_SOFTWARE"] = "1"
-        env["GALLIUM_DRIVER"] = "llvmpipe"
-        res = subprocess.run(
-            [
-                str(args.bin),
+    # Display-free CLI parser acceptance check: `./--software` must be accepted
+    # as a valid `--screenshot` operand so parsing proceeds and fails on `--size 0x0`.
+    parse_ok = subprocess.run(
+        [bin_path, "--demo", "--screenshot", "./--software", "--size", "0x0"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert parse_ok.returncode == 2, (
+        f"--screenshot ./--software --size 0x0: expected exit 2, got {parse_ok.returncode}\n"
+        f"stdout:\n{parse_ok.stdout}\nstderr:\n{parse_ok.stderr}"
+    )
+    assert "Invalid --size" in parse_ok.stderr and "Invalid --screenshot" not in parse_ok.stderr, (
+        f"--screenshot ./--software was not accepted by CLI parser: {parse_ok.stderr!r}"
+    )
+
+    # End-to-end `--screenshot ./--software` render verification when a display
+    # backend (DISPLAY / WAYLAND_DISPLAY / SDL_VIDEO_DRIVER) or xvfb-run exists.
+    env = os.environ.copy()
+    has_display = bool(
+        env.get("DISPLAY") or env.get("WAYLAND_DISPLAY") or env.get("SDL_VIDEO_DRIVER")
+    )
+    xvfb_bin = None if has_display else shutil.which("xvfb-run")
+    render_status = "render-verified"
+    if has_display or xvfb_bin is not None:
+        with tempfile.TemporaryDirectory(prefix="vzlab_cli_shot_") as tmpdir:
+            env["LIBGL_ALWAYS_SOFTWARE"] = "1"
+            env["GALLIUM_DRIVER"] = "llvmpipe"
+            cmd = [
+                bin_path,
                 "--demo",
                 "--software",
                 "--builtin-font",
                 "--size",
-                "320x200",
+                "320x240",
                 "--screenshot",
                 "./--software",
-            ],
-            cwd=tmpdir,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-        assert res.returncode == 0, (
-            f"--screenshot ./--software failed with {res.returncode}\n"
-            f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}"
-        )
-        out_png = Path(tmpdir) / "--software"
-        assert out_png.is_file() and out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", (
-            f"expected valid PNG at {out_png}"
+            ]
+            if xvfb_bin is not None:
+                cmd = [xvfb_bin, "-a", *cmd]
+                render_status = "render-verified-xvfb"
+            res = subprocess.run(
+                cmd,
+                cwd=tmpdir,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            assert res.returncode == 0, (
+                f"--screenshot ./--software failed with {res.returncode}\n"
+                f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}"
+            )
+            out_png = Path(tmpdir) / "--software"
+            assert out_png.is_file() and out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", (
+                f"expected valid PNG at {out_png}"
+            )
+    else:
+        render_status = "render-skipped-headless"
+        print(
+            "NOTE bench3d.cli-usage: skipping --screenshot render verification "
+            "(no DISPLAY, WAYLAND_DISPLAY, SDL_VIDEO_DRIVER, or xvfb-run available)"
         )
 
-    print(f"PASS bench3d.cli-usage ({len(BAD_ARGS)} malformed operands rejected, ./--software accepted)")
+    print(
+        f"PASS bench3d.cli-usage ({len(BAD_ARGS)} malformed operands rejected, "
+        f"./--software accepted, {render_status})"
+    )
 
 
 if __name__ == "__main__":

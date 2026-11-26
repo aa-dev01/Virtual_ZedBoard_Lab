@@ -668,7 +668,7 @@ public:
         pmod_cards_.acl_pitch_deg = std::clamp(opts_.initial_acl_pitch_deg, -85.0f, 85.0f);
         pmod_cards_.acl_roll_deg = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
         sync_demo_acl_from_state();
-        pmod_cards_config_rev_ = 1u;
+        pmod_card_tracker_.reset();
         cli_requested_pmod_cards_ =
             (opts_.initial_pmod_oled_port >= 0) ||
             (opts_.initial_pmod_acl_port >= 0);
@@ -937,7 +937,13 @@ public:
                     }
                     auto& action = controls_.queue.front();
                     if (reply.kind == Kind::completed) {
+                        if (action.complete) {
+                            continue;
+                        }
                         if (reply.status == again) {
+                            if (action.message.op == ipc::kOpPmodAclSet) {
+                                (void)pmod_card_tracker_.on_reply(false, true, pending_pmod_cards_sync_);
+                            }
                             if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
                                 pending_arm_req_id_.reset();
                                 pending_arm_retrying_ = true;
@@ -954,32 +960,28 @@ public:
                                 pending_arm_deferred_ = false;
                             }
                             if (action.message.op == ipc::kOpPmodAclSet) {
-                                const uint64_t rejected_rev = !queued_pmod_card_cmd_revs_.empty()
-                                    ? queued_pmod_card_cmd_revs_.front()
-                                    : pmod_cards_config_rev_;
-                                const bool more_queued = queued_pmod_card_cmd_revs_.size() > 1u;
-                                const bool has_newer_edit = (pmod_cards_config_rev_ > rejected_rev);
-                                if (!has_newer_edit && !pending_pmod_cards_sync_ && !more_queued) {
+                                std::pair<int, int> vis_ports{-1, -1};
+                                if (has_visual_state_) {
+                                    const uint8_t vis_oled = visual_state_.pmod_acl.oled_port;
+                                    const uint8_t vis_acl = visual_state_.pmod_acl.acl_port;
+                                    vis_ports.first = (vis_oled <= 3u) ? static_cast<int>(vis_oled) : -1;
+                                    vis_ports.second = (vis_acl <= 3u) ? static_cast<int>(vis_acl) : -1;
+                                }
+                                const PmodCardRejectionResult decision = pmod_card_tracker_.on_reply(
+                                    false, false, pending_pmod_cards_sync_, vis_ports);
+                                if (decision.should_rollback) {
                                     pending_pmod_cards_sync_ = false;
-                                    if (has_visual_state_) {
-                                        const uint8_t vis_oled = visual_state_.pmod_acl.oled_port;
-                                        const uint8_t vis_acl = visual_state_.pmod_acl.acl_port;
-                                        pmod_cards_.oled_port = (vis_oled <= 3u) ? static_cast<int>(vis_oled) : -1;
-                                        pmod_cards_.acl_port = (vis_acl <= 3u) ? static_cast<int>(vis_acl) : -1;
-                                        if (pmod_cards_.acl_port < 0) {
-                                            dragging_acl_card_ = false;
-                                            pending_pmod_acl_shock_ = false;
-                                        }
-                                        prune_stale_card_selection();
-                                        sync_demo_acl_from_state();
-                                        external_dirty_ = true;
+                                    pmod_cards_.oled_port = decision.restore_oled_port;
+                                    pmod_cards_.acl_port = decision.restore_acl_port;
+                                    if (pmod_cards_.acl_port < 0) {
+                                        dragging_acl_card_ = false;
+                                        pending_pmod_acl_shock_ = false;
                                     }
-                                } else if (has_newer_edit) {
-                                    const bool current_rev_already_queued =
-                                        more_queued && (queued_pmod_card_cmd_revs_.back() == pmod_cards_config_rev_);
-                                    if (!current_rev_already_queued) {
-                                        pending_pmod_cards_sync_ = true;
-                                    }
+                                    prune_stale_card_selection();
+                                    sync_demo_acl_from_state();
+                                    external_dirty_ = true;
+                                } else if (decision.request_resync) {
+                                    pending_pmod_cards_sync_ = true;
                                 }
                             }
                             ++controls_.rejected;
@@ -988,6 +990,9 @@ public:
                             show_toast(status_message_, true);
                             pop_front_control_action();
                         } else {
+                            if (action.message.op == ipc::kOpPmodAclSet) {
+                                (void)pmod_card_tracker_.on_reply(true, false, pending_pmod_cards_sync_);
+                            }
                             const bool trigger_arm =
                                 pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_;
                             if (trigger_arm) {
@@ -1081,6 +1086,11 @@ public:
                     if (send_pmod_cards_command()) {
                         changed = true;
                     }
+                }
+                if (!opts_.demo_mode && live() && pending_pmod_acl_shock_ && pmod_cards_.acl_free_fall) {
+                    pending_pmod_acl_shock_ = false;
+                    show_toast("Deferred Shock Impulse cancelled \xE2\x80\x94 Free-Fall is enabled", true);
+                    changed = true;
                 }
                 if (!opts_.demo_mode && live() && !pending_pmod_cards_sync_ &&
                     pending_pmod_acl_shock_ && pmod_cards_.acl_port >= 0 &&
@@ -1840,15 +1850,11 @@ private:
         if (controls_.queue.empty()) {
             return;
         }
-        if (controls_.queue.front().message.op == ipc::kOpPmodAclSet &&
-            !queued_pmod_card_cmd_revs_.empty()) {
-            queued_pmod_card_cmd_revs_.pop_front();
-        }
         controls_.queue.pop_front();
     }
 
     void mark_pmod_cards_edited() noexcept {
-        ++pmod_cards_config_rev_;
+        (void)pmod_card_tracker_.mark_edited();
     }
 
     bool is_card_hit_valid(const PickHit& hit) const noexcept {
@@ -1956,6 +1962,9 @@ private:
         if (!live()) {
             return false;
         }
+        if (include_shock && pmod_cards_.acl_free_fall) {
+            return false;
+        }
 
         ipc::PmodAclCommand cmd{};
         cmd.version = ipc::kPmodAclCmdVersion;
@@ -1994,7 +2003,7 @@ private:
             0, 500000);
 
         if (controls_.command(ipc::pack_pmod_acl_set(cmd))) {
-            queued_pmod_card_cmd_revs_.push_back(pmod_cards_config_rev_);
+            pmod_card_tracker_.record_enqueued(pmod_cards_.oled_port, pmod_cards_.acl_port);
             return true;
         }
         return false;
@@ -2030,6 +2039,11 @@ private:
             show_toast("Attach Pmod ACL to a header before injecting Shock Impulse", true);
             return;
         }
+        if (pmod_cards_.acl_free_fall) {
+            pending_pmod_acl_shock_ = false;
+            show_toast("Shock Impulse suppressed while Free-Fall is enabled \xE2\x80\x94 disable Free-Fall first", true);
+            return;
+        }
         if (!pending_pmod_cards_sync_ && enqueue_pmod_cards_command(true, amp_mg, dur_ms)) {
             pending_pmod_acl_shock_ = false;
             return;
@@ -2042,7 +2056,7 @@ private:
 
     void reset_session_state() noexcept {
         controls_.reset();
-        queued_pmod_card_cmd_revs_.clear();
+        pmod_card_tracker_.reset();
         pending_pmod_acl_shock_ = false;
         has_snapshot_ = false;
         snapshot_ = Snapshot{};
@@ -3692,23 +3706,14 @@ private:
         std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local_tm);
 
         const std::string base_name = std::string("zedboard_") + stamp;
-        for (int attempt = 0; attempt < 100; ++attempt) {
-            const std::string stem = (attempt == 0) ? base_name : (base_name + "-" + std::to_string(attempt));
-            const std::filesystem::path candidate = *dir / (stem + ".png");
-            std::string err;
-            bool already_exists = false;
-            // read_rgba_pixels already converts OpenGL bottom-up rows to top-down scanlines.
-            if (write_png_rgba(candidate, w, h, rgba.data(), err, false, true, &already_exists)) {
-                show_toast("Saved " + candidate.filename().string());
-                return;
-            }
-            if (already_exists) {
-                continue;
-            }
+        std::filesystem::path saved_path;
+        std::string err;
+        // read_rgba_pixels already converts OpenGL bottom-up rows to top-down scanlines.
+        if (write_png_rgba_unique(*dir, base_name, w, h, rgba.data(), saved_path, err, false, 100)) {
+            show_toast("Saved " + saved_path.filename().string());
+        } else {
             show_toast("Failed to save screenshot PNG: " + err, true);
-            return;
         }
-        show_toast("Failed to allocate unique screenshot PNG path", true);
     }
 
     struct CalloutDetails {
@@ -7621,8 +7626,7 @@ private:
     bool pmod_oled_tex_dirty_{true};
     bool cli_requested_pmod_cards_{false};
     bool pending_pmod_cards_sync_{false};
-    uint64_t pmod_cards_config_rev_{0u};
-    std::deque<uint64_t> queued_pmod_card_cmd_revs_{};
+    PmodCardCommandTracker pmod_card_tracker_{};
     bool pending_pmod_acl_shock_{false};
     uint16_t pending_pmod_acl_shock_mg_{4000u};
     uint16_t pending_pmod_acl_shock_dur_ms_{40u};

@@ -213,6 +213,65 @@ inline bool encode_png_rgba(
     return true;
 }
 
+namespace detail_png {
+
+inline bool stage_png_temp_file(
+    const std::filesystem::path& dir,
+    uint32_t width,
+    uint32_t height,
+    const uint8_t* rgba,
+    bool flip_y,
+    std::string& out_tmp_path,
+    std::string& err) {
+    out_tmp_path.clear();
+    std::vector<uint8_t> bytes;
+    if (!encode_png_rgba(width, height, rgba, bytes, flip_y)) {
+        err = "invalid PNG dimensions or pixel buffer";
+        return false;
+    }
+
+    std::error_code ec;
+    const std::filesystem::path target_dir = dir.empty() ? std::filesystem::path(".") : dir;
+    if (!dir.empty()) {
+        std::filesystem::create_directories(dir, ec);
+        if (ec) {
+            err = "failed to create PNG parent directory: " + ec.message();
+            return false;
+        }
+    }
+
+    std::string tmpl = (target_dir / ".vzlab_png_tmp_XXXXXX").string();
+    const int fd = ::mkstemp(tmpl.data());
+    if (fd < 0) {
+        err = std::string("failed to create exclusive temporary PNG file: ") + std::strerror(errno);
+        return false;
+    }
+
+    if (::fchmod(fd, 0600) != 0) {
+        const int saved_errno = errno;
+        (void)::close(fd);
+        (void)::unlink(tmpl.c_str());
+        err = std::string("failed to set 0600 mode on temporary PNG file: ") + std::strerror(saved_errno);
+        return false;
+    }
+
+    const bool write_ok = write_all_fd(fd, bytes.data(), bytes.size());
+    const int write_errno = write_ok ? 0 : errno;
+    const bool close_ok = (::close(fd) == 0);
+    const int close_errno = close_ok ? 0 : errno;
+    if (!write_ok || !close_ok) {
+        (void)::unlink(tmpl.c_str());
+        err = std::string(write_ok ? "failed closing temporary PNG file: " : "failed writing PNG payload: ") +
+              std::strerror(write_ok ? close_errno : write_errno);
+        return false;
+    }
+
+    out_tmp_path = std::move(tmpl);
+    return true;
+}
+
+} // namespace detail_png
+
 inline bool write_png_rgba(
     const std::filesystem::path& path,
     uint32_t width,
@@ -230,49 +289,12 @@ inline bool write_png_rgba(
         err = "PNG output path is empty";
         return false;
     }
-    std::vector<uint8_t> bytes;
-    if (!encode_png_rgba(width, height, rgba, bytes, flip_y)) {
-        err = "invalid PNG dimensions or pixel buffer";
-        return false;
-    }
 
-    std::error_code ec;
-    const auto parent = path.parent_path();
-    if (!parent.empty()) {
-        std::filesystem::create_directories(parent, ec);
-        if (ec) {
-            err = "failed to create PNG parent directory: " + ec.message();
-            return false;
-        }
-    }
-
-    const std::filesystem::path dir = parent.empty() ? std::filesystem::path(".") : parent;
-    std::string tmpl = (dir / ".vzlab_png_tmp_XXXXXX").string();
-    const int fd = ::mkstemp(tmpl.data());
-    if (fd < 0) {
-        err = std::string("failed to create exclusive temporary PNG file: ") + std::strerror(errno);
+    std::string tmpl;
+    if (!detail_png::stage_png_temp_file(path.parent_path(), width, height, rgba, flip_y, tmpl, err)) {
         return false;
     }
     const std::filesystem::path tmp_path(tmpl);
-
-    if (::fchmod(fd, 0600) != 0) {
-        const int saved_errno = errno;
-        (void)::close(fd);
-        (void)::unlink(tmpl.c_str());
-        err = std::string("failed to set 0600 mode on temporary PNG file: ") + std::strerror(saved_errno);
-        return false;
-    }
-
-    const bool write_ok = detail_png::write_all_fd(fd, bytes.data(), bytes.size());
-    const int write_errno = write_ok ? 0 : errno;
-    const bool close_ok = (::close(fd) == 0);
-    const int close_errno = close_ok ? 0 : errno;
-    if (!write_ok || !close_ok) {
-        (void)::unlink(tmpl.c_str());
-        err = std::string(write_ok ? "failed closing temporary PNG file: " : "failed writing PNG payload: ") +
-              std::strerror(write_ok ? close_errno : write_errno);
-        return false;
-    }
 
     if (fail_if_exists) {
         if (::link(tmpl.c_str(), path.c_str()) != 0) {
@@ -288,6 +310,7 @@ inline bool write_png_rgba(
         return true;
     }
 
+    std::error_code ec;
     std::filesystem::rename(tmp_path, path, ec);
     if (ec) {
         const std::string rename_msg = ec.message();
@@ -296,6 +319,58 @@ inline bool write_png_rgba(
         return false;
     }
     return true;
+}
+
+inline bool write_png_rgba_unique(
+    const std::filesystem::path& dir,
+    const std::string& base_name,
+    uint32_t width,
+    uint32_t height,
+    const uint8_t* rgba,
+    std::filesystem::path& out_path,
+    std::string& err,
+    bool flip_y = false,
+    int max_attempts = 100) {
+    err.clear();
+    out_path.clear();
+    if (dir.empty() || base_name.empty() || max_attempts <= 0) {
+        err = "invalid unique PNG output arguments";
+        return false;
+    }
+    if (base_name.find('/') != std::string::npos ||
+        base_name.find('\\') != std::string::npos ||
+        base_name == "." || base_name == "..") {
+        err = "invalid PNG base_name";
+        return false;
+    }
+
+    std::string tmpl;
+    if (!detail_png::stage_png_temp_file(dir, width, height, rgba, flip_y, tmpl, err)) {
+        return false;
+    }
+
+    for (int attempt = 0; attempt < max_attempts; ++attempt) {
+        const std::string filename = (attempt == 0)
+            ? (base_name + ".png")
+            : (base_name + "_" + std::to_string(attempt) + ".png");
+        const std::filesystem::path candidate = dir / filename;
+        if (::link(tmpl.c_str(), candidate.c_str()) == 0) {
+            (void)::unlink(tmpl.c_str());
+            out_path = candidate;
+            return true;
+        }
+        const int saved_errno = errno;
+        if (saved_errno == EEXIST) {
+            continue;
+        }
+        (void)::unlink(tmpl.c_str());
+        err = std::string("atomic unique PNG publish failed: ") + std::strerror(saved_errno);
+        return false;
+    }
+
+    (void)::unlink(tmpl.c_str());
+    err = "failed to allocate unique PNG filename after " + std::to_string(max_attempts) + " attempts";
+    return false;
 }
 
 } // namespace vzlab::bench::d3d

@@ -38,13 +38,17 @@ if(BUILD_TESTING)
   if(TARGET vzlab_pmod_oled AND TARGET vzlab_pmod_acl)
     add_test(NAME bench3d.pmod-card-runtime
       COMMAND vzlab-bench3d-tests --case pmod-card-runtime)
-    set_tests_properties(bench3d.pmod-card-runtime PROPERTIES TIMEOUT 15)
+    set_tests_properties(bench3d.pmod-card-runtime PROPERTIES
+      TIMEOUT 15
+      ENVIRONMENT "VZLAB_PMOD_PLUGIN_DIR=$<TARGET_FILE_DIR:vzlab_pmod_acl>")
 
     add_test(NAME bench3d.pmod-cards-live-worker
       COMMAND vzlab-bench3d-tests --case pmod-cards-live-worker
         --vzlabctl $<TARGET_FILE:vzlabctl>
         --worker $<TARGET_FILE:vzlab-plsim>)
-    set_tests_properties(bench3d.pmod-cards-live-worker PROPERTIES TIMEOUT 45)
+    set_tests_properties(bench3d.pmod-cards-live-worker PROPERTIES
+      TIMEOUT 45
+      ENVIRONMENT "VZLAB_PMOD_PLUGIN_DIR=$<TARGET_FILE_DIR:vzlab_pmod_acl>")
   endif()
 endif()
 
