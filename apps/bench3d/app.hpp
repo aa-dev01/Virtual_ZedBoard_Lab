@@ -1,0 +1,336 @@
+#pragma once
+
+#include "cli.hpp"
+#include "fonts.hpp"
+
+#include "bench/3d/control_client.hpp"
+#include "bench/3d/gl_renderer.hpp"
+#include "bench/3d/math.hpp"
+#include "bench/3d/pmod_cards.hpp"
+#include "bench/3d/probe_mask_sync.hpp"
+#include "bench/3d/scene.hpp"
+#include "bench/3d/theme.hpp"
+#include "bench/3d/workbench_layout.hpp"
+#include "bench/3d/workspace3d.hpp"
+#include "bench/controls.hpp"
+#include "bench/pmod_widgets.hpp"
+#include "bench/workspace.hpp"
+#include "ipc/board_visual.hpp"
+#include "ipc/protocol.hpp"
+#include "ui_widgets.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <future>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace vzlab::bench3d_app {
+
+class Bench3dApp {
+public:
+    using Options = Bench3dOptions;
+
+    explicit Bench3dApp(Options opts);
+    ~Bench3dApp() = default;
+
+    void init_gl();
+    void shutdown_gl();
+
+    bench::d3d::GlRenderer& renderer() noexcept { return renderer_; }
+    const bench::d3d::GlRenderer& renderer() const noexcept { return renderer_; }
+    bench::d3d::ThemeId active_theme() const noexcept { return active_theme_; }
+
+    bool live_cli_cards_satisfied(std::string* missing_reason = nullptr) const;
+    std::string describe_live_not_ready_reason() const;
+    bool is_live_ready() const;
+    bool workspace_preload_failed() const noexcept { return workspace_preload_failed_; }
+    const std::string& workspace_status() const noexcept { return workspace_status_; }
+
+    void set_fonts(const StudioFonts& f) noexcept;
+    bool visibility_confirmed() const noexcept { return visibility_confirmed_; }
+    void set_visibility_confirmed(bool v) noexcept;
+
+    bool wants_redraw() const noexcept;
+    bool needs_active_poll() const noexcept;
+
+    bool tick(float dt_s);
+    void handle_sdl_event(const SDL_Event& ev);
+    void render_frame(SDL_Window* window, float dt_s, bool force_sync_bake = false);
+
+    bool write_smoke_artifacts(const std::filesystem::path& out_dir) const;
+    bool write_window_artifacts(const std::filesystem::path& out_dir, uint32_t win_w, uint32_t win_h) const;
+    bool write_screenshot_png(
+        const std::filesystem::path& png_path,
+        uint32_t win_w,
+        uint32_t win_h,
+        std::string& err) const;
+
+private:
+    struct CalloutDetails {
+        std::string badge;
+        std::string title;
+        std::string status_line;
+        std::string fault_badge;
+        bool probed_badge{false};
+        uint8_t logic_level{ipc::PmodPinLevel::kLow};
+        bool has_logic_level{false};
+        std::string hint;
+        bench::d3d::Vec3 world_anchor{};
+    };
+
+    static bool same_rect(const bench::d3d::Rect& a, const bench::d3d::Rect& b) noexcept;
+
+    void set_theme(bench::d3d::ThemeId next) noexcept;
+    void set_lighting_rig(bench::d3d::LightingRig next) noexcept;
+    void release_ui_held_buttons();
+    void clear_live_oled() noexcept;
+    void clear_live_pmod_cards() noexcept;
+    bool has_pending_pmod_cards_command() const noexcept;
+    bool has_pending_workspace_restore() const noexcept;
+    void pop_front_control_action() noexcept;
+    void mark_action_from_preload(bench::Action& act);
+    void mark_pmod_cards_edited() noexcept;
+    bool is_card_hit_valid(const bench::d3d::PickHit& hit) const noexcept;
+    bool has_matching_live_pmod_acl(int expected_port) const noexcept;
+    void prune_stale_card_selection() noexcept;
+
+    bench::d3d::PmodCardTrackedState current_tracked_pmod_state() const noexcept;
+    void apply_tracked_pmod_state(const bench::d3d::PmodCardTrackedState& st) noexcept;
+    void sync_demo_acl_from_state() noexcept;
+    bool enqueue_pmod_cards_command(bool include_shock, uint16_t shock_mg = 4000u, uint16_t shock_dur_ms = 40u);
+    bool send_pmod_cards_command();
+    void request_pmod_acl_shock(uint16_t amp_mg = 4000u, uint16_t dur_ms = 40u);
+
+    void reset_session_state() noexcept;
+    bool live() const noexcept;
+    void select_preset(int idx) noexcept;
+    void toggle_switch(unsigned bit);
+    void press_button(unsigned bit, bool down, bool keyboard);
+    void trigger_reset();
+    void trigger_step();
+    void trigger_run_pause();
+    void trigger_arm_or_disarm();
+    bool apply_workspace_file(const std::filesystem::path& path, bool from_preload = false);
+
+    static void apply_pmod_fault_overlay(ipc::PmodPinVisual& pv, uint8_t fault) noexcept;
+    std::array<ipc::PmodPinVisual, 32> synthesize_demo_pmod_pins(bool apply_faults = true) const noexcept;
+    const char* pmod_unavailable_label() const noexcept;
+    bool has_valid_pmod_visual() const noexcept;
+    ipc::PmodPinVisual current_pmod_pin_visual(uint32_t net_id) const noexcept;
+    bool is_pmod_net_probed(uint32_t net_id) const noexcept;
+    uint32_t compute_probed_pmod_mask() const noexcept;
+    uint64_t required_probed_channel_mask() const noexcept;
+    bool analyzer_is_capturing_or_armed() const noexcept;
+    bool has_pending_analyzer_command() const noexcept;
+    ipc::TriggerConfig build_current_trigger_config() const noexcept;
+    bench::d3d::ProbeMaskSyncAction probe_mask_sync_decision() const noexcept;
+    bool send_probe_mask_configure();
+    void toggle_probe_net(uint32_t net_id, bool force_enable = false, bool silent = false);
+    void inject_pin_fault(uint32_t net_id, ipc::FaultKind kind);
+    void clear_pin_fault(uint32_t net_id);
+    bool matches_board_highlight(uint32_t ch_net_id) const noexcept;
+
+    bench::d3d::SceneInput build_scene_input() const noexcept;
+    void update_debounced_fbo_size(uint32_t target_w, uint32_t target_h) noexcept;
+
+    void seed_demo_waveform();
+    void trim_demo_history(std::size_t drop_count);
+    void append_demo_event_at(uint64_t t_ps, uint32_t net_id, uint64_t bits, uint64_t x_m = 0ULL, uint64_t z_m = 0ULL);
+    void emit_demo_pmod_pin_events_at(uint64_t t_ps, std::size_t idx_begin, std::size_t idx_end);
+    void emit_demo_spi_raw_sources_at(uint64_t t_ps, bool force);
+    void record_demo_baseline();
+    void set_analyzer_paused(bool paused);
+    void emit_demo_spi_pmod_events();
+
+    void draw_top_bar(const bench::d3d::Rect& r);
+    void draw_viewport(const bench::d3d::Rect& r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame, const ImGuiIO& io, float dt_s);
+    void show_toast(std::string message, bool is_error = false, float duration_s = 2.5f);
+    void export_viewport_screenshot();
+    std::optional<CalloutDetails> describe_hover_callout(const bench::d3d::PickHit& hit) const;
+    void draw_hover_leader_callout(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame, float cam_pill_y);
+    void draw_viewport_overlays(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame, const ImGuiIO& io);
+    std::string format_pick_badge(const std::optional<bench::d3d::PickHit>& hit) const;
+    std::string format_net_bit(uint32_t net_id, uint32_t bit) const;
+    void draw_bottom_splitter(const bench::d3d::Rect& r, float current_bottom_px, float win_h, float dpi_scale);
+    void draw_right_splitter(const bench::d3d::Rect& r, float current_right_px, float win_w, float dpi_scale);
+
+    void draw_bottom_drawer(const bench::d3d::Rect& r);
+    void draw_right_drawer(const bench::d3d::Rect& r);
+    void draw_tab_inspector();
+    void draw_tab_pmod();
+    void draw_tab_decoders();
+    void draw_tab_faults_ws();
+    void draw_command_palette(float win_w, float win_h);
+    bool step_oled_phosphor_and_mark_dirty(float dt_s) noexcept;
+
+    Options opts_{};
+    bench::d3d::GlRenderer renderer_;
+    bench::d3d::BenchScene scene_{};
+    bench::d3d::WorkbenchLayoutState layout_{};
+    StudioFonts fonts_{};
+    bench::d3d::ui::StudioUiContext ui_ctx_{};
+
+    bench::d3d::ThemeId active_theme_{bench::d3d::ThemeId::ObsidianStudio};
+    bench::d3d::LightingRig active_rig_{bench::d3d::LightingRig::Studio};
+    bool theme_dirty_{true};
+    float last_dpi_scale_{1.0f};
+    bench::d3d::Rect last_safe_viewport_{};
+
+    std::unique_ptr<bench::d3d::VerifiedControlClient> client_{};
+    std::future<std::unique_ptr<bench::d3d::VerifiedControlClient>> connecting_{};
+    bench::Controls controls_{};
+    ipc::Snapshot snapshot_{};
+    bool has_snapshot_{false};
+    bool workspace_preloaded_{false};
+    bool workspace_preload_failed_{false};
+    bool visibility_confirmed_{false};
+    using SteadyClock = std::chrono::steady_clock;
+    static constexpr auto kVisualStaleTimeout = std::chrono::milliseconds(1500);
+    static constexpr auto kVisualAttachWarmupTimeout = std::chrono::milliseconds(500);
+
+    ipc::BoardVisualState visual_state_{};
+    bool has_visual_state_{false};
+    bool visual_expired_{false};
+    uint64_t last_visual_epoch_{0u};
+    bool has_visual_v11_baseline_{false};
+    uint64_t last_v11_time_ps_{0u};
+    uint64_t last_v11_cycles_{0u};
+    uint64_t last_v11_leds_{0u};
+    std::optional<SteadyClock::time_point> v11_advance_without_visual_since_{};
+    std::optional<SteadyClock::time_point> visual_attach_wait_since_{};
+    uint32_t last_oled_frame_seq_{0u};
+    bool oled_live_uploaded_{false};
+    bool oled_dirty_{true};
+    uint64_t retry_connect_ns_{0u};
+    uint64_t retry_send_ns_{0u};
+    uint64_t next_req_id_{1u};
+    double throughput_{0.0};
+    std::string status_message_{"Disconnected"};
+    bool status_is_error_{false};
+
+    uint32_t keyboard_mask_{0u};
+    uint32_t mouse_mask_{0u};
+    std::array<bool, 5> accepted_key_buttons_{};
+    std::optional<uint64_t> pending_arm_req_id_{};
+    uint64_t pending_arm_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
+    bool pending_arm_retrying_{false};
+    bool pending_arm_deferred_{false};
+    bool pending_arm_deferred_from_preload_{false};
+    bool front_retry_from_preload_{false};
+    std::unordered_set<uint64_t> preload_req_ids_{};
+    bool pending_probe_mask_sync_{false};
+    bench::d3d::AnalyzerStatusFence analyzer_status_fence_{};
+
+    // Standalone demo state
+    bool demo_running_{false};
+    bool demo_armed_{false};
+    bool demo_freerun_{false};
+    uint8_t demo_switches_{0u};
+    uint16_t demo_buttons_{0u};
+    uint8_t demo_press_count_{0u};
+    bool demo_eth_link_{false};
+    bool demo_eth_act_{false};
+    bool demo_done_led_{false};
+    uint64_t demo_time_ps_{0u};
+    std::vector<ipc::EventSlot> demo_events_{};
+    std::optional<std::array<uint8_t, 4>> demo_spi_last_levels_{};
+    std::optional<std::array<uint8_t, 4>> demo_spi_last_raw_{};
+    // Raw SPI source nets behind JB1..JB4 (CS_N, MOSI, MISO, SCLK); 0 = no raw net.
+    static constexpr std::array<uint32_t, 4> kDemoSpiRawNets{22u, 23u, 0u, 21u};
+
+    // Analyzer & Decoders & Faults & Workspace
+    ipc::AnalyzerStatus analyzer_status_{};
+    std::vector<ipc::EventSlot> analyzer_events_{};
+    std::optional<uint64_t> frozen_trigger_ps_{};
+    std::optional<std::pair<uint64_t, uint64_t>> pending_view_range_{};
+    int selected_net_{16};
+    int selected_kind_{1};
+    uint64_t analyzer_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
+    bool pause_on_trigger_{false};
+    bool analyzer_paused_{false};
+    bool fit_waveform_requested_{false};
+    uint64_t view_start_ps_{0u};
+    uint64_t view_end_ps_{64'000'000ULL};
+    uint64_t base_span_ps_{64'000'000ULL};
+    std::array<bool, 7> ui_btn_held_{};
+    int protocol_decoder_{0};
+    int fault_net_{0};
+    int fault_kind_{1};
+    char workspace_path_buf_[256]{"workspace.json"};
+    std::string workspace_status_{};
+    bench::WorkspaceConfig workspace_cfg_{};
+
+    // Peripherals & UI State
+    bench::OledCanvasModel oled_{};
+    bench::AclTiltModel acl_{};
+    bench::d3d::PmodCards3dState pmod_cards_{};
+    bench::OledCanvasModel pmod_oled_demo_{};
+    bench::AclTiltModel pmod_acl_demo_{};
+    ipc::PmodAclVisualState live_pmod_acl_{};
+    uint8_t live_pmod_acl_port_{ipc::kPmodPortDetached};
+    uint8_t live_pmod_oled_port_{ipc::kPmodPortDetached};
+    bool has_live_pmod_acl_{false};
+    ipc::OledVisualFrame live_pmod_oled_{};
+    bool has_live_pmod_oled_{false};
+    uint32_t last_pmod_oled_frame_seq_{0u};
+    bool pmod_oled_tex_dirty_{true};
+    bool cli_requested_pmod_cards_{false};
+    bool pending_pmod_cards_sync_{false};
+    bool pending_pmod_cards_from_preload_{false};
+    bench::d3d::PmodCardCommandTracker pmod_card_tracker_{};
+    bool pending_pmod_acl_shock_{false};
+    int pending_pmod_acl_shock_port_{-1};
+    uint16_t pending_pmod_acl_shock_mg_{4000u};
+    uint16_t pending_pmod_acl_shock_dur_ms_{40u};
+    bool dragging_acl_card_{false};
+    uint64_t last_acl_drag_send_ns_{0u};
+    bool pmod_cards_section_open_{true};
+    int active_preset_{1};
+    int tier_choice_{0};
+    int active_right_tab_{0};
+    bool show_telemetry_{false};
+    bool palette_open_{false};
+    bool palette_focus_input_{false};
+    char palette_query_[128]{};
+    int palette_sel_{0};
+    std::string toast_msg_{};
+    bool toast_is_error_{false};
+    float toast_remaining_s_{0.0f};
+    bool external_dirty_{true};
+    bool last_scene_wants_redraw_{true};
+
+    // Debounced FBO sizing
+    uint32_t fbo_w_{0u};
+    uint32_t fbo_h_{0u};
+    uint32_t pending_fbo_w_{0u};
+    uint32_t pending_fbo_h_{0u};
+    uint64_t pending_fbo_since_ns_{0u};
+    uint64_t last_fbo_apply_ns_{0u};
+
+    // Viewport mouse interaction & M3B Pmod probe/overlay state
+    std::optional<bench::d3d::PickHit> pressed_hit_{};
+    std::optional<unsigned> held_3d_button_{};
+    bool left_dragging_{false};
+    bool pressed_interactive_part_{false};
+    ImVec2 rmb_press_pos_{0.0f, 0.0f};
+    std::optional<bench::d3d::PickHit> rmb_press_hit_{};
+    bool rmb_tracking_{false};
+    bool rmb_dragged_{false};
+    std::optional<uint32_t> context_menu_pin_net_{};
+    bool show_pin_overlays_{true};
+    std::array<uint8_t, 32> demo_pmod_faults_{};
+    std::vector<uint32_t> probed_pmod_nets_{};
+    std::optional<uint32_t> hovered_analyzer_net_{};
+    std::optional<uint32_t> scroll_to_probed_net_{};
+};
+
+} // namespace vzlab::bench3d_app

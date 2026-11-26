@@ -12,6 +12,12 @@ inline int describe(){
 #else
  std::cout<<"null";
 #endif
+ std::cout<<",\"bench3d\":";
+#ifdef VZLAB_LAUNCH_BENCH3D
+ string(VZLAB_LAUNCH_BENCH3D);
+#else
+ std::cout<<"null";
+#endif
  std::cout<<",\"profiles\":{";bool first=true;
  auto profile=[&](const char*name,const char*flag,std::vector<File> files){if(!first)std::cout<<',';first=false;string(name);std::cout<<":{\"args\":[";if(*flag)string(flag);std::cout<<"],\"files\":[";
   files.insert(files.begin(),{{"executable",VZLAB_WORKER},{"library",VZLAB_LAUNCH_ROM},{"library",VZLAB_LAUNCH_OD}});

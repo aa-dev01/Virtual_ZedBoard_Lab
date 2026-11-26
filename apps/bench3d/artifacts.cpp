@@ -1,0 +1,172 @@
+#include "artifacts.hpp"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <fcntl.h>
+#include <limits>
+#include <sys/stat.h>
+#include <system_error>
+#include <unistd.h>
+
+namespace vzlab::bench3d_app {
+
+std::string json_escape(std::string_view s) {
+    std::string out;
+    out.reserve(s.size() + 8u);
+    for (unsigned char c : s) {
+        switch (c) {
+        case '"':  out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\b': out += "\\b"; break;
+        case '\f': out += "\\f"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default:
+            if (c < 0x20u) {
+                char buf[8];
+                std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
+                out += buf;
+            } else {
+                out.push_back(static_cast<char>(c));
+            }
+            break;
+        }
+    }
+    return out;
+}
+
+bool write_all_fd(int fd, const void* buf, std::size_t len) noexcept {
+    const auto* ptr = static_cast<const uint8_t*>(buf);
+    std::size_t rem = len;
+    while (rem > 0u) {
+        const ssize_t n = ::write(fd, ptr, rem);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return false;
+        }
+        if (n == 0) {
+            return false;
+        }
+        ptr += static_cast<std::size_t>(n);
+        rem -= static_cast<std::size_t>(n);
+    }
+    return true;
+}
+
+bool write_bytes_nofollow(const std::filesystem::path& path, const void* data, std::size_t len) noexcept {
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return false;
+    }
+    const bool ok = (len == 0u) || write_all_fd(fd, data, len);
+    const bool closed_ok = (::close(fd) == 0);
+    return ok && closed_ok;
+}
+
+bool write_ppm_fd(
+    int fd,
+    uint32_t w,
+    uint32_t h,
+    const std::vector<uint8_t>& rgba) {
+    if (fd < 0) {
+        return false;
+    }
+    if (w == 0u || h == 0u) {
+        (void)::close(fd);
+        return false;
+    }
+    const std::size_t pixels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    if (pixels / static_cast<std::size_t>(w) != static_cast<std::size_t>(h) ||
+        pixels > (std::numeric_limits<std::size_t>::max() / 4u) ||
+        rgba.size() < pixels * 4u) {
+        (void)::close(fd);
+        return false;
+    }
+    char header[64];
+    const int hdr_len = std::snprintf(header, sizeof(header), "P6\n%u %u\n255\n", w, h);
+    bool ok = (hdr_len > 0 && static_cast<std::size_t>(hdr_len) < sizeof(header)) &&
+              write_all_fd(fd, header, static_cast<std::size_t>(hdr_len));
+    if (ok) {
+        std::vector<uint8_t> rgb(static_cast<std::size_t>(w) * 3u);
+        for (uint32_t y = 0u; y < h && ok; ++y) {
+            for (uint32_t x = 0u; x < w; ++x) {
+                const std::size_t s = (static_cast<std::size_t>(y) * w + x) * 4u;
+                rgb[x * 3u + 0u] = rgba[s + 0u];
+                rgb[x * 3u + 1u] = rgba[s + 1u];
+                rgb[x * 3u + 2u] = rgba[s + 2u];
+            }
+            ok = write_all_fd(fd, rgb.data(), rgb.size());
+        }
+    }
+    const bool closed_ok = (::close(fd) == 0);
+    return ok && closed_ok;
+}
+
+bool write_ppm_from_rgba(
+    const std::filesystem::path& path,
+    uint32_t w,
+    uint32_t h,
+    const std::vector<uint8_t>& rgba) {
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return false;
+    }
+    return write_ppm_fd(fd, w, h, rgba);
+}
+
+std::optional<std::filesystem::path> ensure_private_screenshot_dir() {
+    std::filesystem::path base;
+    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
+        const std::filesystem::path p(xdg);
+        if (p.is_absolute()) {
+            base = p / "vzlab" / "screenshots";
+        }
+    }
+    if (base.empty()) {
+        if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
+            const std::filesystem::path p(home);
+            if (p.is_absolute()) {
+                base = p / ".cache" / "vzlab" / "screenshots";
+            }
+        }
+    }
+    if (base.empty()) {
+        return std::nullopt;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    if (ec) {
+        return std::nullopt;
+    }
+    const int dir_fd = ::open(base.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir_fd < 0) {
+        return std::nullopt;
+    }
+    struct stat fd_st{};
+    bool fd_ok = (::fstat(dir_fd, &fd_st) == 0 &&
+                  S_ISDIR(fd_st.st_mode) &&
+                  fd_st.st_uid == ::geteuid());
+    if (fd_ok && (fd_st.st_mode & 0077u) != 0u) {
+        fd_ok = (::fchmod(dir_fd, 0700) == 0) &&
+                (::fstat(dir_fd, &fd_st) == 0) &&
+                ((fd_st.st_mode & 0077u) == 0u);
+    }
+    (void)::close(dir_fd);
+    if (!fd_ok) {
+        return std::nullopt;
+    }
+    struct stat st{};
+    if (::lstat(base.c_str(), &st) != 0 ||
+        !S_ISDIR(st.st_mode) ||
+        st.st_uid != ::geteuid() ||
+        (st.st_mode & 0077u) != 0u) {
+        return std::nullopt;
+    }
+    return base;
+}
+
+} // namespace vzlab::bench3d_app

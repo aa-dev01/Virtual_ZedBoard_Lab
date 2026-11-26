@@ -1,0 +1,1670 @@
+#include "app.hpp"
+#include "net_meta.hpp"
+
+#include "bench/3d/board_model.hpp"
+#include "trace/analyzer.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <iterator>
+#include <limits>
+
+namespace vzlab::bench3d_app {
+
+using namespace vzlab::ipc;
+using namespace vzlab::bench::d3d;
+
+bool Bench3dApp::tick(float dt_s) {
+    const auto now = monotonic_ns();
+    bool changed = false;
+
+    if (!layout_.right_open || active_right_tab_ != 0) {
+        release_ui_held_buttons();
+    }
+
+    if (toast_remaining_s_ > 0.0f && !palette_open_) {
+        toast_remaining_s_ = std::max(0.0f, toast_remaining_s_ - dt_s);
+        changed = true;
+    }
+
+    if (!opts_.deterministic) {
+        if (step_oled_phosphor_and_mark_dirty(dt_s)) {
+            changed = true;
+        }
+    }
+
+    if (opts_.demo_mode) {
+        if (demo_running_ && !opts_.deterministic) {
+            const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+            const uint64_t next_time_ps = demo_time_ps_ + static_cast<uint64_t>(std::max(1.0f, dt_s * 1e9f));
+            const uint64_t next_step = next_time_ps / 1'000'000ULL;
+            if (next_step > prev_step) {
+                constexpr uint64_t kMaxStepsPerTick = 64ULL;
+                const uint64_t first_step = (next_step - prev_step > kMaxStepsPerTick)
+                    ? (next_step - kMaxStepsPerTick + 1ULL)
+                    : (prev_step + 1ULL);
+                for (uint64_t step = first_step; step <= next_step; ++step) {
+                    demo_time_ps_ = step * 1'000'000ULL;
+                    emit_demo_spi_pmod_events();
+                }
+            }
+            demo_time_ps_ = next_time_ps;
+            changed = true;
+        }
+        if (!workspace_preloaded_ && !opts_.workspace_preload.empty()) {
+            workspace_preloaded_ = true;
+            if (!apply_workspace_file(opts_.workspace_preload, true)) {
+                workspace_preload_failed_ = true;
+            }
+            changed = true;
+        }
+        return changed;
+    }
+
+    if (!client_ && !connecting_.valid() && now >= retry_connect_ns_) {
+        const auto path = opts_.socket_path;
+        connecting_ = std::async(std::launch::async, [path]() {
+            std::string reason;
+            if (!verify_trusted_socket_path(path, reason)) {
+                throw ipc::Error("untrusted or missing socket: " + reason);
+            }
+            return std::make_unique<VerifiedControlClient>(path);
+        });
+    }
+    if (connecting_.valid() && connecting_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        try {
+            client_ = connecting_.get();
+            reset_session_state();
+            status_message_ = "Connected; awaiting settled worker snapshot";
+            status_is_error_ = false;
+            changed = true;
+        } catch (const std::exception& e) {
+            reset_session_state();
+            status_message_ = e.what();
+            status_is_error_ = true;
+            retry_connect_ns_ = now + 500'000'000ULL;
+            changed = true;
+        }
+    }
+
+    if (client_) {
+        try {
+            Snapshot next{};
+            if (client_->snapshot(next)) {
+                if (has_snapshot_ && next.wall_ns > snapshot_.wall_ns && next.cycles >= snapshot_.cycles) {
+                    throughput_ = static_cast<double>(next.cycles - snapshot_.cycles) * 1e9 /
+                                  static_cast<double>(next.wall_ns - snapshot_.wall_ns);
+                }
+                snapshot_ = next;
+                has_snapshot_ = true;
+                changed = true;
+                if (controls_.queue.empty()) {
+                    controls_.switches = static_cast<uint32_t>(next.signals[16].bits);
+                    controls_.buttons = static_cast<uint32_t>(next.signals[17].bits);
+                }
+                if (!opts_.workspace_preload.empty() && !workspace_preloaded_ && live()) {
+                    workspace_preloaded_ = true;
+                    if (!apply_workspace_file(opts_.workspace_preload, true)) {
+                        workspace_preload_failed_ = true;
+                    }
+                    changed = true;
+                }
+            }
+            for (const auto& reply : client_->receive()) {
+                changed = true;
+                if (reply.kind == Kind::session_lost) {
+                    throw ipc::Error("worker session lost; pending actions discarded");
+                }
+                if (controls_.queue.empty() || reply.request_id != controls_.queue.front().message.request_id) {
+                    continue;
+                }
+                auto& action = controls_.queue.front();
+                if (reply.kind == Kind::completed) {
+                    if (action.complete) {
+                        continue;
+                    }
+                    if (reply.status == again) {
+                        if (preload_req_ids_.erase(reply.request_id) > 0u) {
+                            front_retry_from_preload_ = true;
+                        }
+                        if (action.message.op == ipc::kOpPmodAclSet) {
+                            (void)pmod_card_tracker_.on_reply(false, true, pending_pmod_cards_sync_);
+                        }
+                        if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
+                            pending_arm_req_id_.reset();
+                            pending_arm_retrying_ = true;
+                        }
+                        action.sent = false;
+                        action.message.request_id = 0;
+                        retry_send_ns_ = now + 10'000'000ULL;
+                        status_message_ = "Worker queue full: pending command retained";
+                        status_is_error_ = false;
+                    } else if (reply.status) {
+                        const bool is_preload_action = preload_req_ids_.contains(reply.request_id);
+                        if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
+                            pending_arm_req_id_.reset();
+                            pending_arm_retrying_ = false;
+                            pending_arm_deferred_ = false;
+                        }
+                        bool cancelled_deferred_shock = false;
+                        if (action.message.op == ipc::kOpPmodAclSet) {
+                            const PmodCardTrackedState vis_fallback =
+                                pmod_card_visual_fallback(has_visual_state_, visual_state_);
+                            const PmodCardRejectionResult decision = pmod_card_tracker_.on_reply(
+                                false, false, pending_pmod_cards_sync_, vis_fallback);
+                            if (decision.should_rollback) {
+                                pending_pmod_cards_sync_ = false;
+                                const int rejected_acl_port = pmod_cards_.acl_port;
+                                apply_tracked_pmod_state(decision.restore_state);
+                                if (pmod_cards_.acl_port < 0 || pmod_cards_.acl_port != rejected_acl_port) {
+                                    dragging_acl_card_ = false;
+                                }
+                                if (pending_pmod_acl_shock_ &&
+                                    (pmod_cards_.acl_port < 0 ||
+                                     pmod_cards_.acl_port != pending_pmod_acl_shock_port_)) {
+                                    pending_pmod_acl_shock_ = false;
+                                    pending_pmod_acl_shock_port_ = -1;
+                                    cancelled_deferred_shock = true;
+                                }
+                                prune_stale_card_selection();
+                                sync_demo_acl_from_state();
+                                external_dirty_ = true;
+                            } else if (decision.request_resync) {
+                                pending_pmod_cards_sync_ = true;
+                            }
+                        }
+                        ++controls_.rejected;
+                        status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
+                        status_is_error_ = true;
+                        if (is_preload_action) {
+                            workspace_preload_failed_ = true;
+                            workspace_status_ = "Preload error: " + status_message_;
+                        }
+                        show_toast(
+                            cancelled_deferred_shock
+                                ? (status_message_ + "; Deferred Shock Impulse cancelled \xE2\x80\x94 ACL port changed")
+                                : status_message_,
+                            true);
+                        pop_front_control_action();
+                    } else {
+                        const bool is_preload_action = preload_req_ids_.contains(reply.request_id);
+                        if (action.message.op == ipc::kOpPmodAclSet) {
+                            (void)pmod_card_tracker_.on_reply(true, false, pending_pmod_cards_sync_);
+                        }
+                        const bool trigger_arm =
+                            pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_;
+                        const bool trigger_arm_from_preload = trigger_arm && is_preload_action;
+                        if (trigger_arm) {
+                            pending_arm_req_id_.reset();
+                            pending_arm_retrying_ = false;
+                        }
+                        action.complete = true;
+                        if (action.message.op == Op::analyzer_configure ||
+                            action.message.op == Op::analyzer_control) {
+                            // The worker published status while applying this
+                            // command, before acknowledging it: distrust the
+                            // cached status until the next poll completes.
+                            analyzer_status_fence_.on_command_acked();
+                        }
+                        action.boundary = reply.boundary;
+                        action.snapshot_serial = reply.value;
+                        status_message_ = "Confirmed cmd " + std::to_string(reply.command_id) +
+                                          " @ " + std::to_string(reply.time_ps) + " ps";
+                        status_is_error_ = false;
+                        if (action.message.op == Op::fault_inject) {
+                            const FaultConfig fcfg = unpack_fault_inject(action.message);
+                            if (const PmodPinMeta* meta = find_pmod_pin_meta(fcfg.net_id)) {
+                                show_toast(std::string("Injected ") + std::string(fault_kind_name(fcfg.kind)) + " on " + meta->name);
+                            }
+                        } else if (action.message.op == Op::fault_clear) {
+                            const uint32_t fnid = unpack_fault_clear(action.message);
+                            if (const PmodPinMeta* meta = find_pmod_pin_meta(fnid)) {
+                                show_toast(std::string("Cleared fault on ") + meta->name);
+                            }
+                        }
+                        if (has_snapshot_ &&
+                            snapshot_.boundary >= action.boundary &&
+                            snapshot_.serial >= action.snapshot_serial) {
+                            pop_front_control_action();
+                        }
+                        if (trigger_arm) {
+                            if (!controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                                pending_arm_deferred_ = true;
+                                pending_arm_deferred_from_preload_ = trigger_arm_from_preload;
+                                status_message_ = "Command queue full: Arm deferred for retry";
+                                status_is_error_ = true;
+                                show_toast(status_message_, true);
+                            } else {
+                                pending_arm_deferred_ = false;
+                                pending_arm_deferred_from_preload_ = false;
+                                if (trigger_arm_from_preload && !controls_.queue.empty()) {
+                                    mark_action_from_preload(controls_.queue.back());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!controls_.queue.empty()) {
+                auto& action = controls_.queue.front();
+                if (action.complete && has_snapshot_ &&
+                    snapshot_.boundary >= action.boundary &&
+                    snapshot_.serial >= action.snapshot_serial) {
+                    pop_front_control_action();
+                    changed = true;
+                } else if (!action.sent && now >= retry_send_ns_) {
+                    if (!action.message.request_id) {
+                        action.message.request_id = next_req_id_++;
+                    }
+                    if (front_retry_from_preload_) {
+                        preload_req_ids_.insert(action.message.request_id);
+                        front_retry_from_preload_ = false;
+                    }
+                    if (pending_arm_retrying_ && action.message.op == Op::analyzer_configure) {
+                        pending_arm_req_id_ = action.message.request_id;
+                        pending_arm_retrying_ = false;
+                    }
+                    action.sent = client_->send(action.message);
+                    if (!action.sent) {
+                        retry_send_ns_ = now + 10'000'000ULL;
+                    }
+                    changed = true;
+                }
+            }
+            if (pending_arm_deferred_ &&
+                controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                if (controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                    if (pending_arm_deferred_from_preload_ && !controls_.queue.empty()) {
+                        mark_action_from_preload(controls_.queue.back());
+                    }
+                    pending_arm_deferred_ = false;
+                    pending_arm_deferred_from_preload_ = false;
+                    status_message_ = "Deferred Arm enqueued";
+                    status_is_error_ = false;
+                    changed = true;
+                }
+            }
+            if (!opts_.demo_mode && live() && pending_probe_mask_sync_ &&
+                !pending_arm_req_id_.has_value() &&
+                analyzer_status_.status_seq > 0u &&
+                !analyzer_is_capturing_or_armed() &&
+                !has_pending_analyzer_command() &&
+                controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                if (send_probe_mask_configure()) {
+                    changed = true;
+                }
+            }
+            if (!opts_.demo_mode && live() && pending_pmod_cards_sync_ &&
+                controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                if (send_pmod_cards_command()) {
+                    if (pending_pmod_cards_from_preload_ && !controls_.queue.empty()) {
+                        mark_action_from_preload(controls_.queue.back());
+                    }
+                    pending_pmod_cards_from_preload_ = false;
+                    changed = true;
+                }
+            }
+            if (!opts_.demo_mode && live() && pending_pmod_acl_shock_ &&
+                (pending_pmod_acl_shock_port_ < 0 ||
+                 pmod_cards_.acl_port != pending_pmod_acl_shock_port_)) {
+                pending_pmod_acl_shock_ = false;
+                pending_pmod_acl_shock_port_ = -1;
+                show_toast("Deferred Shock Impulse cancelled \xE2\x80\x94 ACL port changed", true);
+                changed = true;
+            }
+            if (!opts_.demo_mode && live() && pending_pmod_acl_shock_ && pmod_cards_.acl_free_fall) {
+                pending_pmod_acl_shock_ = false;
+                pending_pmod_acl_shock_port_ = -1;
+                show_toast("Deferred Shock Impulse cancelled \xE2\x80\x94 Free-Fall is enabled", true);
+                changed = true;
+            }
+            if (!opts_.demo_mode && live() && !pending_pmod_cards_sync_ &&
+                pending_pmod_acl_shock_ && pmod_cards_.acl_port >= 0 &&
+                pmod_cards_.acl_port == pending_pmod_acl_shock_port_ &&
+                controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                if (enqueue_pmod_cards_command(true, pending_pmod_acl_shock_mg_, pending_pmod_acl_shock_dur_ms_)) {
+                    pending_pmod_acl_shock_ = false;
+                    pending_pmod_acl_shock_port_ = -1;
+                    changed = true;
+                }
+            }
+            if (!live()) {
+                const bool had_visual = has_visual_state_ || oled_live_uploaded_ || has_live_pmod_oled_ || has_live_pmod_acl_;
+                visual_state_ = ipc::BoardVisualState{};
+                has_visual_state_ = false;
+                last_visual_epoch_ = 0u;
+                visual_expired_ = false;
+                has_visual_v11_baseline_ = false;
+                last_v11_time_ps_ = 0u;
+                last_v11_cycles_ = 0u;
+                last_v11_leds_ = 0u;
+                v11_advance_without_visual_since_.reset();
+                visual_attach_wait_since_.reset();
+                clear_live_oled();
+                clear_live_pmod_cards();
+                pending_pmod_acl_shock_ = false;
+                pending_pmod_acl_shock_port_ = -1;
+                if (had_visual) {
+                    changed = true;
+                }
+            } else if (client_->visual_attached()) {
+                const auto steady_now = SteadyClock::now();
+                if (!visual_attach_wait_since_.has_value()) {
+                    visual_attach_wait_since_ = steady_now;
+                }
+                const uint64_t cur_v11_leds = snapshot_.signals[18].bits & 0xFFu;
+                const bool v11_progressed = has_visual_v11_baseline_ &&
+                    (snapshot_.time_ps != last_v11_time_ps_ ||
+                     snapshot_.cycles != last_v11_cycles_ ||
+                     cur_v11_leds != last_v11_leds_);
+
+                const bool sim_paused = (snapshot_.state == static_cast<uint32_t>(ipc::State::paused));
+                auto handle_stalled_visual = [&]() {
+                    if (!has_visual_state_) {
+                        return;
+                    }
+                    if (sim_paused) {
+                        v11_advance_without_visual_since_.reset();
+                        return;
+                    }
+                    if (v11_progressed) {
+                        if (!v11_advance_without_visual_since_.has_value()) {
+                            v11_advance_without_visual_since_ = steady_now;
+                        } else if ((steady_now - *v11_advance_without_visual_since_) >= kVisualStaleTimeout) {
+                            visual_state_ = ipc::BoardVisualState{};
+                            has_visual_state_ = false;
+                            visual_expired_ = true;
+                            v11_advance_without_visual_since_.reset();
+                            clear_live_oled();
+                            clear_live_pmod_cards();
+                            changed = true;
+                        }
+                    }
+                };
+
+                ipc::BoardVisualState next_vis{};
+                if (client_->read_visual(next_vis)) {
+                    const bool valid = (next_vis.flags & ipc::kVisualFlagValid) != 0u;
+                    const bool fresh_epoch = (next_vis.epoch != last_visual_epoch_);
+                    if (!valid) {
+                        if (has_visual_state_ || oled_live_uploaded_ || has_live_pmod_oled_ || has_live_pmod_acl_ || fresh_epoch) {
+                            visual_state_ = ipc::BoardVisualState{};
+                            has_visual_state_ = false;
+                            last_visual_epoch_ = next_vis.epoch;
+                            v11_advance_without_visual_since_.reset();
+                            clear_live_oled();
+                            clear_live_pmod_cards();
+                            changed = true;
+                        }
+                    } else if (fresh_epoch) {
+                        visual_state_ = next_vis;
+                        last_visual_epoch_ = next_vis.epoch;
+                        has_visual_state_ = true;
+                        visual_expired_ = false;
+                        v11_advance_without_visual_since_.reset();
+                        changed = true;
+                        if ((next_vis.flags & ipc::kVisualFlagOled0Valid) != 0u) {
+                            const auto& ov = next_vis.oled[0];
+                            if (!oled_live_uploaded_ || ov.frame_seq != last_oled_frame_seq_) {
+                                oled_.vdd_on = true;
+                                oled_.vbat_on = true;
+                                oled_.display_on = (ov.display_on != 0u);
+                                oled_.inverted = (ov.inverted != 0u);
+                                oled_.entire_on = (ov.entire_on != 0u);
+                                oled_.contrast = ov.contrast;
+                                oled_.start_line = 0u;
+                                oled_.com_scan_desc = 0u;
+                                oled_.display_offset = 0u;
+                                oled_.seg_remap = 0u;
+                                oled_.frame_seq = ov.frame_seq;
+                                oled_.gddram = ov.gddram;
+                                if (opts_.deterministic || !oled_live_uploaded_) {
+                                    oled_.phosphor.fill(0.0f);
+                                    oled_.step_phosphor(1.0f);
+                                } else {
+                                    oled_.step_phosphor(dt_s);
+                                }
+                                last_oled_frame_seq_ = ov.frame_seq;
+                                oled_live_uploaded_ = true;
+                                oled_dirty_ = true;
+                                changed = true;
+                            }
+                        } else if (oled_live_uploaded_) {
+                            clear_live_oled();
+                            changed = true;
+                        }
+
+                        if ((next_vis.flags & ipc::kVisualFlagOled1Valid) != 0u) {
+                            const auto& ov1 = next_vis.oled[1];
+                            if (!has_live_pmod_oled_ ||
+                                ov1.frame_seq != last_pmod_oled_frame_seq_ ||
+                                ov1.display_on != live_pmod_oled_.display_on ||
+                                ov1.inverted != live_pmod_oled_.inverted ||
+                                ov1.entire_on != live_pmod_oled_.entire_on ||
+                                ov1.contrast != live_pmod_oled_.contrast ||
+                                ov1.gddram != live_pmod_oled_.gddram) {
+                                live_pmod_oled_ = ov1;
+                                last_pmod_oled_frame_seq_ = ov1.frame_seq;
+                                has_live_pmod_oled_ = true;
+                                renderer_.upload_pmod_oled_gddram(live_pmod_oled_.gddram.data());
+                                pmod_oled_tex_dirty_ = false;
+                                changed = true;
+                            }
+                        } else if (has_live_pmod_oled_) {
+                            live_pmod_oled_ = ipc::OledVisualFrame{};
+                            last_pmod_oled_frame_seq_ = 0u;
+                            has_live_pmod_oled_ = false;
+                            renderer_.upload_pmod_oled_gddram(nullptr);
+                            pmod_oled_tex_dirty_ = false;
+                            changed = true;
+                        }
+
+                        // Always mirror both card port assignments from valid IPC v12 visual packets
+                        // regardless of kVisualFlagPmodAclValid (e.g., OLED-only attach).
+                        live_pmod_acl_port_ = next_vis.pmod_acl.acl_port;
+                        live_pmod_oled_port_ = next_vis.pmod_acl.oled_port;
+                        if ((next_vis.flags & ipc::kVisualFlagPmodAclValid) != 0u) {
+                            live_pmod_acl_ = next_vis.pmod_acl;
+                            has_live_pmod_acl_ = true;
+                            // Never overwrite pmod_cards_.acl_pitch_deg/roll_deg while dragging_acl_card_ is active!
+                            changed = true;
+                        } else {
+                            const bool had_acl = has_live_pmod_acl_;
+                            live_pmod_acl_ = ipc::PmodAclVisualState{};
+                            live_pmod_acl_.acl_port = live_pmod_acl_port_;
+                            live_pmod_acl_.oled_port = live_pmod_oled_port_;
+                            has_live_pmod_acl_ = false;
+                            if (had_acl) {
+                                changed = true;
+                            }
+                        }
+                    } else {
+                        handle_stalled_visual();
+                    }
+                } else {
+                    handle_stalled_visual();
+                }
+
+                has_visual_v11_baseline_ = true;
+                last_v11_time_ps_ = snapshot_.time_ps;
+                last_v11_cycles_ = snapshot_.cycles;
+                last_v11_leds_ = cur_v11_leds;
+            }
+            if (has_snapshot_) {
+                AnalyzerStatus next_analyzer_status{};
+                const bool polled_new_status = latest_analyzer_status(client_->region(), next_analyzer_status);
+                if (polled_new_status) {
+                    analyzer_status_ = next_analyzer_status;
+                    changed = true;
+                }
+                // Every poll after an analyzer-command ack satisfies the
+                // fence, even one that returns nothing new (the poll drains
+                // all ready slots, so the post-apply status is then already
+                // cached). Clear the sync only once the gate confirms the
+                // queue has drained and the cache is fenced-fresh; otherwise
+                // the resync path re-evaluates.
+                analyzer_status_fence_.on_status_polled();
+                if (pending_probe_mask_sync_ &&
+                    probe_mask_sync_decision() == ProbeMaskSyncAction::clear) {
+                    pending_probe_mask_sync_ = false;
+                }
+                if (!analyzer_paused_) {
+                    const bool had_events = !analyzer_events_.empty();
+                    read_analyzer_events(client_->region(), analyzer_events_, 2048);
+                    if (!had_events && !analyzer_events_.empty() && !pending_view_range_.has_value()) {
+                        fit_waveform_requested_ = true;
+                        changed = true;
+                    }
+                    frozen_trigger_ps_ = analyzer_status_.trigger_hit
+                        ? std::make_optional(analyzer_status_.trigger_time_ps)
+                        : std::nullopt;
+                }
+            }
+        } catch (const std::exception& e) {
+            controls_.lost += controls_.queue.size();
+            if (client_) {
+                client_->close();
+            }
+            reset_session_state();
+            status_message_ = std::string(e.what()) + "; pending actions discarded";
+            status_is_error_ = true;
+            client_.reset();
+            retry_connect_ns_ = now + 100'000'000ULL;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+void Bench3dApp::set_theme(ThemeId next) noexcept {
+    if (active_theme_ != next) {
+        active_theme_ = next;
+        theme_dirty_ = true;
+        external_dirty_ = true;
+    }
+}
+
+void Bench3dApp::set_lighting_rig(LightingRig next) noexcept {
+    if (active_rig_ != next) {
+        active_rig_ = next;
+        renderer_.set_backdrop_theme(active_theme_, active_rig_);
+        external_dirty_ = true;
+    }
+}
+
+void Bench3dApp::release_ui_held_buttons() {
+    for (unsigned bit = 0u; bit < ui_btn_held_.size(); ++bit) {
+        if (ui_btn_held_[bit]) {
+            ui_btn_held_[bit] = false;
+            press_button(bit, false, false);
+        }
+    }
+}
+
+void Bench3dApp::clear_live_oled() noexcept {
+    if (oled_live_uploaded_) {
+        oled_.clear();
+        oled_.phosphor.fill(0.0f);
+        oled_.display_on = false;
+        oled_live_uploaded_ = false;
+        oled_dirty_ = true;
+    }
+    last_oled_frame_seq_ = 0u;
+}
+
+void Bench3dApp::clear_live_pmod_cards() noexcept {
+    live_pmod_acl_ = ipc::PmodAclVisualState{};
+    live_pmod_acl_port_ = ipc::kPmodPortDetached;
+    live_pmod_oled_port_ = ipc::kPmodPortDetached;
+    has_live_pmod_acl_ = false;
+    if (has_live_pmod_oled_) {
+        live_pmod_oled_ = ipc::OledVisualFrame{};
+        has_live_pmod_oled_ = false;
+        pmod_oled_tex_dirty_ = true;
+    }
+    last_pmod_oled_frame_seq_ = 0u;
+}
+
+bool Bench3dApp::has_pending_pmod_cards_command() const noexcept {
+    for (const auto& act : controls_.queue) {
+        if (act.message.op == ipc::kOpPmodAclSet) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Bench3dApp::pop_front_control_action() noexcept {
+    if (controls_.queue.empty()) {
+        return;
+    }
+    const uint64_t req_id = controls_.queue.front().message.request_id;
+    if (req_id != 0u) {
+        preload_req_ids_.erase(req_id);
+    }
+    controls_.queue.pop_front();
+}
+
+void Bench3dApp::mark_action_from_preload(bench::Action& act) {
+    if (!act.message.request_id) {
+        act.message.request_id = next_req_id_++;
+    }
+    preload_req_ids_.insert(act.message.request_id);
+}
+
+void Bench3dApp::mark_pmod_cards_edited() noexcept {
+    (void)pmod_card_tracker_.mark_edited();
+}
+
+bool Bench3dApp::is_card_hit_valid(const PickHit& hit) const noexcept {
+    if (hit.kind != PickHit::Kind::PmodCard) {
+        return true;
+    }
+    if (hit.card_part_id == kPmodCardPartIdOled) {
+        return pmod_cards_.oled_port >= 0 &&
+               hit.card_port == pmod_cards_.oled_port;
+    }
+    if (hit.card_part_id == kPmodCardPartIdAcl) {
+        return pmod_cards_.acl_port >= 0 &&
+               hit.card_port == pmod_cards_.acl_port;
+    }
+    return false;
+}
+
+bool Bench3dApp::has_matching_live_pmod_acl(int expected_port) const noexcept {
+    return !opts_.demo_mode &&
+           live() &&
+           expected_port >= 0 &&
+           expected_port <= 3 &&
+           has_live_pmod_acl_ &&
+           live_pmod_acl_port_ == static_cast<uint8_t>(expected_port) &&
+           live_pmod_acl_.acl_port == static_cast<uint8_t>(expected_port);
+}
+
+void Bench3dApp::prune_stale_card_selection() noexcept {
+    if (const auto& sel = scene_.selected(); sel.has_value() && !is_card_hit_valid(*sel)) {
+        scene_.set_selected(std::nullopt);
+    }
+    if (const auto& hov = scene_.hovered(); hov.has_value() && !is_card_hit_valid(*hov)) {
+        scene_.set_hovered(std::nullopt);
+    }
+    if (pressed_hit_.has_value() && !is_card_hit_valid(*pressed_hit_)) {
+        pressed_hit_.reset();
+    }
+}
+
+PmodCardTrackedState Bench3dApp::current_tracked_pmod_state() const noexcept {
+    return normalize_pmod_card_state(PmodCardTrackedState{
+        pmod_cards_.oled_port,
+        pmod_cards_.acl_port,
+        pmod_cards_.acl_pitch_deg,
+        pmod_cards_.acl_roll_deg,
+        pmod_cards_.acl_yaw_deg,
+        pmod_cards_.acl_free_fall,
+        pmod_cards_.acl_vibration,
+        pmod_cards_.acl_vib_amp_g,
+        pmod_cards_.acl_vib_freq_hz,
+    });
+}
+
+void Bench3dApp::apply_tracked_pmod_state(const PmodCardTrackedState& st) noexcept {
+    const PmodCardTrackedState norm = normalize_pmod_card_state(st);
+    pmod_cards_.oled_port = norm.oled_port;
+    pmod_cards_.acl_port = norm.acl_port;
+    pmod_cards_.acl_pitch_deg = norm.acl_pitch_deg;
+    pmod_cards_.acl_roll_deg = norm.acl_roll_deg;
+    pmod_cards_.acl_yaw_deg = norm.acl_yaw_deg;
+    pmod_cards_.acl_free_fall = norm.acl_free_fall;
+    pmod_cards_.acl_vibration = norm.acl_vibration;
+    pmod_cards_.acl_vib_amp_g = norm.acl_vib_amp_g;
+    pmod_cards_.acl_vib_freq_hz = norm.acl_vib_freq_hz;
+}
+
+void Bench3dApp::sync_demo_acl_from_state() noexcept {
+    pmod_acl_demo_.pitch_deg = std::clamp(pmod_cards_.acl_pitch_deg, -85.0f, 85.0f);
+    pmod_acl_demo_.roll_deg = std::clamp(pmod_cards_.acl_roll_deg, -85.0f, 85.0f);
+    pmod_acl_demo_.yaw_deg = std::clamp(pmod_cards_.acl_yaw_deg, -180.0f, 180.0f);
+    pmod_acl_demo_.free_fall = pmod_cards_.acl_free_fall;
+    pmod_acl_demo_.vibration_enabled = pmod_cards_.acl_vibration;
+    pmod_acl_demo_.vib_amp_g = std::clamp(pmod_cards_.acl_vib_amp_g, 0.0f, 16.0f);
+    pmod_acl_demo_.vib_freq_hz = std::clamp(pmod_cards_.acl_vib_freq_hz, 0.0f, 500.0f);
+    pmod_acl_demo_.manual_xyz = false;
+    acl_ = pmod_acl_demo_;
+}
+
+bool Bench3dApp::enqueue_pmod_cards_command(
+    bool include_shock,
+    uint16_t shock_mg,
+    uint16_t shock_dur_ms) {
+    const PmodCardTrackedState norm = normalize_pmod_card_state(current_tracked_pmod_state());
+    apply_tracked_pmod_state(norm);
+    if (pmod_cards_.acl_port < 0) {
+        dragging_acl_card_ = false;
+    }
+    if (pending_pmod_acl_shock_ &&
+        (pmod_cards_.acl_port < 0 || pmod_cards_.acl_port != pending_pmod_acl_shock_port_)) {
+        pending_pmod_acl_shock_ = false;
+        pending_pmod_acl_shock_port_ = -1;
+        if (!include_shock) {
+            show_toast("Deferred Shock Impulse cancelled \xE2\x80\x94 ACL port changed", true);
+        }
+    }
+    prune_stale_card_selection();
+
+    sync_demo_acl_from_state();
+    if (include_shock && opts_.demo_mode) {
+        pmod_acl_demo_.trigger_shock(4u);
+        acl_.trigger_shock(4u);
+    }
+    external_dirty_ = true;
+
+    if (opts_.demo_mode) {
+        if (pmod_cards_.oled_port >= 0) {
+            pmod_oled_tex_dirty_ = true;
+        }
+        return true;
+    }
+
+    if (!live()) {
+        return false;
+    }
+    if (include_shock && pmod_cards_.acl_free_fall) {
+        return false;
+    }
+
+    ipc::PmodAclCommand cmd{};
+    cmd.version = ipc::kPmodAclCmdVersion;
+    cmd.flags = 0u;
+    if (pmod_cards_.acl_free_fall) {
+        cmd.flags |= ipc::kPmodAclCmdFreeFall;
+    }
+    if (pmod_cards_.acl_vibration) {
+        cmd.flags |= ipc::kPmodAclCmdVibration;
+    }
+    if (include_shock) {
+        cmd.flags |= ipc::kPmodAclCmdShock;
+        cmd.shock_mg = static_cast<int32_t>(shock_mg);
+        cmd.shock_dur_ms = shock_dur_ms;
+    }
+    cmd.acl_port = (pmod_cards_.acl_port >= 0 && pmod_cards_.acl_port <= 3)
+        ? static_cast<uint8_t>(pmod_cards_.acl_port)
+        : ipc::kPmodPortDetached;
+    cmd.oled_port = (pmod_cards_.oled_port >= 0 && pmod_cards_.oled_port <= 3)
+        ? static_cast<uint8_t>(pmod_cards_.oled_port)
+        : ipc::kPmodPortDetached;
+    cmd.pitch_mdeg = std::clamp(
+        static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_pitch_deg) * 1000.0)),
+        -90000, 90000);
+    cmd.roll_mdeg = std::clamp(
+        static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_roll_deg) * 1000.0)),
+        -90000, 90000);
+    cmd.yaw_mdeg = std::clamp(
+        static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_yaw_deg) * 1000.0)),
+        -180000, 180000);
+    cmd.vib_amp_mg = std::clamp(
+        static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_vib_amp_g) * 1000.0)),
+        0, 16000);
+    cmd.vib_freq_mhz = std::clamp(
+        static_cast<int32_t>(std::llround(static_cast<double>(pmod_cards_.acl_vib_freq_hz) * 1000.0)),
+        0, 500000);
+
+    if (controls_.command(ipc::pack_pmod_acl_set(cmd))) {
+        pmod_card_tracker_.record_enqueued(current_tracked_pmod_state());
+        return true;
+    }
+    return false;
+}
+
+bool Bench3dApp::send_pmod_cards_command() {
+    if (enqueue_pmod_cards_command(false)) {
+        pending_pmod_cards_sync_ = false;
+        return true;
+    }
+    if (opts_.demo_mode) {
+        pending_pmod_cards_sync_ = false;
+        return true;
+    }
+    pending_pmod_cards_sync_ = !live()
+        ? (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0)
+        : true;
+    return false;
+}
+
+void Bench3dApp::request_pmod_acl_shock(uint16_t amp_mg, uint16_t dur_ms) {
+    if (opts_.demo_mode) {
+        pmod_acl_demo_.trigger_shock(4u);
+        acl_.trigger_shock(4u);
+        external_dirty_ = true;
+        return;
+    }
+    if (!live()) {
+        show_toast("Connect to a live worker to inject Shock Impulse", true);
+        return;
+    }
+    if (pmod_cards_.acl_port < 0) {
+        show_toast("Attach Pmod ACL to a header before injecting Shock Impulse", true);
+        return;
+    }
+    if (pmod_cards_.acl_free_fall) {
+        pending_pmod_acl_shock_ = false;
+        pending_pmod_acl_shock_port_ = -1;
+        show_toast("Shock Impulse suppressed while Free-Fall is enabled \xE2\x80\x94 disable Free-Fall first", true);
+        return;
+    }
+    if (!pending_pmod_cards_sync_ && enqueue_pmod_cards_command(true, amp_mg, dur_ms)) {
+        pending_pmod_acl_shock_ = false;
+        pending_pmod_acl_shock_port_ = -1;
+        return;
+    }
+    pending_pmod_acl_shock_ = true;
+    pending_pmod_acl_shock_port_ = pmod_cards_.acl_port;
+    pending_pmod_acl_shock_mg_ = amp_mg;
+    pending_pmod_acl_shock_dur_ms_ = dur_ms;
+    show_toast("Command queue busy \xE2\x80\x94 Shock Impulse queued to send once", false);
+}
+
+void Bench3dApp::reset_session_state() noexcept {
+    if (!opts_.workspace_preload.empty() &&
+        workspace_preloaded_ &&
+        !workspace_preload_failed_ &&
+        (!preload_req_ids_.empty() ||
+         front_retry_from_preload_ ||
+         pending_arm_deferred_from_preload_ ||
+         pending_pmod_cards_from_preload_)) {
+        workspace_preload_failed_ = true;
+        workspace_status_ = "Preload error: worker session interrupted during workspace restore";
+    }
+    controls_.reset();
+    pmod_card_tracker_.reset();
+    pending_pmod_acl_shock_ = false;
+    pending_pmod_acl_shock_port_ = -1;
+    has_snapshot_ = false;
+    snapshot_ = Snapshot{};
+    visual_state_ = ipc::BoardVisualState{};
+    has_visual_state_ = false;
+    last_visual_epoch_ = 0u;
+    visual_expired_ = false;
+    has_visual_v11_baseline_ = false;
+    last_v11_time_ps_ = 0u;
+    last_v11_cycles_ = 0u;
+    last_v11_leds_ = 0u;
+    v11_advance_without_visual_since_.reset();
+    visual_attach_wait_since_.reset();
+    clear_live_oled();
+    clear_live_pmod_cards();
+    dragging_acl_card_ = false;
+    pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
+    pending_pmod_cards_from_preload_ = false;
+    analyzer_status_ = AnalyzerStatus{};
+    analyzer_status_fence_.reset();
+    analyzer_events_.clear();
+    frozen_trigger_ps_.reset();
+    pending_view_range_.reset();
+    throughput_ = 0.0;
+    pending_arm_req_id_.reset();
+    pending_arm_retrying_ = false;
+    pending_arm_deferred_ = false;
+    pending_arm_deferred_from_preload_ = false;
+    front_retry_from_preload_ = false;
+    preload_req_ids_.clear();
+    for (const uint32_t nid : probed_pmod_nets_) {
+        if (nid >= ipc::kPmodBaseNetId && nid < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+            analyzer_channel_mask_ |= (1ULL << nid);
+        }
+    }
+    pending_probe_mask_sync_ = !probed_pmod_nets_.empty();
+    keyboard_mask_ = 0u;
+    mouse_mask_ = 0u;
+    accepted_key_buttons_.fill(false);
+    ui_btn_held_.fill(false);
+    external_dirty_ = true;
+}
+
+bool Bench3dApp::live() const noexcept {
+    return !opts_.demo_mode &&
+           client_ &&
+           ipc::load(client_->region().alive) &&
+           has_snapshot_ &&
+           snapshot_.boundary &&
+           snapshot_.state != State::faulted &&
+           snapshot_.state != State::exited;
+}
+
+void Bench3dApp::select_preset(int idx) noexcept {
+    const int clamped = std::clamp(idx, 0, 4);
+    active_preset_ = clamped;
+    scene_.camera().apply_preset(static_cast<CameraPreset>(clamped), opts_.deterministic);
+    external_dirty_ = true;
+}
+
+void Bench3dApp::toggle_switch(unsigned bit) {
+    if (bit >= 8u) {
+        return;
+    }
+    if (opts_.demo_mode) {
+        demo_switches_ ^= static_cast<uint8_t>(1u << bit);
+        if (!analyzer_paused_) {
+            const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+            demo_time_ps_ += 500'000ULL;
+            const uint64_t t_ps = demo_time_ps_;
+            const uint8_t next_leds = static_cast<uint8_t>(demo_switches_ ^ demo_press_count_);
+            append_demo_event_at(t_ps, 16u, demo_switches_);
+            append_demo_event_at(t_ps, 18u, next_leds);
+            emit_demo_pmod_pin_events_at(t_ps, 0u, 8u);
+            if ((t_ps / 1'000'000ULL) != prev_step) {
+                emit_demo_spi_pmod_events();
+            }
+        }
+        external_dirty_ = true;
+    } else if (live()) {
+        controls_.toggle(bit);
+    }
+}
+
+void Bench3dApp::press_button(unsigned bit, bool down, bool keyboard) {
+    if (opts_.demo_mode) {
+        if (bit < 5u) {
+            const uint16_t mask = static_cast<uint16_t>(1u << bit);
+            const bool was_down = (demo_buttons_ & mask) != 0u;
+            if (down && !was_down) {
+                demo_buttons_ |= mask;
+                ++demo_press_count_;
+                if (!analyzer_paused_) {
+                    const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+                    demo_time_ps_ += 500'000ULL;
+                    const uint64_t t_ps = demo_time_ps_;
+                    append_demo_event_at(t_ps, 17u, demo_buttons_);
+                    append_demo_event_at(t_ps, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+                    emit_demo_pmod_pin_events_at(t_ps, 0u, 8u);
+                    if (bit < 4u) {
+                        emit_demo_pmod_pin_events_at(t_ps, 12u + bit, 13u + bit);
+                    }
+                    if ((t_ps / 1'000'000ULL) != prev_step) {
+                        emit_demo_spi_pmod_events();
+                    }
+                }
+            } else if (!down && was_down) {
+                demo_buttons_ &= static_cast<uint16_t>(~mask);
+                if (!analyzer_paused_) {
+                    const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+                    demo_time_ps_ += 500'000ULL;
+                    const uint64_t t_ps = demo_time_ps_;
+                    append_demo_event_at(t_ps, 17u, demo_buttons_);
+                    if (bit < 4u) {
+                        emit_demo_pmod_pin_events_at(t_ps, 12u + bit, 13u + bit);
+                    }
+                    if ((t_ps / 1'000'000ULL) != prev_step) {
+                        emit_demo_spi_pmod_events();
+                    }
+                }
+            }
+        } else if (bit < 9u) {
+            const uint16_t mask = static_cast<uint16_t>(1u << bit);
+            if (down) {
+                demo_buttons_ |= mask;
+                if (bit == 8u) {
+                    demo_switches_ = 0u;
+                    demo_press_count_ = 0u;
+                    demo_armed_ = false;
+                    demo_freerun_ = false;
+                    demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
+                    seed_demo_waveform();
+                }
+            } else {
+                demo_buttons_ &= static_cast<uint16_t>(~mask);
+            }
+        }
+        external_dirty_ = true;
+        return;
+    }
+
+    if (bit < 5u) {
+        auto& src = keyboard ? keyboard_mask_ : mouse_mask_;
+        const uint32_t prev = src;
+        src = down ? (src | (1u << bit)) : (src & ~(1u << bit));
+        if (live() || !down) {
+            if (!controls_.button(bit, ((keyboard_mask_ | mouse_mask_) >> bit) & 1u)) {
+                src = prev;
+            }
+        }
+    } else if (bit == 8u && down && client_) {
+        controls_.command(Op::restart);
+    }
+}
+
+void Bench3dApp::trigger_reset() {
+    if (opts_.demo_mode) {
+        demo_switches_ = 0u;
+        demo_press_count_ = 0u;
+        demo_buttons_ = 0u;
+        demo_armed_ = false;
+        demo_freerun_ = false;
+        demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
+        pending_view_range_.reset();
+        seed_demo_waveform();
+        external_dirty_ = true;
+    } else if (client_) {
+        controls_.command(Op::restart);
+    }
+}
+
+void Bench3dApp::trigger_step() {
+    if (opts_.demo_mode) {
+        const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+        demo_time_ps_ += 1'000'000ULL;
+        const uint64_t t_ps = demo_time_ps_;
+        append_demo_event_at(t_ps, 0u, (t_ps / 1'000'000ULL) & 1ULL);
+        if ((t_ps / 1'000'000ULL) != prev_step) {
+            emit_demo_spi_pmod_events();
+        }
+        external_dirty_ = true;
+    } else if (live() && has_snapshot_ && snapshot_.mode == 0u) {
+        controls_.command(Op::step);
+    }
+}
+
+void Bench3dApp::trigger_run_pause() {
+    if (opts_.demo_mode) {
+        demo_running_ = !demo_running_;
+        emit_demo_spi_pmod_events();
+        external_dirty_ = true;
+    } else if (live()) {
+        const bool is_running = (snapshot_.state == State::running);
+        controls_.command(is_running ? Op::pause : Op::resume);
+    }
+}
+
+void Bench3dApp::trigger_arm_or_disarm() {
+    if (opts_.demo_mode) {
+        demo_armed_ = !demo_armed_;
+        if (demo_armed_) {
+            demo_freerun_ = false;
+        }
+        external_dirty_ = true;
+        return;
+    }
+    if (!live()) {
+        return;
+    }
+    const bool is_armed =
+        (analyzer_status_.state == AnalyzerState::armed ||
+         analyzer_status_.state == AnalyzerState::triggered);
+    if (is_armed) {
+        pending_arm_req_id_.reset();
+        pending_arm_retrying_ = false;
+        pending_arm_deferred_ = false;
+        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+        return;
+    }
+    const TriggerConfig cfg = build_current_trigger_config();
+    Message msg{};
+    pack_analyzer_configure(msg, cfg);
+    msg.request_id = next_req_id_++;
+    if (controls_.command(msg)) {
+        pending_arm_req_id_ = msg.request_id;
+        pending_arm_channel_mask_ = cfg.channel_mask;
+        pending_arm_retrying_ = false;
+        pending_arm_deferred_ = false;
+    }
+}
+
+bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool from_preload) {
+    Workspace3dConfig ws3d{};
+    std::string err;
+    const std::string path_str = path.string();
+    if (!load_workspace3d_file(path, ws3d, err)) {
+        workspace_status_ = (from_preload ? "Preload error: " : "Load error: ") + err;
+        if (from_preload) {
+            show_toast(workspace_status_, true);
+        }
+        return false;
+    }
+
+    if (!opts_.demo_mode && live()) {
+        if (ws3d.base.faults.size() > ipc::analyzer_max_nets) {
+            workspace_status_ =
+                "Restore aborted: " + std::to_string(ws3d.base.faults.size()) +
+                " faults exceed analyzer limit (" + std::to_string(ipc::analyzer_max_nets) + ")";
+            show_toast(workspace_status_, true);
+            return false;
+        }
+        const std::size_t analyzer_cmds =
+            (ws3d.base.analyzer_armed && !ws3d.base.analyzer_freerun) ? 1u : 2u;
+        const std::size_t cards_cmds = ws3d.has_3d_state ? 1u : 0u;
+        const std::size_t batch_cmds = 2u + ws3d.base.faults.size() + analyzer_cmds + cards_cmds;
+        const std::size_t btn_reserve =
+            static_cast<std::size_t>(std::popcount(static_cast<uint32_t>(ws3d.base.buttons)));
+        const std::size_t used_slots = controls_.queue.size() + btn_reserve;
+        const std::size_t avail_slots =
+            (used_slots < bench::Controls::capacity) ? (bench::Controls::capacity - used_slots) : 0u;
+        if (batch_cmds > avail_slots) {
+            workspace_status_ =
+                "Restore aborted: batch requires " + std::to_string(batch_cmds) +
+                " command slot(s) (" + std::to_string(ws3d.base.faults.size()) +
+                " fault(s)), only " + std::to_string(avail_slots) + " available";
+            show_toast(workspace_status_, true);
+            return false;
+        }
+    }
+
+    if (ws3d.has_3d_state) {
+        OrbitCamera& cam = scene_.camera();
+        cam.target = {
+            std::clamp(ws3d.camera.target_x_mm, kCamTargetMinMm, kCamTargetMaxMm),
+            std::clamp(ws3d.camera.target_y_mm, kCamTargetMinMm, kCamTargetMaxMm),
+            std::clamp(ws3d.camera.target_z_mm, kCamTargetMinMm, kCamTargetMaxMm),
+        };
+        cam.yaw_deg = std::clamp(ws3d.camera.yaw_deg, kCamYawMinDeg, kCamYawMaxDeg);
+        cam.pitch_deg = std::clamp(ws3d.camera.pitch_deg, kCamPitchMinDeg, kCamPitchMaxDeg);
+        cam.distance_mm = std::clamp(ws3d.camera.distance_mm, kCamDistanceMinMm, kCamDistanceMaxMm);
+        cam.fov_deg = std::clamp(ws3d.camera.fov_deg, kCamFovMinDeg, kCamFovMaxDeg);
+        cam.ortho_mode = ws3d.camera.ortho_mode;
+        cam.transitioning = false;
+        cam.yaw_vel_deg_s = 0.0f;
+        cam.pitch_vel_deg_s = 0.0f;
+        cam.zoom_vel = 0.0f;
+        cam.target_dirty = true;
+        active_preset_ = std::clamp(ws3d.camera.preset, kCamPresetMin, kCamPresetMax);
+
+        layout_.bottom_open = ws3d.layout.bottom_open;
+        layout_.right_open = ws3d.layout.right_open;
+        layout_.full_bleed = ws3d.layout.full_bleed;
+        layout_.bottom_px = std::clamp(ws3d.layout.bottom_px, 100.0f, 2000.0f);
+        layout_.right_px = std::clamp(ws3d.layout.right_px, 300.0f, 2000.0f);
+        show_pin_overlays_ = ws3d.layout.show_pin_overlays;
+        set_theme(static_cast<ThemeId>(std::clamp(ws3d.layout.theme_id, 0, 1)));
+        set_lighting_rig(static_cast<LightingRig>(std::clamp(ws3d.layout.lighting_rig, 0, 2)));
+
+        probed_pmod_nets_ = ws3d.probed_pmod_nets;
+        scroll_to_probed_net_.reset();
+
+        pmod_cards_ = ws3d.pmod_cards;
+        if (from_preload) {
+            if (opts_.initial_pmod_oled_port >= 0) {
+                pmod_cards_.oled_port = opts_.initial_pmod_oled_port;
+                if (opts_.initial_pmod_acl_port < 0 && pmod_cards_.acl_port == pmod_cards_.oled_port) {
+                    pmod_cards_.acl_port = -1;
+                }
+            }
+            if (opts_.initial_pmod_acl_port >= 0) {
+                pmod_cards_.acl_port = opts_.initial_pmod_acl_port;
+                if (opts_.initial_pmod_oled_port < 0 && pmod_cards_.oled_port == pmod_cards_.acl_port) {
+                    pmod_cards_.oled_port = -1;
+                }
+            }
+            if (opts_.initial_acl_tilt_explicit) {
+                pmod_cards_.acl_pitch_deg = std::clamp(opts_.initial_acl_pitch_deg, -85.0f, 85.0f);
+                pmod_cards_.acl_roll_deg = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
+            }
+        }
+        apply_tracked_pmod_state(current_tracked_pmod_state());
+        sync_demo_acl_from_state();
+        pmod_oled_tex_dirty_ = true;
+        mark_pmod_cards_edited();
+        external_dirty_ = true;
+    }
+
+    bench::WorkspaceConfig& cfg = ws3d.base;
+    selected_net_ = std::clamp(
+        static_cast<int>(cfg.trigger.net_id),
+        0,
+        static_cast<int>(std::size(kCanonicalNetItems)) - 1);
+    selected_kind_ = std::clamp(static_cast<int>(cfg.trigger.kind), 0, 6);
+    pause_on_trigger_ = (cfg.trigger.pause_on_trigger != 0u);
+    uint64_t loaded_ch_mask =
+        (cfg.channel_mask != 0ULL)
+            ? cfg.channel_mask
+            : ((cfg.trigger.channel_mask != 0ULL) ? cfg.trigger.channel_mask : 0xFFFFFFFFFFFFFFFFULL);
+    loaded_ch_mask |= required_probed_channel_mask();
+    analyzer_channel_mask_ = loaded_ch_mask;
+    cfg.channel_mask = loaded_ch_mask;
+    cfg.trigger.channel_mask = loaded_ch_mask;
+
+    const std::size_t pre_queue_size = controls_.queue.size();
+    std::size_t refused_base_cmds = 0u;
+    if (opts_.demo_mode) {
+        demo_switches_ = cfg.switches;
+        demo_buttons_ = cfg.buttons;
+        demo_freerun_ = cfg.analyzer_freerun;
+        demo_armed_ = cfg.analyzer_armed && !cfg.analyzer_freerun;
+        demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
+        for (const auto& f : cfg.faults) {
+            if (f.net_id >= ipc::kPmodBaseNetId &&
+                f.net_id < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+                demo_pmod_faults_[static_cast<std::size_t>(f.net_id - ipc::kPmodBaseNetId)] =
+                    pmod_pin_fault_from_kind(f.kind);
+            }
+        }
+        // Switches/buttons/faults changed without a toggle event: record the new source
+        // and pin levels so waveforms match the board (skipped while frozen).
+        record_demo_baseline();
+        external_dirty_ = true;
+    } else if (live()) {
+        pending_arm_req_id_.reset();
+        pending_arm_retrying_ = false;
+        pending_arm_deferred_ = false;
+        pending_arm_deferred_from_preload_ = false;
+        if (!controls_.inputs(cfg.switches, cfg.buttons)) {
+            ++refused_base_cmds;
+        }
+        if (!controls_.command(pack_fault_clear(0xFFFFFFFFu))) {
+            ++refused_base_cmds;
+        }
+        for (const auto& f : cfg.faults) {
+            if (!controls_.command(pack_fault_inject({f.net_id, f.kind, f.bit_mask}))) {
+                ++refused_base_cmds;
+            }
+        }
+
+        TriggerConfig trig_cfg = cfg.trigger;
+        trig_cfg.net_id = static_cast<uint32_t>(selected_net_);
+        trig_cfg.kind = static_cast<TriggerKind>(selected_kind_);
+        trig_cfg.channel_mask = loaded_ch_mask;
+        trig_cfg.pause_on_trigger = (pause_on_trigger_ && snapshot_.mode == 0u) ? 1u : 0u;
+        if (trig_cfg.post_trigger_limit == 0u) {
+            trig_cfg.post_trigger_limit = 4096u;
+        }
+        Message trig_msg{};
+        pack_analyzer_configure(trig_msg, trig_cfg);
+
+        bool queued_mask = false;
+        if (cfg.analyzer_freerun) {
+            const bool ok_cfg = controls_.command(trig_msg);
+            const bool ok_ctrl = controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask));
+            if (!ok_cfg) ++refused_base_cmds;
+            if (!ok_ctrl) ++refused_base_cmds;
+            queued_mask = ok_cfg && ok_ctrl;
+        } else if (cfg.analyzer_armed) {
+            trig_msg.request_id = next_req_id_++;
+            if (controls_.command(trig_msg)) {
+                pending_arm_req_id_ = trig_msg.request_id;
+                pending_arm_channel_mask_ = loaded_ch_mask;
+                pending_arm_retrying_ = false;
+                pending_arm_deferred_ = false;
+                queued_mask = true;
+            } else {
+                ++refused_base_cmds;
+            }
+        } else {
+            const bool ok_cfg = controls_.command(trig_msg);
+            const bool ok_disarm = controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+            if (!ok_cfg) ++refused_base_cmds;
+            if (!ok_disarm) ++refused_base_cmds;
+            queued_mask = ok_cfg;
+        }
+        pending_probe_mask_sync_ = !queued_mask && !probed_pmod_nets_.empty();
+    } else {
+        pending_probe_mask_sync_ = !probed_pmod_nets_.empty();
+    }
+
+    bool cards_queued_ok = true;
+    pending_pmod_cards_from_preload_ = false;
+    if (ws3d.has_3d_state) {
+        cards_queued_ok = send_pmod_cards_command();
+        if (from_preload && !opts_.demo_mode && live() && !cards_queued_ok) {
+            pending_pmod_cards_from_preload_ = true;
+        }
+    }
+    if (from_preload) {
+        for (std::size_t i = pre_queue_size; i < controls_.queue.size(); ++i) {
+            mark_action_from_preload(controls_.queue[i]);
+        }
+    }
+
+    constexpr uint64_t kMaxSpan = 100'000'000'000'000ULL;
+    const uint64_t loaded_span = (cfg.view_end_ps > cfg.view_start_ps)
+        ? std::clamp<uint64_t>(cfg.view_end_ps - cfg.view_start_ps, 1000ULL, kMaxSpan)
+        : 100'000ULL;
+    view_start_ps_ = std::min(cfg.view_start_ps, std::numeric_limits<uint64_t>::max() - loaded_span);
+    view_end_ps_ = view_start_ps_ + loaded_span;
+    protocol_decoder_ = std::clamp(static_cast<int>(cfg.active_decoder), 0, 2);
+    workspace_cfg_ = cfg;
+    if (refused_base_cmds > 0u) {
+        workspace_status_ =
+            "Restore incomplete: " + std::to_string(refused_base_cmds) +
+            " command(s) refused (queue full)";
+        show_toast(workspace_status_, true);
+        return false;
+    } else if (!opts_.demo_mode && live() && ws3d.has_3d_state && !cards_queued_ok) {
+        workspace_status_ = std::string("Loaded ") + path_str + " (3D Pmod cards queued)";
+        show_toast(workspace_status_, false);
+    } else {
+        workspace_status_ = std::string(from_preload ? "Preloaded " : "Loaded ") + path_str;
+    }
+    return true;
+}
+
+void Bench3dApp::apply_pmod_fault_overlay(ipc::PmodPinVisual& pv, uint8_t fault) noexcept {
+    pv.fault = fault;
+    switch (fault) {
+    case ipc::PmodPinFault::kStuck0:
+        pv.level = ipc::PmodPinLevel::kLow;
+        break;
+    case ipc::PmodPinFault::kStuck1:
+        pv.level = ipc::PmodPinLevel::kHigh;
+        break;
+    case ipc::PmodPinFault::kOpen:
+        pv.level = ipc::PmodPinLevel::kZ;
+        pv.direction = ipc::PmodPinDir::kHiZ;
+        break;
+    case ipc::PmodPinFault::kStuckX:
+        pv.level = ipc::PmodPinLevel::kX;
+        pv.direction = ipc::PmodPinDir::kConflict;
+        break;
+    case ipc::PmodPinFault::kInvert:
+        if (pv.level == ipc::PmodPinLevel::kLow) {
+            pv.level = ipc::PmodPinLevel::kHigh;
+        } else if (pv.level == ipc::PmodPinLevel::kHigh) {
+            pv.level = ipc::PmodPinLevel::kLow;
+        }
+        break;
+    case ipc::PmodPinFault::kNone:
+    default:
+        break;
+    }
+}
+
+std::array<ipc::PmodPinVisual, 32> Bench3dApp::synthesize_demo_pmod_pins(bool apply_faults) const noexcept {
+    std::array<ipc::PmodPinVisual, 32> pins{};
+    const uint8_t demo_leds = static_cast<uint8_t>(demo_switches_ ^ demo_press_count_);
+    const uint64_t tick_step = demo_time_ps_ / 1'000'000ULL;
+
+    // JA1..JA4, JA7..JA10 (indices 0..7): LD0..LD7 push-pull output
+    for (std::size_t i = 0u; i < 8u; ++i) {
+        pins[i].direction = ipc::PmodPinDir::kOutput;
+        pins[i].level = (((demo_leds >> i) & 1u) != 0u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow;
+    }
+
+    // JB1..JB4 (indices 8..11): SPI CS_N, MOSI, MISO, SCLK
+    pins[8].direction = ipc::PmodPinDir::kOutput;
+    pins[8].level = demo_running_
+        ? (((tick_step / 4ULL) & 1ULL) != 0ULL ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow)
+        : ipc::PmodPinLevel::kLow;
+    pins[9].direction = ipc::PmodPinDir::kOutput;
+    pins[9].level = (((0xA5u >> (tick_step & 7ULL)) & 1u) != 0u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow;
+    pins[10].direction = ipc::PmodPinDir::kOutput;
+    pins[10].level = ipc::PmodPinLevel::kLow;
+    pins[11].direction = ipc::PmodPinDir::kOutput;
+    pins[11].level = ((tick_step & 1ULL) != 0ULL) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow;
+
+    // JB7..JB10 (indices 12..15): BTN0..BTN3
+    for (std::size_t i = 0u; i < 4u; ++i) {
+        pins[12u + i].direction = ipc::PmodPinDir::kOutput;
+        pins[12u + i].level = (((demo_buttons_ >> i) & 1u) != 0u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow;
+    }
+
+    // JC1..JC2 (indices 16..17): I2C_SCL / I2C_SDA open-drain pulled high
+    pins[16].direction = ipc::PmodPinDir::kOpenDrain;
+    pins[16].level = ipc::PmodPinLevel::kHigh;
+    pins[17].direction = ipc::PmodPinDir::kOpenDrain;
+    pins[17].level = ipc::PmodPinLevel::kHigh;
+
+    // JC3..JD10 (indices 18..31): GPIO / Hi-Z
+    for (std::size_t i = 18u; i < 32u; ++i) {
+        pins[i].direction = ipc::PmodPinDir::kHiZ;
+        pins[i].level = ipc::PmodPinLevel::kZ;
+    }
+
+    if (apply_faults) {
+        for (std::size_t i = 0u; i < 32u; ++i) {
+            if (demo_pmod_faults_[i] != ipc::PmodPinFault::kNone) {
+                apply_pmod_fault_overlay(pins[i], demo_pmod_faults_[i]);
+            }
+        }
+    }
+    return pins;
+}
+
+// Version-neutral wording unless the client genuinely fell back to IPC v11
+// (visual region not attached); a missing/stale v12 sample is not a v11 fallback.
+const char* Bench3dApp::pmod_unavailable_label() const noexcept {
+    if (!live()) {
+        return "Unavailable";
+    }
+    if (client_ && !client_->visual_attached()) {
+        return "Unavailable (IPC v11)";
+    }
+    return "Unavailable (no visual sample)";
+}
+
+bool Bench3dApp::has_valid_pmod_visual() const noexcept {
+    return opts_.demo_mode ||
+           (live() && has_visual_state_ && ((visual_state_.flags & ipc::kVisualFlagPmodValid) != 0u));
+}
+
+ipc::PmodPinVisual Bench3dApp::current_pmod_pin_visual(uint32_t net_id) const noexcept {
+    ipc::PmodPinVisual pv{};
+    pv.direction = ipc::PmodPinDir::kHiZ;
+    pv.level = ipc::PmodPinLevel::kZ;
+    if (net_id < ipc::kPmodBaseNetId || net_id >= ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+        return pv;
+    }
+    const std::size_t idx = static_cast<std::size_t>(net_id - ipc::kPmodBaseNetId);
+    if (opts_.demo_mode) {
+        return synthesize_demo_pmod_pins()[idx];
+    }
+    if (has_visual_state_ && live() && ((visual_state_.flags & ipc::kVisualFlagPmodValid) != 0u)) {
+        return visual_state_.pmod_pins[idx];
+    }
+    return pv;
+}
+
+bool Bench3dApp::is_pmod_net_probed(uint32_t net_id) const noexcept {
+    return std::find(probed_pmod_nets_.begin(), probed_pmod_nets_.end(), net_id) != probed_pmod_nets_.end();
+}
+
+uint32_t Bench3dApp::compute_probed_pmod_mask() const noexcept {
+    uint32_t mask = 0u;
+    for (const uint32_t nid : probed_pmod_nets_) {
+        if (nid >= ipc::kPmodBaseNetId && nid < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+            mask |= (1u << (nid - ipc::kPmodBaseNetId));
+        }
+    }
+    return mask;
+}
+
+uint64_t Bench3dApp::required_probed_channel_mask() const noexcept {
+    uint64_t mask = 0ULL;
+    for (const uint32_t nid : probed_pmod_nets_) {
+        if (nid >= ipc::kPmodBaseNetId && nid < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
+            mask |= (1ULL << nid);
+        }
+    }
+    return mask;
+}
+
+bool Bench3dApp::analyzer_is_capturing_or_armed() const noexcept {
+    return analyzer_status_.state == AnalyzerState::armed ||
+           analyzer_status_.state == AnalyzerState::triggered ||
+           analyzer_status_.state == AnalyzerState::freerun ||
+           analyzer_status_.state == AnalyzerState::captured;
+}
+
+bool Bench3dApp::has_pending_analyzer_command() const noexcept {
+    if (pending_arm_deferred_ || pending_arm_req_id_.has_value() || pending_arm_retrying_) {
+        return true;
+    }
+    for (const auto& act : controls_.queue) {
+        if (act.message.op == Op::analyzer_configure || act.message.op == Op::analyzer_control) {
+            return true;
+        }
+    }
+    return false;
+}
+
+TriggerConfig Bench3dApp::build_current_trigger_config() const noexcept {
+    TriggerConfig cfg{};
+    cfg.kind = static_cast<TriggerKind>(std::clamp(selected_kind_, 0, 6));
+    cfg.net_id = static_cast<uint32_t>(std::clamp(
+        selected_net_,
+        0,
+        static_cast<int>(std::size(kCanonicalNetItems)) - 1));
+    if (workspace_cfg_.trigger.mask != 0ULL) {
+        cfg.mask = workspace_cfg_.trigger.mask;
+        cfg.expected = workspace_cfg_.trigger.expected;
+    } else {
+        cfg.mask = 1ULL;
+        cfg.expected = 1ULL;
+    }
+    cfg.qual_enabled = workspace_cfg_.trigger.qual_enabled;
+    cfg.qual_net_id = workspace_cfg_.trigger.qual_net_id;
+    cfg.qual_mask = workspace_cfg_.trigger.qual_mask;
+    cfg.qual_expected = workspace_cfg_.trigger.qual_expected;
+    cfg.channel_mask = analyzer_channel_mask_;
+    cfg.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
+    cfg.pause_on_trigger = (pause_on_trigger_ && snapshot_.mode == 0u) ? 1u : 0u;
+    return cfg;
+}
+
+ProbeMaskSyncAction Bench3dApp::probe_mask_sync_decision() const noexcept {
+    ProbeMaskSyncInput in{};
+    in.required_mask = required_probed_channel_mask();
+    in.status_seq = analyzer_status_.status_seq;
+    in.active_mask = analyzer_status_.active_config.channel_mask;
+    in.awaiting_status_poll = analyzer_status_fence_.awaiting_poll;
+    in.command_pending = has_pending_analyzer_command();
+    in.capturing_or_armed = analyzer_is_capturing_or_armed();
+    return decide_probe_mask_sync(in);
+}
+
+bool Bench3dApp::send_probe_mask_configure() {
+    switch (probe_mask_sync_decision()) {
+    case ProbeMaskSyncAction::keep_pending:
+        pending_probe_mask_sync_ = true;
+        return false;
+    case ProbeMaskSyncAction::clear:
+        pending_probe_mask_sync_ = false;
+        return true;
+    case ProbeMaskSyncAction::send:
+        break;
+    }
+    const TriggerConfig cfg = widen_probe_config(analyzer_status_.active_config, required_probed_channel_mask());
+    // Stay pending after a successful enqueue: the flag is only cleared
+    // once a fenced-fresh status (polled after the command ack) shows the
+    // mask applied.
+    pending_probe_mask_sync_ = true;
+    return controls_.command(ipc::pack_analyzer_configure(cfg));
+}
+
+void Bench3dApp::toggle_probe_net(uint32_t net_id, bool force_enable, bool silent) {
+    const PmodPinMeta* meta = find_pmod_pin_meta(net_id);
+    if (meta == nullptr) {
+        return;
+    }
+    const auto it = std::find(probed_pmod_nets_.begin(), probed_pmod_nets_.end(), net_id);
+    if (it != probed_pmod_nets_.end()) {
+        if (force_enable) {
+            layout_.bottom_open = true;
+            scroll_to_probed_net_ = net_id;
+            external_dirty_ = true;
+            return;
+        }
+        probed_pmod_nets_.erase(it);
+        if (scroll_to_probed_net_.has_value() && *scroll_to_probed_net_ == net_id) {
+            scroll_to_probed_net_.reset();
+        }
+        if (!silent) {
+            show_toast(std::string("Removed probe ") + meta->name + " (Net " + std::to_string(net_id) + ")");
+        }
+        external_dirty_ = true;
+        return;
+    }
+    if (probed_pmod_nets_.size() >= 16u) {
+        if (!silent) {
+            show_toast("Maximum 16 Pmod probes active", true);
+        }
+        return;
+    }
+    probed_pmod_nets_.push_back(net_id);
+    layout_.bottom_open = true;
+    const float target_bottom = 286.0f + static_cast<float>(std::min<std::size_t>(probed_pmod_nets_.size(), 3u)) * 24.0f;
+    if (layout_.bottom_px < target_bottom) {
+        layout_.bottom_px = target_bottom;
+    }
+    scroll_to_probed_net_ = net_id;
+
+    const uint64_t ch_bit = 1ULL << net_id;
+    const bool mask_changed = (analyzer_channel_mask_ & ch_bit) == 0ULL;
+    analyzer_channel_mask_ |= ch_bit;
+    const bool worker_missing_bit = !opts_.demo_mode && live() &&
+        (analyzer_status_.status_seq == 0u || (analyzer_status_.active_config.channel_mask & ch_bit) == 0ULL);
+    bool deferred_sync = false;
+    if ((mask_changed || pending_probe_mask_sync_ || worker_missing_bit) && !opts_.demo_mode && live()) {
+        pending_probe_mask_sync_ = true;
+        if (!send_probe_mask_configure()) {
+            deferred_sync = true;
+        }
+    }
+    if (!silent) {
+        if (deferred_sync) {
+            show_toast(std::string("Probed ") + meta->name + " locally; worker channel mask will sync when disarmed/re-armed");
+        } else {
+            show_toast(std::string("Probed ") + meta->name + " (Net " + std::to_string(net_id) + ")");
+        }
+    }
+    external_dirty_ = true;
+}
+
+void Bench3dApp::inject_pin_fault(uint32_t net_id, FaultKind kind) {
+    const PmodPinMeta* meta = find_pmod_pin_meta(net_id);
+    if (meta == nullptr) {
+        return;
+    }
+    if (opts_.demo_mode) {
+        const std::size_t idx = static_cast<std::size_t>(net_id - ipc::kPmodBaseNetId);
+        demo_pmod_faults_[idx] = pmod_pin_fault_from_kind(kind);
+        if (!analyzer_paused_) {
+            const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+            demo_time_ps_ += 500'000ULL;
+            const uint64_t t_ps = demo_time_ps_;
+            emit_demo_pmod_pin_events_at(t_ps, idx, idx + 1u);
+            if ((t_ps / 1'000'000ULL) != prev_step) {
+                emit_demo_spi_pmod_events();
+            }
+        }
+        show_toast(std::string("Injected ") + std::string(fault_kind_name(kind)) + " on " + meta->name);
+        external_dirty_ = true;
+    } else if (live()) {
+        if (!controls_.command(pack_fault_inject({net_id, kind, 1ULL}))) {
+            show_toast("Command queue full: fault request dropped", true);
+        } else {
+            show_toast(std::string("Fault inject queued: ") + std::string(fault_kind_name(kind)) + " on " + meta->name);
+        }
+        external_dirty_ = true;
+    } else {
+        show_toast("Connect to a live worker or use Demo mode to inject faults", true);
+    }
+}
+
+void Bench3dApp::clear_pin_fault(uint32_t net_id) {
+    const PmodPinMeta* meta = find_pmod_pin_meta(net_id);
+    if (meta == nullptr) {
+        return;
+    }
+    if (opts_.demo_mode) {
+        const std::size_t idx = static_cast<std::size_t>(net_id - ipc::kPmodBaseNetId);
+        demo_pmod_faults_[idx] = ipc::PmodPinFault::kNone;
+        if (!analyzer_paused_) {
+            const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+            demo_time_ps_ += 500'000ULL;
+            const uint64_t t_ps = demo_time_ps_;
+            emit_demo_pmod_pin_events_at(t_ps, idx, idx + 1u);
+            if ((t_ps / 1'000'000ULL) != prev_step) {
+                emit_demo_spi_pmod_events();
+            }
+        }
+        show_toast(std::string("Cleared fault on ") + meta->name);
+        external_dirty_ = true;
+    } else if (live()) {
+        if (!controls_.command(pack_fault_clear(net_id))) {
+            show_toast("Command queue full: fault request dropped", true);
+        } else {
+            show_toast(std::string("Fault clear queued on ") + meta->name);
+        }
+        external_dirty_ = true;
+    }
+}
+
+bool Bench3dApp::matches_board_highlight(uint32_t ch_net_id) const noexcept {
+    const auto& active_hit = scene_.hovered().has_value() ? scene_.hovered() : scene_.selected();
+    if (!active_hit.has_value()) {
+        return false;
+    }
+    if (active_hit->kind == PickHit::Kind::PmodPin) {
+        return ch_net_id == active_hit->id;
+    }
+    const PartSpec* part = find_part_by_id(active_hit->id);
+    if (part == nullptr) {
+        return false;
+    }
+    switch (part->kind) {
+    case PartKind::SlideSwitch:
+        return part->interactive && ch_net_id == 16u;
+    case PartKind::LedSmd:
+        return part->signal_net_id == 18 && ch_net_id == 18u;
+    case PartKind::TactButton:
+        return part->signal_net_id == 17 && ch_net_id == 17u;
+    case PartKind::Heatsink:
+        return ch_net_id == 0u;
+    case PartKind::PmodHeader2x6:
+        if (part->id == 28u) {
+            return ch_net_id >= 27u && ch_net_id <= 34u;
+        }
+        if (part->id == 29u) {
+            return (ch_net_id >= 21u && ch_net_id <= 25u) || (ch_net_id >= 35u && ch_net_id <= 42u);
+        }
+        if (part->id == 30u) {
+            return ch_net_id == 10u || ch_net_id == 11u || ch_net_id == 26u ||
+                   (ch_net_id >= 43u && ch_net_id <= 50u);
+        }
+        if (part->id == 31u) {
+            return ch_net_id >= 51u && ch_net_id <= 58u;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
+} // namespace vzlab::bench3d_app
