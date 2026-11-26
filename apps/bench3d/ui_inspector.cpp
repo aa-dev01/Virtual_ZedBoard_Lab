@@ -1255,24 +1255,9 @@ void Bench3dApp::draw_tab_faults_ws() {
         cfg.faults.clear();
         cfg.trigger = build_current_trigger_config();
         cfg.trigger.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
-        cfg.channel_mask = analyzer_channel_mask_;
+        cfg.channel_mask = analyzer_channel_mask_ | required_probed_channel_mask();
+        cfg.trigger.channel_mask = cfg.channel_mask;
         if (live()) {
-            if (analyzer_status_.status_seq > 0u) {
-                const TriggerConfig& active = analyzer_status_.active_config;
-                cfg.trigger.mask = active.mask;
-                cfg.trigger.expected = active.expected;
-                cfg.trigger.qual_enabled = active.qual_enabled;
-                cfg.trigger.qual_net_id = active.qual_net_id;
-                cfg.trigger.qual_mask = active.qual_mask;
-                cfg.trigger.qual_expected = active.qual_expected;
-                if (active.post_trigger_limit != 0u) {
-                    cfg.trigger.post_trigger_limit = active.post_trigger_limit;
-                }
-                if (active.channel_mask != 0ULL) {
-                    cfg.channel_mask = active.channel_mask | required_probed_channel_mask();
-                    cfg.trigger.channel_mask = cfg.channel_mask;
-                }
-            }
             for (uint32_t i = 0u; i < ipc::analyzer_max_nets; ++i) {
                 if ((analyzer_status_.active_fault_mask & (1ULL << i)) != 0ULL &&
                     analyzer_status_.net_fault_kind[i] != 0u) {

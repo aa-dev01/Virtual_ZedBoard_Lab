@@ -267,6 +267,10 @@ int main(int argc, char** argv) {
             if (app.tick(dt_s)) {
                 needs_redraw = true;
             }
+            if ((is_window_out || is_screenshot) && app.workspace_preload_failed()) {
+                std::fprintf(stderr, "vzlab-bench-3d: workspace preload failed: %s\n", app.workspace_status().c_str());
+                return 1;
+            }
 
             const bool vis_now = app.visibility_confirmed();
             const bool report_heartbeat_due = is_launch_report &&

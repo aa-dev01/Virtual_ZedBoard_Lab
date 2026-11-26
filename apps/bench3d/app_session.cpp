@@ -54,7 +54,9 @@ bool Bench3dApp::tick(float dt_s) {
         }
         if (!workspace_preloaded_ && !opts_.workspace_preload.empty()) {
             workspace_preloaded_ = true;
-            (void)apply_workspace_file(opts_.workspace_preload, true);
+            if (!apply_workspace_file(opts_.workspace_preload, true)) {
+                workspace_preload_failed_ = true;
+            }
             changed = true;
         }
         return changed;
@@ -103,7 +105,10 @@ bool Bench3dApp::tick(float dt_s) {
                 }
                 if (!opts_.workspace_preload.empty() && !workspace_preloaded_ && live()) {
                     workspace_preloaded_ = true;
-                    (void)apply_workspace_file(opts_.workspace_preload, true);
+                    if (!apply_workspace_file(opts_.workspace_preload, true)) {
+                        workspace_preload_failed_ = true;
+                    }
+                    changed = true;
                 }
             }
             for (const auto& reply : client_->receive()) {
@@ -120,6 +125,9 @@ bool Bench3dApp::tick(float dt_s) {
                         continue;
                     }
                     if (reply.status == again) {
+                        if (preload_req_ids_.erase(reply.request_id) > 0u) {
+                            front_retry_from_preload_ = true;
+                        }
                         if (action.message.op == ipc::kOpPmodAclSet) {
                             (void)pmod_card_tracker_.on_reply(false, true, pending_pmod_cards_sync_);
                         }
@@ -133,6 +141,7 @@ bool Bench3dApp::tick(float dt_s) {
                         status_message_ = "Worker queue full: pending command retained";
                         status_is_error_ = false;
                     } else if (reply.status) {
+                        const bool is_preload_action = preload_req_ids_.contains(reply.request_id);
                         if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
                             pending_arm_req_id_.reset();
                             pending_arm_retrying_ = false;
@@ -168,6 +177,10 @@ bool Bench3dApp::tick(float dt_s) {
                         ++controls_.rejected;
                         status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
                         status_is_error_ = true;
+                        if (is_preload_action) {
+                            workspace_preload_failed_ = true;
+                            workspace_status_ = "Preload error: " + status_message_;
+                        }
                         show_toast(
                             cancelled_deferred_shock
                                 ? (status_message_ + "; Deferred Shock Impulse cancelled \xE2\x80\x94 ACL port changed")
@@ -175,11 +188,13 @@ bool Bench3dApp::tick(float dt_s) {
                             true);
                         pop_front_control_action();
                     } else {
+                        const bool is_preload_action = preload_req_ids_.contains(reply.request_id);
                         if (action.message.op == ipc::kOpPmodAclSet) {
                             (void)pmod_card_tracker_.on_reply(true, false, pending_pmod_cards_sync_);
                         }
                         const bool trigger_arm =
                             pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_;
+                        const bool trigger_arm_from_preload = trigger_arm && is_preload_action;
                         if (trigger_arm) {
                             pending_arm_req_id_.reset();
                             pending_arm_retrying_ = false;
@@ -216,11 +231,16 @@ bool Bench3dApp::tick(float dt_s) {
                         if (trigger_arm) {
                             if (!controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
                                 pending_arm_deferred_ = true;
+                                pending_arm_deferred_from_preload_ = trigger_arm_from_preload;
                                 status_message_ = "Command queue full: Arm deferred for retry";
                                 status_is_error_ = true;
                                 show_toast(status_message_, true);
                             } else {
                                 pending_arm_deferred_ = false;
+                                pending_arm_deferred_from_preload_ = false;
+                                if (trigger_arm_from_preload && !controls_.queue.empty()) {
+                                    mark_action_from_preload(controls_.queue.back());
+                                }
                             }
                         }
                     }
@@ -237,6 +257,10 @@ bool Bench3dApp::tick(float dt_s) {
                     if (!action.message.request_id) {
                         action.message.request_id = next_req_id_++;
                     }
+                    if (front_retry_from_preload_) {
+                        preload_req_ids_.insert(action.message.request_id);
+                        front_retry_from_preload_ = false;
+                    }
                     if (pending_arm_retrying_ && action.message.op == Op::analyzer_configure) {
                         pending_arm_req_id_ = action.message.request_id;
                         pending_arm_retrying_ = false;
@@ -251,7 +275,11 @@ bool Bench3dApp::tick(float dt_s) {
             if (pending_arm_deferred_ &&
                 controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
                 if (controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
+                    if (pending_arm_deferred_from_preload_ && !controls_.queue.empty()) {
+                        mark_action_from_preload(controls_.queue.back());
+                    }
                     pending_arm_deferred_ = false;
+                    pending_arm_deferred_from_preload_ = false;
                     status_message_ = "Deferred Arm enqueued";
                     status_is_error_ = false;
                     changed = true;
@@ -270,6 +298,10 @@ bool Bench3dApp::tick(float dt_s) {
             if (!opts_.demo_mode && live() && pending_pmod_cards_sync_ &&
                 controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
                 if (send_pmod_cards_command()) {
+                    if (pending_pmod_cards_from_preload_ && !controls_.queue.empty()) {
+                        mark_action_from_preload(controls_.queue.back());
+                    }
+                    pending_pmod_cards_from_preload_ = false;
                     changed = true;
                 }
             }
@@ -567,7 +599,18 @@ void Bench3dApp::pop_front_control_action() noexcept {
     if (controls_.queue.empty()) {
         return;
     }
+    const uint64_t req_id = controls_.queue.front().message.request_id;
+    if (req_id != 0u) {
+        preload_req_ids_.erase(req_id);
+    }
     controls_.queue.pop_front();
+}
+
+void Bench3dApp::mark_action_from_preload(bench::Action& act) {
+    if (!act.message.request_id) {
+        act.message.request_id = next_req_id_++;
+    }
+    preload_req_ids_.insert(act.message.request_id);
 }
 
 void Bench3dApp::mark_pmod_cards_edited() noexcept {
@@ -782,6 +825,16 @@ void Bench3dApp::request_pmod_acl_shock(uint16_t amp_mg, uint16_t dur_ms) {
 }
 
 void Bench3dApp::reset_session_state() noexcept {
+    if (!opts_.workspace_preload.empty() &&
+        workspace_preloaded_ &&
+        !workspace_preload_failed_ &&
+        (!preload_req_ids_.empty() ||
+         front_retry_from_preload_ ||
+         pending_arm_deferred_from_preload_ ||
+         pending_pmod_cards_from_preload_)) {
+        workspace_preload_failed_ = true;
+        workspace_status_ = "Preload error: worker session interrupted during workspace restore";
+    }
     controls_.reset();
     pmod_card_tracker_.reset();
     pending_pmod_acl_shock_ = false;
@@ -802,6 +855,7 @@ void Bench3dApp::reset_session_state() noexcept {
     clear_live_pmod_cards();
     dragging_acl_card_ = false;
     pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
+    pending_pmod_cards_from_preload_ = false;
     analyzer_status_ = AnalyzerStatus{};
     analyzer_status_fence_.reset();
     analyzer_events_.clear();
@@ -811,6 +865,9 @@ void Bench3dApp::reset_session_state() noexcept {
     pending_arm_req_id_.reset();
     pending_arm_retrying_ = false;
     pending_arm_deferred_ = false;
+    pending_arm_deferred_from_preload_ = false;
+    front_retry_from_preload_ = false;
+    preload_req_ids_.clear();
     for (const uint32_t nid : probed_pmod_nets_) {
         if (nid >= ipc::kPmodBaseNetId && nid < ipc::kPmodBaseNetId + ipc::kPmodPinCount) {
             analyzer_channel_mask_ |= (1ULL << nid);
@@ -1124,6 +1181,7 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
     cfg.channel_mask = loaded_ch_mask;
     cfg.trigger.channel_mask = loaded_ch_mask;
 
+    const std::size_t pre_queue_size = controls_.queue.size();
     std::size_t refused_base_cmds = 0u;
     if (opts_.demo_mode) {
         demo_switches_ = cfg.switches;
@@ -1146,6 +1204,7 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         pending_arm_req_id_.reset();
         pending_arm_retrying_ = false;
         pending_arm_deferred_ = false;
+        pending_arm_deferred_from_preload_ = false;
         if (!controls_.inputs(cfg.switches, cfg.buttons)) {
             ++refused_base_cmds;
         }
@@ -1200,8 +1259,17 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
     }
 
     bool cards_queued_ok = true;
+    pending_pmod_cards_from_preload_ = false;
     if (ws3d.has_3d_state) {
         cards_queued_ok = send_pmod_cards_command();
+        if (from_preload && !opts_.demo_mode && live() && !cards_queued_ok) {
+            pending_pmod_cards_from_preload_ = true;
+        }
+    }
+    if (from_preload) {
+        for (std::size_t i = pre_queue_size; i < controls_.queue.size(); ++i) {
+            mark_action_from_preload(controls_.queue[i]);
+        }
     }
 
     constexpr uint64_t kMaxSpan = 100'000'000'000'000ULL;
@@ -1217,6 +1285,7 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
             "Restore incomplete: " + std::to_string(refused_base_cmds) +
             " command(s) refused (queue full)";
         show_toast(workspace_status_, true);
+        return false;
     } else if (!opts_.demo_mode && live() && ws3d.has_3d_state && !cards_queued_ok) {
         workspace_status_ = std::string("Loaded ") + path_str + " (3D Pmod cards queued)";
         show_toast(workspace_status_, false);

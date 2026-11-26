@@ -171,12 +171,36 @@ bool Bench3dApp::live_cli_cards_satisfied(std::string* missing_reason) const {
     return true;
 }
 
+bool Bench3dApp::has_pending_workspace_restore() const noexcept {
+    if (opts_.workspace_preload.empty()) {
+        return false;
+    }
+    return !controls_.queue.empty() ||
+           pending_arm_deferred_ ||
+           pending_arm_req_id_.has_value() ||
+           pending_arm_retrying_ ||
+           pending_pmod_cards_sync_ ||
+           has_pending_pmod_cards_command();
+}
+
 std::string Bench3dApp::describe_live_not_ready_reason() const {
     if (!client_) {
         return "not connected to worker (" + status_message_ + ")";
     }
     if (!live()) {
         return "worker session not live (" + status_message_ + ")";
+    }
+    if (!opts_.workspace_preload.empty()) {
+        if (workspace_preload_failed_) {
+            return "workspace preload failed (" + workspace_status_ + ")";
+        }
+        if (!workspace_preloaded_) {
+            return "workspace preload pending";
+        }
+        if (has_pending_workspace_restore()) {
+            return "workspace preload restore commands pending (queued=" +
+                std::to_string(controls_.queue.size()) + ")";
+        }
     }
     if (cli_requested_pmod_cards_) {
         std::string missing;
@@ -192,6 +216,10 @@ std::string Bench3dApp::describe_live_not_ready_reason() const {
 
 bool Bench3dApp::is_live_ready() const {
     if (!live()) {
+        return false;
+    }
+    if (!opts_.workspace_preload.empty() &&
+        (!workspace_preloaded_ || workspace_preload_failed_ || has_pending_workspace_restore())) {
         return false;
     }
     if (cli_requested_pmod_cards_) {

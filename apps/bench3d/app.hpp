@@ -29,6 +29,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -51,6 +52,8 @@ public:
     bool live_cli_cards_satisfied(std::string* missing_reason = nullptr) const;
     std::string describe_live_not_ready_reason() const;
     bool is_live_ready() const;
+    bool workspace_preload_failed() const noexcept { return workspace_preload_failed_; }
+    const std::string& workspace_status() const noexcept { return workspace_status_; }
 
     void set_fonts(const StudioFonts& f) noexcept;
     bool visibility_confirmed() const noexcept { return visibility_confirmed_; }
@@ -92,7 +95,9 @@ private:
     void clear_live_oled() noexcept;
     void clear_live_pmod_cards() noexcept;
     bool has_pending_pmod_cards_command() const noexcept;
+    bool has_pending_workspace_restore() const noexcept;
     void pop_front_control_action() noexcept;
+    void mark_action_from_preload(bench::Action& act);
     void mark_pmod_cards_edited() noexcept;
     bool is_card_hit_valid(const bench::d3d::PickHit& hit) const noexcept;
     bool has_matching_live_pmod_acl(int expected_port) const noexcept;
@@ -186,6 +191,7 @@ private:
     ipc::Snapshot snapshot_{};
     bool has_snapshot_{false};
     bool workspace_preloaded_{false};
+    bool workspace_preload_failed_{false};
     bool visibility_confirmed_{false};
     using SteadyClock = std::chrono::steady_clock;
     static constexpr auto kVisualStaleTimeout = std::chrono::milliseconds(1500);
@@ -218,6 +224,9 @@ private:
     uint64_t pending_arm_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
     bool pending_arm_retrying_{false};
     bool pending_arm_deferred_{false};
+    bool pending_arm_deferred_from_preload_{false};
+    bool front_retry_from_preload_{false};
+    std::unordered_set<uint64_t> preload_req_ids_{};
     bool pending_probe_mask_sync_{false};
     bench::d3d::AnalyzerStatusFence analyzer_status_fence_{};
 
@@ -276,6 +285,7 @@ private:
     bool pmod_oled_tex_dirty_{true};
     bool cli_requested_pmod_cards_{false};
     bool pending_pmod_cards_sync_{false};
+    bool pending_pmod_cards_from_preload_{false};
     bench::d3d::PmodCardCommandTracker pmod_card_tracker_{};
     bool pending_pmod_acl_shock_{false};
     int pending_pmod_acl_shock_port_{-1};
