@@ -133,12 +133,11 @@ def _find_tool(names: tuple[str, ...], stage: str, label: str, explicit: Path | 
         abs_explicit = Path(os.path.abspath(str(explicit)))
         if abs_explicit.is_file() and os.access(abs_explicit, os.X_OK) and not _is_ccache_wrapper(abs_explicit):
             return abs_explicit
-    path_str = _clean_env()["PATH"]
-    for name in names:
-        found = shutil.which(name, path=path_str)
-        if found:
-            cand = Path(os.path.abspath(found))
-            if not _is_ccache_wrapper(cand):
+    path_dirs = [Path(p) for p in _clean_env()["PATH"].split(os.pathsep) if p]
+    for directory in path_dirs:
+        for name in names:
+            cand = Path(os.path.abspath(str(directory / name)))
+            if cand.is_file() and os.access(cand, os.X_OK) and not _is_ccache_wrapper(cand):
                 return cand
     for prefix in (Path("/usr/bin"), Path("/bin"), Path("/usr/local/bin")):
         for name in names:
@@ -161,9 +160,10 @@ def _find_musl_gcc(stage: str = "tool") -> Path:
     if PHASE2B_RECEIPT.is_file():
         try:
             receipt = json.loads(PHASE2B_RECEIPT.read_text(encoding="utf-8"))
-            raw = receipt.get("compiler")
-            if isinstance(raw, str) and raw:
-                explicit = Path(raw)
+            if isinstance(receipt, dict):
+                raw = receipt.get("compiler")
+                if isinstance(raw, str) and raw:
+                    explicit = Path(raw)
         except (OSError, ValueError):
             explicit = None
     return _find_tool(
@@ -246,26 +246,22 @@ def _run(
     except OSError as exc:
         raise UserFirmwareError(stage, f"failed to launch {cmd[0]}: {exc}") from exc
 
-    assert proc.stdout is not None and proc.stderr is not None
-    sel = selectors.DefaultSelector()
-    stdout_tail = bytearray()
-    stderr_tail = bytearray()
-    max_keep = 16384
-    os.set_blocking(proc.stdout.fileno(), False)
-    os.set_blocking(proc.stderr.fileno(), False)
-    sel.register(proc.stdout, selectors.EVENT_READ, stdout_tail)
-    sel.register(proc.stderr, selectors.EVENT_READ, stderr_tail)
-
-    deadline = time.monotonic() + timeout
+    sel: selectors.DefaultSelector | None = None
     try:
+        assert proc.stdout is not None and proc.stderr is not None
+        sel = selectors.DefaultSelector()
+        stdout_tail = bytearray()
+        stderr_tail = bytearray()
+        max_keep = 16384
+        os.set_blocking(proc.stdout.fileno(), False)
+        os.set_blocking(proc.stderr.fileno(), False)
+        sel.register(proc.stdout, selectors.EVENT_READ, stdout_tail)
+        sel.register(proc.stderr, selectors.EVENT_READ, stderr_tail)
+
+        deadline = time.monotonic() + timeout
         while sel.get_map() or proc.poll() is None:
-            try:
-                _check_stop(stop_event)
-            except BaseException:
-                _terminate_and_reap_group(proc)
-                raise
+            _check_stop(stop_event)
             if time.monotonic() > deadline:
-                _terminate_and_reap_group(proc)
                 raise UserFirmwareError(stage, f"command timed out after {timeout}s: {cmd[0]}")
 
             events = sel.select(timeout=0.05)
@@ -286,25 +282,27 @@ def _run(
         rc = proc.wait(timeout=2)
         reap_end = time.monotonic() + 2.0
         while time.monotonic() < reap_end:
-            try:
-                _check_stop(stop_event)
-            except BaseException:
-                _terminate_and_reap_group(proc)
-                raise
+            _check_stop(stop_event)
             try:
                 pid, _ = os.waitpid(-proc.pid, os.WNOHANG)
             except ChildProcessError:
                 break
             if pid == 0:
                 if time.monotonic() > deadline:
-                    _terminate_and_reap_group(proc)
                     raise UserFirmwareError(stage, f"descendant cleanup timed out after {timeout}s: {cmd[0]}")
                 time.sleep(0.01)
+    except BaseException:
+        _terminate_and_reap_group(proc)
+        raise
     finally:
-        for key in list(sel.get_map().values()):
-            sel.unregister(key.fileobj)
-            key.fileobj.close()
-        sel.close()
+        if sel is not None:
+            for key in list(sel.get_map().values()):
+                sel.unregister(key.fileobj)
+                key.fileobj.close()
+            sel.close()
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None and not pipe.closed:
+                pipe.close()
 
     stdout_str = bytes(stdout_tail).decode("utf-8", errors="replace")
     stderr_str = bytes(stderr_tail).decode("utf-8", errors="replace")
@@ -377,10 +375,16 @@ def _atomic_commit_artifacts(
     manifest_payload: str,
 ) -> None:
     if not cache_dir.exists():
-        for final_name, src_path in staged_files.items():
-            os.replace(src_path, tmp_dir / final_name)
-        (tmp_dir / "manifest.json").write_text(manifest_payload, encoding="utf-8")
-        os.replace(tmp_dir, cache_dir)
+        publish_dir = cache_dir.parent / f".publish-{cache_dir.name[:12]}-{os.getpid()}-{secrets.token_hex(4)}"
+        publish_dir.mkdir(parents=True, exist_ok=False)
+        try:
+            for final_name, src_path in staged_files.items():
+                os.replace(src_path, publish_dir / final_name)
+            (publish_dir / "manifest.json").write_text(manifest_payload, encoding="utf-8")
+            os.replace(publish_dir, cache_dir)
+        finally:
+            if publish_dir.exists():
+                shutil.rmtree(publish_dir, ignore_errors=True)
         return
 
     staged_temps: list[Path] = []
@@ -412,7 +416,7 @@ def validate_arm_elf_bytes(data: bytes, source_label: str, *, require_static: bo
         e_type,
         e_machine,
         _e_version,
-        _e_entry,
+        e_entry,
         e_phoff,
         _e_shoff,
         _e_flags,
@@ -449,10 +453,10 @@ def validate_arm_elf_bytes(data: bytes, source_label: str, *, require_static: bo
         )
 
     phdr_fmt = "<IIIIIIII"
-    pt_load_count = 0
+    pt_loads: list[tuple[int, int, int]] = []
     for idx in range(e_phnum):
         off = e_phoff + idx * e_phentsize
-        p_type, p_offset, _p_vaddr, _p_paddr, p_filesz, p_memsz, _p_flags, _p_align = struct.unpack_from(
+        p_type, p_offset, p_vaddr, _p_paddr, p_filesz, p_memsz, p_flags, _p_align = struct.unpack_from(
             phdr_fmt, data, off
         )
         if p_filesz > 0 and p_offset + p_filesz > file_size:
@@ -466,7 +470,7 @@ def validate_arm_elf_bytes(data: bytes, source_label: str, *, require_static: bo
                     stage,
                     f"program header {idx} has PT_LOAD p_filesz ({p_filesz}) > p_memsz ({p_memsz}): {source_label}",
                 )
-            pt_load_count += 1
+            pt_loads.append((p_vaddr, p_filesz, p_flags))
         elif require_static and p_type == _PT_INTERP:
             raise UserFirmwareError(
                 "linux-app",
@@ -478,8 +482,25 @@ def validate_arm_elf_bytes(data: bytes, source_label: str, *, require_static: bo
                 f"dynamically linked ELF (PT_DYNAMIC) is unsupported in initramfs; compile with -static: {source_label}",
             )
 
-    if pt_load_count < 1:
+    if not pt_loads:
         raise UserFirmwareError(stage, f"ELF contains no PT_LOAD segments: {source_label}")
+
+    entry_stage = "linux-app" if require_static else "firmware-elf"
+    if (e_entry & 0x3) == 0x2:
+        raise UserFirmwareError(
+            entry_stage,
+            f"ELF entry point e_entry=0x{e_entry:08x} has invalid ARM alignment (low 2 bits == 0b10): {source_label}",
+        )
+    entry_addr = e_entry & ~1
+    inst_bytes = 2 if (e_entry & 1) else 4
+    if not any(
+        (p_flags & 0x1) != 0 and p_vaddr <= entry_addr and entry_addr + inst_bytes <= p_vaddr + p_filesz
+        for p_vaddr, p_filesz, p_flags in pt_loads
+    ):
+        raise UserFirmwareError(
+            entry_stage,
+            f"ELF entry point e_entry=0x{e_entry:08x} is not within an executable (PF_X) file-backed PT_LOAD segment: {source_label}",
+        )
 
 
 def validate_arm_elf(path: Path | str, *, require_static: bool = False) -> None:
@@ -499,10 +520,13 @@ def validate_arm_elf(path: Path | str, *, require_static: bool = False) -> None:
 
 def _asm_defines_start(raw: bytes) -> bool:
     text = raw.decode("utf-8", errors="ignore")
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    text = re.sub(r"//[^\n]*", "", text)
-    text = re.sub(r"(?m)(?:@|;)[^\n]*", "", text)
-    return bool(re.search(r"(?m)^\s*_start\s*:", text))
+    text = re.sub(
+        r'/\*.*?\*/|//[^\n]*|@[^\n]*|"(?:\\.|[^"\\\n])*"',
+        " ",
+        text,
+        flags=re.S,
+    )
+    return bool(re.search(r"(?m)(?:^|[;:])\s*_start\s*:", text))
 
 
 def _try_load_bare_cached(cache_key: str, cache_dir: Path, source_kind: str) -> BareFirmwareResult | None:

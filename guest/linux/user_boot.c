@@ -22,7 +22,7 @@ static void puts_uart(const char *s) {
 
 static void check(int ok) {
     if (!ok) {
-        puts_uart("VZLAB LINUX FAIL bootshim SLCR reset\n");
+        puts_uart("VZLAB FAIL LINUX-UIO bootshim SLCR reset\n");
         for (;;) {
             __asm__ volatile("wfi");
         }

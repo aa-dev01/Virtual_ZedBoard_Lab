@@ -9,8 +9,9 @@ int main(void) {
     uint8_t last = 0u;
     int first = 1;
     for (;;) {
-        uint8_t sw = vzlab_get_switches();
-        uint8_t btn = vzlab_get_buttons();
+        uint32_t inputs = vzlab_pl_read(VZLAB_PL_INPUTS);
+        uint8_t sw = (uint8_t)(inputs & 0xFFu);
+        uint8_t btn = (uint8_t)((inputs >> 8u) & 0x1Fu);
         uint8_t out = (uint8_t)(sw ^ btn);
         if (first || out != last) {
             vzlab_set_leds(out);

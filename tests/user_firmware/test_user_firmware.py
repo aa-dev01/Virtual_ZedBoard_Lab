@@ -20,9 +20,13 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import tools.user_firmware as user_firmware_mod
 from tools.user_firmware import (
     UserFirmwareError,
+    _asm_defines_start,
     _find_arm_gcc,
+    _find_musl_gcc,
+    _find_tool,
     prepare_bare_firmware,
     prepare_linux_app,
     prepare_linux_custom_pl_boot,
@@ -162,6 +166,7 @@ def _make_synthetic_elf32(
     ei_data: int = 1,
     e_type: int = 2,
     e_machine: int = 40,
+    e_entry: int = 0x00100000,
     e_phoff: int = 52,
     e_phentsize: int = 32,
     phdrs: list[tuple[int, int, int, int, int, int, int, int]] | None = None,
@@ -180,7 +185,7 @@ def _make_synthetic_elf32(
         e_type,
         e_machine,
         1,
-        0x00100000,
+        e_entry,
         e_phoff,
         0,
         0,
@@ -404,10 +409,11 @@ def case_validate_errors() -> None:
         dyn_interp = d / "dyn_interp.elf"
         dyn_interp.write_bytes(
             _make_synthetic_elf32(
+                e_entry=0x10000,
                 phdrs=[
                     (1, 256, 0x10000, 0x10000, 16, 16, 5, 4),
                     (3, 256, 0x10000, 0x10000, 8, 8, 4, 1),
-                ]
+                ],
             )
         )
         validate_arm_elf(dyn_interp, require_static=False)
@@ -416,13 +422,51 @@ def case_validate_errors() -> None:
         dyn_sec = d / "dyn_sec.elf"
         dyn_sec.write_bytes(
             _make_synthetic_elf32(
+                e_entry=0x10000,
                 phdrs=[
                     (1, 256, 0x10000, 0x10000, 16, 16, 5, 4),
                     (2, 256, 0x10000, 0x10000, 8, 8, 6, 4),
-                ]
+                ],
             )
         )
         _expect_fw_error(lambda: validate_arm_elf(dyn_sec, require_static=True), "linux-app", "pt_dynamic")
+
+        bad_entry_oob = d / "bad_entry_oob.elf"
+        bad_entry_oob.write_bytes(_make_synthetic_elf32(e_entry=0x00200000))
+        _expect_fw_error(lambda: validate_arm_elf(bad_entry_oob, require_static=False), "firmware-elf", "e_entry")
+        _expect_fw_error(lambda: validate_arm_elf(bad_entry_oob, require_static=True), "linux-app", "e_entry")
+
+        nonexec_entry = d / "nonexec_entry.elf"
+        nonexec_entry.write_bytes(
+            _make_synthetic_elf32(
+                e_entry=0x00100000,
+                phdrs=[(1, 128, 0x00100000, 0x00100000, 64, 64, 4, 4)],
+            )
+        )
+        _expect_fw_error(lambda: validate_arm_elf(nonexec_entry, require_static=False), "firmware-elf", "pf_x")
+        _expect_fw_error(lambda: validate_arm_elf(nonexec_entry, require_static=True), "linux-app", "pf_x")
+
+        misaligned_entry = d / "misaligned_entry.elf"
+        misaligned_entry.write_bytes(_make_synthetic_elf32(e_entry=0x00100002))
+        _expect_fw_error(lambda: validate_arm_elf(misaligned_entry, require_static=False), "firmware-elf", "e_entry")
+        _expect_fw_error(lambda: validate_arm_elf(misaligned_entry, require_static=True), "linux-app", "e_entry")
+
+        thumb_edge = d / "thumb_edge.elf"
+        thumb_edge.write_bytes(
+            _make_synthetic_elf32(
+                e_entry=0x0010003D,
+                phdrs=[(1, 128, 0x00100000, 0x00100000, 62, 62, 5, 4)],
+            )
+        )
+        validate_arm_elf(thumb_edge, require_static=False)
+        arm_edge = d / "arm_edge.elf"
+        arm_edge.write_bytes(
+            _make_synthetic_elf32(
+                e_entry=0x0010003C,
+                phdrs=[(1, 128, 0x00100000, 0x00100000, 62, 62, 5, 4)],
+            )
+        )
+        _expect_fw_error(lambda: validate_arm_elf(arm_edge, require_static=False), "firmware-elf", "e_entry")
 
         # 2. Bare-metal prepare_bare_firmware validation, caching, and cancellation
         _expect_fw_error(lambda: prepare_bare_firmware(d / "nope.c", fake_build), "firmware")
@@ -454,6 +498,9 @@ def case_validate_errors() -> None:
             res1 = prepare_bare_firmware(ROOT / "firmware/template/example_blink.c", fake_build)
             assert not res1.cache_hit and res1.source_kind == "c"
             assert res1.elf_path.is_file() and res1.manifest_path.is_file()
+            assert sorted(p.name for p in res1.manifest_path.parent.iterdir()) == sorted(
+                [res1.elf_path.name, "manifest.json"]
+            )
             validate_arm_elf(res1.elf_path, require_static=False)
 
             res2 = prepare_bare_firmware(ROOT / "firmware/template/example_blink.c", fake_build)
@@ -627,6 +674,43 @@ endmodule
             )
             assert proc.returncode == 2, f"expected argparse exit code 2 for {argv}, got {proc.returncode}: {proc.stderr}"
             assert expected_msg in proc.stderr, f"expected {expected_msg!r} in stderr for {argv}, got: {proc.stderr}"
+
+        assert _asm_defines_start(b".global _start; _start:\n    b .\n")
+        assert _asm_defines_start(b"reset: _start:\n    b .\n")
+        assert not _asm_defines_start(b'@ _start:\n/* _start: */\n.asciz "_start:"\n')
+
+        # Non-dict JSON receipt must fall back cleanly without AttributeError
+        list_receipt = d / "list_receipt.json"
+        list_receipt.write_text("[]", encoding="utf-8")
+        orig_receipt = user_firmware_mod.PHASE2B_RECEIPT
+        user_firmware_mod.PHASE2B_RECEIPT = list_receipt
+        try:
+            try:
+                _find_musl_gcc("linux-app")
+            except UserFirmwareError:
+                pass
+        finally:
+            user_firmware_mod.PHASE2B_RECEIPT = orig_receipt
+
+        # PATH lookup must skip ccache wrapper and find real tool in later PATH entry
+        bin_wrap = d / "bin_wrap"
+        bin_real = d / "bin_real"
+        bin_wrap.mkdir()
+        bin_real.mkdir()
+        fake_ccache = bin_wrap / "ccache"
+        fake_ccache.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        fake_ccache.chmod(0o755)
+        (bin_wrap / "dummy-tool").symlink_to(fake_ccache)
+        real_tool = bin_real / "dummy-tool"
+        real_tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        real_tool.chmod(0o755)
+        orig_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = f"{bin_wrap}{os.pathsep}{bin_real}{os.pathsep}{orig_path}"
+        try:
+            found_tool = _find_tool(("dummy-tool",), "tool", "dummy-tool")
+            assert found_tool == real_tool.resolve(), f"expected {real_tool}, got {found_tool}"
+        finally:
+            os.environ["PATH"] = orig_path
 
         print("PASS validate-errors")
 
