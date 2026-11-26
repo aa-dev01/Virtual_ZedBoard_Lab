@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <system_error>
 
 namespace vzlab::bench3d_app {
@@ -64,8 +65,10 @@ StudioFonts load_studio_fonts(float dpi_scale, bool builtin_font) {
         auto load_first = [&](const auto& paths, float sz) -> ImFont* {
             for (const char* path : paths) {
                 std::error_code ec;
-                if (std::filesystem::exists(path, ec)) {
+                if (std::filesystem::exists(path, ec) &&
+                    std::ifstream(path, std::ios::binary).good()) {
                     ImFontConfig cfg = make_font_cfg();
+                    cfg.Flags |= ImFontFlags_NoLoadError;
                     if (ImFont* f = io.Fonts->AddFontFromFileTTF(path, sz, &cfg)) {
                         return f;
                     }

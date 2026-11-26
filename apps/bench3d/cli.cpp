@@ -198,6 +198,7 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             }
             opts.initial_acl_pitch_deg = pitch;
             opts.initial_acl_roll_deg = roll;
+            opts.initial_acl_tilt_explicit = true;
         } else if (arg == "--screenshot") {
             constexpr const char* kShotUsage =
                 "Invalid --screenshot (expected non-empty output PNG path; prefix '-' filenames with ./)";
@@ -247,14 +248,19 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             const std::string_view pv = argv[++i];
             if (pv == "hero") {
                 opts.initial_preset = CameraPreset::IsometricDesk;
+                opts.initial_ortho = false;
             } else if (pv == "top") {
                 opts.initial_preset = CameraPreset::TopDown;
+                opts.initial_ortho = false;
             } else if (pv == "io") {
                 opts.initial_preset = CameraPreset::OledIoCloseUp;
+                opts.initial_ortho = false;
             } else if (pv == "pmod") {
                 opts.initial_preset = CameraPreset::PmodEdge;
+                opts.initial_ortho = false;
             } else if (pv == "ports") {
                 opts.initial_preset = CameraPreset::EthernetPorts;
+                opts.initial_ortho = false;
             } else if (pv == "ortho") {
                 opts.initial_preset = CameraPreset::TopDown;
                 opts.initial_ortho = true;
@@ -266,6 +272,7 @@ Bench3dOptions parse_cli(int argc, char** argv) {
                     throw CliUsageError(kPresetUsage);
                 }
                 opts.initial_preset = static_cast<CameraPreset>(p);
+                opts.initial_ortho = false;
             }
         } else if (arg == "--probe-net") {
             if (i + 1 >= argc) {

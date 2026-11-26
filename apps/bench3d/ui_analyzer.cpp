@@ -211,9 +211,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 mn = std::min(mn, ev.time_ps);
                 mx = std::max(mx, ev.time_ps);
             }
-            const uint64_t min_end = (mn <= kMaxU64 - 100'000ULL) ? (mn + 100'000ULL) : kMaxU64;
-            view_start_ps_ = mn;
-            view_end_ps_ = std::max<uint64_t>(mx, min_end);
+            const uint64_t raw_span = (mx > mn) ? (mx - mn) : 100'000ULL;
+            const uint64_t fitted_span = std::clamp<uint64_t>(raw_span, 100'000ULL, kMaxViewSpanPs);
+            apply_view_range(mn, fitted_span);
             base_span_ps_ = std::max<uint64_t>(1000ULL, view_end_ps_ - view_start_ps_);
         }
     };
@@ -275,13 +275,17 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 }
                 external_dirty_ = true;
             } else if (is_live) {
-                pending_arm_req_id_.reset();
-                pending_arm_retrying_ = false;
-                pending_arm_deferred_ = false;
-                if (mclk == 1) {
-                    controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_));
+                const bool ok = (mclk == 1)
+                    ? controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_))
+                    : controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+                if (ok) {
+                    pending_arm_req_id_.reset();
+                    pending_arm_retrying_ = false;
+                    pending_arm_deferred_ = false;
                 } else {
-                    controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+                    status_message_ = "Command queue full: analyzer mode change dropped; retry";
+                    status_is_error_ = true;
+                    show_toast(status_message_, true);
                 }
             }
         }
@@ -336,7 +340,8 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     uint64_t span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 100'000ULL;
     const uint64_t mid = view_start_ps_ + span / 2ULL;
     const double base_span = static_cast<double>(std::max<uint64_t>(base_span_ps_, 1000ULL));
-    const int zoom_pct = std::clamp(static_cast<int>(std::llround((base_span / static_cast<double>(span)) * 100.0)), 1, 99999);
+    const double raw_zoom = (base_span / static_cast<double>(span)) * 100.0;
+    const int zoom_pct = static_cast<int>(std::clamp(std::llround(std::clamp(raw_zoom, 1.0, 99999.0)), 1LL, 99999LL));
     char zoom_buf[16];
     std::snprintf(zoom_buf, sizeof(zoom_buf), "%d%%", zoom_pct);
 
@@ -464,18 +469,24 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 0.0f,
                 false,
                 true)) {
-            frozen_trigger_ps_.reset();
             if (opts_.demo_mode) {
+                frozen_trigger_ps_.reset();
                 demo_events_.clear();
                 demo_spi_last_levels_.reset();
                 demo_spi_last_raw_.reset();
                 demo_armed_ = false;
                 external_dirty_ = true;
             } else if (is_live) {
-                pending_arm_req_id_.reset();
-                pending_arm_retrying_ = false;
-                pending_arm_deferred_ = false;
-                controls_.command(pack_analyzer_control(AnalyzerSubop::clear));
+                if (controls_.command(pack_analyzer_control(AnalyzerSubop::clear))) {
+                    frozen_trigger_ps_.reset();
+                    pending_arm_req_id_.reset();
+                    pending_arm_retrying_ = false;
+                    pending_arm_deferred_ = false;
+                } else {
+                    status_message_ = "Command queue full: analyzer clear dropped; retry";
+                    status_is_error_ = true;
+                    show_toast(status_message_, true);
+                }
             }
         }
     }

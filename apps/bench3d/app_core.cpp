@@ -142,8 +142,14 @@ bool Bench3dApp::live_cli_cards_satisfied(std::string* missing_reason) const {
             }
             return false;
         }
-        const float clamped_pitch = std::clamp(opts_.initial_acl_pitch_deg, -85.0f, 85.0f);
-        const float clamped_roll = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
+        const float expected_pitch = opts_.initial_acl_tilt_explicit
+            ? opts_.initial_acl_pitch_deg
+            : pmod_cards_.acl_pitch_deg;
+        const float expected_roll = opts_.initial_acl_tilt_explicit
+            ? opts_.initial_acl_roll_deg
+            : pmod_cards_.acl_roll_deg;
+        const float clamped_pitch = std::clamp(expected_pitch, -85.0f, 85.0f);
+        const float clamped_roll = std::clamp(expected_roll, -85.0f, 85.0f);
         const int want_pitch_cdeg = static_cast<int>(std::clamp(
             std::llround(static_cast<double>(clamped_pitch) * 100.0),
             -9000LL, 9000LL));
@@ -220,7 +226,7 @@ bool Bench3dApp::wants_redraw() const noexcept {
            ui_ctx_.any_animating ||
            external_dirty_ ||
            scroll_to_probed_net_.has_value() ||
-           toast_remaining_s_ > 0.0f ||
+           (!palette_open_ && toast_remaining_s_ > 0.0f) ||
            !renderer_.stats().pcb_bake_done ||
            (fbo_w_ != pending_fbo_w_ || fbo_h_ != pending_fbo_h_) ||
            (opts_.demo_mode && demo_running_ && !opts_.deterministic);
@@ -288,7 +294,6 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
 
     if (down && key == SDLK_F2 && !opts_.launch_report.empty() && !opts_.display_probe) {
         set_visibility_confirmed(true);
-        return;
     }
 
     if (down && ctrl && key == SDLK_K) {

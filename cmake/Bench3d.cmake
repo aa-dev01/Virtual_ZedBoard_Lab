@@ -1,6 +1,9 @@
 if(BUILD_TESTING)
-  add_executable(vzlab-bench3d-tests "${CMAKE_CURRENT_LIST_DIR}/../tests/bench3d/test_bench3d_headless.cpp")
+  add_executable(vzlab-bench3d-tests
+    "${CMAKE_CURRENT_LIST_DIR}/../tests/bench3d/test_bench3d_headless.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/cli.cpp")
   vzlab_library(vzlab-bench3d-tests)
+  target_include_directories(vzlab-bench3d-tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d")
   target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_sim vzlab_plugin_api vzlab_common ${CMAKE_DL_LIBS})
   add_dependencies(vzlab-bench3d-tests vzlabctl vzlab-plsim)
   if(TARGET vzlab_pmod_oled AND TARGET vzlab_pmod_acl)
@@ -21,7 +24,8 @@ if(BUILD_TESTING)
   foreach(case
       png-writer
       workspace3d
-      pmod-cards-geometry)
+      pmod-cards-geometry
+      cli)
     add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
     set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 10)
   endforeach()

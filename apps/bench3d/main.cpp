@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -132,6 +133,7 @@ int main(int argc, char** argv) {
         if (opts.display_probe) {
             bool probe_running = true;
             uint64_t rendered = 0u;
+            const uint64_t probe_deadline_ns = SDL_GetTicksNS() + 5'000'000'000ULL;
             while (probe_running) {
                 const uint64_t frame_start_ns = SDL_GetTicksNS();
                 SDL_Event ev{};
@@ -158,7 +160,9 @@ int main(int argc, char** argv) {
 
                 int win_w = 0;
                 int win_h = 0;
-                SDL_GetWindowSizeInPixels(window, &win_w, &win_h);
+                if (!SDL_GetWindowSizeInPixels(window, &win_w, &win_h)) {
+                    throw std::runtime_error(SDL_GetError());
+                }
                 const uint32_t uw = static_cast<uint32_t>(std::max(1, win_w));
                 const uint32_t uh = static_cast<uint32_t>(std::max(1, win_h));
                 GlRenderer::clear_default_framebuffer(uw, uh, theme_tokens(opts.initial_theme).cyclorama_edge);
@@ -174,12 +178,21 @@ int main(int argc, char** argv) {
                 }
                 if (rendered >= 3u) {
                     probe_running = false;
+                } else if (SDL_GetTicksNS() >= probe_deadline_ns) {
+                    probe_running = false;
                 } else {
                     const uint64_t elapsed_ns = SDL_GetTicksNS() - frame_start_ns;
                     if (elapsed_ns < 16'000'000ULL) {
                         SDL_DelayNS(16'000'000ULL - elapsed_ns);
                     }
                 }
+            }
+            if (rendered < 3u) {
+                std::fprintf(
+                    stderr,
+                    "vzlab-bench-3d: display probe exited after %u/3 frames\n",
+                    static_cast<unsigned>(rendered));
+                return 1;
             }
             return 0;
         }

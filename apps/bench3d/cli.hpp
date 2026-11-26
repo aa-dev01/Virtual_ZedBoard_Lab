@@ -31,6 +31,7 @@ struct Bench3dOptions {
     int initial_pmod_acl_port{-1};
     float initial_acl_pitch_deg{0.0f};
     float initial_acl_roll_deg{0.0f};
+    bool initial_acl_tilt_explicit{false};
     std::filesystem::path smoke_out{};
     std::filesystem::path window_out{};
     std::filesystem::path screenshot_out{};

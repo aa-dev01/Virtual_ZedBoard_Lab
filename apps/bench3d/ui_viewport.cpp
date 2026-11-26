@@ -1326,7 +1326,7 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
     }
 
     // ---- 3. Dev Telemetry Overlay (behind F3, OFF by default) ----
-    if (show_telemetry_) {
+    if (!palette_open_ && show_telemetry_) {
         const auto& st = renderer_.stats();
         char stats_buf[256];
         char aa_buf[32];
@@ -1365,7 +1365,7 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
     }
 
     // ---- 4. Bottom-Right Studio Toast Notification ----
-    if (toast_remaining_s_ > 0.0f && !toast_msg_.empty()) {
+    if (!palette_open_ && toast_remaining_s_ > 0.0f && !toast_msg_.empty()) {
         const float fade_out = std::clamp(toast_remaining_s_ / 0.35f, 0.0f, 1.0f);
         const float alpha = opts_.deterministic ? 1.0f : fade_out;
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));

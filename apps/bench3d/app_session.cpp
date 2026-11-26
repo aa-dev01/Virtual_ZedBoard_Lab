@@ -23,7 +23,7 @@ bool Bench3dApp::tick(float dt_s) {
         release_ui_held_buttons();
     }
 
-    if (toast_remaining_s_ > 0.0f) {
+    if (toast_remaining_s_ > 0.0f && !palette_open_) {
         toast_remaining_s_ = std::max(0.0f, toast_remaining_s_ - dt_s);
         changed = true;
     }
@@ -50,6 +50,11 @@ bool Bench3dApp::tick(float dt_s) {
                 }
             }
             demo_time_ps_ = next_time_ps;
+            changed = true;
+        }
+        if (!workspace_preloaded_ && !opts_.workspace_preload.empty()) {
+            workspace_preloaded_ = true;
+            (void)apply_workspace_file(opts_.workspace_preload, true);
             changed = true;
         }
         return changed;
@@ -253,6 +258,7 @@ bool Bench3dApp::tick(float dt_s) {
                 }
             }
             if (!opts_.demo_mode && live() && pending_probe_mask_sync_ &&
+                !pending_arm_req_id_.has_value() &&
                 analyzer_status_.status_seq > 0u &&
                 !analyzer_is_capturing_or_armed() &&
                 !has_pending_analyzer_command() &&
@@ -1003,7 +1009,6 @@ void Bench3dApp::trigger_arm_or_disarm() {
         pending_arm_channel_mask_ = cfg.channel_mask;
         pending_arm_retrying_ = false;
         pending_arm_deferred_ = false;
-        pending_probe_mask_sync_ = false;
     }
 }
 
@@ -1017,6 +1022,33 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
             show_toast(workspace_status_, true);
         }
         return false;
+    }
+
+    if (!opts_.demo_mode && live()) {
+        if (ws3d.base.faults.size() > ipc::analyzer_max_nets) {
+            workspace_status_ =
+                "Restore aborted: " + std::to_string(ws3d.base.faults.size()) +
+                " faults exceed analyzer limit (" + std::to_string(ipc::analyzer_max_nets) + ")";
+            show_toast(workspace_status_, true);
+            return false;
+        }
+        const std::size_t analyzer_cmds =
+            (ws3d.base.analyzer_armed && !ws3d.base.analyzer_freerun) ? 1u : 2u;
+        const std::size_t cards_cmds = ws3d.has_3d_state ? 1u : 0u;
+        const std::size_t batch_cmds = 2u + ws3d.base.faults.size() + analyzer_cmds + cards_cmds;
+        const std::size_t btn_reserve =
+            static_cast<std::size_t>(std::popcount(static_cast<uint32_t>(ws3d.base.buttons)));
+        const std::size_t used_slots = controls_.queue.size() + btn_reserve;
+        const std::size_t avail_slots =
+            (used_slots < bench::Controls::capacity) ? (bench::Controls::capacity - used_slots) : 0u;
+        if (batch_cmds > avail_slots) {
+            workspace_status_ =
+                "Restore aborted: batch requires " + std::to_string(batch_cmds) +
+                " command slot(s) (" + std::to_string(ws3d.base.faults.size()) +
+                " fault(s)), only " + std::to_string(avail_slots) + " available";
+            show_toast(workspace_status_, true);
+            return false;
+        }
     }
 
     if (ws3d.has_3d_state) {
@@ -1051,6 +1083,27 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         scroll_to_probed_net_.reset();
 
         pmod_cards_ = ws3d.pmod_cards;
+        if (from_preload) {
+            if (opts_.initial_pmod_oled_port >= 0) {
+                pmod_cards_.oled_port = opts_.initial_pmod_oled_port;
+                if (opts_.initial_pmod_acl_port < 0 && pmod_cards_.acl_port == pmod_cards_.oled_port) {
+                    pmod_cards_.acl_port = -1;
+                }
+            }
+            if (opts_.initial_pmod_acl_port >= 0) {
+                pmod_cards_.acl_port = opts_.initial_pmod_acl_port;
+                if (opts_.initial_pmod_oled_port < 0 && pmod_cards_.oled_port == pmod_cards_.acl_port) {
+                    pmod_cards_.oled_port = -1;
+                }
+            }
+            if (opts_.initial_acl_tilt_explicit) {
+                pmod_cards_.acl_pitch_deg = std::clamp(opts_.initial_acl_pitch_deg, -85.0f, 85.0f);
+                pmod_cards_.acl_roll_deg = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
+            }
+        }
+        apply_tracked_pmod_state(current_tracked_pmod_state());
+        sync_demo_acl_from_state();
+        pmod_oled_tex_dirty_ = true;
         mark_pmod_cards_edited();
         external_dirty_ = true;
     }

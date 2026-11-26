@@ -1196,14 +1196,22 @@ void Bench3dApp::draw_tab_faults_ws() {
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
 
     if (ui::pill_button(ui_ctx_, "##FaultInj", "Inject Fault", false, std::nullopt, is_live, !is_live, "Inject selected fault into live simulation", 30.0f)) {
-        controls_.command(pack_fault_inject({
-            static_cast<uint32_t>(fault_net_),
-            static_cast<FaultKind>(fault_kind_),
-            0xFFFFFFFFFFFFFFFFULL}));
+        if (!controls_.command(pack_fault_inject({
+                static_cast<uint32_t>(fault_net_),
+                static_cast<FaultKind>(fault_kind_),
+                0xFFFFFFFFFFFFFFFFULL}))) {
+            status_message_ = "Command queue full: fault inject dropped; retry";
+            status_is_error_ = true;
+            show_toast(status_message_, true);
+        }
     }
     ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
     if (ui::pill_button(ui_ctx_, "##FaultClr", "Clear All", false, ui::IconId::Clear, false, !is_live, "Clear all active injected faults", 30.0f)) {
-        controls_.command(pack_fault_clear(0xFFFFFFFFu));
+        if (!controls_.command(pack_fault_clear(0xFFFFFFFFu))) {
+            status_message_ = "Command queue full: fault clear dropped; retry";
+            status_is_error_ = true;
+            show_toast(status_message_, true);
+        }
     }
 
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
@@ -1245,7 +1253,26 @@ void Bench3dApp::draw_tab_faults_ws() {
         cfg.view_end_ps = view_end_ps_;
         cfg.active_decoder = static_cast<uint32_t>(protocol_decoder_);
         cfg.faults.clear();
+        cfg.trigger = build_current_trigger_config();
+        cfg.trigger.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
+        cfg.channel_mask = analyzer_channel_mask_;
         if (live()) {
+            if (analyzer_status_.status_seq > 0u) {
+                const TriggerConfig& active = analyzer_status_.active_config;
+                cfg.trigger.mask = active.mask;
+                cfg.trigger.expected = active.expected;
+                cfg.trigger.qual_enabled = active.qual_enabled;
+                cfg.trigger.qual_net_id = active.qual_net_id;
+                cfg.trigger.qual_mask = active.qual_mask;
+                cfg.trigger.qual_expected = active.qual_expected;
+                if (active.post_trigger_limit != 0u) {
+                    cfg.trigger.post_trigger_limit = active.post_trigger_limit;
+                }
+                if (active.channel_mask != 0ULL) {
+                    cfg.channel_mask = active.channel_mask | required_probed_channel_mask();
+                    cfg.trigger.channel_mask = cfg.channel_mask;
+                }
+            }
             for (uint32_t i = 0u; i < ipc::analyzer_max_nets; ++i) {
                 if ((analyzer_status_.active_fault_mask & (1ULL << i)) != 0ULL &&
                     analyzer_status_.net_fault_kind[i] != 0u) {
@@ -1255,23 +1282,11 @@ void Bench3dApp::draw_tab_faults_ws() {
                         analyzer_status_.net_fault_mask[i]});
                 }
             }
-            cfg.trigger = analyzer_status_.active_config;
-            cfg.channel_mask = (analyzer_status_.active_config.channel_mask != 0ULL)
-                ? analyzer_status_.active_config.channel_mask
-                : analyzer_channel_mask_;
             cfg.analyzer_freerun = (analyzer_status_.state == AnalyzerState::freerun);
             cfg.analyzer_armed =
                 (analyzer_status_.state == AnalyzerState::armed ||
                  analyzer_status_.state == AnalyzerState::triggered);
         } else {
-            cfg.trigger.kind = static_cast<TriggerKind>(std::clamp(selected_kind_, 0, 6));
-            cfg.trigger.net_id = static_cast<uint32_t>(std::clamp(selected_net_, 0, static_cast<int>(std::size(kCanonicalNetItems)) - 1));
-            cfg.trigger.mask = workspace_cfg_.trigger.mask ? workspace_cfg_.trigger.mask : 1ULL;
-            cfg.trigger.expected = workspace_cfg_.trigger.mask ? workspace_cfg_.trigger.expected : 1ULL;
-            cfg.trigger.channel_mask = analyzer_channel_mask_;
-            cfg.trigger.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
-            cfg.trigger.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
-            cfg.channel_mask = analyzer_channel_mask_;
             cfg.analyzer_freerun = demo_freerun_;
             cfg.analyzer_armed = demo_armed_;
         }
@@ -1431,8 +1446,8 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         {"DIAGNOSTICS", "Toggle Telemetry HUD",               "F3",     13},
         {"OVERLAYS",    "Toggle Pin Overlays",                "",       18},
         {"SIMULATION",  "Run / Pause",                        "F6/F8",  14},
-        {"SIMULATION",  "Step",                               "F7",     15},
-        {"SIMULATION",  "Reset",                              "F9",     16},
+        {"SIMULATION",  "Step",                               "F10",    15},
+        {"SIMULATION",  "Reset",                              "Ctrl+R", 16},
         {"EXPORT",      "Export Viewport Screenshot (.png)",  "",       17},
     }};
 

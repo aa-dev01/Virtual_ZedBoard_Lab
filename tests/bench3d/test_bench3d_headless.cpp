@@ -1,3 +1,4 @@
+#include "cli.hpp"
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/math.hpp"
@@ -4070,6 +4071,47 @@ void test_pmod_card_runtime() {
     std::cout << "PASS bench3d.pmod-card-runtime\n";
 }
 
+void test_cli() {
+    auto parse_vec = [](std::initializer_list<const char*> args) {
+        std::vector<std::string> storage;
+        storage.emplace_back("vzlab-bench-3d");
+        for (const char* a : args) {
+            storage.emplace_back(a);
+        }
+        std::vector<char*> argv;
+        argv.reserve(storage.size());
+        for (auto& s : storage) {
+            argv.push_back(s.data());
+        }
+        return vzlab::bench3d_app::parse_cli(static_cast<int>(argv.size()), argv.data());
+    };
+
+    const auto ortho_only = parse_vec({"--preset", "ortho"});
+    require(ortho_only.initial_ortho, "--preset ortho must enable initial_ortho");
+    require(ortho_only.initial_preset == CameraPreset::TopDown,
+            "--preset ortho must select TopDown preset");
+    require(!ortho_only.initial_acl_tilt_explicit,
+            "initial_acl_tilt_explicit must default to false");
+
+    const auto hero_after_ortho = parse_vec({"--preset", "ortho", "--preset", "hero"});
+    require(!hero_after_ortho.initial_ortho,
+            "--preset ortho --preset hero must clear initial_ortho");
+    require(hero_after_ortho.initial_preset == CameraPreset::IsometricDesk,
+            "--preset hero must select IsometricDesk");
+
+    for (const char* p : {"top", "io", "pmod", "ports", "0", "1", "2", "3", "4"}) {
+        const auto reset_ortho = parse_vec({"--preset", "ortho", "--preset", p});
+        require(!reset_ortho.initial_ortho,
+                std::string("--preset ortho --preset ") + p + " must clear initial_ortho");
+    }
+
+    const auto explicit_zero_tilt = parse_vec({"--acl-tilt", "0,0"});
+    require(explicit_zero_tilt.initial_acl_tilt_explicit,
+            "--acl-tilt 0,0 must mark initial_acl_tilt_explicit");
+
+    std::cout << "PASS bench3d.cli\n";
+}
+
 } // namespace
 
 int sc_main(int argc, char** argv) {
@@ -4138,6 +4180,9 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "pmod-cards-live-worker") {
             test_pmod_cards_live_worker(vzlabctl_path, worker_path);
         }
+        if (selected_case.empty() || selected_case == "cli") {
+            test_cli();
+        }
         if (!selected_case.empty() &&
             selected_case != "board-model" &&
             selected_case != "meshgen-golden" &&
@@ -4153,7 +4198,8 @@ int sc_main(int argc, char** argv) {
             selected_case != "ipc-v12-live-worker" &&
             selected_case != "pmod-mux-live-worker" &&
             selected_case != "pmod-card-runtime" &&
-            selected_case != "pmod-cards-live-worker") {
+            selected_case != "pmod-cards-live-worker" &&
+            selected_case != "cli") {
             std::cerr << "Unknown test case: " << selected_case << "\n";
             return 2;
         }
