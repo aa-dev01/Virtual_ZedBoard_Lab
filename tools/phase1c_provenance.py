@@ -25,7 +25,7 @@ def inputs(build, target, compiler, settings):
                   if p.suffix in ['.cpp', '.h'] or p.name == 'verilator_args.txt']
         generated = {str(p.relative_to(build)): digest(p) for p in sorted(paths)}
     desktop = {}
-    if target == 'vzlab-bench':
+    if target in ('vzlab-bench', 'vzlab-bench-3d'):
         data = json.loads((ROOT / '.deps/desktop-install.json').read_text())
         for name, expected in data['files'].items():
             require_equal(digest(ROOT / name), expected, 'desktop dependency ' + name)
@@ -65,7 +65,7 @@ def verify(build):
     if cache.get('VZLAB_VHDL') == 'ON':
         targets += ['vzlab_bench_native', 'vzlab_bench_broken']
     if cache.get('VZLAB_BENCH') == 'ON':
-        targets += ['vzlab-bench']
+        targets += ['vzlab-bench', 'vzlab-bench-3d']
     count = 0
     for target in targets:
         path = directory(build, target)

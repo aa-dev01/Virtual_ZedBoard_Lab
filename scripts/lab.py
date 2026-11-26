@@ -121,7 +121,13 @@ def check_display(args):
   path=Path(name)if os.path.isabs(name)else Path(runtime)/name
   if not path.exists()or not stat.S_ISSOCK(path.stat().st_mode):raise Failure('Wayland socket missing: '+str(path)+'; use an actual graphical session or explicit --backend x11')
  if driver=='auto'and not(env.get('DISPLAY')or env.get('WAYLAND_DISPLAY')):raise Failure('No display environment. Use --headless or launch inside a desktop session; doctor reports details')
-def preflight(build,profile,headless=False,backend='auto',software=False):
+def select_bench(info,legacy_2d=False):
+ if legacy_2d:
+  if not info.get('bench'):raise Failure('Legacy 2D bench not built; configure VZLAB_BENCH=ON with pinned desktop dependencies, or use --headless')
+  return info['bench'],'vzlab-bench'
+ if not info.get('bench3d'):raise Failure('3D bench not built; configure VZLAB_BENCH=ON with pinned desktop dependencies, or use --headless')
+ return info['bench3d'],'vzlab-bench-3d'
+def preflight(build,profile,headless=False,backend='auto',software=False,legacy_2d=False):
  build=Path(build).resolve();ctl=build/'vzlabctl'
  if not ctl.is_file()or not os.access(ctl,os.X_OK):raise Failure('Missing executable '+str(ctl)+'; explicitly configure/build this directory first')
  rc,text=capture([ctl,'--launch-info'])
@@ -130,9 +136,11 @@ def preflight(build,profile,headless=False,backend='auto',software=False):
  if rc or info.get('schema')!=1 or Path(info.get('build','')).resolve()!=build or Path(info.get('source','')).resolve()!=ROOT:raise Failure('Build/source identity mismatch; select the correct --build or reconfigure this checkout')
  if profile not in info.get('profiles',{}):raise Failure('Profile '+profile+' not built. Enable its optional target explicitly; available: '+', '.join(info.get('profiles',{})))
  files=list(info['profiles'][profile]['files'])+[dict(path=str(ctl),kind='executable')]
+ bench_target=None
  if not headless:
-  if not info.get('bench'):raise Failure('Native bench not built; configure VZLAB_BENCH=ON with pinned desktop dependencies, or use --headless')
-  files.append(dict(path=info['bench'],kind='executable'));check_display(argparse.Namespace(backend=backend,software=software))
+  bench_path,bench_target=select_bench(info,legacy_2d)
+  files.append(dict(path=bench_path,kind='executable'));check_display(argparse.Namespace(backend=backend,software=software))
+  info['selected_bench']=bench_path;info['selected_bench_target']=bench_target
  for item in files:
   path=Path(item['path'])
   if not path.is_file()or not os.access(path,os.R_OK):raise Failure('Missing runtime '+item['kind']+': '+str(path)+'; build the selected target/bootstrap its pinned dependencies')
@@ -141,7 +149,7 @@ def preflight(build,profile,headless=False,backend='auto',software=False):
    rc,output=capture(['ldd',path])
    if'not found'in output or rc:raise Failure('Runtime dependency check failed for '+str(path)+'\n'+output[-2048:])
  # Check compiled host identities without requiring compilers at launch time.
- for target in ['vzlabctl','vzlab-plsim']+([]if headless else['vzlab-bench']):
+ for target in ['vzlabctl','vzlab-plsim']+([]if headless else[bench_target]):
   record=build/'phase1c_receipts'/target/'record.json'
   try:data=json.loads(record.read_text());actual=hashlib.sha256((build/target).read_bytes()).hexdigest()
   except(OSError,ValueError)as e:raise Failure('Missing build receipt: '+str(record)+'; complete the build')from e
@@ -207,10 +215,10 @@ class Run:
   result=0;reason='normal close';old_handlers=self.original_handlers
   try:
    self.check()
-   self.emit('Virtual ZedBoard Lab / '+self.args.profile+' / build '+str(self.build));self.emit('Session report: '+str(self.manifest));self.info=preflight(self.build,self.args.profile,self.args.headless,self.args.backend,self.args.software);atomic_json(self.out/'launch-info.json',self.info);self.check()
+   self.emit('Virtual ZedBoard Lab / '+self.args.profile+' / build '+str(self.build));self.emit('Session report: '+str(self.manifest));self.info=preflight(self.build,self.args.profile,self.args.headless,self.args.backend,self.args.software,getattr(self.args,'legacy_2d',False));atomic_json(self.out/'launch-info.json',self.info);self.check()
    gui=None
    if not self.args.headless:
-    self.data['phase']='gui-starting';self.save();gui=self.spawn('gui',[self.info['bench'],'--socket',self.socket,'--launch-report',self.report,'--profile-label',self.args.profile+' / '+self.data['run_id']],gui_env(self.args));self.wait_gui(gui)
+    self.data['phase']='gui-starting';self.save();gui=self.spawn('gui',[self.info['selected_bench'],'--socket',self.socket,'--launch-report',self.report,'--profile-label',self.args.profile+' / '+self.data['run_id']],gui_env(self.args));self.wait_gui(gui)
     self.emit('First frame rendered; desktop visibility UNCONFIRMED. If visible, click Window visible / F2. COPY MODE is a WSLg transport diagnostic, not a GPU success check.')
    args=[self.build/'vzlabctl','--socket',self.socket,*self.info['profiles'][self.args.profile]['args']]
    if self.args.profile!='pl':args+=['--uart-pty']
@@ -348,18 +356,18 @@ def main():
   rc,text=capture([Path(d['build'])/'vzlabctl','--socket',d['socket'],'status']);print(text);return rc
  doctor=len(sys.argv)>1 and sys.argv[1]=='doctor'
  if doctor:sys.argv.pop(1)
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--profile',choices=PROFILES,default='pl');p.add_argument('--headless',action='store_true');p.add_argument('--paused',action='store_true');p.add_argument('--output',type=Path);p.add_argument('--backend',choices=['auto','x11','wayland'],default='auto');p.add_argument('--software',action='store_true');p.add_argument('--capture',action='store_true');p.add_argument('--duration',type=float,default=0);p.add_argument('--startup-timeout',type=float,default=12);p.add_argument('--frame-timeout',type=float,default=10);p.add_argument('--control-timeout',type=float,default=3);p.add_argument('--probe',action='store_true',help='doctor only: render a brief owned bench window, without simulation');a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--profile',choices=PROFILES,default='pl');p.add_argument('--headless',action='store_true');p.add_argument('--legacy-2d',action='store_true',help='launch legacy 2D bench (vzlab-bench) instead of default 3D Studio bench (vzlab-bench-3d)');p.add_argument('--paused',action='store_true');p.add_argument('--output',type=Path);p.add_argument('--backend',choices=['auto','x11','wayland'],default='auto');p.add_argument('--software',action='store_true');p.add_argument('--capture',action='store_true');p.add_argument('--duration',type=float,default=0);p.add_argument('--startup-timeout',type=float,default=12);p.add_argument('--frame-timeout',type=float,default=10);p.add_argument('--control-timeout',type=float,default=3);p.add_argument('--probe',action='store_true',help='doctor only: render a brief owned bench window, without simulation');a=p.parse_args()
  if any(not math.isfinite(x)or x<=0 or x>120 for x in(a.startup_timeout,a.frame_timeout,a.control_timeout))or not math.isfinite(a.duration)or a.duration<0:p.error('timeouts must be finite in (0,120], duration finite/nonnegative')
  if a.capture and a.profile=='pl':p.error('--capture uses the existing ARM capture path; PL capture remains a headless runner feature')
  if a.probe and a.headless:p.error('--probe needs a desktop bench, without --headless')
  if a.probe and not doctor:p.error('--probe is for doctor; normal launches wait for their own first frame')
  if doctor:
   info=display_environment();rc=0
-  try:info['build_info']=preflight(a.build,a.profile,a.headless,a.backend,a.software)
+  try:info['build_info']=preflight(a.build,a.profile,a.headless,a.backend,a.software,a.legacy_2d)
   except Exception as e:info['error']=str(e);rc=1
   if a.probe and not rc:
    out=a.output.resolve()if a.output else a.build.resolve()/'lab-diagnostics'/('probe-'+secrets.token_hex(4));out.mkdir(mode=0o700,parents=True,exist_ok=False)
-   probe=[info['build_info']['bench'],'--display-probe',out/'window.json'];child=Owned('probe',probe,gui_env(a));log=Log(out/'probe.log');end=time.monotonic()+a.frame_timeout
+   probe=[info['build_info']['selected_bench'],'--display-probe',out/'window.json'];child=Owned('probe',probe,gui_env(a));log=Log(out/'probe.log');end=time.monotonic()+a.frame_timeout
    try:
     os.set_blocking(child.process.stdout.fileno(),False)
     while not child.exited()and time.monotonic()<end:

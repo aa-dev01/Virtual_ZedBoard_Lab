@@ -1,0 +1,1615 @@
+#include "app.hpp"
+#include "net_meta.hpp"
+
+#include "bench/3d/board_model.hpp"
+#include "trace/analyzer.hpp"
+#include "trace/decoder.hpp"
+
+#include "imgui.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace vzlab::bench3d_app {
+
+using namespace vzlab::ipc;
+using namespace vzlab::bench::d3d;
+
+void Bench3dApp::draw_right_drawer(const Rect& r) {
+    const ThemeTokens& t = *ui_ctx_.theme;
+    if (ImDrawList* bg_dl = ImGui::GetBackgroundDrawList()) {
+        ui::draw_soft_shadow(
+            bg_dl,
+            ImVec2(r.x, r.y),
+            ImVec2(r.x + r.w, r.y + r.h),
+            0.0f,
+            t.shadow_color,
+            ui_ctx_.px(12.0f),
+            0.0f);
+    }
+
+    ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
+    ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(12.0f), ui_ctx_.px(12.0f)));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 0.98f));
+    ImGui::Begin(
+        "##RightInspector", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+
+    ImDrawList* rdl = ImGui::GetWindowDrawList();
+    rdl->AddLine(ImVec2(r.x + 0.5f, r.y), ImVec2(r.x + 0.5f, r.y + r.h), ui::to_imu32(t.border), 1.0f);
+
+    static constexpr std::array<const char*, 4> kTabLabels{"Board", "Pmod", "Decoders", "Faults"};
+    static constexpr std::array<const char*, 4> kTabTips{
+        "Board I/O, Push Buttons & Telemetry",
+        "Pmod OLED Display & ADXL345 Tilt Sensor",
+        "Live SPI, I2C & UART Protocol Decoders",
+        "Pin Fault Injection & Workspace Presets",
+    };
+    if (const int clk = ui::segmented_pills(
+            ui_ctx_, "##RightTabs", kTabLabels.data(), 4, active_right_tab_,
+            34.0f, true, false, kTabTips.data());
+        clk >= 0) {
+        active_right_tab_ = clk;
+    }
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(8.0f)));
+
+    if (ImGui::BeginChild("##RightTabBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground)) {
+        if (active_right_tab_ == 0) {
+            draw_tab_inspector();
+        } else if (active_right_tab_ == 1) {
+            draw_tab_pmod();
+        } else if (active_right_tab_ == 2) {
+            draw_tab_decoders();
+        } else {
+            draw_tab_faults_ws();
+        }
+    }
+    ImGui::EndChild();
+
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+}
+
+void Bench3dApp::draw_tab_inspector() {
+    const ThemeTokens& t = *ui_ctx_.theme;
+    const SceneInput sin = build_scene_input();
+
+    // ---- 1. SELECTION Card ----
+    ui::section_label(ui_ctx_, "SELECTION", false);
+    ui::begin_studio_card(ui_ctx_, "##CardSelection", 10.0f);
+    const auto& sel = scene_.selected();
+    if (!sel) {
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(t.text_secondary));
+        ImGui::TextWrapped("Click any component or Pmod pin on the 3D board to inspect.");
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+    } else if (sel->kind == PickHit::Kind::PmodCard) {
+        const char* pname = pmod_port_name(sel->card_port);
+        if (sel->card_part_id == kPmodCardPartIdOled) {
+            ui::pin_badge(ui_ctx_, pname);
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextUnformatted("Pmod OLED (SSD1306)");
+            ImGui::PopFont();
+            const bool on = opts_.demo_mode
+                ? (pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on)
+                : (has_live_pmod_oled_ && live_pmod_oled_.display_on != 0u);
+            const unsigned contrast = opts_.demo_mode
+                ? static_cast<unsigned>(pmod_oled_demo_.contrast)
+                : (has_live_pmod_oled_ ? static_cast<unsigned>(live_pmod_oled_.contrast) : 0u);
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+            ImGui::TextColored(
+                ui::to_imvec4(t.text_secondary),
+                "128x32 SPI \xC2\xB7 %s \xC2\xB7 Contrast %u",
+                on ? "ON" : "OFF",
+                contrast);
+            ImGui::PopFont();
+        } else if (sel->card_part_id == kPmodCardPartIdAcl) {
+            ui::pin_badge(ui_ctx_, pname);
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextUnformatted("Pmod ACL (ADXL345)");
+            ImGui::PopFont();
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+            ImGui::TextColored(
+                ui::to_imvec4(t.text_secondary),
+                "Pitch %+.1f\xC2\xB0 \xC2\xB7 Roll %+.1f\xC2\xB0 \xC2\xB7 Drag LMB to tilt",
+                static_cast<double>(pmod_cards_.acl_pitch_deg),
+                static_cast<double>(pmod_cards_.acl_roll_deg));
+            ImGui::PopFont();
+        }
+    } else if (sel->kind == PickHit::Kind::PmodPin) {
+        const auto pins = pmod_pin_specs();
+        for (const auto& pin : pins) {
+            if (pin.net_id == sel->id) {
+                const PmodPinMeta* meta = find_pmod_pin_meta(pin.net_id);
+                const bool pmod_valid = has_valid_pmod_visual();
+                const ipc::PmodPinVisual pv = pmod_valid ? current_pmod_pin_visual(pin.net_id) : ipc::PmodPinVisual{};
+                const uint8_t active_fault = pmod_valid
+                    ? pv.fault
+                    : (live() && ((analyzer_status_.active_fault_mask & (1ULL << pin.net_id)) != 0ULL)
+                        ? pmod_pin_fault_from_kind(static_cast<FaultKind>(analyzer_status_.net_fault_kind[pin.net_id]))
+                        : static_cast<uint8_t>(ipc::PmodPinFault::kNone));
+                const bool probed = is_pmod_net_probed(pin.net_id);
+                const bool can_fault = opts_.demo_mode || live();
+
+                char badge[24];
+                if (meta != nullptr) {
+                    std::snprintf(badge, sizeof(badge), "%s \xC2\xB7 %s", meta->name, meta->ball);
+                } else {
+                    std::snprintf(badge, sizeof(badge), "%.*s P%u",
+                                  static_cast<int>(pin.port_name.size()), pin.port_name.data(),
+                                  static_cast<unsigned>(pin.pin_number));
+                }
+                ui::pin_badge(ui_ctx_, badge);
+                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+                ImGui::Text("%s", meta != nullptr ? meta->role : "Pmod Signal Pin");
+                ImGui::PopFont();
+                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+                if (pmod_valid) {
+                    ImGui::TextColored(
+                        ui::to_imvec4(t.text_secondary),
+                        "Net %u \xC2\xB7 %s \xC2\xB7 %s%s%s",
+                        pin.net_id,
+                        pmod_level_label(pv.level),
+                        pmod_dir_label(pv.direction),
+                        active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 FAULT: " : "",
+                        active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
+                } else {
+                    ImGui::TextColored(
+                        ui::to_imvec4(t.text_secondary),
+                        "Net %u \xC2\xB7 %s%s%s",
+                        pin.net_id,
+                        pmod_unavailable_label(),
+                        active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 FAULT: " : "",
+                        active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
+                }
+                ImGui::PopFont();
+
+                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+                if (ui::pill_button(ui_ctx_, "##SelPinProbe", probed ? "Unprobe" : "Probe", probed, std::nullopt, !probed, false, "Toggle Logic Analyzer probe for this pin", 26.0f)) {
+                    toggle_probe_net(pin.net_id);
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                if (ui::pill_button(ui_ctx_, "##SelPinTrig", "Trigger", selected_net_ == static_cast<int>(pin.net_id), std::nullopt, false, false, "Set as Logic Analyzer trigger net", 26.0f)) {
+                    selected_net_ = static_cast<int>(pin.net_id);
+                    layout_.bottom_open = true;
+                    external_dirty_ = true;
+                }
+                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
+                if (ui::pill_button(ui_ctx_, "##SelPinS0", "S0", active_fault == ipc::PmodPinFault::kStuck0, std::nullopt, false, !can_fault, "Inject Stuck-0 fault", 24.0f)) {
+                    inject_pin_fault(pin.net_id, FaultKind::stuck_0);
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                if (ui::pill_button(ui_ctx_, "##SelPinS1", "S1", active_fault == ipc::PmodPinFault::kStuck1, std::nullopt, false, !can_fault, "Inject Stuck-1 fault", 24.0f)) {
+                    inject_pin_fault(pin.net_id, FaultKind::stuck_1);
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                if (ui::pill_button(ui_ctx_, "##SelPinOz", "Open", active_fault == ipc::PmodPinFault::kOpen, std::nullopt, false, !can_fault, "Inject Open-Z fault", 24.0f)) {
+                    inject_pin_fault(pin.net_id, FaultKind::open_z);
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                if (ui::pill_button(ui_ctx_, "##SelPinClr", "Clear", false, std::nullopt, false, !can_fault || active_fault == ipc::PmodPinFault::kNone, "Clear pin fault", 24.0f)) {
+                    clear_pin_fault(pin.net_id);
+                }
+                break;
+            }
+        }
+    } else if (const PartSpec* part = find_part_by_id(sel->id)) {
+        const std::string part_name(part->name);
+        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+        const ImVec2 dsz = ImGui::CalcTextSize(part_name.c_str());
+        const ImVec2 dp0 = ImGui::GetCursorScreenPos();
+        const float dw = dsz.x + ui_ctx_.px(12.0f);
+        const float dh = ui_ctx_.px(22.0f);
+        ImGui::Dummy(ImVec2(dw, dh));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(dp0, ImVec2(dp0.x + dw, dp0.y + dh), ui::to_imu32(t.amber_tint), ui_ctx_.px(5.0f));
+        dl->AddText(
+            ImVec2(std::round(dp0.x + ui_ctx_.px(6.0f)), std::round(dp0.y + (dh - dsz.y) * 0.5f)),
+            ui::to_imu32(t.amber_tint_text),
+            part_name.c_str());
+        ImGui::PopFont();
+
+        if (!part->pin_label.empty()) {
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            const std::string pin_str(part->pin_label);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ui_ctx_.px(2.0f));
+            ui::pin_badge(ui_ctx_, pin_str.c_str());
+        }
+        if (!part->silkscreen.empty() && part->silkscreen != part->name) {
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextColored(ui::to_imvec4(t.text_primary), "%.*s", static_cast<int>(part->silkscreen.size()), part->silkscreen.data());
+            ImGui::PopFont();
+        }
+        if (part->signal_net_id >= 0) {
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
+            ImGui::TextColored(
+                ui::to_imvec4(t.text_secondary),
+                "Net %d  \xC2\xB7  Bit %d  \xC2\xB7  Val %s",
+                part->signal_net_id, static_cast<int>(part->bit_index),
+                (part->bit_index >= 0) ? format_net_bit(static_cast<uint32_t>(part->signal_net_id), static_cast<uint32_t>(part->bit_index)).c_str() : "-");
+            ImGui::PopFont();
+        }
+    }
+    ui::end_studio_card(ui_ctx_);
+
+    // ---- 2. BOARD I/O Card (Responsive 8x1 or 4x2 Grid: LD7..LD0 directly above SW7..SW0 + Pin Badges) ----
+    ui::section_label(ui_ctx_, "BOARD I/O");
+    ui::begin_studio_card(ui_ctx_, "##CardBoardIo", 10.0f);
+    static constexpr std::array<const char*, 8> kSwPins{"F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"};
+    static constexpr std::array<const char*, 8> kLdPins{"T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"};
+    const bool led_fault = (sin.fault_mask_64 & (1ULL << 18u)) != 0u;
+    const float grid_w = std::max(ui_ctx_.px(120.0f), ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f);
+    const float col_min_w = ui_ctx_.px(31.0f);
+    const bool two_rows = (grid_w < 8.0f * col_min_w);
+    const int cols_per_row = two_rows ? 4 : 8;
+    const float col_w = grid_w / static_cast<float>(cols_per_row);
+    const ImVec2 io_org = ImGui::GetCursorScreenPos();
+    const float row_h = ui_ctx_.px(116.0f);
+    const float row_gap = ui_ctx_.px(10.0f);
+    const float total_io_h = two_rows ? (row_h * 2.0f + row_gap) : row_h;
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (two_rows) {
+        const float div_y = std::round(io_org.y + row_h + row_gap * 0.5f);
+        dl->AddLine(ImVec2(io_org.x, div_y), ImVec2(io_org.x + grid_w, div_y), ui::to_imu32(t.border, 0.75f), 1.0f);
+    }
+    for (int idx = 0; idx < 8; ++idx) {
+        const int b = 7 - idx; // Left-to-right 7..0 matching physical ZedBoard (row 1: 7..4, row 2: 3..0)
+        const int row = idx / cols_per_row;
+        const int col = idx % cols_per_row;
+        const float cx = io_org.x + static_cast<float>(col) * col_w;
+        const float y_led = io_org.y + static_cast<float>(row) * (row_h + row_gap);
+        const float y_sw = y_led + ui_ctx_.px(42.0f);
+        const float y_sw_lbl = y_sw + ui_ctx_.px(38.0f);
+        const float y_pin = y_sw_lbl + ui_ctx_.px(17.0f);
+        const bool is_x = sin.has_visual_state
+            ? (((sin.led_x_mask >> b) & 1u) != 0u)
+            : (((sin.leds_x >> b) & 1u) != 0u);
+        const bool is_z = sin.has_visual_state
+            ? (((sin.led_z_mask >> b) & 1u) != 0u)
+            : (((sin.leds_z >> b) & 1u) != 0u);
+        const bool is_fault = sin.has_visual_state
+            ? (((sin.led_fault_mask >> b) & 1u) != 0u)
+            : led_fault;
+        const float pwm_duty = sin.has_visual_state
+            ? std::clamp(sin.led_duty[static_cast<std::size_t>(b)], 0.0f, 1.0f)
+            : -1.0f;
+        const bool ld_on = sin.has_visual_state ? (pwm_duty > 0.01f) : (((sin.leds_val >> b) & 1u) != 0u);
+        const bool sw_on = ((sin.switches_val >> b) & 1u) != 0u;
+
+        char ld_lbl[8];
+        char sw_lbl[8];
+        char sw_id[20];
+        char ld_state_buf[16];
+        char tip[112];
+        std::snprintf(ld_lbl, sizeof(ld_lbl), "LD%d", b);
+        std::snprintf(sw_lbl, sizeof(sw_lbl), "SW%d", b);
+        std::snprintf(sw_id, sizeof(sw_id), "##VSw%d", b);
+        if (is_x) {
+            std::snprintf(ld_state_buf, sizeof(ld_state_buf), "X");
+        } else if (is_z) {
+            std::snprintf(ld_state_buf, sizeof(ld_state_buf), "Z");
+        } else if (sin.has_visual_state) {
+            const int pct = static_cast<int>(std::lround(pwm_duty * 100.0f));
+            if (pct <= 0) {
+                std::snprintf(ld_state_buf, sizeof(ld_state_buf), "OFF");
+            } else {
+                std::snprintf(ld_state_buf, sizeof(ld_state_buf), "%d%%", pct);
+            }
+        } else {
+            std::snprintf(ld_state_buf, sizeof(ld_state_buf), "%s", ld_on ? "ON" : "OFF");
+        }
+        std::snprintf(
+            tip, sizeof(tip),
+            "SW%d \xC2\xB7 pin %s \xC2\xB7 click to toggle\nLD%d \xC2\xB7 pin %s (%s)",
+            b, kSwPins[static_cast<std::size_t>(b)],
+            b, kLdPins[static_cast<std::size_t>(b)],
+            ld_state_buf);
+
+        // Top: 16 px LED dot + LD7..LD0
+        ImGui::SetCursorScreenPos(ImVec2(cx, y_led));
+        ui::led_lamp(ui_ctx_, ld_lbl, ld_on, is_x, is_z, is_fault, col_w, tip, pwm_duty);
+
+        // Middle: 18x32 vertical tactile slide switch
+        ImGui::SetCursorScreenPos(ImVec2(cx, y_sw));
+        if (ui::vertical_slide_switch(ui_ctx_, sw_id, sw_on, col_w, tip)) {
+            toggle_switch(static_cast<unsigned>(b));
+        }
+
+        // SW7..SW0 label (Mono 12)
+        ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+        const ImVec2 sw_ts = ImGui::CalcTextSize(sw_lbl);
+        dl->AddText(
+            ImVec2(std::round(cx + (col_w - sw_ts.x) * 0.5f), std::round(y_sw_lbl)),
+            ui::to_imu32(sw_on ? t.text_primary : t.text_secondary),
+            sw_lbl);
+        ImGui::PopFont();
+
+        // Bottom: M15..F22 pin badge (18 px tall, Mono 12)
+        const float badge_w = std::min(col_w - ui_ctx_.px(3.0f), ui_ctx_.px(34.0f));
+        ImGui::SetCursorScreenPos(ImVec2(std::round(cx + (col_w - badge_w) * 0.5f), std::round(y_pin)));
+        ui::pin_badge(ui_ctx_, kSwPins[static_cast<std::size_t>(b)], badge_w);
+    }
+    ImGui::SetCursorScreenPos(ImVec2(io_org.x, io_org.y + total_io_h));
+    ImGui::Dummy(ImVec2(grid_w, 0.0f));
+    ui::end_studio_card(ui_ctx_);
+
+    // ---- 3. PUSH BUTTONS Card (5-Way D-Pad Cross + PB1/PB2 Stack) ----
+    ui::section_label(ui_ctx_, "PUSH BUTTONS");
+    ui::begin_studio_card(ui_ctx_, "##CardButtons", 11.0f);
+    const float pb_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
+    const ImVec2 pb_org = ImGui::GetCursorScreenPos();
+    const float d_sz = ui_ctx_.px(36.0f);
+    const float d_gap = ui_ctx_.px(6.0f);
+    const float d_step = d_sz + d_gap;
+
+    auto draw_hold_btn = [&](unsigned bit, const char* id, const char* lbl, const char* tip, ImVec2 pos, float w_logical = 36.0f) {
+        ImGui::SetCursorScreenPos(pos);
+        const bool cur_down = ((sin.buttons_val >> bit) & 1u) != 0u;
+        const bool held_now = ui::dpad_button(ui_ctx_, id, lbl, cur_down, t.accent_primary, tip, 36.0f, w_logical);
+        if (bit < ui_btn_held_.size() && held_now != ui_btn_held_[bit]) {
+            ui_btn_held_[bit] = held_now;
+            press_button(bit, held_now, false);
+        }
+    };
+
+    // 5-Way D-Pad cross (bits: 0=BTNC, 1=BTND, 2=BTNL, 3=BTNR, 4=BTNU)
+    draw_hold_btn(4u, "##DpU", "U", "BTNU \xC2\xB7 pin T18 \xC2\xB7 Hold to press (T)", ImVec2(pb_org.x + d_step, pb_org.y));
+    draw_hold_btn(2u, "##DpL", "L", "BTNL \xC2\xB7 pin N15 \xC2\xB7 Hold to press (E)", ImVec2(pb_org.x, pb_org.y + d_step));
+    draw_hold_btn(0u, "##DpC", "C", "BTNC \xC2\xB7 pin P16 \xC2\xB7 Hold to press (Q)", ImVec2(pb_org.x + d_step, pb_org.y + d_step));
+    draw_hold_btn(3u, "##DpR", "R", "BTNR \xC2\xB7 pin R18 \xC2\xB7 Hold to press (R)", ImVec2(pb_org.x + d_step * 2.0f, pb_org.y + d_step));
+    draw_hold_btn(1u, "##DpD", "D", "BTND \xC2\xB7 pin R16 \xC2\xB7 Hold to press (W)", ImVec2(pb_org.x + d_step, pb_org.y + d_step * 2.0f));
+
+    // Subtle D-pad legend + PB1 (MIO50) & PB2 (MIO51) stack on right
+    const float dpad_total_w = d_sz * 3.0f + d_gap * 2.0f;
+    const float dpad_total_h = d_sz * 3.0f + d_gap * 2.0f;
+    const float aux_x = pb_org.x + dpad_total_w + ui_ctx_.px(16.0f);
+    const float aux_w = std::max(ui_ctx_.px(110.0f), pb_w - (dpad_total_w + ui_ctx_.px(16.0f)));
+    const float aux_btn_w_logical = std::max(56.0f, (aux_w - ui_ctx_.px(56.0f)) / ui_ctx_.dpi_scale);
+
+    // Vertical hairline separating D-pad from PB1/PB2
+    dl->AddLine(
+        ImVec2(pb_org.x + dpad_total_w + ui_ctx_.px(8.0f), pb_org.y + ui_ctx_.px(4.0f)),
+        ImVec2(pb_org.x + dpad_total_w + ui_ctx_.px(8.0f), pb_org.y + dpad_total_h - ui_ctx_.px(4.0f)),
+        ui::to_imu32(t.border),
+        1.0f);
+
+    const float pb1_y = pb_org.y + ui_ctx_.px(14.0f);
+    const float pb2_y = pb1_y + d_sz + ui_ctx_.px(14.0f);
+    draw_hold_btn(5u, "##AuxPb1", "PB1", "PB1 \xC2\xB7 pin MIO50 \xC2\xB7 Hold to press", ImVec2(aux_x, pb1_y), aux_btn_w_logical);
+    ImGui::SetCursorScreenPos(ImVec2(aux_x + ui_ctx_.px(aux_btn_w_logical) + ui_ctx_.px(8.0f), pb1_y + ui_ctx_.px(9.0f)));
+    ui::pin_badge(ui_ctx_, "MIO50");
+
+    draw_hold_btn(6u, "##AuxPb2", "PB2", "PB2 \xC2\xB7 pin MIO51 \xC2\xB7 Hold to press", ImVec2(aux_x, pb2_y), aux_btn_w_logical);
+    ImGui::SetCursorScreenPos(ImVec2(aux_x + ui_ctx_.px(aux_btn_w_logical) + ui_ctx_.px(8.0f), pb2_y + ui_ctx_.px(9.0f)));
+    ui::pin_badge(ui_ctx_, "MIO51");
+
+    ImGui::SetCursorScreenPos(ImVec2(pb_org.x, pb_org.y + dpad_total_h));
+    ImGui::Dummy(ImVec2(pb_w, 0.0f));
+    ui::end_studio_card(ui_ctx_);
+
+    if (!opts_.demo_mode && has_snapshot_ && snapshot_.mode == 0u) {
+        ui::section_label(ui_ctx_, "PL 7-SEGMENT PANEL");
+        ui::begin_studio_card(ui_ctx_, "##CardSevenSeg");
+        const auto pos = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("##SevenSegMini", ImVec2(ui_ctx_.px(166.0f), ui_ctx_.px(78.0f)));
+        dl->AddRectFilled(pos, ImVec2(pos.x + ui_ctx_.px(166.0f), pos.y + ui_ctx_.px(78.0f)), ui::to_imu32(t.surface0), ui_ctx_.px(6.0f));
+        auto draw_digit = [&](ImVec2 p, const Value& v) {
+            const ImVec2 segs[7][2]{
+                {{9, 2}, {40, 7}}, {{41, 8}, {46, 31}}, {{41, 37}, {46, 60}},
+                {{9, 61}, {40, 66}}, {{3, 37}, {8, 60}}, {{3, 8}, {8, 31}}, {{9, 31}, {40, 36}}
+            };
+            for (unsigned n = 0u; n < 7u; ++n) {
+                const bool is_x = v.width && ((v.x >> n) & 1u);
+                const bool is_z = v.width && ((v.z >> n) & 1u);
+                const bool is_1 = v.width && ((v.bits >> n) & 1u);
+                const ImU32 c = is_x ? ui::to_imu32(t.accent_primary) :
+                                is_z ? IM_COL32(83, 164, 240, 255) :
+                                is_1 ? ui::to_imu32(t.accent_live) : ui::to_imu32(t.surface3);
+                dl->AddRectFilled(
+                    ImVec2(p.x + ui_ctx_.px(segs[n][0].x), p.y + ui_ctx_.px(segs[n][0].y)),
+                    ImVec2(p.x + ui_ctx_.px(segs[n][1].x), p.y + ui_ctx_.px(segs[n][1].y)),
+                    c, ui_ctx_.px(2.0f));
+            }
+        };
+        draw_digit(ImVec2(pos.x + ui_ctx_.px(18.0f), pos.y + ui_ctx_.px(5.0f)), snapshot_.signals[20]);
+        draw_digit(ImVec2(pos.x + ui_ctx_.px(92.0f), pos.y + ui_ctx_.px(5.0f)), snapshot_.signals[19]);
+        ui::end_studio_card(ui_ctx_);
+    }
+
+    // ---- 4. TELEMETRY Card (Header + IPC Transport Badge, SW/LD KPIs & Metric Rows) ----
+    {
+        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(8.0f)));
+        const ImVec2 hdr_p = ImGui::GetCursorScreenPos();
+        const float hdr_avail_w = std::max(ui_ctx_.px(60.0f), ImGui::GetContentRegionAvail().x);
+        ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
+        ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
+        const char* ipc_lbl = "Demo";
+        ColorRgba ipc_dot = t.accent_primary;
+        ColorRgba ipc_bg = t.surface3;
+        ColorRgba ipc_fg = t.text_primary;
+        if (!opts_.demo_mode) {
+            if (client_ && client_->visual_attached()) {
+                ipc_lbl = "IPC v12";
+                ipc_dot = t.accent_live;
+                ipc_bg = t.accent_live.with_alpha(t.is_dark ? 0.16f : 0.12f);
+                ipc_fg = t.text_primary;
+            } else if (client_) {
+                ipc_lbl = "IPC v11";
+                ipc_dot = t.accent_primary;
+                ipc_bg = t.surface3;
+                ipc_fg = t.text_primary;
+            } else {
+                ipc_lbl = "Offline";
+                ipc_dot = t.accent_danger;
+                ipc_bg = t.surface3;
+                ipc_fg = t.text_secondary;
+            }
+        }
+        const ImVec2 title_sz = ImGui::CalcTextSize("TELEMETRY");
+        const ImVec2 bdg_sz = ImGui::CalcTextSize(ipc_lbl);
+        const float bdg_h = ui_ctx_.px(18.0f);
+        const float bdg_pad_x = ui_ctx_.px(7.0f);
+        const float bdg_dot_r = ui_ctx_.px(2.8f);
+        const float bdg_gap = ui_ctx_.px(5.0f);
+        const float bdg_w = bdg_pad_x * 2.0f + bdg_dot_r * 2.0f + bdg_gap + bdg_sz.x;
+        const float row_h_hdr = std::max(title_sz.y, bdg_h);
+
+        dl->AddText(
+            ImVec2(std::round(hdr_p.x), std::round(hdr_p.y + (row_h_hdr - title_sz.y) * 0.5f)),
+            ui::to_imu32(t.text_secondary),
+            "TELEMETRY");
+
+        const ImVec2 bp0(std::round(hdr_p.x + hdr_avail_w - bdg_w), std::round(hdr_p.y + (row_h_hdr - bdg_h) * 0.5f));
+        const ImVec2 bp1(bp0.x + bdg_w, bp0.y + bdg_h);
+        dl->AddRectFilled(bp0, bp1, ui::to_imu32(ipc_bg), bdg_h * 0.5f);
+        dl->AddRect(bp0, bp1, ui::to_imu32(t.border), bdg_h * 0.5f, ImDrawFlags_None, 1.0f);
+        const ImVec2 dc(bp0.x + bdg_pad_x + bdg_dot_r, bp0.y + bdg_h * 0.5f);
+        dl->AddCircleFilled(dc, bdg_dot_r, ui::to_imu32(ipc_dot), 12);
+        dl->AddText(
+            ImVec2(std::round(dc.x + bdg_dot_r + bdg_gap), std::round(bp0.y + (bdg_h - bdg_sz.y) * 0.5f)),
+            ui::to_imu32(ipc_fg),
+            ipc_lbl);
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(hdr_avail_w, row_h_hdr));
+    }
+    ui::begin_studio_card(ui_ctx_, "##CardTelemetry", 10.0f);
+    const float tel_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
+    const float kpi_gap = ui_ctx_.px(8.0f);
+    const float kpi_w = (tel_w - kpi_gap) * 0.5f;
+    const float kpi_h = ui_ctx_.px(54.0f);
+    const ImVec2 kpi_org = ImGui::GetCursorScreenPos();
+
+    auto draw_kpi_tile = [&](ImVec2 p, const char* title, const char* hex_val, ColorRgba val_col) {
+        const ImVec2 p1(p.x + kpi_w, p.y + kpi_h);
+        const ColorRgba tile_bg = t.is_dark ? t.surface1 : t.surface3;
+        dl->AddRectFilled(p, p1, ui::to_imu32(tile_bg), ui_ctx_.px(7.0f));
+        dl->AddRect(p, p1, ui::to_imu32(t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+
+        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(12));
+        dl->AddText(ImVec2(std::round(p.x + ui_ctx_.px(10.0f)), std::round(p.y + ui_ctx_.px(7.0f))), ui::to_imu32(t.text_secondary), title);
+        ImGui::PopFont();
+
+        ImFont* mb = fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono;
+        ImGui::PushFont(mb, ui_ctx_.font_px(18));
+        dl->AddText(ImVec2(std::round(p.x + ui_ctx_.px(10.0f)), std::round(p.y + ui_ctx_.px(25.0f))), ui::to_imu32(val_col), hex_val);
+        ImGui::PopFont();
+    };
+
+    char sw_hex[12];
+    char ld_hex[12];
+    std::snprintf(sw_hex, sizeof(sw_hex), "0x%02X", static_cast<unsigned>(sin.switches_val));
+    std::snprintf(ld_hex, sizeof(ld_hex), "0x%02X", static_cast<unsigned>(sin.leds_val));
+    draw_kpi_tile(kpi_org, "SW", sw_hex, t.text_primary);
+    draw_kpi_tile(ImVec2(kpi_org.x + kpi_w + kpi_gap, kpi_org.y), "LD", ld_hex, (sin.leds_val != 0u) ? t.accent_live : t.text_primary);
+    ImGui::Dummy(ImVec2(tel_w, kpi_h + ui_ctx_.px(8.0f)));
+
+    auto draw_metric_row = [&](const char* key, const char* val) {
+        const ImVec2 rp = ImGui::GetCursorScreenPos();
+        const float rh = ui_ctx_.px(22.0f);
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+        const ImVec2 ksz = ImGui::CalcTextSize(key);
+        dl->AddText(ImVec2(std::round(rp.x), std::round(rp.y + (rh - ksz.y) * 0.5f)), ui::to_imu32(t.text_secondary), key);
+        ImGui::PopFont();
+
+        ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
+        const ImVec2 vsz = ImGui::CalcTextSize(val);
+        dl->AddText(
+            ImVec2(std::round(rp.x + tel_w - vsz.x), std::round(rp.y + (rh - vsz.y) * 0.5f)),
+            ui::to_imu32(t.text_primary),
+            val);
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(tel_w, rh));
+    };
+
+    char rate_buf[48];
+    if (opts_.demo_mode) {
+        std::snprintf(rate_buf, sizeof(rate_buf), "Interactive Demo");
+    } else if (has_snapshot_) {
+        std::snprintf(rate_buf, sizeof(rate_buf), "%.0f cyc/s", throughput_);
+    } else {
+        std::snprintf(rate_buf, sizeof(rate_buf), "Disconnected");
+    }
+    draw_metric_row("Mode / Rate", rate_buf);
+
+    char cyc_buf[48];
+    if (opts_.demo_mode) {
+        const std::string clk_s = format_clock_ps(demo_time_ps_);
+        std::snprintf(cyc_buf, sizeof(cyc_buf), "%s", clk_s.c_str());
+    } else if (has_snapshot_) {
+        std::snprintf(cyc_buf, sizeof(cyc_buf), "%llu cyc", static_cast<unsigned long long>(snapshot_.cycles));
+    } else {
+        std::snprintf(cyc_buf, sizeof(cyc_buf), "0 cyc");
+    }
+    draw_metric_row("Sim Clock", cyc_buf);
+
+    char phy_buf[64];
+    if (opts_.demo_mode) {
+        std::snprintf(phy_buf, sizeof(phy_buf), "%s", demo_eth_link_ ? "1000M FD (Demo)" : "No Link (Demo)");
+    } else if (has_visual_state_ && live()) {
+        if ((visual_state_.flags & ipc::kVisualFlagPhyValid) != 0u) {
+            if (visual_state_.phy_link_up != 0u) {
+                const char* spd = (visual_state_.phy_speed_code >= 2u)
+                    ? "1000M"
+                    : ((visual_state_.phy_speed_code == 1u) ? "100M" : "10M");
+                const char* dup = (visual_state_.phy_full_duplex != 0u) ? "FD" : "HD";
+                std::snprintf(
+                    phy_buf, sizeof(phy_buf),
+                    "%s %s \xC2\xB7 TX %llu / RX %llu",
+                    spd, dup,
+                    static_cast<unsigned long long>(visual_state_.phy_tx_frames),
+                    static_cast<unsigned long long>(visual_state_.phy_rx_frames));
+            } else {
+                std::snprintf(phy_buf, sizeof(phy_buf), "No Link");
+            }
+        } else {
+            std::snprintf(phy_buf, sizeof(phy_buf), "PL Only");
+        }
+    } else if (has_snapshot_) {
+        if (snapshot_.mode >= 2u) {
+            std::snprintf(phy_buf, sizeof(phy_buf), "Mode %u (v11)", static_cast<unsigned>(snapshot_.mode));
+        } else {
+            std::snprintf(phy_buf, sizeof(phy_buf), "PL Only");
+        }
+    } else {
+        std::snprintf(phy_buf, sizeof(phy_buf), "Disconnected");
+    }
+    draw_metric_row("Ethernet PHY", phy_buf);
+
+    const auto& rst = renderer_.stats();
+    char tier_buf[48];
+    const float fps = opts_.deterministic ? 60.0f : ImGui::GetIO().Framerate;
+    if (rst.msaa_samples > 1u) {
+        std::snprintf(tier_buf, sizeof(tier_buf), "GPU %ux MSAA \xC2\xB7 %.0f fps", rst.msaa_samples, fps);
+    } else if (rst.tier == QualityTier::Gpu) {
+        std::snprintf(tier_buf, sizeof(tier_buf), "GPU FXAA \xC2\xB7 %.0f fps", fps);
+    } else {
+        std::snprintf(tier_buf, sizeof(tier_buf), "SW FXAA \xC2\xB7 %.0f fps", fps);
+    }
+    draw_metric_row("Render Tier", tier_buf);
+
+    if ((!opts_.demo_mode || status_is_error_) && !status_message_.empty()) {
+        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+        const ImVec2 sp = ImGui::GetCursorScreenPos();
+        dl->AddLine(sp, ImVec2(sp.x + tel_w, sp.y), ui::to_imu32(t.border, 0.75f), 1.0f);
+        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+
+        ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
+        ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
+        ImGui::TextColored(
+            ui::to_imvec4(status_is_error_ ? t.accent_danger : t.text_secondary),
+            "%s",
+            status_is_error_ ? "WORKER DIAGNOSTIC" : "WORKER STATUS");
+        ImGui::PopFont();
+        if (status_is_error_) {
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            if (ui::pill_button(ui_ctx_, "##ClrWorkerDiag", "Dismiss", false, std::nullopt, false, false, "Clear diagnostic message", 22.0f, 0.0f, false, true)) {
+                status_message_.clear();
+                status_is_error_ = false;
+            }
+        }
+        if (!status_message_.empty()) {
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(status_is_error_ ? t.text_primary : t.text_secondary));
+            ImGui::TextWrapped("%s", status_message_.c_str());
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+        }
+    }
+
+    ui::end_studio_card(ui_ctx_);
+
+    // ---- 5. 3D PMOD CARDS (SNAP-ON) Collapsible Studio Section ----
+    {
+        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(8.0f)));
+        const ImVec2 hdr_p = ImGui::GetCursorScreenPos();
+        const float hdr_w = std::max(ui_ctx_.px(100.0f), ImGui::GetContentRegionAvail().x);
+        const float hdr_h = ui_ctx_.px(22.0f);
+        if (ImGui::InvisibleButton("##TogglePmodCardsSec", ImVec2(hdr_w, hdr_h), ImGuiButtonFlags_EnableNav)) {
+            pmod_cards_section_open_ = !pmod_cards_section_open_;
+            external_dirty_ = true;
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
+        ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
+        const float chev_r = ui_ctx_.px(3.2f);
+        const ImVec2 chev_c(std::round(hdr_p.x + ui_ctx_.px(5.0f)), std::round(hdr_p.y + hdr_h * 0.5f));
+        const ImU32 chev_col = ui::to_imu32(t.text_secondary);
+        if (pmod_cards_section_open_) {
+            const ImVec2 pts[3]{
+                {chev_c.x - chev_r, chev_c.y - chev_r * 0.45f},
+                {chev_c.x, chev_c.y + chev_r * 0.55f},
+                {chev_c.x + chev_r, chev_c.y - chev_r * 0.45f},
+            };
+            dl->AddPolyline(pts, 3, chev_col, ImDrawFlags_None, ui_ctx_.px(1.5f));
+        } else {
+            const ImVec2 pts[3]{
+                {chev_c.x - chev_r * 0.45f, chev_c.y - chev_r},
+                {chev_c.x + chev_r * 0.55f, chev_c.y},
+                {chev_c.x - chev_r * 0.45f, chev_c.y + chev_r},
+            };
+            dl->AddPolyline(pts, 3, chev_col, ImDrawFlags_None, ui_ctx_.px(1.5f));
+        }
+        const char* sec_title = "3D PMOD CARDS (SNAP-ON)";
+        const ImVec2 tsz = ImGui::CalcTextSize(sec_title);
+        dl->AddText(
+            ImVec2(std::round(hdr_p.x + ui_ctx_.px(14.0f)), std::round(hdr_p.y + (hdr_h - tsz.y) * 0.5f)),
+            ui::to_imu32(t.text_secondary),
+            sec_title);
+        const int attached_cnt = (pmod_cards_.oled_port >= 0 ? 1 : 0) + (pmod_cards_.acl_port >= 0 ? 1 : 0);
+        char cnt_buf[20];
+        std::snprintf(cnt_buf, sizeof(cnt_buf), "%d attached", attached_cnt);
+        const ImVec2 csz = ImGui::CalcTextSize(cnt_buf);
+        dl->AddText(
+            ImVec2(std::round(hdr_p.x + hdr_w - csz.x), std::round(hdr_p.y + (hdr_h - csz.y) * 0.5f)),
+            ui::to_imu32(attached_cnt > 0 ? t.accent_live : t.text_muted),
+            cnt_buf);
+        ImGui::PopFont();
+    }
+    if (pmod_cards_section_open_) {
+        ui::begin_studio_card(ui_ctx_, "##CardPmodCards3d", 10.0f);
+        const float cw = std::max(ui_ctx_.px(120.0f), ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f);
+        static constexpr const char* kPortItems[] = {"Detached", "JA", "JB", "JC", "JD"};
+
+        // --- Pmod OLED Card Controls ---
+        {
+            const bool oled_attached = (pmod_cards_.oled_port >= 0 && pmod_cards_.oled_port <= 3);
+            const bool oled_on = opts_.demo_mode
+                ? (oled_attached && pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on)
+                : (has_live_pmod_oled_ && live_pmod_oled_.display_on != 0u);
+            const unsigned contrast = opts_.demo_mode
+                ? static_cast<unsigned>(pmod_oled_demo_.contrast)
+                : (has_live_pmod_oled_ ? static_cast<unsigned>(live_pmod_oled_.contrast) : 0u);
+
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+            ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod OLED");
+            ImGui::PopFont();
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            char oled_badge[36];
+            if (!oled_attached) {
+                std::snprintf(oled_badge, sizeof(oled_badge), "DETACHED");
+            } else {
+                std::snprintf(oled_badge, sizeof(oled_badge), "%s \xC2\xB7 C:%u", oled_on ? "ON" : "OFF", contrast);
+            }
+            ui::status_chip(
+                ui_ctx_,
+                oled_badge,
+                !oled_attached ? t.text_muted : (oled_on ? t.accent_live : t.accent_primary));
+
+            int oled_idx = oled_attached ? (pmod_cards_.oled_port + 1) : 0;
+            if (ui::studio_combo(
+                    ui_ctx_, "##Card3dOledPort", oled_idx, kPortItems, static_cast<int>(std::size(kPortItems)),
+                    cw, "Snap-on 3D Pmod OLED header port", false, 28.0f)) {
+                const int desired_port = oled_idx - 1;
+                if (desired_port >= 0 && desired_port == pmod_cards_.acl_port) {
+                    show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod ACL", true);
+                } else if (desired_port != pmod_cards_.oled_port) {
+                    pmod_cards_.oled_port = desired_port;
+                    mark_pmod_cards_edited();
+                    send_pmod_cards_command();
+                }
+            }
+            if (opts_.demo_mode && oled_attached) {
+                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
+                const bool demo_on = pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on;
+                if (ui::pill_button(ui_ctx_, "##CardOledDemoPat", "Demo Pattern", demo_on && !pmod_oled_demo_.inverted, std::nullopt, false, false, "Toggle 3D Pmod OLED demo pattern", 26.0f)) {
+                    if (demo_on) {
+                        pmod_oled_demo_.display_on = false;
+                    } else {
+                        pmod_oled_demo_.load_demo_pattern();
+                    }
+                    pmod_oled_tex_dirty_ = true;
+                    external_dirty_ = true;
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                if (ui::pill_button(ui_ctx_, "##CardOledDemoInv", "Invert", pmod_oled_demo_.inverted, std::nullopt, false, false, "Invert 3D Pmod OLED pixels", 26.0f)) {
+                    pmod_oled_demo_.inverted = !pmod_oled_demo_.inverted;
+                    external_dirty_ = true;
+                }
+            }
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+        {
+            const ImVec2 sp = ImGui::GetCursorScreenPos();
+            dl->AddLine(sp, ImVec2(sp.x + cw, sp.y), ui::to_imu32(t.border, 0.75f), 1.0f);
+        }
+        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+
+        // --- Pmod ACL (ADXL345) Card Controls ---
+        {
+            const bool acl_attached = (pmod_cards_.acl_port >= 0 && pmod_cards_.acl_port <= 3);
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+            ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod ACL (ADXL345)");
+            ImGui::PopFont();
+
+            int acl_idx = acl_attached ? (pmod_cards_.acl_port + 1) : 0;
+            if (ui::studio_combo(
+                    ui_ctx_, "##Card3dAclPort", acl_idx, kPortItems, static_cast<int>(std::size(kPortItems)),
+                    cw, "Snap-on 3D Pmod ACL header port", false, 28.0f)) {
+                const int desired_port = acl_idx - 1;
+                if (desired_port >= 0 && desired_port == pmod_cards_.oled_port) {
+                    show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod OLED", true);
+                } else if (desired_port != pmod_cards_.acl_port) {
+                    pmod_cards_.acl_port = desired_port;
+                    mark_pmod_cards_edited();
+                    send_pmod_cards_command();
+                }
+            }
+
+            if (acl_attached) {
+                bool acl_changed = false;
+                bool card_acl_shock = false;
+                ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+                ImGui::SetNextItemWidth(cw);
+                if (ImGui::SliderFloat("##CardAclPitch", &pmod_cards_.acl_pitch_deg, -85.0f, 85.0f, "Pitch %+.1f deg")) {
+                    acl_changed = true;
+                }
+                ImGui::SetNextItemWidth(cw);
+                if (ImGui::SliderFloat("##CardAclRoll", &pmod_cards_.acl_roll_deg, -85.0f, 85.0f, "Roll %+.1f deg")) {
+                    acl_changed = true;
+                }
+                ImGui::SetNextItemWidth(cw);
+                if (ImGui::SliderFloat("##CardAclYaw", &pmod_cards_.acl_yaw_deg, -180.0f, 180.0f, "Yaw %+.1f deg")) {
+                    acl_changed = true;
+                }
+                ImGui::PopFont();
+
+                if (ui::pill_button(ui_ctx_, "##CardAclFlat", "Reset Flat", false, std::nullopt, false, false, "Reset ACL card pitch/roll/yaw to 0 deg", 26.0f)) {
+                    pmod_cards_.acl_pitch_deg = 0.0f;
+                    pmod_cards_.acl_roll_deg = 0.0f;
+                    pmod_cards_.acl_yaw_deg = 0.0f;
+                    pmod_cards_.acl_free_fall = false;
+                    pmod_cards_.acl_vibration = false;
+                    acl_changed = true;
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                if (ui::pill_button(ui_ctx_, "##CardAclShock", "Shock Impulse", false, std::nullopt, false, false, "Inject +4g 40 ms shock impulse into ADXL345", 26.0f)) {
+                    card_acl_shock = true;
+                }
+
+                if (ui::studio_toggle(ui_ctx_, "##CardAclFF", "Free-Fall", pmod_cards_.acl_free_fall, "Simulate 0 g free-fall condition", false)) {
+                    acl_changed = true;
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(10.0f));
+                if (ui::studio_toggle(ui_ctx_, "##CardAclVib", "Vibration", pmod_cards_.acl_vibration, "Inject sinusoidal vibration", true)) {
+                    acl_changed = true;
+                }
+                if (pmod_cards_.acl_vibration) {
+                    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::SliderFloat("##CardAclVibAmp", &pmod_cards_.acl_vib_amp_g, 0.0f, 4.0f, "Vib Amp %.2f g")) {
+                        acl_changed = true;
+                    }
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::SliderFloat("##CardAclVibFreq", &pmod_cards_.acl_vib_freq_hz, 1.0f, 100.0f, "Vib Freq %.1f Hz")) {
+                        acl_changed = true;
+                    }
+                    ImGui::PopFont();
+                }
+
+                if (acl_changed) {
+                    mark_pmod_cards_edited();
+                    send_pmod_cards_command();
+                }
+                if (card_acl_shock) {
+                    request_pmod_acl_shock();
+                }
+
+                // Live ADXL345 X / Y / Z (g + LSB + INT1/INT2 + samples) telemetry readout
+                const bool live_acl = has_matching_live_pmod_acl(pmod_cards_.acl_port);
+                const bool waiting_for_worker = (!opts_.demo_mode && !live_acl);
+
+                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+                const ImVec2 tb0 = ImGui::GetCursorScreenPos();
+                const float tb_h = ui_ctx_.px(72.0f);
+                const ImVec2 tb1(tb0.x + cw, tb0.y + tb_h);
+                dl->AddRectFilled(tb0, tb1, ui::to_imu32(t.is_dark ? t.surface1 : t.surface3), ui_ctx_.px(6.0f));
+                dl->AddRect(tb0, tb1, ui::to_imu32(t.border), ui_ctx_.px(6.0f), ImDrawFlags_None, 1.0f);
+
+                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
+                const float lx = std::round(tb0.x + ui_ctx_.px(8.0f));
+                const float ly = std::round(tb0.y + ui_ctx_.px(6.0f));
+                const float lstep = ui_ctx_.px(16.0f);
+                if (waiting_for_worker) {
+                    dl->AddText(ImVec2(lx, ly), ui::to_imu32(t.text_primary), "Waiting for worker");
+                    char pbuf[64];
+                    std::snprintf(pbuf, sizeof(pbuf), "Target port: %s (sync pending)", pmod_port_name(pmod_cards_.acl_port));
+                    dl->AddText(ImVec2(lx, ly + lstep), ui::to_imu32(t.text_secondary), pbuf);
+                    dl->AddText(ImVec2(lx, ly + lstep * 2.0f), ui::to_imu32(t.text_secondary), "Live ADXL345 telemetry unavailable");
+                    dl->AddText(ImVec2(lx, ly + lstep * 3.0f), ui::to_imu32(t.text_muted), "Tip: Drag LMB on 3D ACL card to tilt");
+                } else {
+                    int16_t rx = 0;
+                    int16_t ry = 0;
+                    int16_t rz = 256;
+                    float gx = 0.0f;
+                    float gy = 0.0f;
+                    float gz = 1.0f;
+                    bool int1 = false;
+                    bool int2 = false;
+                    uint32_t samples = 0u;
+                    if (live_acl) {
+                        rx = live_pmod_acl_.raw_x;
+                        ry = live_pmod_acl_.raw_y;
+                        rz = live_pmod_acl_.raw_z;
+                        gx = static_cast<float>(rx) / 256.0f;
+                        gy = static_cast<float>(ry) / 256.0f;
+                        gz = static_cast<float>(rz) / 256.0f;
+                        int1 = (live_pmod_acl_.flags & ipc::kPmodAclVisualInt1) != 0u;
+                        int2 = (live_pmod_acl_.flags & ipc::kPmodAclVisualInt2) != 0u;
+                        samples = live_pmod_acl_.sample_count;
+                    } else {
+                        const bench::Vec3 g = pmod_acl_demo_.gravity_vector();
+                        const auto lsb = pmod_acl_demo_.quantized_full_res_lsb();
+                        gx = g.x;
+                        gy = g.y;
+                        gz = g.z;
+                        rx = lsb[0];
+                        ry = lsb[1];
+                        rz = lsb[2];
+                    }
+                    char lbuf[64];
+                    std::snprintf(lbuf, sizeof(lbuf), "X %+.2fg (%+4d)   Y %+.2fg (%+4d)",
+                                  static_cast<double>(gx), static_cast<int>(rx),
+                                  static_cast<double>(gy), static_cast<int>(ry));
+                    dl->AddText(ImVec2(lx, ly), ui::to_imu32(t.text_primary), lbuf);
+                    std::snprintf(lbuf, sizeof(lbuf), "Z %+.2fg (%+4d)",
+                                  static_cast<double>(gz), static_cast<int>(rz));
+                    dl->AddText(ImVec2(lx, ly + lstep), ui::to_imu32(t.accent_live), lbuf);
+                    std::snprintf(lbuf, sizeof(lbuf), "INT1:%d  INT2:%d  Samples:%u%s",
+                                  int1 ? 1 : 0, int2 ? 1 : 0, samples, live_acl ? "" : " (Demo)");
+                    dl->AddText(ImVec2(lx, ly + lstep * 2.0f), ui::to_imu32(t.text_secondary), lbuf);
+                    dl->AddText(ImVec2(lx, ly + lstep * 3.0f), ui::to_imu32(t.text_muted), "Tip: Drag LMB on 3D ACL card to tilt");
+                }
+                ImGui::PopFont();
+                ImGui::Dummy(ImVec2(cw, tb_h));
+            }
+        }
+        ui::end_studio_card(ui_ctx_);
+    }
+}
+
+void Bench3dApp::draw_tab_pmod() {
+    const ThemeTokens& t = *ui_ctx_.theme;
+
+    ui::section_label(ui_ctx_, "PMOD OLED  DISP1 128x32", false);
+    ui::begin_studio_card(ui_ctx_, "##CardOled");
+    const bool live_oled_active =
+        !opts_.demo_mode && live() && has_visual_state_ &&
+        ((visual_state_.flags & ipc::kVisualFlagOled0Valid) != 0u);
+    const char* const kLiveOledHint =
+        "DISP1 is driven live by the worker (Demo mode enables manual OLED edits)";
+
+    const bool oled_on = oled_.vdd_on && oled_.vbat_on && oled_.display_on;
+    const float inner_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
+    ImGui::BeginGroup();
+    ImGui::BeginDisabled(live_oled_active);
+    if (ui::pill_button(ui_ctx_, "##OledPwr", "Power", oled_on, std::nullopt, false, live_oled_active, "Toggle OLED VDD/VBAT power", 30.0f)) {
+        oled_.vdd_on = !oled_on;
+        oled_.vbat_on = !oled_on;
+        oled_.display_on = !oled_on;
+        oled_dirty_ = true;
+        external_dirty_ = true;
+    }
+    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+    if (ui::pill_button(ui_ctx_, "##OledInv", "Invert", oled_.inverted, std::nullopt, false, live_oled_active, "Invert OLED display polarity", 30.0f)) {
+        oled_.inverted = !oled_.inverted;
+        oled_dirty_ = true;
+        external_dirty_ = true;
+    }
+    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+    if (ui::pill_button(ui_ctx_, "##OledDemo", "Demo", false, std::nullopt, false, live_oled_active, "Load demo banner & spectrum pattern", 30.0f)) {
+        oled_.load_demo_pattern();
+        oled_.step_phosphor(0.05f);
+        oled_dirty_ = true;
+        external_dirty_ = true;
+    }
+    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+    if (ui::pill_button(ui_ctx_, "##OledClr", "Clear", false, std::nullopt, false, live_oled_active, "Clear OLED GDDRAM framebuffer", 30.0f)) {
+        oled_.clear();
+        oled_dirty_ = true;
+        external_dirty_ = true;
+    }
+
+    int contrast_i = static_cast<int>(oled_.contrast);
+    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+    ImGui::SetNextItemWidth(inner_w);
+    if (ImGui::SliderInt("##OledContrast", &contrast_i, 0, 255, "Contrast %d")) {
+        oled_.contrast = static_cast<uint8_t>(std::clamp(contrast_i, 0, 255));
+        oled_dirty_ = true;
+        external_dirty_ = true;
+    }
+    ImGui::PopFont();
+    ImGui::EndDisabled();
+    ImGui::EndGroup();
+    if (live_oled_active && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("%s", kLiveOledHint);
+    }
+
+    const float scale = std::max(1.0f, inner_w / static_cast<float>(bench::OledCanvasModel::kWidth));
+    const float cw = static_cast<float>(bench::OledCanvasModel::kWidth) * scale;
+    const float ch = static_cast<float>(bench::OledCanvasModel::kHeight) * scale;
+    const ImVec2 org = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##OledMini", ImVec2(cw, ch));
+    if (live_oled_active) {
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", kLiveOledHint);
+        }
+    } else if (ImGui::IsItemHovered() && (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right))) {
+        const ImVec2 mp = ImGui::GetIO().MousePos;
+        const int px = static_cast<int>((mp.x - org.x) / scale);
+        const int py = static_cast<int>((mp.y - org.y) / scale);
+        if (px >= 0 && px < 128 && py >= 0 && py < 32) {
+            oled_.set_pixel(static_cast<unsigned>(px), static_cast<unsigned>(py), ImGui::IsMouseDown(ImGuiMouseButton_Left));
+            oled_.step_phosphor(0.05f);
+            oled_dirty_ = true;
+            external_dirty_ = true;
+        }
+    }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(org, ImVec2(org.x + cw, org.y + ch), IM_COL32(8, 12, 16, 255), ui_ctx_.px(4.0f));
+    for (unsigned y = 0u; y < bench::OledCanvasModel::kHeight; ++y) {
+        for (unsigned x = 0u; x < bench::OledCanvasModel::kWidth; ++x) {
+            const float p = oled_.phosphor[y * bench::OledCanvasModel::kWidth + x];
+            if (p <= 0.01f) continue;
+            const int r = static_cast<int>(std::clamp(12.0f + p * 82.0f, 0.0f, 255.0f));
+            const int g = static_cast<int>(std::clamp(24.0f + p * 220.0f, 0.0f, 255.0f));
+            const int b = static_cast<int>(std::clamp(36.0f + p * 219.0f, 0.0f, 255.0f));
+            dl->AddRectFilled(
+                ImVec2(org.x + static_cast<float>(x) * scale, org.y + static_cast<float>(y) * scale),
+                ImVec2(org.x + static_cast<float>(x + 1u) * scale, org.y + static_cast<float>(y + 1u) * scale),
+                IM_COL32(r, g, b, 255));
+        }
+    }
+    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+    ImGui::TextColored(
+        ui::to_imvec4(t.text_secondary),
+        "%s",
+        live_oled_active ? kLiveOledHint : "Paint pixels directly onto 3D DISP1");
+    ImGui::PopFont();
+    ui::end_studio_card(ui_ctx_);
+
+    ui::section_label(ui_ctx_, "PMOD ACL  ADXL345");
+    ui::begin_studio_card(ui_ctx_, "##CardAcl");
+    const float sbox = ui_ctx_.px(116.0f);
+    const float rad = ui_ctx_.px(48.0f);
+    const ImVec2 sc = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##AclSphere3D", ImVec2(sbox, sbox));
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+    bool pmod_tab_acl_changed = false;
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+        const ImVec2 d = ImGui::GetIO().MouseDelta;
+        acl_.manual_xyz = false;
+        acl_.roll_deg = std::clamp(acl_.roll_deg + d.x * 0.6f, -85.0f, 85.0f);
+        acl_.pitch_deg = std::clamp(acl_.pitch_deg - d.y * 0.6f, -85.0f, 85.0f);
+        pmod_tab_acl_changed = true;
+    }
+    const ImVec2 center(sc.x + sbox * 0.5f, sc.y + sbox * 0.5f);
+    dl->AddCircleFilled(center, rad + ui_ctx_.px(2.0f), ui::to_imu32(t.surface1), 40);
+    dl->AddCircle(center, rad, ui::to_imu32(t.border), 40, ui_ctx_.px(1.5f));
+    ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(12));
+    const auto draw_axis = [&](bench::Vec3 ax, ImU32 col, const char* lbl) {
+        const auto proj = acl_.project_sphere(acl_.rotate_point(ax), rad * 0.85f);
+        const ImVec2 tip(center.x + proj.x, center.y + proj.y);
+        dl->AddLine(center, tip, col, ui_ctx_.px(2.0f));
+        dl->AddText(ImVec2(std::round(tip.x + ui_ctx_.px(3.0f)), std::round(tip.y - ui_ctx_.px(6.0f))), col, lbl);
+    };
+    draw_axis({1, 0, 0}, IM_COL32(235, 85, 85, 255), "X");
+    draw_axis({0, 1, 0}, ui::to_imu32(t.accent_live), "Y");
+    draw_axis({0, 0, 1}, IM_COL32(85, 165, 245, 255), "Z");
+    ImGui::PopFont();
+
+    // Live numeric X / Y / Z (g) readout beside the tilt sphere
+    const bench::Vec3 gvec = acl_.gravity_vector();
+    const float rx = sc.x + sbox + ui_ctx_.px(12.0f);
+    const float acl_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
+    const float read_w = std::max(ui_ctx_.px(80.0f), acl_w - sbox - ui_ctx_.px(12.0f));
+    const ImVec2 r_box0(rx, sc.y + ui_ctx_.px(4.0f));
+    const ImVec2 r_box1(rx + read_w, sc.y + sbox - ui_ctx_.px(4.0f));
+    dl->AddRectFilled(r_box0, r_box1, ui::to_imu32(t.is_dark ? t.surface1 : t.surface3), ui_ctx_.px(7.0f));
+    dl->AddRect(r_box0, r_box1, ui::to_imu32(t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+
+    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+    char gbuf[32];
+    const float row_step = ui_ctx_.px(28.0f);
+    std::snprintf(gbuf, sizeof(gbuf), "X  %+.2f g", static_cast<double>(gvec.x));
+    dl->AddText(ImVec2(std::round(r_box0.x + ui_ctx_.px(10.0f)), std::round(r_box0.y + ui_ctx_.px(12.0f))), IM_COL32(235, 95, 95, 255), gbuf);
+    std::snprintf(gbuf, sizeof(gbuf), "Y  %+.2f g", static_cast<double>(gvec.y));
+    dl->AddText(ImVec2(std::round(r_box0.x + ui_ctx_.px(10.0f)), std::round(r_box0.y + ui_ctx_.px(12.0f) + row_step)), ui::to_imu32(t.accent_live), gbuf);
+    std::snprintf(gbuf, sizeof(gbuf), "Z  %+.2f g", static_cast<double>(gvec.z));
+    dl->AddText(ImVec2(std::round(r_box0.x + ui_ctx_.px(10.0f)), std::round(r_box0.y + ui_ctx_.px(12.0f) + row_step * 2.0f)), IM_COL32(85, 165, 245, 255), gbuf);
+    ImGui::PopFont();
+
+    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Drag sphere to tilt ADXL345");
+    ImGui::SetNextItemWidth(acl_w);
+    if (ImGui::SliderFloat("##AclPitch", &acl_.pitch_deg, -85.0f, 85.0f, "Pitch %.1f deg")) {
+        pmod_tab_acl_changed = true;
+    }
+    ImGui::SetNextItemWidth(acl_w);
+    if (ImGui::SliderFloat("##AclRoll", &acl_.roll_deg, -85.0f, 85.0f, "Roll %.1f deg")) {
+        pmod_tab_acl_changed = true;
+    }
+    ImGui::PopFont();
+
+    if (ui::studio_toggle(ui_ctx_, "##AclFF", "Free-Fall", acl_.free_fall, "Simulate 0 g free-fall condition", false)) {
+        pmod_tab_acl_changed = true;
+    }
+    ImGui::SameLine(0.0f, ui_ctx_.px(12.0f));
+    if (ui::studio_toggle(ui_ctx_, "##AclVib", "Vibration", acl_.vibration_enabled, "Inject sinusoidal vibration noise", true)) {
+        pmod_tab_acl_changed = true;
+    }
+    bool pmod_tab_shock = false;
+    if (ui::pill_button(ui_ctx_, "##AclShock", "Shock", false, std::nullopt, false, false, "Inject 4 g shock impulse", 30.0f)) {
+        pmod_tab_shock = true;
+    }
+    ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+    if (ui::pill_button(ui_ctx_, "##AclReset", "Level", false, std::nullopt, false, false, "Reset accelerometer to flat 1 g Z", 30.0f)) {
+        acl_.reset_level();
+        pmod_tab_acl_changed = true;
+    }
+    if (pmod_tab_acl_changed) {
+        pmod_cards_.acl_pitch_deg = std::clamp(acl_.pitch_deg, -85.0f, 85.0f);
+        pmod_cards_.acl_roll_deg = std::clamp(acl_.roll_deg, -85.0f, 85.0f);
+        pmod_cards_.acl_yaw_deg = std::clamp(acl_.yaw_deg, -180.0f, 180.0f);
+        pmod_cards_.acl_free_fall = acl_.free_fall;
+        pmod_cards_.acl_vibration = acl_.vibration_enabled;
+        mark_pmod_cards_edited();
+        send_pmod_cards_command();
+    }
+    if (pmod_tab_shock) {
+        request_pmod_acl_shock();
+    }
+    ui::end_studio_card(ui_ctx_);
+
+    ui::section_label(ui_ctx_, "3D PIN OVERLAYS");
+    ui::begin_studio_card(ui_ctx_, "##CardPinOverlays");
+    if (ui::studio_toggle(
+            ui_ctx_,
+            "##ShowPinOverlays",
+            "Pin Overlays",
+            show_pin_overlays_,
+            "Toggle live 0/1/X/Z logic beads and fault/probe rings on JA..JD",
+            false)) {
+        external_dirty_ = true;
+    }
+    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
+    ImGui::TextColored(
+        ui::to_imvec4(t.text_secondary),
+        "1:Green \xC2\xB7 0:Slate \xC2\xB7 X:Amber \xC2\xB7 Z:Ring");
+    ImGui::TextColored(
+        ui::to_imvec4(t.text_secondary),
+        "Probe:Cyan \xC2\xB7 Fault:Crimson \xC2\xB7 Probed: %zu",
+        probed_pmod_nets_.size());
+    ImGui::PopFont();
+    ui::end_studio_card(ui_ctx_);
+}
+
+void Bench3dApp::draw_tab_decoders() {
+    const ThemeTokens& t = *ui_ctx_.theme;
+    const auto& events = opts_.demo_mode ? demo_events_ : analyzer_events_;
+
+    ui::section_label(ui_ctx_, "PROTOCOL DECODER", false);
+    static constexpr std::array<const char*, 3> kProtoNames{"SPI", "I2C", "UART"};
+    static constexpr std::array<const char*, 3> kProtoTips{
+        "Decode SPI SCLK / CS_N / MOSI frames",
+        "Decode I2C SCL / SDA transactions",
+        "Decode UART serial bytes",
+    };
+    if (const int p = ui::segmented_pills(
+            ui_ctx_, "##ProtoSel", kProtoNames.data(), 3, protocol_decoder_,
+            32.0f, true, false, kProtoTips.data());
+        p >= 0) {
+        protocol_decoder_ = p;
+    }
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+
+    std::vector<trace::DecodeAnnotation> anns;
+    if (protocol_decoder_ == 0) {
+        anns = trace::decode_spi(events);
+    } else if (protocol_decoder_ == 1) {
+        anns = trace::decode_i2c(events);
+    } else {
+        const uint64_t bit_ps = 1'000'000'000'000ULL / std::max<uint64_t>(1u, workspace_cfg_.uart_baud);
+        anns = trace::decode_uart(events, trace::UartDecodeConfig{workspace_cfg_.uart_rx_net, bit_ps, 0u});
+    }
+
+    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
+    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Decoded frames: %zu", anns.size());
+    const float tbl_h = std::max(ui_ctx_.px(240.0f), ImGui::GetContentRegionAvail().y - ui_ctx_.px(8.0f));
+    if (ImGui::BeginTable("##DecTable", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersOuter, ImVec2(0.0f, tbl_h))) {
+        ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, ui_ctx_.px(112.0f));
+        ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthFixed, ui_ctx_.px(86.0f));
+        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableHeadersRow();
+        const std::size_t n = std::min<std::size_t>(anns.size(), 64u);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto& a = anns[anns.size() - 1u - i];
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            const std::string t_str = format_time_ps(a.start_time_ps);
+            ImGui::TextUnformatted(t_str.c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(trace::decode_event_kind_name(a.kind));
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(a.label.c_str());
+        }
+        ImGui::EndTable();
+    }
+    ImGui::PopFont();
+}
+
+void Bench3dApp::draw_tab_faults_ws() {
+    const ThemeTokens& t = *ui_ctx_.theme;
+
+    ui::section_label(ui_ctx_, "FAULT INJECTION", false);
+    ui::begin_studio_card(ui_ctx_, "##CardFaults", 12.0f);
+    const float fw = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
+    const bool is_live = live();
+    ui::studio_combo(
+        ui_ctx_, "##FaultNet", fault_net_, kCanonicalNetItems, static_cast<int>(std::size(kCanonicalNetItems)),
+        fw, "Target net for pin/protocol fault injection", !is_live, 30.0f);
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
+    static constexpr const char* kFaultKinds[] = {
+        "none", "stuck_0", "stuck_1", "force_x", "open_z", "invert"
+    };
+    ui::studio_combo(
+        ui_ctx_, "##FaultKind", fault_kind_, kFaultKinds, static_cast<int>(std::size(kFaultKinds)),
+        fw, "Fault mode to force on target net", !is_live, 30.0f);
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+
+    if (ui::pill_button(ui_ctx_, "##FaultInj", "Inject Fault", false, std::nullopt, is_live, !is_live, "Inject selected fault into live simulation", 30.0f)) {
+        controls_.command(pack_fault_inject({
+            static_cast<uint32_t>(fault_net_),
+            static_cast<FaultKind>(fault_kind_),
+            0xFFFFFFFFFFFFFFFFULL}));
+    }
+    ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+    if (ui::pill_button(ui_ctx_, "##FaultClr", "Clear All", false, ui::IconId::Clear, false, !is_live, "Clear all active injected faults", 30.0f)) {
+        controls_.command(pack_fault_clear(0xFFFFFFFFu));
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+    if (analyzer_status_.active_fault_mask != 0u) {
+        ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
+        for (uint32_t i = 0u; i < ipc::analyzer_max_nets; ++i) {
+            if (analyzer_status_.active_fault_mask & (1ULL << i)) {
+                const auto k = static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]);
+                const auto nm = trace::analyzer_net_name(i);
+                ImGui::BulletText("Net %u (%.*s): %s", i, static_cast<int>(nm.size()), nm.data(), fault_kind_name(k).data());
+            }
+        }
+        ImGui::PopFont();
+    } else {
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+        ImGui::TextColored(ui::to_imvec4(t.text_secondary), is_live ? "No active faults" : "Connect to a live worker to inject pin faults.");
+        ImGui::PopFont();
+    }
+    ui::end_studio_card(ui_ctx_);
+
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+    ui::section_label(ui_ctx_, "WORKSPACE PRESETS", false);
+    ui::begin_studio_card(ui_ctx_, "##CardWs", 12.0f);
+    const float wsw = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
+    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
+    ImGui::SetNextItemWidth(wsw);
+    ImGui::InputText("##WsPath", workspace_path_buf_, sizeof(workspace_path_buf_));
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+    if (ui::pill_button(ui_ctx_, "##WsSave", "Save Preset", false, std::nullopt, false, false, "Save switches, triggers, camera, layout, probes & 3D Pmod cards to JSON", 30.0f)) {
+        Workspace3dConfig ws3d{};
+        bench::WorkspaceConfig& cfg = ws3d.base;
+        cfg = workspace_cfg_;
+        cfg.schema_version = 1u;
+        cfg.profile = opts_.demo_mode ? "demo" : (snapshot_.mode == 0u ? "pl" : "arm");
+        cfg.switches = opts_.demo_mode ? demo_switches_ : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[16].bits) : 0u);
+        cfg.buttons = opts_.demo_mode ? static_cast<uint8_t>(demo_buttons_) : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[17].bits) : 0u);
+        cfg.view_start_ps = view_start_ps_;
+        cfg.view_end_ps = view_end_ps_;
+        cfg.active_decoder = static_cast<uint32_t>(protocol_decoder_);
+        cfg.faults.clear();
+        if (live()) {
+            for (uint32_t i = 0u; i < ipc::analyzer_max_nets; ++i) {
+                if ((analyzer_status_.active_fault_mask & (1ULL << i)) != 0ULL &&
+                    analyzer_status_.net_fault_kind[i] != 0u) {
+                    cfg.faults.push_back(bench::FaultPresetEntry{
+                        i,
+                        static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]),
+                        analyzer_status_.net_fault_mask[i]});
+                }
+            }
+            cfg.trigger = analyzer_status_.active_config;
+            cfg.channel_mask = (analyzer_status_.active_config.channel_mask != 0ULL)
+                ? analyzer_status_.active_config.channel_mask
+                : analyzer_channel_mask_;
+            cfg.analyzer_freerun = (analyzer_status_.state == AnalyzerState::freerun);
+            cfg.analyzer_armed =
+                (analyzer_status_.state == AnalyzerState::armed ||
+                 analyzer_status_.state == AnalyzerState::triggered);
+        } else {
+            cfg.trigger.kind = static_cast<TriggerKind>(std::clamp(selected_kind_, 0, 6));
+            cfg.trigger.net_id = static_cast<uint32_t>(std::clamp(selected_net_, 0, static_cast<int>(std::size(kCanonicalNetItems)) - 1));
+            cfg.trigger.mask = workspace_cfg_.trigger.mask ? workspace_cfg_.trigger.mask : 1ULL;
+            cfg.trigger.expected = workspace_cfg_.trigger.mask ? workspace_cfg_.trigger.expected : 1ULL;
+            cfg.trigger.channel_mask = analyzer_channel_mask_;
+            cfg.trigger.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
+            cfg.trigger.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
+            cfg.channel_mask = analyzer_channel_mask_;
+            cfg.analyzer_freerun = demo_freerun_;
+            cfg.analyzer_armed = demo_armed_;
+        }
+
+        ws3d.has_3d_state = true;
+        const OrbitCamera& cam = scene_.camera();
+        ws3d.camera = Camera3dState{
+            cam.target.x,
+            cam.target.y,
+            cam.target.z,
+            cam.yaw_deg,
+            cam.pitch_deg,
+            cam.distance_mm,
+            cam.fov_deg,
+            cam.ortho_mode,
+            active_preset_,
+        };
+        ws3d.layout = Layout3dState{
+            layout_.bottom_open,
+            layout_.right_open,
+            layout_.full_bleed,
+            layout_.bottom_px,
+            layout_.right_px,
+            static_cast<int>(active_theme_),
+            static_cast<int>(active_rig_),
+            show_pin_overlays_,
+            false,
+        };
+        ws3d.probed_pmod_nets = probed_pmod_nets_;
+        ws3d.pmod_cards = pmod_cards_;
+
+        std::string err;
+        if (save_workspace3d_file(workspace_path_buf_, ws3d, err)) {
+            workspace_status_ = std::string("Saved ") + workspace_path_buf_;
+        } else {
+            workspace_status_ = "Save error: " + err;
+        }
+    }
+    ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+    if (ui::pill_button(ui_ctx_, "##WsLoad", "Load Preset", false, std::nullopt, false, false, "Restore workspace preset JSON (v1 or 3D)", 30.0f)) {
+        (void)apply_workspace_file(workspace_path_buf_, false);
+    }
+    if (!workspace_status_.empty()) {
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+        ImGui::TextColored(ui::to_imvec4(t.text_secondary), "%s", workspace_status_.c_str());
+        ImGui::PopFont();
+    }
+    ui::end_studio_card(ui_ctx_);
+}
+
+void Bench3dApp::draw_command_palette(float win_w, float win_h) {
+    const ThemeTokens& t = *ui_ctx_.theme;
+    const float mw = std::max(ui_ctx_.px(160.0f), std::min(ui_ctx_.px(490.0f), win_w - ui_ctx_.px(40.0f)));
+    const float mh = std::max(ui_ctx_.px(160.0f), std::min(ui_ctx_.px(410.0f), win_h - ui_ctx_.px(80.0f)));
+    const ImVec2 mpos(std::max(0.0f, (win_w - mw) * 0.5f), std::max(ui_ctx_.px(56.0f), (win_h - mh) * 0.24f));
+
+    // Subtle dimmed scrim + soft modal shadow behind the centered command palette
+    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(std::max(1.0f, win_w), std::max(1.0f, win_h)), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, t.is_dark ? 0.44f : 0.24f));
+    ImGui::Begin(
+        "##PaletteScrim", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoFocusOnAppearing);
+    if (ImDrawList* sdl = ImGui::GetWindowDrawList()) {
+        ui::draw_soft_shadow(
+            sdl,
+            mpos,
+            ImVec2(mpos.x + mw, mpos.y + mh),
+            ui_ctx_.px(12.0f),
+            t.shadow_color,
+            ui_ctx_.px(22.0f),
+            ui_ctx_.px(6.0f));
+    }
+    if (ImGui::InvisibleButton("##ScrimDismiss", ImVec2(std::max(1.0f, win_w), std::max(1.0f, win_h)))) {
+        palette_open_ = false;
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+
+    if (!palette_open_) {
+        return;
+    }
+
+    ImGui::SetNextWindowPos(mpos, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(mw, mh), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_ctx_.px(12.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(14.0f), ui_ctx_.px(12.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 0.99f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ui::to_imvec4(t.border));
+    ImGui::Begin(
+        "##CommandPalette", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        palette_open_ = false;
+    }
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 sp = ImGui::GetCursorScreenPos();
+    ui::draw_vector_icon(
+        dl,
+        ui::IconId::Search,
+        ImVec2(sp.x + ui_ctx_.px(10.0f), sp.y + ui_ctx_.px(15.0f)),
+        ui_ctx_.px(15.0f),
+        ui::to_imu32(t.accent_primary));
+    ImGui::SetCursorScreenPos(ImVec2(sp.x + ui_ctx_.px(28.0f), sp.y));
+    if (palette_focus_input_) {
+        ImGui::SetKeyboardFocusHere();
+        palette_focus_input_ = false;
+    }
+    ImGui::SetNextItemWidth(mw - ui_ctx_.px(56.0f));
+    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
+    const bool query_edited = ImGui::InputTextWithHint(
+        "##PalQuery",
+        "Search commands (camera, lighting, theme, simulation, export)\xE2\x80\xA6",
+        palette_query_,
+        sizeof(palette_query_));
+    ImGui::PopFont();
+    if (query_edited) {
+        palette_sel_ = 0;
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+    const ImVec2 div_p = ImGui::GetCursorScreenPos();
+    dl->AddLine(
+        ImVec2(mpos.x + ui_ctx_.px(12.0f), div_p.y),
+        ImVec2(mpos.x + mw - ui_ctx_.px(12.0f), div_p.y),
+        ui::to_imu32(t.border),
+        1.0f);
+    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+
+    struct CmdItem {
+        const char* category;
+        const char* label;
+        const char* shortcut;
+        int action_id;
+    };
+    static constexpr std::array<CmdItem, 19> kCommands{{
+        {"CAMERA",      "Hero 3/4",                           "Ctrl+2", 0},
+        {"CAMERA",      "Top-Down",                           "Ctrl+1", 1},
+        {"CAMERA",      "OLED & I/O",                         "Ctrl+3", 2},
+        {"CAMERA",      "Pmod Edge",                          "Ctrl+4", 3},
+        {"CAMERA",      "Top Ports",                          "Ctrl+5", 4},
+        {"CAMERA",      "Toggle Orthographic",                "O",      5},
+        {"LIGHTING",    "Studio Rig",                         "",       6},
+        {"LIGHTING",    "KeyShot Rig",                        "",       7},
+        {"LIGHTING",    "Low-Key Rig",                        "",       8},
+        {"THEME",       "Obsidian Studio (Dark)",             "",       9},
+        {"THEME",       "Precision Lab (Light)",              "",       10},
+        {"DRAWERS",     "Toggle Logic Analyzer",              "",       11},
+        {"DRAWERS",     "Toggle Inspector",                   "",       12},
+        {"DIAGNOSTICS", "Toggle Telemetry HUD",               "F3",     13},
+        {"OVERLAYS",    "Toggle Pin Overlays",                "",       18},
+        {"SIMULATION",  "Run / Pause",                        "F6/F8",  14},
+        {"SIMULATION",  "Step",                               "F7",     15},
+        {"SIMULATION",  "Reset",                              "F9",     16},
+        {"EXPORT",      "Export Viewport Screenshot (.png)",  "",       17},
+    }};
+
+    struct MatchedCmd {
+        const CmdItem* item;
+        int score;
+        std::size_t order;
+    };
+    std::vector<MatchedCmd> matches;
+    matches.reserve(kCommands.size());
+    const std::string_view q(palette_query_);
+    for (std::size_t i = 0; i < kCommands.size(); ++i) {
+        std::string combined = std::string(kCommands[i].category) + " " + kCommands[i].label;
+        if (const auto sc = fuzzy_match_score(combined, q)) {
+            matches.push_back({&kCommands[i], *sc, i});
+        }
+    }
+    if (!q.empty()) {
+        std::stable_sort(matches.begin(), matches.end(), [](const MatchedCmd& a, const MatchedCmd& b) {
+            if (a.score != b.score) {
+                return a.score > b.score;
+            }
+            return a.order < b.order;
+        });
+    }
+
+    bool palette_key_nav = false;
+    if (!matches.empty()) {
+        const int n_matches = static_cast<int>(matches.size());
+        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
+            palette_sel_ = (palette_sel_ + 1) % n_matches;
+            palette_key_nav = true;
+        } else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
+            palette_sel_ = (palette_sel_ + n_matches - 1) % n_matches;
+            palette_key_nav = true;
+        }
+        palette_sel_ = std::clamp(palette_sel_, 0, n_matches - 1);
+    } else {
+        palette_sel_ = 0;
+    }
+
+    auto run_cmd = [&](int id) {
+        switch (id) {
+        case 0: select_preset(static_cast<int>(CameraPreset::IsometricDesk)); break;
+        case 1: select_preset(static_cast<int>(CameraPreset::TopDown)); break;
+        case 2: select_preset(static_cast<int>(CameraPreset::OledIoCloseUp)); break;
+        case 3: select_preset(static_cast<int>(CameraPreset::PmodEdge)); break;
+        case 4: select_preset(static_cast<int>(CameraPreset::EthernetPorts)); break;
+        case 5: scene_.camera().ortho_mode = !scene_.camera().ortho_mode; external_dirty_ = true; break;
+        case 6: set_lighting_rig(LightingRig::Studio); break;
+        case 7: set_lighting_rig(LightingRig::KeyShot); break;
+        case 8: set_lighting_rig(LightingRig::DarkLab); break;
+        case 9: set_theme(ThemeId::ObsidianStudio); break;
+        case 10: set_theme(ThemeId::PrecisionLab); break;
+        case 11: layout_.bottom_open = !layout_.bottom_open; external_dirty_ = true; break;
+        case 12: layout_.right_open = !layout_.right_open; external_dirty_ = true; break;
+        case 13: show_telemetry_ = !show_telemetry_; break;
+        case 14: trigger_run_pause(); break;
+        case 15: trigger_step(); break;
+        case 16: trigger_reset(); break;
+        case 17: export_viewport_screenshot(); break;
+        case 18: show_pin_overlays_ = !show_pin_overlays_; external_dirty_ = true; break;
+        default: break;
+        }
+        palette_open_ = false;
+    };
+
+    int trigger_action = -1;
+    if (!matches.empty() && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))) {
+        trigger_action = matches[static_cast<std::size_t>(palette_sel_)].item->action_id;
+    }
+
+    const float list_h = std::max(ui_ctx_.px(80.0f), ImGui::GetContentRegionAvail().y - ui_ctx_.px(24.0f));
+    if (ImGui::BeginChild("##PalList", ImVec2(0.0f, list_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground)) {
+        ImDrawList* ldl = ImGui::GetWindowDrawList();
+        const float row_w = std::max(ui_ctx_.px(120.0f), ImGui::GetContentRegionAvail().x);
+        const float row_h = ui_ctx_.px(34.0f);
+        std::string_view last_cat;
+
+        if (matches.empty()) {
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextColored(ui::to_imvec4(t.text_muted), "No matching studio commands.");
+            ImGui::PopFont();
+        }
+
+        for (std::size_t idx = 0; idx < matches.size(); ++idx) {
+            const CmdItem& cmd = *matches[idx].item;
+            if (q.empty() && last_cat != cmd.category) {
+                last_cat = cmd.category;
+                ui::section_label(ui_ctx_, cmd.category, idx > 0u);
+            }
+
+            const ImVec2 rp0 = ImGui::GetCursorScreenPos();
+            const ImVec2 rp1(rp0.x + row_w, rp0.y + row_h);
+            ImGui::PushID(cmd.action_id);
+            const bool clicked = ImGui::InvisibleButton("##PalRow", ImVec2(row_w, row_h));
+            const bool row_hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+
+            const ImVec2 md = ImGui::GetIO().MouseDelta;
+            const bool pointer_moved = (std::abs(md.x) > 0.5f || std::abs(md.y) > 0.5f);
+            if (row_hovered) {
+                if (pointer_moved || clicked) {
+                    palette_sel_ = static_cast<int>(idx);
+                }
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            const bool is_selected = (static_cast<int>(idx) == palette_sel_);
+            if (is_selected && palette_key_nav) {
+                ImGui::SetScrollHereY(0.5f);
+            }
+            if (is_selected) {
+                ldl->AddRectFilled(rp0, rp1, ui::to_imu32(t.surface3), ui_ctx_.px(6.5f));
+                ldl->AddRectFilled(
+                    ImVec2(rp0.x + ui_ctx_.px(2.0f), rp0.y + ui_ctx_.px(7.0f)),
+                    ImVec2(rp0.x + ui_ctx_.px(4.5f), rp1.y - ui_ctx_.px(7.0f)),
+                    ui::to_imu32(t.accent_primary),
+                    ui_ctx_.px(2.0f));
+            }
+
+            float tx = rp0.x + ui_ctx_.px(12.0f);
+            if (!q.empty()) {
+                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(12));
+                const ImVec2 csz = ImGui::CalcTextSize(cmd.category);
+                const float cw = csz.x + ui_ctx_.px(10.0f);
+                const float ch = csz.y + ui_ctx_.px(4.0f);
+                const ImVec2 cp0(tx, rp0.y + (row_h - ch) * 0.5f);
+                ldl->AddRectFilled(cp0, ImVec2(cp0.x + cw, cp0.y + ch), ui::to_imu32(t.surface2), ui_ctx_.px(4.0f));
+                ldl->AddText(
+                    ImVec2(std::round(cp0.x + ui_ctx_.px(5.0f)), std::round(cp0.y + (ch - csz.y) * 0.5f)),
+                    ui::to_imu32(t.text_secondary),
+                    cmd.category);
+                ImGui::PopFont();
+                tx += cw + ui_ctx_.px(8.0f);
+            }
+
+            ImGui::PushFont(is_selected && fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            const ImVec2 lsz = ImGui::CalcTextSize(cmd.label);
+            ldl->AddText(
+                ImVec2(std::round(tx), std::round(rp0.y + (row_h - lsz.y) * 0.5f)),
+                ui::to_imu32(is_selected ? t.text_primary : t.text_secondary),
+                cmd.label);
+            ImGui::PopFont();
+
+            if (cmd.shortcut[0] != '\0') {
+                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+                const ImVec2 ksz = ImGui::CalcTextSize(cmd.shortcut);
+                const float kw = ksz.x + ui_ctx_.px(10.0f);
+                const float kh = ksz.y + ui_ctx_.px(4.0f);
+                const ImVec2 kp0(rp1.x - kw - ui_ctx_.px(8.0f), rp0.y + (row_h - kh) * 0.5f);
+                ldl->AddRectFilled(kp0, ImVec2(kp0.x + kw, kp0.y + kh), ui::to_imu32(t.surface2), ui_ctx_.px(4.0f));
+                ldl->AddRect(kp0, ImVec2(kp0.x + kw, kp0.y + kh), ui::to_imu32(t.border), ui_ctx_.px(4.0f), ImDrawFlags_None, 1.0f);
+                ldl->AddText(
+                    ImVec2(std::round(kp0.x + ui_ctx_.px(5.0f)), std::round(kp0.y + (kh - ksz.y) * 0.5f)),
+                    ui::to_imu32(t.text_secondary),
+                    cmd.shortcut);
+                ImGui::PopFont();
+            }
+
+            if (clicked) {
+                trigger_action = cmd.action_id;
+            }
+        }
+    }
+    ImGui::EndChild();
+
+    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Up/Down navigate  \xC2\xB7  Enter execute  \xC2\xB7  Esc close");
+    ImGui::PopFont();
+
+    if (trigger_action >= 0) {
+        run_cmd(trigger_action);
+    }
+
+    ImGui::End();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+}
+
+} // namespace vzlab::bench3d_app

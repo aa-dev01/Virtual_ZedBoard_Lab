@@ -47,6 +47,28 @@ def main():
     except lab.Failure as e:assert'No display'in str(e)
     else:raise AssertionError('missing display accepted')
    finally:os.environ.clear();os.environ.update(saved)
+  elif a.case=='bench-selection':
+   rc,text=lab.capture([b/'vzlabctl','--launch-info']);assert rc==0,text
+   info=json.loads(text);assert 'bench3d'in info,info
+   if 'VZLAB_EXPECT_BENCH'in os.environ:
+    expect_bench=os.environ['VZLAB_EXPECT_BENCH']=='1'
+   else:
+    cache=(b/'CMakeCache.txt').read_text()
+    expect_bench='VZLAB_BENCH:BOOL=ON'in cache
+   if not expect_bench:
+    assert info.get('bench3d')is None and info.get('bench')is None,info
+   else:
+    assert info.get('bench3d')and info.get('bench'),info
+    assert lab.select_bench(info,legacy_2d=False)==(info['bench3d'],'vzlab-bench-3d')
+    assert lab.select_bench(info,legacy_2d=True)==(info['bench'],'vzlab-bench')
+    saved=dict(os.environ)
+    try:
+     if not os.environ.get('DISPLAY'):os.environ['DISPLAY']=':0'
+     info_3d=lab.preflight(b,'pl',headless=False,backend='x11',software=True,legacy_2d=False)
+     assert info_3d['selected_bench']==info['bench3d'] and info_3d['selected_bench_target']=='vzlab-bench-3d',info_3d
+     info_2d=lab.preflight(b,'pl',headless=False,backend='x11',software=True,legacy_2d=True)
+     assert info_2d['selected_bench']==info['bench'] and info_2d['selected_bench_target']=='vzlab-bench',info_2d
+    finally:os.environ.clear();os.environ.update(saved)
   elif a.case=='lifecycle':
    j=Job(b,out/'run',['--duration','.4']);jobs.append(j);d=j.active();assert d['snapshot']['generation']and d['snapshot']['state']in(1,2);assert oct(Path(d['runtime']).stat().st_mode&0o777)=='0o700';assert Path(d['socket']).is_socket();j.finish()
   elif a.case=='supervisor-loss':

@@ -8,6 +8,7 @@ PNG rendering requires an available display backend (`DISPLAY`, `WAYLAND_DISPLAY
 render verification step is skipped.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -57,6 +58,22 @@ BAD_ARGS = [
     ["--size", "1440"],
     ["--size", "0x900"],
     ["--size", "1440x900px"],
+    ["--launch-report"],
+    ["--launch-report", ""],
+    ["--launch-report", "-x"],
+    ["--display-probe"],
+    ["--display-probe", ""],
+    ["--display-probe", "-x"],
+    ["--profile-label"],
+    ["--profile-label", ""],
+    ["--profile-label", "x" * 129],
+    ["--workspace"],
+    ["--workspace", ""],
+    ["--workspace", "-x"],
+    ["--launch-report", "foo.json", "--display-probe", "bar.json"],
+    ["--launch-report", "foo.json", "--screenshot", "out.png"],
+    ["--display-probe", "foo.json", "--smoke-out", "dir"],
+    ["--launch-report", "foo.json", "--window-out", "dir"],
 ]
 
 
@@ -149,6 +166,47 @@ def main() -> None:
             require(
                 out_png.is_file() and out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n",
                 f"expected valid PNG at {out_png}",
+            )
+
+            probe_json = Path(tmpdir) / "probe.json"
+            probe_cmd = [
+                bin_path,
+                "--software",
+                "--builtin-font",
+                "--profile-label",
+                "test-3d",
+                "--display-probe",
+                str(probe_json),
+            ]
+            if xvfb_bin is not None:
+                probe_cmd = [xvfb_bin, "-a", *probe_cmd]
+            probe_res = subprocess.run(
+                probe_cmd,
+                cwd=tmpdir,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            require(
+                probe_res.returncode == 0,
+                f"--display-probe failed with {probe_res.returncode}\n"
+                f"stdout:\n{probe_res.stdout}\nstderr:\n{probe_res.stderr}",
+            )
+            require(probe_json.is_file(), f"missing probe report at {probe_json}")
+            probe_data = json.loads(probe_json.read_text(encoding="utf-8"))
+            require(probe_data.get("schema") == 1, f"unexpected schema: {probe_data!r}")
+            require(
+                probe_data.get("kind") == "render-probe",
+                f"unexpected kind: {probe_data!r}",
+            )
+            require(
+                probe_data.get("frames", 0) >= 3,
+                f"expected frames >= 3: {probe_data!r}",
+            )
+            require(
+                probe_data.get("title") == "Virtual ZedBoard Lab / test-3d",
+                f"unexpected title: {probe_data!r}",
             )
     else:
         render_status = "render-skipped-headless"

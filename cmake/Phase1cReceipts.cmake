@@ -3,7 +3,7 @@ file(GLOB_RECURSE phase1c_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*" 
   "${CMAKE_SOURCE_DIR}/tests/*.py" "${CMAKE_SOURCE_DIR}/tools/*.py" "${CMAKE_SOURCE_DIR}/scripts/*.py")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${phase1c_sources}
   "${CMAKE_SOURCE_DIR}/tools/phase1c_provenance.py" "${CMAKE_SOURCE_DIR}/desktop-dependencies.lock.json")
-foreach(target vzlab-plsim vzlabctl vzlab_bench_native vzlab_bench_broken vzlab-bench)
+foreach(target vzlab-plsim vzlabctl vzlab_bench_native vzlab_bench_broken vzlab-bench vzlab-bench-3d)
   if(TARGET ${target})
     string(TOUPPER "${CMAKE_BUILD_TYPE}" build_upper)
     execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/phase1c_provenance.py" inputs

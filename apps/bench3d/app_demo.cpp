@@ -1,0 +1,294 @@
+#include "app.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <map>
+
+namespace vzlab::bench3d_app {
+
+using namespace vzlab::ipc;
+
+void Bench3dApp::seed_demo_waveform() {
+    demo_events_.clear();
+    demo_spi_last_levels_.reset();
+    demo_spi_last_raw_.reset();
+    uint64_t t = 0ULL;
+    uint64_t seq = 1ULL;
+
+    auto push_ev = [&](uint64_t time_ps, uint32_t net_id, uint8_t width, uint64_t bits, uint64_t x_m = 0ULL, uint64_t z_m = 0ULL) {
+        EventSlot ev{};
+        ev.time_ps = time_ps;
+        ev.sequence = seq++;
+        ev.net_id = net_id;
+        ev.value.width = width;
+        ev.value.bits = bits;
+        ev.value.x = x_m;
+        ev.value.z = z_m;
+        demo_events_.push_back(ev);
+    };
+
+    auto push_pmod_ev = [&](uint64_t time_ps, std::size_t idx, uint8_t base_level) {
+        ipc::PmodPinVisual pv{};
+        pv.level = base_level;
+        if (demo_pmod_faults_[idx] != ipc::PmodPinFault::kNone) {
+            apply_pmod_fault_overlay(pv, demo_pmod_faults_[idx]);
+        }
+        const uint64_t b = (pv.level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL;
+        const uint64_t xm = (pv.level == ipc::PmodPinLevel::kX) ? 1ULL : 0ULL;
+        const uint64_t zm = (pv.level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
+        push_ev(time_ps, ipc::kPmodBaseNetId + static_cast<uint32_t>(idx), 1u, b, xm, zm);
+    };
+
+    const uint8_t final_sw = demo_switches_;
+    const uint8_t final_ld = static_cast<uint8_t>(demo_switches_ ^ demo_press_count_);
+
+    // Initial bus, SPI, I2C & Pmod JA..JD states at t = 0
+    push_ev(0ULL, 16u, 8u, 0x00u);
+    push_ev(0ULL, 18u, 8u, 0x00u);
+    push_ev(0ULL, 22u, 1u, 1u);
+    push_ev(0ULL, 23u, 1u, 0u);
+    push_ev(0ULL, 10u, 1u, 1u);
+    push_ev(0ULL, 11u, 1u, 1u);
+    for (std::size_t b = 0u; b < 8u; ++b) {
+        push_pmod_ev(0ULL, b, ipc::PmodPinLevel::kLow);
+    }
+    push_pmod_ev(0ULL, 8u, ipc::PmodPinLevel::kHigh);  // JB1 SPI_CS_N
+    push_pmod_ev(0ULL, 9u, ipc::PmodPinLevel::kLow);   // JB2 SPI_MOSI
+    push_pmod_ev(0ULL, 10u, ipc::PmodPinLevel::kLow);  // JB3 SPI_MISO
+    push_pmod_ev(0ULL, 11u, ipc::PmodPinLevel::kLow);  // JB4 SPI_SCLK
+    for (std::size_t b = 0u; b < 4u; ++b) {
+        push_pmod_ev(0ULL, 12u + b, ipc::PmodPinLevel::kLow);
+    }
+    push_pmod_ev(0ULL, 16u, ipc::PmodPinLevel::kHigh); // JC1 I2C_SCL
+    push_pmod_ev(0ULL, 17u, ipc::PmodPinLevel::kHigh); // JC2 I2C_SDA
+    for (std::size_t i = 18u; i < 32u; ++i) {
+        push_pmod_ev(0ULL, i, ipc::PmodPinLevel::kZ);
+    }
+
+    for (int i = 0; i < 64; ++i) {
+        push_ev(t, 0u, 1u, static_cast<uint64_t>(i & 1));
+
+        if (i == 12) {
+            push_ev(t, 16u, 8u, 0x3Cu);
+            push_ev(t, 18u, 8u, 0x3Cu);
+            for (std::size_t b = 0u; b < 8u; ++b) {
+                push_pmod_ev(t, b, ((0x3Cu >> b) & 1u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+            }
+        } else if (i == 28) {
+            push_ev(t, 16u, 8u, 0x5Au);
+            push_ev(t, 18u, 8u, 0x5Au);
+            for (std::size_t b = 0u; b < 8u; ++b) {
+                push_pmod_ev(t, b, ((0x5Au >> b) & 1u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+            }
+        } else if (i == 44) {
+            push_ev(t, 16u, 8u, final_sw);
+            push_ev(t, 18u, 8u, final_ld);
+            for (std::size_t b = 0u; b < 8u; ++b) {
+                push_pmod_ev(t, b, ((final_ld >> b) & 1u) ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+            }
+        }
+
+        if (i % 4 == 0) {
+            const uint64_t sclk = static_cast<uint64_t>((i / 4) & 1);
+            push_ev(t, 21u, 1u, sclk);
+            push_pmod_ev(t, 11u, sclk ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+        }
+        if (i == 4 || i == 60) {
+            const uint64_t cs_n = (i == 4) ? 0u : 1u;
+            push_ev(t, 22u, 1u, cs_n);
+            push_pmod_ev(t, 8u, cs_n ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+        }
+        if (i >= 4 && i < 60 && (i % 8 == 0)) {
+            const uint64_t mosi = static_cast<uint64_t>((0xA5u >> ((i / 8) & 7)) & 1u);
+            push_ev(t, 23u, 1u, mosi);
+            push_pmod_ev(t, 9u, mosi ? ipc::PmodPinLevel::kHigh : ipc::PmodPinLevel::kLow);
+        }
+        t += 1'000'000ULL;
+    }
+    demo_time_ps_ = t;
+    const auto end_pins = synthesize_demo_pmod_pins();
+    demo_spi_last_levels_.emplace();
+    for (std::size_t k = 0u; k < 4u; ++k) {
+        const std::size_t idx = 8u + k;
+        const auto& pv = end_pins[idx];
+        (*demo_spi_last_levels_)[k] = pv.level;
+        const uint64_t b = (pv.level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL;
+        const uint64_t xm = (pv.level == ipc::PmodPinLevel::kX) ? 1ULL : 0ULL;
+        const uint64_t zm = (pv.level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
+        push_ev(demo_time_ps_, ipc::kPmodBaseNetId + static_cast<uint32_t>(idx), 1u, b, xm, zm);
+    }
+    // Raw SPI source nets are recorded fault-free at the same timestamp as
+    // their JB pin aliases; pin faults only affect the aliases.
+    const auto end_raw = synthesize_demo_pmod_pins(false);
+    demo_spi_last_raw_.emplace();
+    for (std::size_t k = 0u; k < 4u; ++k) {
+        const uint8_t level = end_raw[8u + k].level;
+        (*demo_spi_last_raw_)[k] = level;
+        if (kDemoSpiRawNets[k] != 0u) {
+            push_ev(demo_time_ps_, kDemoSpiRawNets[k], 1u, (level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL);
+        }
+    }
+    view_start_ps_ = 0ULL;
+    view_end_ps_ = std::max<uint64_t>(t, 64'000'000ULL);
+    base_span_ps_ = view_end_ps_ - view_start_ps_;
+}
+
+// Drops the oldest `drop_count` demo events while preserving each channel's
+// effective value at the new history boundary: any channel that would lose
+// all samples at or before the boundary (e.g. a signal held since its seeded
+// t=0 event) gets one baseline event re-inserted at the boundary timestamp.
+// Baselines keep their original (smaller) sequence numbers, so ordering by
+// (time, sequence) stays valid and back().sequence stays monotonic.
+void Bench3dApp::trim_demo_history(std::size_t drop_count) {
+    if (drop_count == 0u || demo_events_.empty()) {
+        return;
+    }
+    if (drop_count >= demo_events_.size()) {
+        demo_events_.clear();
+        return;
+    }
+    const auto split = demo_events_.begin() + static_cast<std::ptrdiff_t>(drop_count);
+    const uint64_t boundary_ps = split->time_ps;
+
+    std::map<uint32_t, EventSlot> last_dropped;
+    for (auto it = demo_events_.begin(); it != split; ++it) {
+        last_dropped[it->net_id] = *it;
+    }
+    for (auto it = split; it != demo_events_.end() && !last_dropped.empty(); ++it) {
+        if (it->time_ps > boundary_ps) {
+            break;
+        }
+        last_dropped.erase(it->net_id);
+    }
+
+    std::vector<EventSlot> baselines;
+    baselines.reserve(last_dropped.size());
+    for (auto& [net_id, ev] : last_dropped) {
+        (void)net_id;
+        ev.time_ps = boundary_ps;
+        baselines.push_back(ev);
+    }
+    std::sort(baselines.begin(), baselines.end(), [](const EventSlot& a, const EventSlot& b) {
+        return a.sequence < b.sequence;
+    });
+
+    demo_events_.erase(demo_events_.begin(), split);
+    demo_events_.insert(demo_events_.begin(), baselines.begin(), baselines.end());
+}
+
+void Bench3dApp::append_demo_event_at(uint64_t t_ps, uint32_t net_id, uint64_t bits, uint64_t x_m, uint64_t z_m) {
+    if (analyzer_paused_) {
+        return;
+    }
+    EventSlot ev{};
+    ev.time_ps = t_ps;
+    ev.sequence = demo_events_.empty() ? 1ULL : (demo_events_.back().sequence + 1ULL);
+    ev.net_id = net_id;
+    ev.value.width = (net_id == 16u || net_id == 18u || net_id == 17u) ? 8u : 1u;
+    ev.value.bits = bits;
+    ev.value.x = x_m;
+    ev.value.z = z_m;
+    demo_events_.push_back(ev);
+    if (demo_events_.size() > 4096u) {
+        trim_demo_history(512u);
+    }
+    if (t_ps > view_end_ps_) {
+        view_end_ps_ = t_ps + 2'000'000ULL;
+    }
+}
+
+void Bench3dApp::emit_demo_pmod_pin_events_at(uint64_t t_ps, std::size_t idx_begin, std::size_t idx_end) {
+    if (analyzer_paused_) {
+        return;
+    }
+    const auto pins = synthesize_demo_pmod_pins();
+    const std::size_t end_clamped = std::min<std::size_t>(idx_end, pins.size());
+    for (std::size_t i = idx_begin; i < end_clamped; ++i) {
+        const auto& pv = pins[i];
+        const uint64_t b = (pv.level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL;
+        const uint64_t xm = (pv.level == ipc::PmodPinLevel::kX) ? 1ULL : 0ULL;
+        const uint64_t zm = (pv.level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
+        append_demo_event_at(t_ps, ipc::kPmodBaseNetId + static_cast<uint32_t>(i), b, xm, zm);
+        if (demo_spi_last_levels_.has_value() && i >= 8u && i < 12u) {
+            (*demo_spi_last_levels_)[i - 8u] = pv.level;
+        }
+    }
+}
+
+// Records the fault-free SPI source nets (CS_N/MOSI/SCLK) that back the JB1..JB4
+// pin aliases. Pin faults never apply to these raw nets.
+void Bench3dApp::emit_demo_spi_raw_sources_at(uint64_t t_ps, bool force) {
+    if (analyzer_paused_) {
+        return;
+    }
+    const auto raw = synthesize_demo_pmod_pins(false);
+    for (std::size_t k = 0u; k < 4u; ++k) {
+        const uint8_t level = raw[8u + k].level;
+        if (kDemoSpiRawNets[k] != 0u &&
+            (force || !demo_spi_last_raw_.has_value() || (*demo_spi_last_raw_)[k] != level)) {
+            append_demo_event_at(t_ps, kDemoSpiRawNets[k], (level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL);
+        }
+    }
+    if (!demo_spi_last_raw_.has_value()) {
+        demo_spi_last_raw_.emplace();
+    }
+    for (std::size_t k = 0u; k < 4u; ++k) {
+        (*demo_spi_last_raw_)[k] = raw[8u + k].level;
+    }
+}
+
+// Samples sw/btn/led, all 32 Pmod pins and the raw SPI source nets at a fresh timestamp.
+// Used when demo inputs change outside the toggle/press paths (analyzer resume after a
+// freeze, workspace preset load): history recorded earlier is left untouched. A no-op
+// while Freeze is active; resume records the baseline instead.
+void Bench3dApp::record_demo_baseline() {
+    if (!opts_.demo_mode || analyzer_paused_) {
+        return;
+    }
+    demo_time_ps_ += 500'000ULL;
+    const uint64_t t_ps = demo_time_ps_;
+    append_demo_event_at(t_ps, 16u, demo_switches_);
+    append_demo_event_at(t_ps, 17u, demo_buttons_);
+    append_demo_event_at(t_ps, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+    emit_demo_pmod_pin_events_at(t_ps, 0u, ipc::kPmodPinCount);
+    emit_demo_spi_raw_sources_at(t_ps, true);
+    external_dirty_ = true;
+}
+
+void Bench3dApp::set_analyzer_paused(bool paused) {
+    if (analyzer_paused_ == paused) {
+        return;
+    }
+    analyzer_paused_ = paused;
+    external_dirty_ = true;
+    if (!paused) {
+        record_demo_baseline();
+    }
+}
+
+void Bench3dApp::emit_demo_spi_pmod_events() {
+    if (analyzer_paused_) {
+        return;
+    }
+    emit_demo_spi_raw_sources_at(demo_time_ps_, false);
+    const auto pins = synthesize_demo_pmod_pins();
+    for (std::size_t k = 0u; k < 4u; ++k) {
+        const std::size_t idx = 8u + k;
+        const uint8_t level = pins[idx].level;
+        if (demo_spi_last_levels_.has_value() && (*demo_spi_last_levels_)[k] == level) {
+            continue;
+        }
+        const uint64_t b = (level == ipc::PmodPinLevel::kHigh) ? 1ULL : 0ULL;
+        const uint64_t xm = (level == ipc::PmodPinLevel::kX) ? 1ULL : 0ULL;
+        const uint64_t zm = (level == ipc::PmodPinLevel::kZ) ? 1ULL : 0ULL;
+        append_demo_event_at(demo_time_ps_, ipc::kPmodBaseNetId + static_cast<uint32_t>(idx), b, xm, zm);
+    }
+    if (!demo_spi_last_levels_.has_value()) {
+        demo_spi_last_levels_.emplace();
+    }
+    for (std::size_t k = 0u; k < 4u; ++k) {
+        (*demo_spi_last_levels_)[k] = pins[8u + k].level;
+    }
+}
+
+} // namespace vzlab::bench3d_app
