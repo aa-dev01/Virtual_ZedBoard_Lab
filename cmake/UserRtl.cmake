@@ -6,10 +6,19 @@ if(BUILD_TESTING)
 
   # GHDL-backed user-RTL tests (mixed-e2e, vhdl08-e2e, vhdl93c-e2e) require either the
   # pinned GHDL toolchain under .deps/install/ghdl/bin/ghdl or `ghdl` on PATH.
-  find_program(VZLAB_USER_RTL_GHDL
-    NAMES ghdl
-    HINTS "${CMAKE_SOURCE_DIR}/.deps/install/ghdl/bin"
-  )
+  set(_vzlab_pinned_ghdl "${CMAKE_SOURCE_DIR}/.deps/install/ghdl/bin/ghdl")
+  unset(VZLAB_USER_RTL_GHDL CACHE)
+  if(EXISTS "${_vzlab_pinned_ghdl}" AND NOT IS_DIRECTORY "${_vzlab_pinned_ghdl}")
+    find_program(VZLAB_USER_RTL_GHDL
+      NAMES ghdl
+      PATHS "${CMAKE_SOURCE_DIR}/.deps/install/ghdl/bin"
+      NO_DEFAULT_PATH
+    )
+  endif()
+  if(NOT VZLAB_USER_RTL_GHDL)
+    unset(VZLAB_USER_RTL_GHDL CACHE)
+    find_program(VZLAB_USER_RTL_GHDL NAMES ghdl)
+  endif()
 
   add_test(NAME user_rtl.xdc-parser
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case xdc-parser)

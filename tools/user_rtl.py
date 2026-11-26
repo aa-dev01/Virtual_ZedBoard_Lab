@@ -425,7 +425,7 @@ def _snapshot_inputs(
         return f"ext/{digest}/{p.name}"
 
     def _scan_includes(source_path: Path, source_key: str, raw_bytes: bytes) -> None:
-        text = raw_bytes.decode("utf-8", errors="ignore")
+        text = raw_bytes.decode("utf-8", errors="surrogateescape")
         per_file = include_map.setdefault(source_key, {})
         for _, _, inc_name in _find_verilog_includes(text, source_path):
             inc_candidates = [
@@ -1315,9 +1315,9 @@ def _compute_effective_sources(
     for rel, raw in snapshot.items():
         file_includes = include_map.get(rel)
         if file_includes and rel not in vhdl_set:
-            text = raw.decode("utf-8", errors="ignore")
+            text = raw.decode("utf-8", errors="surrogateescape")
             rewritten = _rewrite_verilog_includes(text, file_includes, Path(rel))
-            effective[rel] = rewritten.encode("utf-8")
+            effective[rel] = rewritten.encode("utf-8", errors="surrogateescape")
         else:
             effective[rel] = raw
     return effective

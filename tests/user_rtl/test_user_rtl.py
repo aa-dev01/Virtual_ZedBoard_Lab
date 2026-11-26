@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.user_rtl import UserRtlError, build_user_rtl
+from tools.user_rtl import UserRtlError, _compute_effective_sources, build_user_rtl
 from tools.zedboard_xdc import XdcParseError, parse_xdc
 
 
@@ -322,6 +322,15 @@ set_property PACKAGE_PIN P16 [get_ports btnc]
                 encoding="utf-8",
             )
             assert parse_xdc(single_path).pmod_ssd_hint == f"single:{hdr}"
+
+        # 7. _compute_effective_sources preserves non-UTF-8 bytes alongside rewritten `include
+        raw_v = b'`include "defs.vh"\n// caf\xe9\nmodule m; endmodule\n'
+        eff = _compute_effective_sources(
+            {"src/top.v": raw_v},
+            [],
+            {"src/top.v": {"defs.vh": "src/inc/defs.vh"}},
+        )
+        assert eff["src/top.v"] == b'`include "src/inc/defs.vh"\n// caf\xe9\nmodule m; endmodule\n'
     print("PASS user_rtl.xdc-parser")
 
 
