@@ -30,6 +30,38 @@ typedef struct vzlab_model_api {
 } vzlab_model_api;
 typedef const vzlab_model_api* (*vzlab_model_entry_fn)(void);
 const vzlab_model_api* vzlab_model_entry_v1(void);
+
+/* Additive optional extension ABI for custom user RTL (Pmod / VGA).
+ * Built-in DSOs need not define or export vzlab_model_ext_entry_v1. */
+enum {
+    VZLAB_MODEL_EXT_ABI_MAJOR = 1u,
+    VZLAB_MODEL_CAP_PMOD = 1u << 0u,
+    VZLAB_MODEL_CAP_VGA = 1u << 1u
+};
+typedef struct vzlab_model_ext_inputs {
+    uint32_t pmod_in;
+} vzlab_model_ext_inputs;
+typedef struct vzlab_model_ext_outputs {
+    uint32_t pmod_out;
+    uint32_t pmod_oe;
+    uint32_t vga_rgb;   /* 12-bit R[11:8], G[7:4], B[3:0] */
+    uint8_t vga_hsync;
+    uint8_t vga_vsync;
+    uint8_t has_pmod;
+    uint8_t has_vga;
+} vzlab_model_ext_outputs;
+typedef struct vzlab_model_ext_api {
+    uint32_t abi_major;      /* VZLAB_MODEL_EXT_ABI_MAJOR (1) */
+    uint32_t struct_bytes;   /* sizeof(struct vzlab_model_ext_api) */
+    uint32_t capabilities;   /* bitmask of VZLAB_MODEL_CAP_* */
+    uint32_t reserved;
+    void (*eval_ext)(void* instance, uint64_t time_ps,
+                     const struct vzlab_model_inputs* in,
+                     const struct vzlab_model_ext_inputs* ext_in,
+                     struct vzlab_model_outputs* out,
+                     struct vzlab_model_ext_outputs* ext_out);
+} vzlab_model_ext_api;
+typedef const struct vzlab_model_ext_api* (*vzlab_model_ext_entry_fn)(void);
 #ifdef __cplusplus
 }
 #endif

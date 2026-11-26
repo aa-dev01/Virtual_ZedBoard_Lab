@@ -169,4 +169,5 @@ include(cmake/Bench3d.cmake)
 include(cmake/Phase1cReceipts.cmake)
 
 include(cmake/Launch.cmake)
+include(cmake/UserRtl.cmake)
 include(cmake/ParallelTestLimits.cmake)

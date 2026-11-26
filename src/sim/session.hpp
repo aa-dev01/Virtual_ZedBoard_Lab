@@ -1,6 +1,7 @@
 #pragma once
 #include "model/loader.hpp"
 #include "sim/net.hpp"
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -65,6 +66,11 @@ public:
     const std::string& diagnostic() const { return diagnostic_; }
     void fail(std::string diagnostic) { faulted_ = true; if (diagnostic_.empty()) diagnostic_ = std::move(diagnostic); }
     const char* model_identity() const { return model_.identity(); }
+    bool has_pmod() const noexcept { return model_.has_pmod(); }
+    bool has_vga() const noexcept { return model_.has_vga(); }
+    void set_ext_io_hooks(std::function<uint32_t()> read_pmod_in,
+                          std::function<void(const vzlab_model_ext_outputs&)> on_ext_eval);
+    void notify_ext_input_changed();
 private:
     struct Command { Input target; Logic value; };
     void check_live() const;

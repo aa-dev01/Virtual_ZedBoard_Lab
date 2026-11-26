@@ -133,12 +133,59 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     config.initialization=ModelInitialization{initialization("VZLAB_INIT_MODE",1),initialization("VZLAB_INIT_SEED",1)};
     Session session(model,config);
     ActivityGuard pmod_guard(4096);
+    uint32_t rtl_pmod_out = 0u;
+    uint32_t rtl_pmod_oe = 0u;
+    uint32_t rtl_pmod_in_cached = 0u;
+    bool rtl_pmod_have_eval = false;
+    const bool rtl_pmod_active = session.has_pmod();
     worker::PmodSourceWiring pmod_wiring{};
-    pmod_wiring.leds_net = &session.net(NetId::leds);
-    pmod_wiring.buttons_net = &session.net(NetId::buttons);
-    pmod_wiring.i2c_sda = &session.net(NetId::sda);
+    if (rtl_pmod_active) {
+        pmod_wiring.rtl_pmod_active = true;
+        pmod_wiring.rtl_pmod_state = [&](uint32_t& out, uint32_t& oe) {
+            out = rtl_pmod_out;
+            oe = rtl_pmod_oe;
+        };
+    } else {
+        pmod_wiring.leds_net = &session.net(NetId::leds);
+        pmod_wiring.buttons_net = &session.net(NetId::buttons);
+        pmod_wiring.i2c_sda = &session.net(NetId::sda);
+    }
     sim::PmodMux pmod_mux(pmod_guard, session.capture(), worker::pmod_pulls_for_wiring(pmod_wiring));
     worker::PmodVisualBridge pmod_bridge("pl_pmod_bridge", pmod_mux, pmod_wiring);
+    auto sample_pmod_in_bits = [&pmod_mux]() noexcept -> uint32_t {
+        uint32_t bits = 0u;
+        for (std::size_t i = 0u; i < sim::kPinCount; ++i) {
+            const Logic lv = pmod_mux.net_by_index(i).read();
+            if (lv.x == 0u && lv.z == 0u && (lv.bits & 1ULL) != 0ULL) {
+                bits |= (1u << i);
+            }
+        }
+        return bits;
+    };
+    struct ExtIoHookGuard {
+        Session& session;
+        ~ExtIoHookGuard() { session.set_ext_io_hooks({}, {}); }
+    } ext_io_hook_guard{session};
+    if (session.has_pmod() || session.has_vga()) {
+        session.set_ext_io_hooks(
+            [&]() -> uint32_t {
+                rtl_pmod_in_cached = sample_pmod_in_bits();
+                return rtl_pmod_in_cached;
+            },
+            [&](const vzlab_model_ext_outputs& ext_out) {
+                if (rtl_pmod_active) {
+                    const bool changed = !rtl_pmod_have_eval ||
+                                         ext_out.pmod_out != rtl_pmod_out ||
+                                         ext_out.pmod_oe != rtl_pmod_oe;
+                    rtl_pmod_out = ext_out.pmod_out;
+                    rtl_pmod_oe = ext_out.pmod_oe;
+                    rtl_pmod_have_eval = true;
+                    if (changed) {
+                        pmod_bridge.notify_async_source();
+                    }
+                }
+            });
+    }
     std::unique_ptr<PlLedPwmObserver> led_pwm_observer;
     if(visual_mapping.region!=nullptr) {
         led_pwm_observer=std::make_unique<PlLedPwmObserver>("pl_led_pwm_observer", session.net(NetId::leds));
@@ -162,6 +209,15 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     worker::PmodCardRuntime pmod_cards{};
     pmod_bridge.set_pin_change_observer([&](uint64_t t_ps, uint32_t changed_mask) {
         pmod_cards.on_pmod_pins_changed(pmod_mux, t_ps, changed_mask);
+        if (rtl_pmod_active) {
+            const uint32_t input_mask = ~rtl_pmod_oe;
+            if ((changed_mask & input_mask) != 0u) {
+                const uint32_t now_in = sample_pmod_in_bits();
+                if ((now_in & input_mask) != (rtl_pmod_in_cached & input_mask)) {
+                    session.notify_ext_input_changed();
+                }
+            }
+        }
     });
     struct PmodObserverGuard {
         worker::PmodVisualBridge& bridge;
