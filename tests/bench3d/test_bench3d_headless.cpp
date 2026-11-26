@@ -3261,80 +3261,171 @@ void test_pmod_cards_geometry() {
     require(bake_pcb_textures(512u).hash() == kExpectedSilk512Hash,
             "golden ZedBoard silkscreen hash regressed");
 
-    // 6. PmodCardCommandTracker rollback / last-accepted-state regression tests
+    // 6. PmodCardCommandTracker rollback / last-accepted-state & visual-fallback regression tests
     {
         PmodCardCommandTracker tracker;
-        // Move ACL to JA (-1, 0) -> accepted
+        const PmodCardTrackedState detached{};
+
+        // Move ACL to JA (-1, 0) with custom kinematics -> transient Status::again, then accepted
+        const PmodCardTrackedState st_ja{
+            -1, 0, 12.5f, -7.25f, 45.0f, false, true, 1.75f, 32.5f,
+        };
         tracker.mark_edited();
-        tracker.record_enqueued(-1, 0);
-        auto res = tracker.on_reply(false, true, false, {-1, -1}); // transient Status::again
+        tracker.record_enqueued(st_ja);
+        auto res = tracker.on_reply(false, true, false, detached); // transient Status::again
         require(!res.should_rollback && !res.request_resync && tracker.pending_count() == 1u &&
-                !tracker.last_accepted_ports().has_value(),
+                !tracker.last_accepted_state().has_value(),
                 "transient again reply must keep entry queued without mutating accepted state");
-        res = tracker.on_reply(true, false, false, {-1, -1});
+        res = tracker.on_reply(true, false, false, detached);
         require(!res.should_rollback && tracker.empty() &&
-                tracker.last_accepted_ports().has_value() &&
-                *tracker.last_accepted_ports() == std::make_pair(-1, 0),
-                "accepted JA move must record (-1, 0)");
+                tracker.last_accepted_state().has_value() &&
+                *tracker.last_accepted_state() == st_ja,
+                "accepted JA move must record full PmodCardTrackedState");
 
-        // Move ACL to JB (-1, 1) -> accepted
+        // Move ACL to JB (-1, 1) with distinct kinematics (incl. free_fall=true) -> accepted
+        const PmodCardTrackedState st_jb{
+            0, 1, -18.0f, 24.5f, -90.0f, true, false, 0.85f, 60.0f,
+        };
         tracker.mark_edited();
-        tracker.record_enqueued(-1, 1);
-        res = tracker.on_reply(true, false, false, {-1, 0});
+        tracker.record_enqueued(st_jb);
+        res = tracker.on_reply(true, false, false, st_ja);
         require(!res.should_rollback && tracker.empty() &&
-                *tracker.last_accepted_ports() == std::make_pair(-1, 1),
-                "accepted JB move must update last_accepted_ports to (-1, 1)");
+                tracker.last_accepted_state().has_value() &&
+                *tracker.last_accepted_state() == st_jb,
+                "accepted JB move must update last_accepted_state to full JB state");
 
-        // Immediately move ACL to JC (-1, 2) -> rejected while visual_state_ still lags at stale JA (-1, 0)
+        // Immediately submit combined port + kinematics edit -> rejected while visual fallback lags at stale JA
+        const PmodCardTrackedState st_jc_rejected{
+            3, 2, 55.0f, -40.0f, 135.0f, false, true, 3.25f, 88.0f,
+        };
         tracker.mark_edited();
-        tracker.record_enqueued(-1, 2);
-        res = tracker.on_reply(false, false, false, {-1, 0});
+        tracker.record_enqueued(st_jc_rejected);
+        res = tracker.on_reply(false, false, false, st_ja);
         require(res.should_rollback && !res.request_resync &&
-                res.restore_oled_port == -1 && res.restore_acl_port == 1,
-                "rejected JC move must restore last accepted JB (-1, 1), not stale visual JA (-1, 0)");
+                res.restore_state == st_jb &&
+                res.restore_state.oled_port == 0 && res.restore_state.acl_port == 1 &&
+                approx(res.restore_state.acl_pitch_deg, -18.0f) &&
+                approx(res.restore_state.acl_roll_deg, 24.5f) &&
+                approx(res.restore_state.acl_yaw_deg, -90.0f) &&
+                res.restore_state.acl_free_fall == true &&
+                res.restore_state.acl_vibration == false &&
+                approx(res.restore_state.acl_vib_amp_g, 0.85f) &&
+                approx(res.restore_state.acl_vib_freq_hz, 60.0f),
+                "rejected combined command must restore full last accepted JB ports & kinematics, not stale visual JA");
 
         // Older rejection while a newer local edit exists (not yet queued) -> preserve edit & request resync
         tracker.mark_edited();
-        tracker.record_enqueued(-1, 2);
+        tracker.record_enqueued(st_jc_rejected);
         tracker.mark_edited(); // newer edit not yet queued
-        res = tracker.on_reply(false, false, false, {-1, 0});
+        res = tracker.on_reply(false, false, false, st_ja);
         require(!res.should_rollback && res.request_resync,
                 "older rejection with newer unqueued edit must preserve edit and request resync");
 
         // Older rejection while newer local edit IS already queued -> no rollback, no redundant resync
+        const PmodCardTrackedState st_jd{
+            -1, 3, 5.0f, -5.0f, 0.0f, false, false, 0.25f, 12.0f,
+        };
         tracker.mark_edited();
-        tracker.record_enqueued(-1, 2);
+        tracker.record_enqueued(st_jc_rejected);
         tracker.mark_edited();
-        tracker.record_enqueued(-1, 3);
-        res = tracker.on_reply(false, false, false, {-1, 0});
+        tracker.record_enqueued(st_jd);
+        res = tracker.on_reply(false, false, false, st_ja);
         require(!res.should_rollback && !res.request_resync && tracker.pending_count() == 1u,
                 "older rejection with newer queued edit must neither roll back nor flag resync");
-        (void)tracker.on_reply(true, false, false, {-1, 0});
+        (void)tracker.on_reply(true, false, false, st_ja);
 
         // Rejection while pending_sync is already true -> no rollback
         tracker.mark_edited();
-        tracker.record_enqueued(0, 3);
-        res = tracker.on_reply(false, false, true, {-1, 0});
+        tracker.record_enqueued(PmodCardTrackedState{0, 3});
+        res = tracker.on_reply(false, false, true, st_ja);
         require(!res.should_rollback && !res.request_resync,
                 "rejection while pending_sync is active must not roll back");
 
-        // First-ever rejection after reset() (no last_accepted_ports) -> falls back to visual state ports
+        // First-ever rejection after reset() (no last_accepted_state) with visual packet validation
         tracker.reset();
-        require(tracker.empty() && !tracker.last_accepted_ports().has_value(),
-                "reset() must clear queued entries and last_accepted_ports");
-        tracker.mark_edited();
-        tracker.record_enqueued(1, 2);
-        res = tracker.on_reply(false, false, false, {0, 3});
-        require(res.should_rollback && !res.request_resync &&
-                res.restore_oled_port == 0 && res.restore_acl_port == 3,
-                "first-ever rejection must fall back to visual state ports (0, 3)");
+        require(tracker.empty() && !tracker.last_accepted_state().has_value(),
+                "reset() must clear queued entries and last_accepted_state");
 
-        // First-ever rejection with no visual state -> falls back to (-1, -1)
-        tracker.mark_edited();
-        tracker.record_enqueued(1, 2);
-        res = tracker.on_reply(false, false, false, {-1, -1});
-        require(res.should_rollback && res.restore_oled_port == -1 && res.restore_acl_port == -1,
-                "first-ever rejection with no visual state must fall back to (-1, -1)");
+        // 6a. Unvalidated zero-filled visual packet (!kVisualFlagPmodAclValid) -> must restore detached (-1, -1)
+        {
+            vzlab::ipc::BoardVisualState unvalidated_zero{};
+            unvalidated_zero.flags = vzlab::ipc::kVisualFlagValid; // kVisualFlagPmodAclValid intentionally unset
+            unvalidated_zero.pmod_acl.oled_port = 0u;
+            unvalidated_zero.pmod_acl.acl_port = 0u;
+            unvalidated_zero.pmod_acl.pitch_cdeg = 2500;
+            const PmodCardTrackedState fb_zero = pmod_card_visual_fallback(true, unvalidated_zero);
+            require(fb_zero == detached,
+                    "unvalidated zero-filled visual packet must decode to detached default state");
+            tracker.mark_edited();
+            tracker.record_enqueued(PmodCardTrackedState{1, 2});
+            res = tracker.on_reply(false, false, false, fb_zero);
+            require(res.should_rollback && !res.request_resync &&
+                    res.restore_state == detached &&
+                    res.restore_state.oled_port == -1 && res.restore_state.acl_port == -1,
+                    "first-ever rejection with unvalidated zero-filled visual packet must roll back to (-1, -1)");
+
+            // Distinct ports without kVisualFlagPmodAclValid must also decode to detached (-1, -1)
+            vzlab::ipc::BoardVisualState unvalidated_distinct{};
+            unvalidated_distinct.flags = vzlab::ipc::kVisualFlagValid;
+            unvalidated_distinct.pmod_acl.oled_port = 0u;
+            unvalidated_distinct.pmod_acl.acl_port = 1u;
+            require(pmod_card_visual_fallback(true, unvalidated_distinct) == detached,
+                    "visual packet without kVisualFlagPmodAclValid must decode to detached (-1, -1)");
+        }
+
+        // 6b. Colliding equal ports even with kVisualFlagPmodAclValid set -> must restore detached (-1, -1)
+        {
+            vzlab::ipc::BoardVisualState colliding_vis{};
+            colliding_vis.flags = vzlab::ipc::kVisualFlagValid | vzlab::ipc::kVisualFlagPmodAclValid;
+            colliding_vis.pmod_acl.oled_port = 2u;
+            colliding_vis.pmod_acl.acl_port = 2u;
+            colliding_vis.pmod_acl.pitch_cdeg = 1500;
+            const PmodCardTrackedState fb_colliding = pmod_card_visual_fallback(true, colliding_vis);
+            require(fb_colliding == detached,
+                    "visual packet with colliding equal ports must decode to detached default state");
+            tracker.mark_edited();
+            tracker.record_enqueued(PmodCardTrackedState{1, 2});
+            res = tracker.on_reply(false, false, false, fb_colliding);
+            require(res.should_rollback && res.restore_state == detached &&
+                    res.restore_state.oled_port == -1 && res.restore_state.acl_port == -1,
+                    "first-ever rejection with colliding visual ports must roll back to (-1, -1)");
+        }
+
+        // 6c. Validated distinct visual packet -> restores valid ports & kinematics
+        {
+            vzlab::ipc::BoardVisualState valid_vis{};
+            valid_vis.flags = vzlab::ipc::kVisualFlagValid | vzlab::ipc::kVisualFlagPmodAclValid;
+            valid_vis.pmod_acl.oled_port = 0u;
+            valid_vis.pmod_acl.acl_port = 3u;
+            valid_vis.pmod_acl.pitch_cdeg = 1525;
+            valid_vis.pmod_acl.roll_cdeg = -2250;
+            valid_vis.pmod_acl.yaw_cdeg = 4500;
+            valid_vis.pmod_acl.flags =
+                vzlab::ipc::kPmodAclVisualFreeFall | vzlab::ipc::kPmodAclVisualVibration;
+            const PmodCardTrackedState fb_valid = pmod_card_visual_fallback(true, valid_vis);
+            tracker.mark_edited();
+            tracker.record_enqueued(PmodCardTrackedState{1, 2});
+            res = tracker.on_reply(false, false, false, fb_valid);
+            require(res.should_rollback && !res.request_resync &&
+                    res.restore_state.oled_port == 0 && res.restore_state.acl_port == 3 &&
+                    approx(res.restore_state.acl_pitch_deg, 15.25f) &&
+                    approx(res.restore_state.acl_roll_deg, -22.50f) &&
+                    approx(res.restore_state.acl_yaw_deg, 45.0f) &&
+                    res.restore_state.acl_free_fall == true &&
+                    res.restore_state.acl_vibration == true,
+                    "first-ever rejection with validated distinct visual packet must restore ports and kinematics");
+
+            // 6d. No visual state (has_visual_state=false) -> falls back to detached (-1, -1)
+            const PmodCardTrackedState fb_none = pmod_card_visual_fallback(false, valid_vis);
+            require(fb_none == detached,
+                    "has_visual_state=false must decode to detached default state");
+            tracker.mark_edited();
+            tracker.record_enqueued(PmodCardTrackedState{1, 2});
+            res = tracker.on_reply(false, false, false, fb_none);
+            require(res.should_rollback && res.restore_state == detached &&
+                    res.restore_state.oled_port == -1 && res.restore_state.acl_port == -1,
+                    "first-ever rejection with no visual state must fall back to (-1, -1)");
+        }
     }
 
     std::cout << "PASS bench3d.pmod-cards-geometry (oled_tris=" << (oled_mesh.indices.size() / 3u)

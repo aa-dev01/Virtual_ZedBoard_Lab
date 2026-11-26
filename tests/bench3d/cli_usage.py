@@ -4,8 +4,8 @@
 Note: Negative CLI parsing checks and the display-free `--screenshot ./--software`
 parser acceptance check always run without a display. End-to-end `--screenshot`
 PNG rendering requires an available display backend (`DISPLAY`, `WAYLAND_DISPLAY`,
-`SDL_VIDEO_DRIVER`, or `xvfb-run`); when none is present, only the render
-verification step is skipped.
+`SDL_VIDEO_DRIVER`, or `xvfb-run` with `xauth`); when none is present, only the
+render verification step is skipped.
 """
 import argparse
 import os
@@ -60,6 +60,11 @@ BAD_ARGS = [
 ]
 
 
+def require(cond: bool, msg: str) -> None:
+    if not cond:
+        raise AssertionError(msg)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--bin", type=Path, required=True)
@@ -70,11 +75,15 @@ def main() -> None:
         res = subprocess.run(
             [bin_path, "--demo", *bad], capture_output=True, text=True, timeout=10
         )
-        assert res.returncode == 2, (
+        require(
+            res.returncode == 2,
             f"{bad}: expected CliUsageError exit 2, got {res.returncode}\n"
-            f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}"
+            f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}",
         )
-        assert "Invalid --" in res.stderr, f"{bad}: missing usage diagnostic: {res.stderr!r}"
+        require(
+            "Invalid --" in res.stderr,
+            f"{bad}: missing usage diagnostic: {res.stderr!r}",
+        )
 
     # Display-free CLI parser acceptance check: `./--software` must be accepted
     # as a valid `--screenshot` operand so parsing proceeds and fails on `--size 0x0`.
@@ -84,21 +93,27 @@ def main() -> None:
         text=True,
         timeout=10,
     )
-    assert parse_ok.returncode == 2, (
+    require(
+        parse_ok.returncode == 2,
         f"--screenshot ./--software --size 0x0: expected exit 2, got {parse_ok.returncode}\n"
-        f"stdout:\n{parse_ok.stdout}\nstderr:\n{parse_ok.stderr}"
+        f"stdout:\n{parse_ok.stdout}\nstderr:\n{parse_ok.stderr}",
     )
-    assert "Invalid --size" in parse_ok.stderr and "Invalid --screenshot" not in parse_ok.stderr, (
-        f"--screenshot ./--software was not accepted by CLI parser: {parse_ok.stderr!r}"
+    require(
+        "Invalid --size" in parse_ok.stderr and "Invalid --screenshot" not in parse_ok.stderr,
+        f"--screenshot ./--software was not accepted by CLI parser: {parse_ok.stderr!r}",
     )
 
     # End-to-end `--screenshot ./--software` render verification when a display
-    # backend (DISPLAY / WAYLAND_DISPLAY / SDL_VIDEO_DRIVER) or xvfb-run exists.
+    # backend (DISPLAY / WAYLAND_DISPLAY / SDL_VIDEO_DRIVER) or xvfb-run+xauth exists.
     env = os.environ.copy()
     has_display = bool(
         env.get("DISPLAY") or env.get("WAYLAND_DISPLAY") or env.get("SDL_VIDEO_DRIVER")
     )
-    xvfb_bin = None if has_display else shutil.which("xvfb-run")
+    xvfb_bin = None
+    if not has_display:
+        candidate = shutil.which("xvfb-run")
+        if candidate is not None and shutil.which("xauth") is not None:
+            xvfb_bin = candidate
     render_status = "render-verified"
     if has_display or xvfb_bin is not None:
         with tempfile.TemporaryDirectory(prefix="vzlab_cli_shot_") as tmpdir:
@@ -125,19 +140,21 @@ def main() -> None:
                 text=True,
                 timeout=20,
             )
-            assert res.returncode == 0, (
+            require(
+                res.returncode == 0,
                 f"--screenshot ./--software failed with {res.returncode}\n"
-                f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}"
+                f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}",
             )
             out_png = Path(tmpdir) / "--software"
-            assert out_png.is_file() and out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", (
-                f"expected valid PNG at {out_png}"
+            require(
+                out_png.is_file() and out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n",
+                f"expected valid PNG at {out_png}",
             )
     else:
         render_status = "render-skipped-headless"
         print(
             "NOTE bench3d.cli-usage: skipping --screenshot render verification "
-            "(no DISPLAY, WAYLAND_DISPLAY, SDL_VIDEO_DRIVER, or xvfb-run available)"
+            "(no DISPLAY, WAYLAND_DISPLAY, SDL_VIDEO_DRIVER, or xvfb-run+xauth available)"
         )
 
     print(

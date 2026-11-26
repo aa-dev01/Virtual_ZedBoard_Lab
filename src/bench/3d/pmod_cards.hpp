@@ -3,6 +3,7 @@
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
+#include "ipc/board_visual.hpp"
 
 #include <algorithm>
 #include <array>
@@ -421,57 +422,101 @@ inline void apply_acl_drag_delta(
     roll_deg = std::clamp(roll_deg + dx_px * sensitivity_deg_per_px, -85.0f, 85.0f);
 }
 
-struct QueuedPmodCardCmd {
-    uint64_t rev{0u};
+struct PmodCardTrackedState {
     int oled_port{-1};
     int acl_port{-1};
+    float acl_pitch_deg{0.0f};
+    float acl_roll_deg{0.0f};
+    float acl_yaw_deg{0.0f};
+    bool acl_free_fall{false};
+    bool acl_vibration{false};
+    float acl_vib_amp_g{0.25f};
+    float acl_vib_freq_hz{12.0f};
+
+    bool operator==(const PmodCardTrackedState&) const noexcept = default;
+};
+
+inline PmodCardTrackedState pmod_card_visual_fallback(
+    bool has_visual_state,
+    const ipc::BoardVisualState& visual) noexcept {
+    PmodCardTrackedState out{};
+    if (!has_visual_state || (visual.flags & ipc::kVisualFlagPmodAclValid) == 0u) {
+        return out;
+    }
+    const int vis_oled = (visual.pmod_acl.oled_port <= 3u)
+        ? static_cast<int>(visual.pmod_acl.oled_port)
+        : -1;
+    const int vis_acl = (visual.pmod_acl.acl_port <= 3u)
+        ? static_cast<int>(visual.pmod_acl.acl_port)
+        : -1;
+    if (vis_oled >= 0 && vis_acl >= 0 && vis_oled == vis_acl) {
+        return out;
+    }
+    out.oled_port = vis_oled;
+    out.acl_port = vis_acl;
+    if (vis_acl >= 0) {
+        out.acl_pitch_deg = std::clamp(
+            static_cast<float>(visual.pmod_acl.pitch_cdeg) * 0.01f, -85.0f, 85.0f);
+        out.acl_roll_deg = std::clamp(
+            static_cast<float>(visual.pmod_acl.roll_cdeg) * 0.01f, -85.0f, 85.0f);
+        out.acl_yaw_deg = std::clamp(
+            static_cast<float>(visual.pmod_acl.yaw_cdeg) * 0.01f, -180.0f, 180.0f);
+        out.acl_free_fall = (visual.pmod_acl.flags & ipc::kPmodAclVisualFreeFall) != 0u;
+        out.acl_vibration = (visual.pmod_acl.flags & ipc::kPmodAclVisualVibration) != 0u;
+    }
+    return out;
+}
+
+struct QueuedPmodCardCmd {
+    uint64_t rev{0u};
+    PmodCardTrackedState state{};
 };
 
 struct PmodCardRejectionResult {
     bool should_rollback{false};
     bool request_resync{false};
-    int restore_oled_port{-1};
-    int restore_acl_port{-1};
+    PmodCardTrackedState restore_state{};
 };
 
 // Tracks queued/in-flight kOpPmodAclSet commands and the last worker-accepted
-// (oled_port, acl_port) pair so a rejected move rolls back to the latest
-// accepted worker state rather than a potentially lagging BoardVisualState sample.
+// PmodCardTrackedState (ports + ACL kinematics) so a rejected command rolls back
+// to the latest accepted worker state rather than a potentially lagging
+// BoardVisualState sample.
 class PmodCardCommandTracker {
 public:
     uint64_t config_rev() const noexcept { return config_rev_; }
     bool empty() const noexcept { return queued_.empty(); }
     std::size_t pending_count() const noexcept { return queued_.size(); }
-    const std::optional<std::pair<int, int>>& last_accepted_ports() const noexcept {
-        return last_accepted_ports_;
+    const std::optional<PmodCardTrackedState>& last_accepted_state() const noexcept {
+        return last_accepted_state_;
     }
 
     uint64_t mark_edited() noexcept {
         return ++config_rev_;
     }
 
-    void record_enqueued(int oled_port, int acl_port) {
-        queued_.push_back(QueuedPmodCardCmd{config_rev_, oled_port, acl_port});
+    void record_enqueued(const PmodCardTrackedState& state) {
+        queued_.push_back(QueuedPmodCardCmd{config_rev_, state});
     }
 
     PmodCardRejectionResult on_reply(
         bool accepted,
         bool again,
         bool pending_sync,
-        std::pair<int, int> visual_fallback_ports = {-1, -1}) noexcept {
+        const PmodCardTrackedState& visual_fallback_state = {}) noexcept {
         PmodCardRejectionResult out{};
         if (again) {
             return out;
         }
         const bool had_entry = !queued_.empty();
-        QueuedPmodCardCmd entry{config_rev_, -1, -1};
+        QueuedPmodCardCmd entry{config_rev_, PmodCardTrackedState{}};
         if (had_entry) {
             entry = queued_.front();
             queued_.pop_front();
         }
         if (accepted) {
             if (had_entry) {
-                last_accepted_ports_ = std::make_pair(entry.oled_port, entry.acl_port);
+                last_accepted_state_ = entry.state;
             }
             return out;
         }
@@ -480,9 +525,7 @@ public:
         const bool has_newer_edit = (config_rev_ > entry.rev);
         if (!has_newer_edit && !pending_sync && !more_queued) {
             out.should_rollback = true;
-            const auto restore = last_accepted_ports_.value_or(visual_fallback_ports);
-            out.restore_oled_port = restore.first;
-            out.restore_acl_port = restore.second;
+            out.restore_state = last_accepted_state_.value_or(visual_fallback_state);
         } else if (has_newer_edit) {
             const bool current_rev_already_queued =
                 more_queued && (queued_.back().rev == config_rev_);
@@ -495,7 +538,7 @@ public:
 
     void reset() noexcept {
         queued_.clear();
-        last_accepted_ports_.reset();
+        last_accepted_state_.reset();
         if (config_rev_ == 0u) {
             config_rev_ = 1u;
         }
@@ -504,7 +547,7 @@ public:
 private:
     uint64_t config_rev_{1u};
     std::deque<QueuedPmodCardCmd> queued_{};
-    std::optional<std::pair<int, int>> last_accepted_ports_{};
+    std::optional<PmodCardTrackedState> last_accepted_state_{};
 };
 
 } // namespace vzlab::bench::d3d

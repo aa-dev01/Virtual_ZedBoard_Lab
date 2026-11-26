@@ -959,23 +959,25 @@ public:
                                 pending_arm_retrying_ = false;
                                 pending_arm_deferred_ = false;
                             }
+                            bool cancelled_deferred_shock = false;
                             if (action.message.op == ipc::kOpPmodAclSet) {
-                                std::pair<int, int> vis_ports{-1, -1};
-                                if (has_visual_state_) {
-                                    const uint8_t vis_oled = visual_state_.pmod_acl.oled_port;
-                                    const uint8_t vis_acl = visual_state_.pmod_acl.acl_port;
-                                    vis_ports.first = (vis_oled <= 3u) ? static_cast<int>(vis_oled) : -1;
-                                    vis_ports.second = (vis_acl <= 3u) ? static_cast<int>(vis_acl) : -1;
-                                }
+                                const PmodCardTrackedState vis_fallback =
+                                    pmod_card_visual_fallback(has_visual_state_, visual_state_);
                                 const PmodCardRejectionResult decision = pmod_card_tracker_.on_reply(
-                                    false, false, pending_pmod_cards_sync_, vis_ports);
+                                    false, false, pending_pmod_cards_sync_, vis_fallback);
                                 if (decision.should_rollback) {
                                     pending_pmod_cards_sync_ = false;
-                                    pmod_cards_.oled_port = decision.restore_oled_port;
-                                    pmod_cards_.acl_port = decision.restore_acl_port;
-                                    if (pmod_cards_.acl_port < 0) {
+                                    const int rejected_acl_port = pmod_cards_.acl_port;
+                                    apply_tracked_pmod_state(decision.restore_state);
+                                    if (pmod_cards_.acl_port < 0 || pmod_cards_.acl_port != rejected_acl_port) {
                                         dragging_acl_card_ = false;
+                                    }
+                                    if (pending_pmod_acl_shock_ &&
+                                        (pmod_cards_.acl_port < 0 ||
+                                         pmod_cards_.acl_port != pending_pmod_acl_shock_port_)) {
                                         pending_pmod_acl_shock_ = false;
+                                        pending_pmod_acl_shock_port_ = -1;
+                                        cancelled_deferred_shock = true;
                                     }
                                     prune_stale_card_selection();
                                     sync_demo_acl_from_state();
@@ -987,7 +989,11 @@ public:
                             ++controls_.rejected;
                             status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
                             status_is_error_ = true;
-                            show_toast(status_message_, true);
+                            show_toast(
+                                cancelled_deferred_shock
+                                    ? (status_message_ + "; Deferred Shock Impulse cancelled \xE2\x80\x94 ACL port changed")
+                                    : status_message_,
+                                true);
                             pop_front_control_action();
                         } else {
                             if (action.message.op == ipc::kOpPmodAclSet) {
@@ -1087,16 +1093,27 @@ public:
                         changed = true;
                     }
                 }
+                if (!opts_.demo_mode && live() && pending_pmod_acl_shock_ &&
+                    (pending_pmod_acl_shock_port_ < 0 ||
+                     pmod_cards_.acl_port != pending_pmod_acl_shock_port_)) {
+                    pending_pmod_acl_shock_ = false;
+                    pending_pmod_acl_shock_port_ = -1;
+                    show_toast("Deferred Shock Impulse cancelled \xE2\x80\x94 ACL port changed", true);
+                    changed = true;
+                }
                 if (!opts_.demo_mode && live() && pending_pmod_acl_shock_ && pmod_cards_.acl_free_fall) {
                     pending_pmod_acl_shock_ = false;
+                    pending_pmod_acl_shock_port_ = -1;
                     show_toast("Deferred Shock Impulse cancelled \xE2\x80\x94 Free-Fall is enabled", true);
                     changed = true;
                 }
                 if (!opts_.demo_mode && live() && !pending_pmod_cards_sync_ &&
                     pending_pmod_acl_shock_ && pmod_cards_.acl_port >= 0 &&
+                    pmod_cards_.acl_port == pending_pmod_acl_shock_port_ &&
                     controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
                     if (enqueue_pmod_cards_command(true, pending_pmod_acl_shock_mg_, pending_pmod_acl_shock_dur_ms_)) {
                         pending_pmod_acl_shock_ = false;
+                        pending_pmod_acl_shock_port_ = -1;
                         changed = true;
                     }
                 }
@@ -1115,6 +1132,7 @@ public:
                     clear_live_oled();
                     clear_live_pmod_cards();
                     pending_pmod_acl_shock_ = false;
+                    pending_pmod_acl_shock_port_ = -1;
                     if (had_visual) {
                         changed = true;
                     }
@@ -1904,6 +1922,40 @@ private:
         }
     }
 
+    PmodCardTrackedState current_tracked_pmod_state() const noexcept {
+        return PmodCardTrackedState{
+            pmod_cards_.oled_port,
+            pmod_cards_.acl_port,
+            pmod_cards_.acl_pitch_deg,
+            pmod_cards_.acl_roll_deg,
+            pmod_cards_.acl_yaw_deg,
+            pmod_cards_.acl_free_fall,
+            pmod_cards_.acl_vibration,
+            pmod_cards_.acl_vib_amp_g,
+            pmod_cards_.acl_vib_freq_hz,
+        };
+    }
+
+    void apply_tracked_pmod_state(const PmodCardTrackedState& st) noexcept {
+        pmod_cards_.oled_port = (st.oled_port >= 0 && st.oled_port <= 3) ? st.oled_port : -1;
+        pmod_cards_.acl_port = (st.acl_port >= 0 && st.acl_port <= 3) ? st.acl_port : -1;
+        if (pmod_cards_.oled_port >= 0 && pmod_cards_.acl_port == pmod_cards_.oled_port) {
+            pmod_cards_.acl_port = -1;
+        }
+        pmod_cards_.acl_pitch_deg = std::isfinite(st.acl_pitch_deg)
+            ? std::clamp(st.acl_pitch_deg, -85.0f, 85.0f) : 0.0f;
+        pmod_cards_.acl_roll_deg = std::isfinite(st.acl_roll_deg)
+            ? std::clamp(st.acl_roll_deg, -85.0f, 85.0f) : 0.0f;
+        pmod_cards_.acl_yaw_deg = std::isfinite(st.acl_yaw_deg)
+            ? std::clamp(st.acl_yaw_deg, -180.0f, 180.0f) : 0.0f;
+        pmod_cards_.acl_free_fall = st.acl_free_fall;
+        pmod_cards_.acl_vibration = st.acl_vibration;
+        pmod_cards_.acl_vib_amp_g = std::isfinite(st.acl_vib_amp_g)
+            ? std::clamp(st.acl_vib_amp_g, 0.0f, 16.0f) : 0.25f;
+        pmod_cards_.acl_vib_freq_hz = std::isfinite(st.acl_vib_freq_hz)
+            ? std::clamp(st.acl_vib_freq_hz, 0.0f, 500.0f) : 12.0f;
+    }
+
     void sync_demo_acl_from_state() noexcept {
         pmod_acl_demo_.pitch_deg = std::clamp(pmod_cards_.acl_pitch_deg, -85.0f, 85.0f);
         pmod_acl_demo_.roll_deg = std::clamp(pmod_cards_.acl_roll_deg, -85.0f, 85.0f);
@@ -1931,7 +1983,14 @@ private:
         }
         if (pmod_cards_.acl_port < 0) {
             dragging_acl_card_ = false;
+        }
+        if (pending_pmod_acl_shock_ &&
+            (pmod_cards_.acl_port < 0 || pmod_cards_.acl_port != pending_pmod_acl_shock_port_)) {
             pending_pmod_acl_shock_ = false;
+            pending_pmod_acl_shock_port_ = -1;
+            if (!include_shock) {
+                show_toast("Deferred Shock Impulse cancelled \xE2\x80\x94 ACL port changed", true);
+            }
         }
         prune_stale_card_selection();
         pmod_cards_.acl_pitch_deg = std::isfinite(pmod_cards_.acl_pitch_deg)
@@ -2003,7 +2062,7 @@ private:
             0, 500000);
 
         if (controls_.command(ipc::pack_pmod_acl_set(cmd))) {
-            pmod_card_tracker_.record_enqueued(pmod_cards_.oled_port, pmod_cards_.acl_port);
+            pmod_card_tracker_.record_enqueued(current_tracked_pmod_state());
             return true;
         }
         return false;
@@ -2041,14 +2100,17 @@ private:
         }
         if (pmod_cards_.acl_free_fall) {
             pending_pmod_acl_shock_ = false;
+            pending_pmod_acl_shock_port_ = -1;
             show_toast("Shock Impulse suppressed while Free-Fall is enabled \xE2\x80\x94 disable Free-Fall first", true);
             return;
         }
         if (!pending_pmod_cards_sync_ && enqueue_pmod_cards_command(true, amp_mg, dur_ms)) {
             pending_pmod_acl_shock_ = false;
+            pending_pmod_acl_shock_port_ = -1;
             return;
         }
         pending_pmod_acl_shock_ = true;
+        pending_pmod_acl_shock_port_ = pmod_cards_.acl_port;
         pending_pmod_acl_shock_mg_ = amp_mg;
         pending_pmod_acl_shock_dur_ms_ = dur_ms;
         show_toast("Command queue busy \xE2\x80\x94 Shock Impulse queued to send once", false);
@@ -2058,6 +2120,7 @@ private:
         controls_.reset();
         pmod_card_tracker_.reset();
         pending_pmod_acl_shock_ = false;
+        pending_pmod_acl_shock_port_ = -1;
         has_snapshot_ = false;
         snapshot_ = Snapshot{};
         visual_state_ = ipc::BoardVisualState{};
@@ -7628,6 +7691,7 @@ private:
     bool pending_pmod_cards_sync_{false};
     PmodCardCommandTracker pmod_card_tracker_{};
     bool pending_pmod_acl_shock_{false};
+    int pending_pmod_acl_shock_port_{-1};
     uint16_t pending_pmod_acl_shock_mg_{4000u};
     uint16_t pending_pmod_acl_shock_dur_ms_{40u};
     bool dragging_acl_card_{false};
