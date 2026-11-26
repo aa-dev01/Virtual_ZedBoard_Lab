@@ -1923,7 +1923,7 @@ private:
     }
 
     PmodCardTrackedState current_tracked_pmod_state() const noexcept {
-        return PmodCardTrackedState{
+        return normalize_pmod_card_state(PmodCardTrackedState{
             pmod_cards_.oled_port,
             pmod_cards_.acl_port,
             pmod_cards_.acl_pitch_deg,
@@ -1933,27 +1933,20 @@ private:
             pmod_cards_.acl_vibration,
             pmod_cards_.acl_vib_amp_g,
             pmod_cards_.acl_vib_freq_hz,
-        };
+        });
     }
 
     void apply_tracked_pmod_state(const PmodCardTrackedState& st) noexcept {
-        pmod_cards_.oled_port = (st.oled_port >= 0 && st.oled_port <= 3) ? st.oled_port : -1;
-        pmod_cards_.acl_port = (st.acl_port >= 0 && st.acl_port <= 3) ? st.acl_port : -1;
-        if (pmod_cards_.oled_port >= 0 && pmod_cards_.acl_port == pmod_cards_.oled_port) {
-            pmod_cards_.acl_port = -1;
-        }
-        pmod_cards_.acl_pitch_deg = std::isfinite(st.acl_pitch_deg)
-            ? std::clamp(st.acl_pitch_deg, -85.0f, 85.0f) : 0.0f;
-        pmod_cards_.acl_roll_deg = std::isfinite(st.acl_roll_deg)
-            ? std::clamp(st.acl_roll_deg, -85.0f, 85.0f) : 0.0f;
-        pmod_cards_.acl_yaw_deg = std::isfinite(st.acl_yaw_deg)
-            ? std::clamp(st.acl_yaw_deg, -180.0f, 180.0f) : 0.0f;
-        pmod_cards_.acl_free_fall = st.acl_free_fall;
-        pmod_cards_.acl_vibration = st.acl_vibration;
-        pmod_cards_.acl_vib_amp_g = std::isfinite(st.acl_vib_amp_g)
-            ? std::clamp(st.acl_vib_amp_g, 0.0f, 16.0f) : 0.25f;
-        pmod_cards_.acl_vib_freq_hz = std::isfinite(st.acl_vib_freq_hz)
-            ? std::clamp(st.acl_vib_freq_hz, 0.0f, 500.0f) : 12.0f;
+        const PmodCardTrackedState norm = normalize_pmod_card_state(st);
+        pmod_cards_.oled_port = norm.oled_port;
+        pmod_cards_.acl_port = norm.acl_port;
+        pmod_cards_.acl_pitch_deg = norm.acl_pitch_deg;
+        pmod_cards_.acl_roll_deg = norm.acl_roll_deg;
+        pmod_cards_.acl_yaw_deg = norm.acl_yaw_deg;
+        pmod_cards_.acl_free_fall = norm.acl_free_fall;
+        pmod_cards_.acl_vibration = norm.acl_vibration;
+        pmod_cards_.acl_vib_amp_g = norm.acl_vib_amp_g;
+        pmod_cards_.acl_vib_freq_hz = norm.acl_vib_freq_hz;
     }
 
     void sync_demo_acl_from_state() noexcept {
@@ -1972,15 +1965,8 @@ private:
         bool include_shock,
         uint16_t shock_mg = 4000u,
         uint16_t shock_dur_ms = 40u) {
-        if (pmod_cards_.oled_port < -1 || pmod_cards_.oled_port > 3) {
-            pmod_cards_.oled_port = -1;
-        }
-        if (pmod_cards_.acl_port < -1 || pmod_cards_.acl_port > 3) {
-            pmod_cards_.acl_port = -1;
-        }
-        if (pmod_cards_.oled_port >= 0 && pmod_cards_.acl_port == pmod_cards_.oled_port) {
-            pmod_cards_.acl_port = -1;
-        }
+        const PmodCardTrackedState norm = normalize_pmod_card_state(current_tracked_pmod_state());
+        apply_tracked_pmod_state(norm);
         if (pmod_cards_.acl_port < 0) {
             dragging_acl_card_ = false;
         }
@@ -1993,16 +1979,6 @@ private:
             }
         }
         prune_stale_card_selection();
-        pmod_cards_.acl_pitch_deg = std::isfinite(pmod_cards_.acl_pitch_deg)
-            ? std::clamp(pmod_cards_.acl_pitch_deg, -85.0f, 85.0f) : 0.0f;
-        pmod_cards_.acl_roll_deg = std::isfinite(pmod_cards_.acl_roll_deg)
-            ? std::clamp(pmod_cards_.acl_roll_deg, -85.0f, 85.0f) : 0.0f;
-        pmod_cards_.acl_yaw_deg = std::isfinite(pmod_cards_.acl_yaw_deg)
-            ? std::clamp(pmod_cards_.acl_yaw_deg, -180.0f, 180.0f) : 0.0f;
-        pmod_cards_.acl_vib_amp_g = std::isfinite(pmod_cards_.acl_vib_amp_g)
-            ? std::clamp(pmod_cards_.acl_vib_amp_g, 0.0f, 16.0f) : 0.25f;
-        pmod_cards_.acl_vib_freq_hz = std::isfinite(pmod_cards_.acl_vib_freq_hz)
-            ? std::clamp(pmod_cards_.acl_vib_freq_hz, 0.0f, 500.0f) : 12.0f;
 
         sync_demo_acl_from_state();
         if (include_shock && opts_.demo_mode) {

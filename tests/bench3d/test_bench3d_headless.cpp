@@ -3346,37 +3346,71 @@ void test_pmod_cards_geometry() {
         require(tracker.empty() && !tracker.last_accepted_state().has_value(),
                 "reset() must clear queued entries and last_accepted_state");
 
-        // 6a. Unvalidated zero-filled visual packet (!kVisualFlagPmodAclValid) -> must restore detached (-1, -1)
+        // 6a. Legacy zero-filled visual packet (neither kVisualFlagOled1Valid nor kVisualFlagPmodAclValid) -> detached (-1, -1)
         {
             vzlab::ipc::BoardVisualState unvalidated_zero{};
-            unvalidated_zero.flags = vzlab::ipc::kVisualFlagValid; // kVisualFlagPmodAclValid intentionally unset
+            unvalidated_zero.flags = vzlab::ipc::kVisualFlagValid; // both OLED1 and ACL flags intentionally unset
             unvalidated_zero.pmod_acl.oled_port = 0u;
             unvalidated_zero.pmod_acl.acl_port = 0u;
             unvalidated_zero.pmod_acl.pitch_cdeg = 2500;
             const PmodCardTrackedState fb_zero = pmod_card_visual_fallback(true, unvalidated_zero);
             require(fb_zero == detached,
-                    "unvalidated zero-filled visual packet must decode to detached default state");
+                    "legacy zero-filled visual packet must decode to detached default state");
             tracker.mark_edited();
             tracker.record_enqueued(PmodCardTrackedState{1, 2});
             res = tracker.on_reply(false, false, false, fb_zero);
             require(res.should_rollback && !res.request_resync &&
                     res.restore_state == detached &&
                     res.restore_state.oled_port == -1 && res.restore_state.acl_port == -1,
-                    "first-ever rejection with unvalidated zero-filled visual packet must roll back to (-1, -1)");
+                    "first-ever rejection with legacy zero-filled visual packet must roll back to (-1, -1)");
 
-            // Distinct ports without kVisualFlagPmodAclValid must also decode to detached (-1, -1)
+            // Distinct ports with both OLED1 and ACL flags clear must also decode to detached (-1, -1)
             vzlab::ipc::BoardVisualState unvalidated_distinct{};
             unvalidated_distinct.flags = vzlab::ipc::kVisualFlagValid;
             unvalidated_distinct.pmod_acl.oled_port = 0u;
             unvalidated_distinct.pmod_acl.acl_port = 1u;
             require(pmod_card_visual_fallback(true, unvalidated_distinct) == detached,
-                    "visual packet without kVisualFlagPmodAclValid must decode to detached (-1, -1)");
+                    "visual packet with neither OLED1 nor ACL validity flag must decode to detached (-1, -1)");
         }
 
-        // 6b. Colliding equal ports even with kVisualFlagPmodAclValid set -> must restore detached (-1, -1)
+        // 6b. OLED-only visual packet (kVisualFlagOled1Valid set, kVisualFlagPmodAclValid clear) -> preserves oled_port, default ACL kinematics
+        {
+            vzlab::ipc::BoardVisualState oled_only_vis{};
+            oled_only_vis.flags = vzlab::ipc::kVisualFlagValid | vzlab::ipc::kVisualFlagOled1Valid;
+            oled_only_vis.pmod_acl.oled_port = 1u;
+            oled_only_vis.pmod_acl.acl_port = 0u; // unvalidated ACL port must be ignored
+            oled_only_vis.pmod_acl.pitch_cdeg = 3200;
+            oled_only_vis.pmod_acl.roll_cdeg = -1500;
+            oled_only_vis.pmod_acl.yaw_cdeg = 9000;
+            oled_only_vis.pmod_acl.flags =
+                vzlab::ipc::kPmodAclVisualFreeFall | vzlab::ipc::kPmodAclVisualVibration;
+            const PmodCardTrackedState fb_oled_only = pmod_card_visual_fallback(true, oled_only_vis);
+            PmodCardTrackedState expected_oled_only{};
+            expected_oled_only.oled_port = 1;
+            expected_oled_only.acl_port = -1;
+            require(fb_oled_only == expected_oled_only,
+                    "OLED-only visual packet must restore oled_port=1, acl_port=-1, and default ACL kinematics");
+            tracker.mark_edited();
+            tracker.record_enqueued(PmodCardTrackedState{2, 3});
+            res = tracker.on_reply(false, false, false, fb_oled_only);
+            require(res.should_rollback && !res.request_resync &&
+                    res.restore_state == expected_oled_only &&
+                    res.restore_state.oled_port == 1 && res.restore_state.acl_port == -1 &&
+                    approx(res.restore_state.acl_pitch_deg, 0.0f) &&
+                    approx(res.restore_state.acl_roll_deg, 0.0f) &&
+                    approx(res.restore_state.acl_yaw_deg, 0.0f) &&
+                    !res.restore_state.acl_free_fall && !res.restore_state.acl_vibration &&
+                    approx(res.restore_state.acl_vib_amp_g, 0.25f) &&
+                    approx(res.restore_state.acl_vib_freq_hz, 12.0f),
+                    "first-ever rejection on OLED-only visual packet must restore oled_port=1 and detached default ACL");
+        }
+
+        // 6c. Colliding equal ports with both kVisualFlagOled1Valid and kVisualFlagPmodAclValid set -> must restore detached (-1, -1)
         {
             vzlab::ipc::BoardVisualState colliding_vis{};
-            colliding_vis.flags = vzlab::ipc::kVisualFlagValid | vzlab::ipc::kVisualFlagPmodAclValid;
+            colliding_vis.flags = vzlab::ipc::kVisualFlagValid |
+                                  vzlab::ipc::kVisualFlagOled1Valid |
+                                  vzlab::ipc::kVisualFlagPmodAclValid;
             colliding_vis.pmod_acl.oled_port = 2u;
             colliding_vis.pmod_acl.acl_port = 2u;
             colliding_vis.pmod_acl.pitch_cdeg = 1500;
@@ -3391,10 +3425,12 @@ void test_pmod_cards_geometry() {
                     "first-ever rejection with colliding visual ports must roll back to (-1, -1)");
         }
 
-        // 6c. Validated distinct visual packet -> restores valid ports & kinematics
+        // 6d. Validated distinct visual packet (both flags set) -> restores valid ports & kinematics
         {
             vzlab::ipc::BoardVisualState valid_vis{};
-            valid_vis.flags = vzlab::ipc::kVisualFlagValid | vzlab::ipc::kVisualFlagPmodAclValid;
+            valid_vis.flags = vzlab::ipc::kVisualFlagValid |
+                              vzlab::ipc::kVisualFlagOled1Valid |
+                              vzlab::ipc::kVisualFlagPmodAclValid;
             valid_vis.pmod_acl.oled_port = 0u;
             valid_vis.pmod_acl.acl_port = 3u;
             valid_vis.pmod_acl.pitch_cdeg = 1525;
@@ -3415,7 +3451,19 @@ void test_pmod_cards_geometry() {
                     res.restore_state.acl_vibration == true,
                     "first-ever rejection with validated distinct visual packet must restore ports and kinematics");
 
-            // 6d. No visual state (has_visual_state=false) -> falls back to detached (-1, -1)
+            // ACL-only packet (kVisualFlagPmodAclValid set, kVisualFlagOled1Valid clear) -> ignores unvalidated oled_port
+            vzlab::ipc::BoardVisualState acl_only_vis = valid_vis;
+            acl_only_vis.flags = vzlab::ipc::kVisualFlagValid | vzlab::ipc::kVisualFlagPmodAclValid;
+            const PmodCardTrackedState fb_acl_only = pmod_card_visual_fallback(true, acl_only_vis);
+            require(fb_acl_only.oled_port == -1 && fb_acl_only.acl_port == 3 &&
+                    approx(fb_acl_only.acl_pitch_deg, 15.25f) &&
+                    approx(fb_acl_only.acl_roll_deg, -22.50f) &&
+                    approx(fb_acl_only.acl_yaw_deg, 45.0f) &&
+                    fb_acl_only.acl_free_fall == true &&
+                    fb_acl_only.acl_vibration == true,
+                    "ACL-only visual packet must ignore unvalidated oled_port while preserving ACL port and kinematics");
+
+            // 6e. No visual state (has_visual_state=false) -> falls back to detached (-1, -1)
             const PmodCardTrackedState fb_none = pmod_card_visual_fallback(false, valid_vis);
             require(fb_none == detached,
                     "has_visual_state=false must decode to detached default state");
@@ -3425,6 +3473,85 @@ void test_pmod_cards_geometry() {
             require(res.should_rollback && res.restore_state == detached &&
                     res.restore_state.oled_port == -1 && res.restore_state.acl_port == -1,
                     "first-ever rejection with no visual state must fall back to (-1, -1)");
+        }
+
+        // 6f. Shared normalize_pmod_card_state() clamping, port bounds/collision, and NaN/Inf defaults
+        {
+            PmodCardTrackedState hi{};
+            hi.oled_port = 9;
+            hi.acl_port = 2;
+            hi.acl_pitch_deg = 120.0f;
+            hi.acl_roll_deg = -140.0f;
+            hi.acl_yaw_deg = 270.0f;
+            hi.acl_free_fall = true;
+            hi.acl_vibration = true;
+            hi.acl_vib_amp_g = 32.0f;
+            hi.acl_vib_freq_hz = 999.0f;
+            const PmodCardTrackedState norm_hi = normalize_pmod_card_state(hi);
+            require(norm_hi.oled_port == -1 && norm_hi.acl_port == 2 &&
+                    approx(norm_hi.acl_pitch_deg, 85.0f) &&
+                    approx(norm_hi.acl_roll_deg, -85.0f) &&
+                    approx(norm_hi.acl_yaw_deg, 180.0f) &&
+                    norm_hi.acl_free_fall == true &&
+                    norm_hi.acl_vibration == true &&
+                    approx(norm_hi.acl_vib_amp_g, 16.0f) &&
+                    approx(norm_hi.acl_vib_freq_hz, 500.0f),
+                    "normalize_pmod_card_state must clamp upper bounds and detach out-of-range ports");
+
+            PmodCardTrackedState lo{};
+            lo.oled_port = 1;
+            lo.acl_port = 1; // colliding with oled_port -> acl_port detaches
+            lo.acl_pitch_deg = -90.0f;
+            lo.acl_roll_deg = 90.0f;
+            lo.acl_yaw_deg = -270.0f;
+            lo.acl_vib_amp_g = -2.0f;
+            lo.acl_vib_freq_hz = -10.0f;
+            const PmodCardTrackedState norm_lo = normalize_pmod_card_state(lo);
+            require(norm_lo.oled_port == 1 && norm_lo.acl_port == -1 &&
+                    approx(norm_lo.acl_pitch_deg, -85.0f) &&
+                    approx(norm_lo.acl_roll_deg, 85.0f) &&
+                    approx(norm_lo.acl_yaw_deg, -180.0f) &&
+                    approx(norm_lo.acl_vib_amp_g, 0.0f) &&
+                    approx(norm_lo.acl_vib_freq_hz, 0.0f),
+                    "normalize_pmod_card_state must clamp lower bounds and resolve port collisions");
+
+            PmodCardTrackedState nonfinite{};
+            nonfinite.oled_port = -5;
+            nonfinite.acl_port = 4;
+            nonfinite.acl_pitch_deg = qnan;
+            nonfinite.acl_roll_deg = inf;
+            nonfinite.acl_yaw_deg = -inf;
+            nonfinite.acl_free_fall = false;
+            nonfinite.acl_vibration = true;
+            nonfinite.acl_vib_amp_g = qnan;
+            nonfinite.acl_vib_freq_hz = inf;
+            const PmodCardTrackedState norm_nf = normalize_pmod_card_state(nonfinite);
+            require(norm_nf.oled_port == -1 && norm_nf.acl_port == -1 &&
+                    approx(norm_nf.acl_pitch_deg, 0.0f) &&
+                    approx(norm_nf.acl_roll_deg, 0.0f) &&
+                    approx(norm_nf.acl_yaw_deg, 0.0f) &&
+                    norm_nf.acl_free_fall == false &&
+                    norm_nf.acl_vibration == true &&
+                    approx(norm_nf.acl_vib_amp_g, 0.25f) &&
+                    approx(norm_nf.acl_vib_freq_hz, 12.0f),
+                    "normalize_pmod_card_state must replace NaN/Inf fields with canonical defaults");
+
+            // Idempotence and visual-fallback parity: out-of-range cdeg clamps to identical bounds
+            vzlab::ipc::BoardVisualState clamped_vis{};
+            clamped_vis.flags = vzlab::ipc::kVisualFlagValid |
+                                vzlab::ipc::kVisualFlagOled1Valid |
+                                vzlab::ipc::kVisualFlagPmodAclValid;
+            clamped_vis.pmod_acl.oled_port = 0u;
+            clamped_vis.pmod_acl.acl_port = 3u;
+            clamped_vis.pmod_acl.pitch_cdeg = 9000;
+            clamped_vis.pmod_acl.roll_cdeg = -9000;
+            clamped_vis.pmod_acl.yaw_cdeg = 18000;
+            const PmodCardTrackedState fb_clamped = pmod_card_visual_fallback(true, clamped_vis);
+            require(fb_clamped == normalize_pmod_card_state(fb_clamped) &&
+                    approx(fb_clamped.acl_pitch_deg, 85.0f) &&
+                    approx(fb_clamped.acl_roll_deg, -85.0f) &&
+                    approx(fb_clamped.acl_yaw_deg, 180.0f),
+                    "pmod_card_visual_fallback must produce identically normalized bounds to enqueue/rollback");
         }
     }
 

@@ -10,9 +10,9 @@
   - Session env: `DISPLAY=:0`, `WAYLAND_DISPLAY=wayland-0`, `XDG_RUNTIME_DIR=/run/user/1000`
   - Renderer: `AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)` (`tier=gpu`, `msaa_samples=4`, `id_mrt_active=True`, `pcb_tex_res=4096`, `shadow_map_res=2048`, `max_anisotropy=16`, `font_backend=freetype-light`)
   - Verified `1440×900` RGBA8 PNG captures (signature, IHDR, CRC32, `zlib` IDAT `5,184,900` raw bytes, IEND, `0600` permissions, clean `pgrep -x 'vzlabctl|vzlab-plsim'`):
-    - `m4_seal_demo_dark.png` (`5,185,363` bytes, SHA-256 `c9982b7b47adc7f068d5d56f01ff994e5f49aa780492b1c38e83298dd75c802a`)
-    - `m4_seal_demo_light.png` (`5,185,363` bytes, SHA-256 `86c14e46b2cd21c5e6b7c7eb39b53f10e380910f13ba0b9bb84d132872bebed4`)
-    - `m4_seal_live_worker.png` (`5,185,363` bytes, SHA-256 `9c3a29212f6764cb384b28b3e18f58956eb8c32358c121cd674185758c5707ce`)
+    - `m4_seal_demo_dark.png` (`5,185,363` bytes, SHA-256 `97b58b9284e21ba436472ccb5ad7b89ccd68faa1f359dfdbb91fb660f7347595`)
+    - `m4_seal_demo_light.png` (`5,185,363` bytes, SHA-256 `d0328eb1c94fdbc51b109b8f60cba3878a161731d89bfabaaeadc5e52b74abfa`)
+    - `m4_seal_live_worker.png` (`5,185,363` bytes, SHA-256 `6741cd6a91a6e4ebbbcb9a1514197e0071401c0592879b97be3374b93141bac5`)
     - Negative live-readiness probe (`negative_unsettled_card_timeout`): `rc=1`, `png_written=False`, exact timeout diagnostic naming missing requested `Pmod ACL on JD`.
   - Probe log: [`logs/gpu-screenshot-probe.log`](logs/gpu-screenshot-probe.log)
 
@@ -33,8 +33,8 @@
 
 | Profile | Build Warnings | Pre-Seal CTest Result | Elapsed | Log |
 |---|---:|---|---:|---|
-| `full-release` | 0 | **359 / 359 passed** | 366.09 s | [`logs/full-release-ctest.log`](logs/full-release-ctest.log) |
-| `vhdl-ubsan` | 0 | **201 / 201 passed** | 28.37 s | [`logs/vhdl-ubsan-ctest.log`](logs/vhdl-ubsan-ctest.log) |
+| `full-release` | 0 | **359 / 359 passed** | 357.59 s | [`logs/full-release-ctest.log`](logs/full-release-ctest.log) |
+| `vhdl-ubsan` | 0 | **201 / 201 passed** | 28.32 s | [`logs/vhdl-ubsan-ctest.log`](logs/vhdl-ubsan-ctest.log) |
 
 (`full-release` executed sequentially with a fresh temporary `VZLAB_SMP_TEST_OUTPUT` directory and includes **18** `bench3d.*` CTests after adding `bench3d.pmod-card-runtime`; `vhdl-ubsan` executed sequentially with 0 UBSan runtime errors and includes **15** headless `bench3d.*` CTests.)
 
@@ -68,6 +68,12 @@ Verified immediately after sealing [`retained-sha256.json`](retained-sha256.json
 - **`apps/bench3d/main.cpp`:** Cleared `dragging_acl_card_` whenever rollback changes `acl_port` (not only on detach); recorded `pending_pmod_acl_shock_port_` alongside `pending_pmod_acl_shock_` and cancelled deferred Shock Impulse with an explicit toast on port change across rollback, enqueue, and `tick()` dispatch.
 - **`tests/bench3d/cli_usage.py`:** Required both `xvfb-run` and `xauth` before selecting the `xvfb-run` render path; replaced all `assert` statements with an explicit `require(...)` helper so verification remains active under `PYTHONOPTIMIZE=1` (`python3 -O`).
 - **`tests/bench3d/test_bench3d_headless.cpp`:** Expanded `bench3d.pmod-cards-geometry` tracker tests to verify full kinematics rollback on rejected combined commands and first-ever rejection fallback handling for unvalidated zero-filled, colliding-port, and validated distinct `BoardVisualState` snapshots.
+
+### CodeRabbit PR #30 Round 4 Review Hardening Summary
+
+- **`src/bench/3d/pmod_cards.hpp` & `apps/bench3d/main.cpp`:** Extracted shared `normalize_pmod_card_state(PmodCardTrackedState)` encapsulating port range/collision normalization, finite checks, clamping bounds, and canonical defaults, and routed `pmod_card_visual_fallback()`, `current_tracked_pmod_state()`, `apply_tracked_pmod_state()`, and `enqueue_pmod_cards_command()` through it so rollback and enqueue always produce identical normalized state.
+- **`src/bench/3d/pmod_cards.hpp`:** Decoupled visual fallback validity gating so `oled_port` is gated independently on `kVisualFlagOled1Valid` and `acl_port` + ACL kinematics are gated on `kVisualFlagPmodAclValid`, preserving OLED-only visual packets while still rejecting legacy zero-filled packets (neither flag set) and equal-port collisions (both flags set, `oled_port == acl_port`) to detached `(-1, -1)`.
+- **`tests/bench3d/test_bench3d_headless.cpp`:** Expanded `bench3d.pmod-cards-geometry` with regression tests covering OLED-only fallback, ACL-only fallback, legacy zero-filled fallback, dual-flag equal-port collision fallback, and `normalize_pmod_card_state()` upper/lower clamping, collision detachment, NaN/Inf defaults, and visual-fallback bound parity.
 
 ## 4. Retained Artifacts & Omissions
 

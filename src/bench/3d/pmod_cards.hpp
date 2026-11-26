@@ -436,17 +436,38 @@ struct PmodCardTrackedState {
     bool operator==(const PmodCardTrackedState&) const noexcept = default;
 };
 
+inline PmodCardTrackedState normalize_pmod_card_state(PmodCardTrackedState s) noexcept {
+    s.oled_port = (s.oled_port >= 0 && s.oled_port <= 3) ? s.oled_port : -1;
+    s.acl_port = (s.acl_port >= 0 && s.acl_port <= 3) ? s.acl_port : -1;
+    if (s.oled_port >= 0 && s.acl_port == s.oled_port) {
+        s.acl_port = -1;
+    }
+    s.acl_pitch_deg = std::isfinite(s.acl_pitch_deg)
+        ? std::clamp(s.acl_pitch_deg, -85.0f, 85.0f) : 0.0f;
+    s.acl_roll_deg = std::isfinite(s.acl_roll_deg)
+        ? std::clamp(s.acl_roll_deg, -85.0f, 85.0f) : 0.0f;
+    s.acl_yaw_deg = std::isfinite(s.acl_yaw_deg)
+        ? std::clamp(s.acl_yaw_deg, -180.0f, 180.0f) : 0.0f;
+    s.acl_vib_amp_g = std::isfinite(s.acl_vib_amp_g)
+        ? std::clamp(s.acl_vib_amp_g, 0.0f, 16.0f) : 0.25f;
+    s.acl_vib_freq_hz = std::isfinite(s.acl_vib_freq_hz)
+        ? std::clamp(s.acl_vib_freq_hz, 0.0f, 500.0f) : 12.0f;
+    return s;
+}
+
 inline PmodCardTrackedState pmod_card_visual_fallback(
     bool has_visual_state,
     const ipc::BoardVisualState& visual) noexcept {
     PmodCardTrackedState out{};
-    if (!has_visual_state || (visual.flags & ipc::kVisualFlagPmodAclValid) == 0u) {
+    if (!has_visual_state) {
         return out;
     }
-    const int vis_oled = (visual.pmod_acl.oled_port <= 3u)
+    const bool oled_valid = (visual.flags & ipc::kVisualFlagOled1Valid) != 0u;
+    const bool acl_valid = (visual.flags & ipc::kVisualFlagPmodAclValid) != 0u;
+    const int vis_oled = (oled_valid && visual.pmod_acl.oled_port <= 3u)
         ? static_cast<int>(visual.pmod_acl.oled_port)
         : -1;
-    const int vis_acl = (visual.pmod_acl.acl_port <= 3u)
+    const int vis_acl = (acl_valid && visual.pmod_acl.acl_port <= 3u)
         ? static_cast<int>(visual.pmod_acl.acl_port)
         : -1;
     if (vis_oled >= 0 && vis_acl >= 0 && vis_oled == vis_acl) {
@@ -455,16 +476,13 @@ inline PmodCardTrackedState pmod_card_visual_fallback(
     out.oled_port = vis_oled;
     out.acl_port = vis_acl;
     if (vis_acl >= 0) {
-        out.acl_pitch_deg = std::clamp(
-            static_cast<float>(visual.pmod_acl.pitch_cdeg) * 0.01f, -85.0f, 85.0f);
-        out.acl_roll_deg = std::clamp(
-            static_cast<float>(visual.pmod_acl.roll_cdeg) * 0.01f, -85.0f, 85.0f);
-        out.acl_yaw_deg = std::clamp(
-            static_cast<float>(visual.pmod_acl.yaw_cdeg) * 0.01f, -180.0f, 180.0f);
+        out.acl_pitch_deg = static_cast<float>(visual.pmod_acl.pitch_cdeg) * 0.01f;
+        out.acl_roll_deg = static_cast<float>(visual.pmod_acl.roll_cdeg) * 0.01f;
+        out.acl_yaw_deg = static_cast<float>(visual.pmod_acl.yaw_cdeg) * 0.01f;
         out.acl_free_fall = (visual.pmod_acl.flags & ipc::kPmodAclVisualFreeFall) != 0u;
         out.acl_vibration = (visual.pmod_acl.flags & ipc::kPmodAclVisualVibration) != 0u;
     }
-    return out;
+    return normalize_pmod_card_state(out);
 }
 
 struct QueuedPmodCardCmd {
