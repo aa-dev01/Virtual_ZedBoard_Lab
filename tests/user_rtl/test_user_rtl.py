@@ -1034,7 +1034,7 @@ def case_error_diagnostics(build_dir: Path | None = None) -> None:
             ["--build", str(d), "--vhdl-std", "93c"],
             ["--build", str(d), "--rebuild"],
             ["doctor", "--build", str(d), "--rtl", str(good_v)],
-            ["--build", str(d), "--profile", "bare", "--rtl", str(good_v)],
+            ["--build", str(d), "--profile", "dma", "--rtl", str(good_v)],
         ):
             r = subprocess.run(
                 [sys.executable, str(ROOT / "scripts/lab.py"), *bad_args],

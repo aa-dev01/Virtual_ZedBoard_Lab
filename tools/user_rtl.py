@@ -29,6 +29,7 @@ SUPPORTED_VERILOG_EXTS = {".v", ".sv"}
 SUPPORTED_VHDL_EXTS = {".vhd", ".vhdl"}
 SUPPORTED_EXTS = SUPPORTED_VERILOG_EXTS | SUPPORTED_VHDL_EXTS
 VHDL_STDS = ("08", "93", "93c")
+RTL_MODES = ("pl", "arm")
 
 _ACTIVE_LOW_RESETS = {"reset_n", "rst_n", "aresetn", "nreset", "nrst"}
 _ACTIVE_HIGH_RESETS = {"reset", "rst", "areset"}
@@ -100,10 +101,12 @@ class UserRtlResult:
     has_pmod: bool
     has_vga: bool
     so_sha256: str
+    mode: str = "pl"
 
     def to_manifest_dict(self) -> dict[str, object]:
         return {
             "schema": 1,
+            "mode": self.mode,
             "cache_key": self.cache_key,
             "so_name": self.so_path.name,
             "so_sha256": self.so_sha256,
@@ -1047,6 +1050,126 @@ def _map_ports_conventional(ports: list[RtlPort], top_module: str) -> list[PinBi
     return bindings
 
 
+_ARM_MANDATORY_PORTS: tuple[tuple[str, str, int], ...] = (
+    ("clk", "INPUT", 1),
+    ("reset_n", "INPUT", 1),
+    ("awvalid", "INPUT", 1),
+    ("awready", "OUTPUT", 1),
+    ("awaddr", "INPUT", 32),
+    ("wvalid", "INPUT", 1),
+    ("wready", "OUTPUT", 1),
+    ("wdata", "INPUT", 32),
+    ("wstrb", "INPUT", 4),
+    ("bvalid", "OUTPUT", 1),
+    ("bready", "INPUT", 1),
+    ("bresp", "OUTPUT", 2),
+    ("arvalid", "INPUT", 1),
+    ("arready", "OUTPUT", 1),
+    ("araddr", "INPUT", 32),
+    ("rvalid", "OUTPUT", 1),
+    ("rready", "INPUT", 1),
+    ("rdata", "OUTPUT", 32),
+    ("rresp", "OUTPUT", 2),
+)
+
+
+def _map_ports_arm(ports: list[RtlPort], top_module: str) -> tuple[dict[str, RtlPort], list[PinBinding]]:
+    by_lower: dict[str, RtlPort] = {}
+    for port in ports:
+        lname = port.orig_name.lower()
+        if lname in by_lower:
+            raise UserRtlError(
+                f"[stage: arm-ports] top module '{top_module}' has ambiguous case-insensitive ports "
+                f"'{by_lower[lname].orig_name}' and '{port.orig_name}'"
+            )
+        by_lower[lname] = port
+
+    mapped: dict[str, RtlPort] = {}
+    bindings: list[PinBinding] = []
+
+    def _bind(sig: str, port: RtlPort) -> None:
+        mapped[sig] = port
+        width = port.width if sig in ("switches", "buttons", "gpio", "count", "ticks") else 1
+        for bit in range(width if sig in ("switches", "buttons", "gpio") else 1):
+            bindings.append(
+                PinBinding(
+                    signal=sig,
+                    index=bit,
+                    port_cxx=port.cxx_name,
+                    port_orig=port.orig_name,
+                    port_bit=bit,
+                    direction=port.direction,
+                    inverted=False,
+                    ball=None,
+                )
+            )
+
+    missing: list[str] = []
+    for name, req_dir, req_width in _ARM_MANDATORY_PORTS:
+        port = by_lower.get(name)
+        if port is None:
+            missing.append(f"{name}:{req_dir.lower()}[{req_width}]")
+            continue
+        if port.direction != req_dir:
+            raise UserRtlError(
+                f"[stage: arm-ports] top module '{top_module}' port '{port.orig_name}' must be {req_dir}, "
+                f"got {port.direction}"
+            )
+        if port.width != req_width:
+            raise UserRtlError(
+                f"[stage: arm-ports] top module '{top_module}' port '{port.orig_name}' must have width {req_width}, "
+                f"got {port.width}"
+            )
+        _bind(name, port)
+
+    if missing:
+        raise UserRtlError(
+            f"[stage: arm-ports] top module '{top_module}' is missing required AXI4-Lite/clock/reset ports: "
+            f"{', '.join(missing)}"
+        )
+
+    for opt_name, req_dir, min_w, max_w in (
+        ("switches", "INPUT", 1, 32),
+        ("buttons", "INPUT", 1, 32),
+        ("count_observed", "OUTPUT", 1, 32),
+        ("ticks_observed", "OUTPUT", 1, 32),
+        ("irq", "OUTPUT", 1, 1),
+    ):
+        port = by_lower.get(opt_name)
+        if port is None:
+            continue
+        if port.direction != req_dir:
+            raise UserRtlError(
+                f"[stage: arm-ports] optional port '{port.orig_name}' must be {req_dir}, got {port.direction}"
+            )
+        if port.width < min_w or port.width > max_w:
+            raise UserRtlError(
+                f"[stage: arm-ports] optional port '{port.orig_name}' width {port.width} out of range [{min_w}..{max_w}]"
+            )
+        sig_key = {"count_observed": "count", "ticks_observed": "ticks"}.get(opt_name, opt_name)
+        _bind(sig_key, port)
+
+    gpio_aliases = [by_lower[n] for n in ("gpio_observed", "leds", "led") if n in by_lower]
+    if len(gpio_aliases) > 1:
+        names = ", ".join(p.orig_name for p in gpio_aliases)
+        raise UserRtlError(
+            f"[stage: arm-ports] conflicting GPIO/LED output ports ({names}); provide at most one of gpio_observed, leds, or led"
+        )
+    if gpio_aliases:
+        gpio_port = gpio_aliases[0]
+        if gpio_port.direction != "OUTPUT":
+            raise UserRtlError(
+                f"[stage: arm-ports] optional port '{gpio_port.orig_name}' must be OUTPUT, got {gpio_port.direction}"
+            )
+        if gpio_port.width < 1 or gpio_port.width > 32:
+            raise UserRtlError(
+                f"[stage: arm-ports] optional port '{gpio_port.orig_name}' width {gpio_port.width} out of range [1..32]"
+            )
+        _bind("gpio", gpio_port)
+
+    return mapped, bindings
+
+
 def _emit_shim_cpp(
     top_module: str,
     ports: list[RtlPort],
@@ -1304,6 +1427,165 @@ def _emit_shim_cpp(
     return "\n".join(lines)
 
 
+def _width_mask_u32(width: int) -> str:
+    if width >= 32:
+        return "0xFFFFFFFFu"
+    return f"0x{(1 << width) - 1:X}u"
+
+
+def _emit_arm_shim_cpp(
+    ports: list[RtlPort],
+    port_map: dict[str, RtlPort],
+) -> str:
+    in_lines: list[str] = []
+    bound_inputs = {p.cxx_name for k, p in port_map.items() if p.direction == "INPUT"}
+    for sig in ("clk", "reset_n", "awvalid", "awaddr", "wvalid", "wdata", "wstrb", "bready", "arvalid", "araddr", "rready"):
+        p = port_map[sig]
+        mask = _width_mask_u32(p.width)
+        in_lines.append(
+            f"        r.{p.cxx_name} = static_cast<std::decay_t<decltype(r.{p.cxx_name})>>(static_cast<uint32_t>(in->{sig}) & {mask});"
+        )
+    for sig in ("switches", "buttons"):
+        p = port_map.get(sig)
+        if p is not None:
+            mask = _width_mask_u32(p.width)
+            in_lines.append(
+                f"        r.{p.cxx_name} = static_cast<std::decay_t<decltype(r.{p.cxx_name})>>(in->{sig} & {mask});"
+            )
+    for p in ports:
+        if p.direction == "INPUT" and p.cxx_name not in bound_inputs:
+            in_lines.append(f"        r.{p.cxx_name} = 0;")
+
+    def _out_u32(sig: str) -> str:
+        p = port_map.get(sig)
+        if p is None:
+            return "0u"
+        return f"(static_cast<uint32_t>(r.{p.cxx_name}) & {_width_mask_u32(p.width)})"
+
+    def _out_u8(sig: str) -> str:
+        p = port_map.get(sig)
+        if p is None:
+            return "0u"
+        return f"static_cast<uint8_t>(static_cast<uint32_t>(r.{p.cxx_name}) & {_width_mask_u32(p.width)})"
+
+    lines = [
+        '#include "arm/model_abi.h"',
+        '#include "Vvzlab_user.h"',
+        '#include "verilated.h"',
+        "#include <climits>",
+        "#include <cstdint>",
+        "#include <cstdio>",
+        "#include <cstring>",
+        "#include <exception>",
+        "#include <memory>",
+        "#include <stdexcept>",
+        "#include <string>",
+        "#include <type_traits>",
+        "",
+        '__attribute__((visibility("hidden")))',
+        "void vl_fatal(const char* filename, int linenum, const char* hier, const char* msg) VL_MT_UNSAFE {",
+        "    (void)hier;",
+        "    if (VerilatedContext* ctx = Verilated::threadContextp()) {",
+        "        ctx->gotError(true);",
+        "        ctx->gotFinish(true);",
+        "    }",
+        "    Verilated::runFlushCallbacks();",
+        '    const char* file_s = (filename != nullptr && filename[0] != \'\\0\') ? filename : "<rtl>";',
+        '    const char* msg_s = (msg != nullptr && msg[0] != \'\\0\') ? msg : "Verilog $fatal";',
+        '    throw std::runtime_error(std::string(file_s) + ":" + std::to_string(linenum) + ": " + msg_s);',
+        "}",
+        "",
+        "namespace {",
+        "struct Model {",
+        "    VerilatedContext context;",
+        "    std::unique_ptr<Vvzlab_user> rtl;",
+        "    Model(uint32_t mode, uint32_t seed) {",
+        "        context.threads(1);",
+        "        context.randReset(static_cast<int>(mode));",
+        "        context.randSeed(static_cast<int>(seed));",
+        "        rtl = std::make_unique<Vvzlab_user>(&context);",
+        "    }",
+        "    ~Model() {",
+        "        try {",
+        "            if (rtl) {",
+        "                rtl->final();",
+        "            }",
+        "        } catch (...) {",
+        "        }",
+        "    }",
+        "};",
+        "",
+        "void write_msg(char* out, size_t n, const char* text) noexcept {",
+        "    if (out != nullptr && n > 0u) {",
+        '        std::snprintf(out, n, "%s", text);',
+        "    }",
+        "}",
+        "",
+        "void* create(uint32_t mode, uint32_t seed) {",
+        "    try {",
+        "        if (mode > 2u || seed > static_cast<uint32_t>(INT32_MAX)) {",
+        "            return nullptr;",
+        "        }",
+        "        return new Model(mode, seed);",
+        "    } catch (...) {",
+        "        return nullptr;",
+        "    }",
+        "}",
+        "",
+        "void destroy(void* p) { delete static_cast<Model*>(p); }",
+        "",
+        "int eval(void* p, uint64_t time, const vzlab_arm_pins* in, vzlab_arm_values* out, char* error, size_t size) {",
+        "    try {",
+        "        if (p == nullptr || in == nullptr || out == nullptr) {",
+        '            write_msg(error, size, "null arm model pointer");',
+        "            return -1;",
+        "        }",
+        "        auto& m = *static_cast<Model*>(p);",
+        "        if (VL_UNLIKELY(m.context.gotError())) {",
+        '            write_msg(error, size, "model is in fatal error state");',
+        "            return -1;",
+        "        }",
+        "        auto& r = *m.rtl;",
+        "        m.context.time(time);",
+        *in_lines,
+        "        r.eval();",
+        f"        *out = {{",
+        f"            {_out_u32('rdata')},",
+        f"            {_out_u32('gpio')},",
+        f"            {_out_u32('count')},",
+        f"            {_out_u32('ticks')},",
+        f"            {_out_u8('awready')},",
+        f"            {_out_u8('wready')},",
+        f"            {_out_u8('bvalid')},",
+        f"            {_out_u8('bresp')},",
+        f"            {_out_u8('arready')},",
+        f"            {_out_u8('rvalid')},",
+        f"            {_out_u8('rresp')},",
+        f"            {_out_u8('irq')}",
+        "        };",
+        "        return 0;",
+        "    } catch (const std::exception& e) {",
+        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
+        "        write_msg(error, size, e.what());",
+        "        return -1;",
+        "    } catch (...) {",
+        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
+        '        write_msg(error, size, "arm model exception");',
+        "        return -1;",
+        "    }",
+        "}",
+        "",
+        "const vzlab_arm_api api{1u, sizeof(vzlab_arm_api), create, destroy, eval};",
+        "} // namespace",
+        "",
+        'extern "C" __attribute__((visibility("default"))) const vzlab_arm_api* vzlab_arm_model_entry_v1() {',
+        "    return &api;",
+        "}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def _compute_effective_sources(
     snapshot: dict[str, bytes],
     vhdl_keys: list[str],
@@ -1332,6 +1614,7 @@ def _compute_cache_key(
     implicit_vhdl_stem: str,
     xdc_bytes: bytes | None,
     vhdl_std: str,
+    mode: str,
     verilator_version: str,
     ghdl_version: str,
 ) -> str:
@@ -1339,6 +1622,7 @@ def _compute_cache_key(
     sorted_include_map = {k: dict(sorted(v.items())) for k, v in sorted(include_map.items())}
     payload = {
         "schema": "user-rtl-v1",
+        "mode": mode,
         "files": file_entries,
         "verilog_units": verilog_keys,
         "vhdl_units": vhdl_keys,
@@ -1352,6 +1636,7 @@ def _compute_cache_key(
         "user_rtl_py_sha256": _sha256_file(Path(__file__).resolve()),
         "zedboard_xdc_py_sha256": _sha256_file(Path(__file__).resolve().with_name("zedboard_xdc.py")),
         "private_abi_sha256": _sha256_file(ROOT / "src/model/private_abi.h"),
+        "arm_model_abi_sha256": _sha256_file(ROOT / "src/arm/model_abi.h"),
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -1365,12 +1650,14 @@ def _is_safe_cache_filename(name: object) -> bool:
     return Path(name).name == name
 
 
-def _try_load_cached(cache_key: str, cache_dir: Path, final_manifest: Path) -> UserRtlResult | None:
+def _try_load_cached(cache_key: str, cache_dir: Path, final_manifest: Path, mode: str) -> UserRtlResult | None:
     if not final_manifest.is_file():
         return None
     try:
         cached = json.loads(final_manifest.read_text(encoding="utf-8"))
         if cached.get("schema") != 1 or cached.get("cache_key") != cache_key:
+            return None
+        if str(cached.get("mode") or "pl") != mode:
             return None
         so_name = cached.get("so_name")
         so_sha256 = cached.get("so_sha256")
@@ -1402,6 +1689,7 @@ def _try_load_cached(cache_key: str, cache_dir: Path, final_manifest: Path) -> U
             has_pmod=bool(cached.get("has_pmod")),
             has_vga=bool(cached.get("has_vga")),
             so_sha256=so_sha256_norm,
+            mode=mode,
         )
     except Exception:
         return None
@@ -1440,13 +1728,19 @@ def build_user_rtl(
     top: str | None = None,
     xdc_path: Path | str | None = None,
     vhdl_std: str = "08",
+    mode: str = "pl",
     rebuild: bool = False,
     cancel_check: Callable[[], None] | None = None,
 ) -> UserRtlResult:
     """Compile (or hit cache for) user Verilog/SV/VHDL RTL into a loadable .so."""
+    if mode not in RTL_MODES:
+        raise UserRtlError(f"[stage: input] unsupported --mode {mode!r} (expected pl or arm)")
+
     rtl = Path(rtl_path).resolve()
     build = Path(build_dir).resolve()
     xdc = Path(xdc_path).resolve() if xdc_path is not None else None
+    if mode == "arm" and xdc is not None:
+        raise UserRtlError("[stage: arm-ports] --xdc cannot be used with --mode arm")
     if xdc is not None and not xdc.is_file():
         raise UserRtlError(f"[stage: xdc-parse] {xdc}:1: file not found")
 
@@ -1492,6 +1786,7 @@ def build_user_rtl(
         implicit_vhdl_stem,
         xdc_bytes,
         vhdl_std,
+        mode,
         verilator_ver,
         ghdl_ver,
     )
@@ -1500,7 +1795,7 @@ def build_user_rtl(
     final_manifest = cache_dir / "manifest.json"
 
     if not rebuild:
-        hit = _try_load_cached(cache_key, cache_dir, final_manifest)
+        hit = _try_load_cached(cache_key, cache_dir, final_manifest, mode)
         if hit is not None:
             return hit
 
@@ -1516,7 +1811,7 @@ def build_user_rtl(
                 time.sleep(0.05)
         try:
             if not rebuild:
-                hit = _try_load_cached(cache_key, cache_dir, final_manifest)
+                hit = _try_load_cached(cache_key, cache_dir, final_manifest, mode)
                 if hit is not None:
                     return hit
 
@@ -1564,16 +1859,23 @@ def build_user_rtl(
                     env,
                 )
 
-                if xdc_res is not None:
-                    assert xdc is not None
-                    bindings = _map_ports_with_xdc(ports, xdc_res.bindings, xdc)
-                    pmod_ssd_hint = xdc_res.pmod_ssd_hint
-                else:
-                    bindings = _map_ports_conventional(ports, top_module)
+                arm_port_map: dict[str, RtlPort] | None = None
+                if mode == "arm":
+                    arm_port_map, bindings = _map_ports_arm(ports, top_module)
                     pmod_ssd_hint = None
+                    has_pmod = False
+                    has_vga = False
+                else:
+                    if xdc_res is not None:
+                        assert xdc is not None
+                        bindings = _map_ports_with_xdc(ports, xdc_res.bindings, xdc)
+                        pmod_ssd_hint = xdc_res.pmod_ssd_hint
+                    else:
+                        bindings = _map_ports_conventional(ports, top_module)
+                        pmod_ssd_hint = None
 
-                has_pmod = any(b.signal == "pmod" for b in bindings)
-                has_vga = any(b.signal.startswith("vga_") for b in bindings)
+                    has_pmod = any(b.signal == "pmod" for b in bindings)
+                    has_vga = any(b.signal.startswith("vga_") for b in bindings)
 
                 mdir = tmp_dir / "mdir"
                 mdir.mkdir(parents=True, exist_ok=True)
@@ -1606,16 +1908,26 @@ def build_user_rtl(
                 _run(verilator_cc_cmd, stage="verilator-cc", env=env)
 
                 exports_map = tmp_dir / "user_exports.map"
-                exports_map.write_text(
-                    "{ global: vzlab_model_entry_v1; vzlab_model_ext_entry_v1; local: *; };\n",
-                    encoding="utf-8",
-                )
-
                 fixture_cpp = tmp_dir / "user_fixture.cpp"
-                fixture_cpp.write_text(
-                    _emit_shim_cpp(top_module, ports, bindings, has_pmod, has_vga),
-                    encoding="utf-8",
-                )
+                if mode == "arm":
+                    assert arm_port_map is not None
+                    exports_map.write_text(
+                        "{ global: vzlab_arm_model_entry_v1; local: *; };\n",
+                        encoding="utf-8",
+                    )
+                    fixture_cpp.write_text(
+                        _emit_arm_shim_cpp(ports, arm_port_map),
+                        encoding="utf-8",
+                    )
+                else:
+                    exports_map.write_text(
+                        "{ global: vzlab_model_entry_v1; vzlab_model_ext_entry_v1; local: *; };\n",
+                        encoding="utf-8",
+                    )
+                    fixture_cpp.write_text(
+                        _emit_shim_cpp(top_module, ports, bindings, has_pmod, has_vga),
+                        encoding="utf-8",
+                    )
 
                 common_flags = [
                     "-std=c++20",
@@ -1705,6 +2017,7 @@ def build_user_rtl(
                     has_pmod=has_pmod,
                     has_vga=has_vga,
                     so_sha256=so_sha256,
+                    mode=mode,
                 )
 
                 manifest_payload = json.dumps(result.to_manifest_dict(), indent=2) + "\n"
@@ -1739,6 +2052,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--top", help="Top module/entity name")
     parser.add_argument("--xdc", type=Path, help="Optional ZedBoard Rev D.2 .xdc constraints file")
     parser.add_argument("--vhdl-std", choices=VHDL_STDS, default="08", help="VHDL standard (08|93|93c)")
+    parser.add_argument("--mode", choices=RTL_MODES, default="pl", help="Target ABI mode (pl|arm)")
     parser.add_argument("--rebuild", action="store_true", help="Force cache bypass and rebuild")
     args = parser.parse_args(argv)
     try:
@@ -1748,6 +2062,7 @@ def main(argv: list[str] | None = None) -> int:
             top=args.top,
             xdc_path=args.xdc,
             vhdl_std=args.vhdl_std,
+            mode=args.mode,
             rebuild=args.rebuild,
         )
     except UserRtlError as exc:
