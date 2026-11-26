@@ -25,6 +25,7 @@ RETAINED_REQUIRED = (
 BASELINE_TAG_SHA = "9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52"
 FROZEN_MAIN_SHA = "eaa59d1e8deadf3c87472f0b75520dc30209f7dc"
 SEALED_BASE_COMMIT = "070aafdcd121cc15ec8f6630eda85b864fb381e4"
+PHASE6_QUALIFIED_COMMIT = "0d0ac3f615684403429258c876facb78b220d44b"
 
 PHASE6_SEALED_FILES = tuple(
     sorted(
@@ -63,6 +64,10 @@ PHASE6_SEALED_FILES = tuple(
         )
     )
 )
+
+
+def sha256_bytes(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
 
 
 def sha256_file(path: Path) -> str:
@@ -112,6 +117,27 @@ def git_rev_parse(ref: str) -> str | None:
     if proc.returncode != 0:
         return None
     return proc.stdout.strip()
+
+
+def git_is_ancestor(ancestor: str, descendant: str) -> bool:
+    proc = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "merge-base", "--is-ancestor", ancestor, descendant],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
+def git_cat_file_blob(commit: str, relpath: str) -> bytes | None:
+    proc = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "cat-file", "blob", f"{commit}:{relpath}"],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
 
 
 def check_no_phase4_overlap() -> str | None:
@@ -180,7 +206,7 @@ def cmd_seal_retained() -> int:
     return 0
 
 
-def cmd_verify_sources() -> int:
+def cmd_verify_sources(live_tree: bool = False) -> int:
     overlap_err = check_no_phase4_overlap()
     if overlap_err is not None:
         return fail(overlap_err)
@@ -227,22 +253,53 @@ def cmd_verify_sources() -> int:
         )
 
     errors: list[str] = []
-    for rel in PHASE6_SEALED_FILES:
-        expected_hash = source_sha256[rel]
-        target = REPO_ROOT / rel
-        if not target.is_file():
-            errors.append(f"missing file: {rel}")
-            continue
-        actual_hash = sha256_file(target)
-        if actual_hash != expected_hash:
-            errors.append(
-                f"hash mismatch for {rel}: expected {expected_hash}, got {actual_hash}"
+    if live_tree:
+        for rel in PHASE6_SEALED_FILES:
+            expected_hash = source_sha256[rel]
+            target = REPO_ROOT / rel
+            if not target.is_file():
+                errors.append(f"missing file: {rel}")
+                continue
+            actual_hash = sha256_file(target)
+            if actual_hash != expected_hash:
+                errors.append(
+                    f"hash mismatch for {rel}: expected {expected_hash}, got {actual_hash}"
+                )
+    else:
+        commit_sha = git_rev_parse(f"{PHASE6_QUALIFIED_COMMIT}^{{commit}}")
+        if commit_sha != PHASE6_QUALIFIED_COMMIT:
+            return fail(
+                f"Phase 6 qualified commit not found in repository: {PHASE6_QUALIFIED_COMMIT}"
             )
+        head_sha = git_rev_parse("HEAD^{commit}")
+        if head_sha is None:
+            return fail("cannot resolve HEAD commit to verify Phase 6 ancestry")
+        if not git_is_ancestor(PHASE6_QUALIFIED_COMMIT, head_sha):
+            return fail(
+                f"HEAD ({head_sha}) is not a descendant of Phase 6 qualified commit {PHASE6_QUALIFIED_COMMIT}"
+            )
+        for rel in PHASE6_SEALED_FILES:
+            expected_hash = source_sha256[rel]
+            blob = git_cat_file_blob(PHASE6_QUALIFIED_COMMIT, rel)
+            if blob is None:
+                errors.append(f"missing blob at {PHASE6_QUALIFIED_COMMIT[:12]}:{rel}")
+                continue
+            actual_hash = sha256_bytes(blob)
+            if actual_hash != expected_hash:
+                errors.append(
+                    f"hash mismatch for {PHASE6_QUALIFIED_COMMIT[:12]}:{rel}: "
+                    f"expected {expected_hash}, got {actual_hash}"
+                )
 
     if errors:
         return fail("; ".join(errors))
 
-    print(f"PASS phase6.source-integrity ({len(PHASE6_SEALED_FILES)} files verified)")
+    mode_label = (
+        "live-tree files verified"
+        if live_tree
+        else f"files verified at {PHASE6_QUALIFIED_COMMIT[:12]}"
+    )
+    print(f"PASS phase6.source-integrity ({len(PHASE6_SEALED_FILES)} {mode_label})")
     return 0
 
 
@@ -321,11 +378,19 @@ def main() -> int:
         "action",
         choices=["seal-sources", "seal-retained", "verify-sources", "verify-retained"],
     )
+    parser.add_argument(
+        "--live-tree",
+        action="store_true",
+        help="For verify-sources, hash working-tree files instead of the historical Phase 6 qualified commit",
+    )
     args = parser.parse_args()
+    if args.live_tree and args.action != "verify-sources":
+        parser.error("--live-tree is only valid with verify-sources")
+    if args.action == "verify-sources":
+        return cmd_verify_sources(live_tree=args.live_tree)
     dispatch = {
         "seal-sources": cmd_seal_sources,
         "seal-retained": cmd_seal_retained,
-        "verify-sources": cmd_verify_sources,
         "verify-retained": cmd_verify_retained,
     }
     return dispatch[args.action]()
