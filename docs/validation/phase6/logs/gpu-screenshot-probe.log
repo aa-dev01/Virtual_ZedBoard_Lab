@@ -1,0 +1,41 @@
+# Phase 6 M4 Live GPU Native --screenshot Probe Log
+
+## Host & Toolchain
+uname -a: Linux fedora 7.3.3-200.fc44.x86_64 #1 SMP PREEMPT_DYNAMIC Fri Nov  6 20:34:09 UTC 2026 x86_64 GNU/Linux
+os-release: PRETTY_NAME="Fedora Linux 44 (Workstation Edition)"
+gcc --version: gcc (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)
+arm-none-eabi-gcc --version: arm-none-eabi-gcc (Fedora 15.2.0-4.fc44) 15.2.0
+cmake --version: cmake version 4.3.0
+ninja --version: 1.13.2
+session_env: DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000
+
+## Native GPU --screenshot Captures (1440x900)
+PASS m4_seal_demo_dark.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=97b58b9284e21ba436472ccb5ad7b89ccd68faa1f359dfdbb91fb660f7347595 gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light'
+PASS m4_seal_demo_light.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=d0328eb1c94fdbc51b109b8f60cba3878a161731d89bfabaaeadc5e52b74abfa gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light'
+PASS m4_seal_live_worker.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=6741cd6a91a6e4ebbbcb9a1514197e0071401c0592879b97be3374b93141bac5 gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light' tier='gpu' msaa_samples=4 mode=live-worker
+PASS negative_unsettled_card_timeout: rc=1 png_written=False diag='vzlab-bench-3d: Timed out waiting for settled worker snapshot before capture: requested Pmod ACL on JD not settled (has_live=false, live_port=Detached)'
+
+## OpenGL / Renderer Diagnostics (window_summary.json)
+font_backend: freetype-light
+full_bleed: True
+gl_renderer: AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)
+height: 900
+id_mrt_active: True
+lighting_rig: Studio
+luma_stddev: 50.1688
+max_anisotropy: 16
+mean_luma: 57.2613
+msaa_fallback: False
+msaa_samples: 4
+pcb_baked: True
+pcb_tex_res: 4096
+shadow_map_res: 2048
+shadow_renders: 1
+theme: Obsidian Studio
+tier: gpu
+triangles: 31252
+unique_quantized_colors: 983
+width: 1440
+
+## Process Hygiene
+pgrep -x 'vzlabctl|vzlab-plsim': CLEAN (0 processes running)

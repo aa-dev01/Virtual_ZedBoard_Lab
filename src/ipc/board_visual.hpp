@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ipc/protocol.hpp"
+
 #include <array>
 #include <atomic>
 #include <bit>
@@ -29,6 +31,120 @@ inline constexpr uint32_t kVisualFlagPhyValid = 1u << 2u;
 inline constexpr uint32_t kVisualFlagOled0Valid = 1u << 3u;
 inline constexpr uint32_t kVisualFlagOled1Valid = 1u << 4u;
 inline constexpr uint32_t kVisualFlagPmodValid = 1u << 5u;
+inline constexpr uint32_t kVisualFlagPmodAclValid = 1u << 6u;
+
+inline constexpr uint8_t kPmodPortDetached = 0xFFu;
+inline constexpr uint8_t kPmodPortUnchanged = 0xFEu;
+
+inline constexpr uint8_t kPmodAclVisualFreeFall = 1u << 0u;
+inline constexpr uint8_t kPmodAclVisualVibration = 1u << 1u;
+inline constexpr uint8_t kPmodAclVisualShock = 1u << 2u;
+inline constexpr uint8_t kPmodAclVisualInt1 = 1u << 3u;
+inline constexpr uint8_t kPmodAclVisualInt2 = 1u << 4u;
+
+struct PmodAclVisualState {
+    int16_t raw_x{0};
+    int16_t raw_y{0};
+    int16_t raw_z{256};
+    int16_t pitch_cdeg{0};
+    int16_t roll_cdeg{0};
+    int16_t yaw_cdeg{0};
+    uint8_t acl_port{kPmodPortDetached};
+    uint8_t oled_port{kPmodPortDetached};
+    uint8_t flags{0};
+    uint8_t int_source{0};
+    uint32_t sample_count{0};
+    uint32_t reserved{0};
+};
+
+inline constexpr Op kOpPmodAclSet = static_cast<Op>(14u);
+
+inline constexpr uint32_t kPmodAclCmdVersion = 1u;
+inline constexpr uint32_t kPmodAclCmdFreeFall = 1u << 0u;
+inline constexpr uint32_t kPmodAclCmdVibration = 1u << 1u;
+inline constexpr uint32_t kPmodAclCmdShock = 1u << 2u;
+inline constexpr uint32_t kPmodAclCmdKeepKinematics = 1u << 3u;
+inline constexpr uint32_t kPmodAclCmdKnownMask =
+    kPmodAclCmdFreeFall | kPmodAclCmdVibration | kPmodAclCmdShock | kPmodAclCmdKeepKinematics;
+
+struct PmodAclCommand {
+    uint32_t version{kPmodAclCmdVersion};
+    uint32_t flags{0};
+    uint8_t acl_port{kPmodPortUnchanged};  // 0..3 (JA..JD), 0xFF detach, 0xFE unchanged
+    uint8_t oled_port{kPmodPortUnchanged}; // 0..3 (JA..JD), 0xFF detach, 0xFE unchanged
+    uint16_t reserved0{0};
+    int32_t pitch_mdeg{0};   // [-90000, +90000]
+    int32_t roll_mdeg{0};    // [-90000, +90000]
+    int32_t yaw_mdeg{0};     // [-180000, +180000]
+    int32_t vib_amp_mg{0};   // [0, 16000]
+    int32_t vib_freq_mhz{0}; // [0, 500000]
+    int32_t shock_mg{0};     // [0, 16000]
+    uint32_t shock_dur_ms{0};// [0, 5000]
+};
+
+inline constexpr bool is_valid_pmod_port_cmd(uint8_t port) noexcept {
+    return port <= 3u || port == kPmodPortDetached || port == kPmodPortUnchanged;
+}
+
+inline void pack_pmod_acl_set(Message& msg, const PmodAclCommand& cmd) noexcept {
+    msg.op = kOpPmodAclSet;
+    msg.value = 0u;
+    msg.extra = 0u;
+    std::memset(msg.diagnostic, 0, sizeof(msg.diagnostic));
+    std::memcpy(msg.diagnostic, &cmd, sizeof(PmodAclCommand));
+}
+
+inline Message pack_pmod_acl_set(const PmodAclCommand& cmd) noexcept {
+    Message msg{};
+    pack_pmod_acl_set(msg, cmd);
+    return msg;
+}
+
+inline bool unpack_pmod_acl_set(const Message& msg, PmodAclCommand& out) noexcept {
+    if (msg.op != kOpPmodAclSet) {
+        return false;
+    }
+    PmodAclCommand tmp{};
+    std::memcpy(&tmp, msg.diagnostic, sizeof(PmodAclCommand));
+    if (tmp.version != kPmodAclCmdVersion) {
+        return false;
+    }
+    if ((tmp.flags & ~kPmodAclCmdKnownMask) != 0u) {
+        return false;
+    }
+    if (tmp.reserved0 != 0u) {
+        return false;
+    }
+    if (!is_valid_pmod_port_cmd(tmp.acl_port) || !is_valid_pmod_port_cmd(tmp.oled_port)) {
+        return false;
+    }
+    if (tmp.acl_port <= 3u && tmp.oled_port <= 3u && tmp.acl_port == tmp.oled_port) {
+        return false;
+    }
+    if (tmp.pitch_mdeg < -90000 || tmp.pitch_mdeg > 90000) {
+        return false;
+    }
+    if (tmp.roll_mdeg < -90000 || tmp.roll_mdeg > 90000) {
+        return false;
+    }
+    if (tmp.yaw_mdeg < -180000 || tmp.yaw_mdeg > 180000) {
+        return false;
+    }
+    if (tmp.vib_amp_mg < 0 || tmp.vib_amp_mg > 16000) {
+        return false;
+    }
+    if (tmp.vib_freq_mhz < 0 || tmp.vib_freq_mhz > 500000) {
+        return false;
+    }
+    if (tmp.shock_mg < 0 || tmp.shock_mg > 16000) {
+        return false;
+    }
+    if (tmp.shock_dur_ms > 5000u) {
+        return false;
+    }
+    out = tmp;
+    return true;
+}
 
 // Canonical 12-LED channel order verified against src/bench/3d/board_model.hpp (EmissiveIdx)
 // and src/bench/3d/scene.hpp:
@@ -127,7 +243,7 @@ struct alignas(8) BoardVisualState {
     uint64_t phy_rx_frames{0};
     std::array<OledVisualFrame, 2> oled{};
     std::array<PmodPinVisual, 32> pmod_pins{};
-    std::array<uint8_t, 24> reserved_tail{};
+    PmodAclVisualState pmod_acl{};
 };
 
 struct alignas(64) BoardVisualHeader {
@@ -178,11 +294,16 @@ static_assert(sizeof(OledVisualFrame) == 520u);
 static_assert(std::is_standard_layout_v<OledVisualFrame> && std::is_trivially_copyable_v<OledVisualFrame>);
 static_assert(sizeof(PmodPinVisual) == 4u);
 static_assert(std::is_standard_layout_v<PmodPinVisual> && std::is_trivially_copyable_v<PmodPinVisual>);
+static_assert(sizeof(PmodAclVisualState) == 24u);
+static_assert(std::is_standard_layout_v<PmodAclVisualState> && std::is_trivially_copyable_v<PmodAclVisualState>);
+static_assert(sizeof(PmodAclCommand) == 40u && sizeof(PmodAclCommand) <= sizeof(Message::diagnostic));
+static_assert(std::is_standard_layout_v<PmodAclCommand> && std::is_trivially_copyable_v<PmodAclCommand>);
 static_assert(sizeof(BoardVisualState) == 1280u && alignof(BoardVisualState) == 8u);
 static_assert(sizeof(BoardVisualState) % sizeof(uint64_t) == 0u && kBoardVisualStateWords == 160u);
 static_assert(offsetof(BoardVisualState, generation) == 24u);
 static_assert(offsetof(BoardVisualState, oled) == 88u);
 static_assert(offsetof(BoardVisualState, pmod_pins) == 1128u);
+static_assert(offsetof(BoardVisualState, pmod_acl) == 1256u);
 static_assert(std::is_standard_layout_v<BoardVisualState> && std::is_trivially_copyable_v<BoardVisualState>);
 static_assert(sizeof(BoardVisualHeader) == 64u && alignof(BoardVisualHeader) == 64u);
 static_assert(std::is_standard_layout_v<BoardVisualHeader> && std::is_trivially_copyable_v<BoardVisualHeader>);

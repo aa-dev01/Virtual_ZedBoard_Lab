@@ -2,6 +2,7 @@
 
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/math.hpp"
+#include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/workbench_layout.hpp"
 #include "ipc/board_visual.hpp"
 
@@ -245,12 +246,30 @@ struct PickHit {
     enum class Kind : uint8_t {
         Part = 0,
         PmodPin = 1,
+        PmodCard = 2,
     };
 
     Kind kind{Kind::Part};
     uint32_t id{0u};
     float distance{0.0f};
     Vec3 hit_mm{};
+    uint16_t card_part_id{0u};
+    int card_port{-1};
+};
+
+struct PmodCardsRenderState {
+    int oled_port{-1};
+    int acl_port{-1};
+    float acl_pitch_deg{0.0f};
+    float acl_roll_deg{0.0f};
+    bool oled_valid{false};
+    bool oled_display_on{false};
+    bool oled_inverted{false};
+    bool oled_entire_on{false};
+    uint8_t oled_contrast{192u};
+    uint32_t oled_frame_seq{0u};
+
+    bool operator==(const PmodCardsRenderState&) const noexcept = default;
 };
 
 struct DynamicPartTransform {
@@ -292,6 +311,7 @@ struct SceneInput {
     std::array<ipc::PmodPinVisual, 32> pmod_pins{};
     uint32_t probed_pmod_mask{0u};
     std::optional<uint32_t> cross_highlight_net{};
+    PmodCardsRenderState pmod_cards{};
 
     bool operator==(const SceneInput&) const noexcept = default;
 };
@@ -313,6 +333,7 @@ struct SceneFrame {
     std::optional<uint8_t> cross_highlight_pmod_index{};
     uint16_t cross_highlight_part_min{0xFFFFu};
     uint16_t cross_highlight_part_max{0u};
+    PmodCardsRenderState pmod_cards{};
     bool ortho_mode{false};
     bool needs_redraw{false};
 };
@@ -354,7 +375,8 @@ public:
         float mouse_x,
         float mouse_y,
         const Rect& vp,
-        std::optional<Rect> safe_vp = std::nullopt) const noexcept {
+        std::optional<Rect> safe_vp = std::nullopt,
+        const PmodCardsRenderState* cards_override = nullptr) const noexcept {
         if (vp.w <= 1e-4f || vp.h <= 1e-4f || !vp.contains(mouse_x, mouse_y)) {
             return std::nullopt;
         }
@@ -400,17 +422,46 @@ public:
             }
         }
 
+        std::optional<PickHit> best_board;
         if (best_pin) {
             if (!best_part) {
-                return best_pin;
+                best_board = best_pin;
+            } else {
+                const PartSpec* hit_part = find_part_by_id(best_part->id);
+                if (hit_part != nullptr && hit_part->kind == PartKind::PmodHeader2x6) {
+                    best_board = best_pin;
+                } else {
+                    best_board = (best_pin->distance <= best_part->distance) ? best_pin : best_part;
+                }
             }
-            const PartSpec* hit_part = find_part_by_id(best_part->id);
-            if (hit_part != nullptr && hit_part->kind == PartKind::PmodHeader2x6) {
-                return best_pin;
-            }
-            return (best_pin->distance <= best_part->distance) ? best_pin : best_part;
+        } else {
+            best_board = best_part;
         }
-        return best_part;
+
+        // 3. Check attached 3D Pmod cards (OLED & tilted ACL) against closest board hit
+        const PmodCardsRenderState& cards = (cards_override != nullptr) ? *cards_override : last_input_.pmod_cards;
+        PmodCardHit card_hit{};
+        if (pick_pmod_cards(
+                ray.origin,
+                ray.dir,
+                cards.oled_port,
+                cards.acl_port,
+                cards.acl_pitch_deg,
+                cards.acl_roll_deg,
+                card_hit)) {
+            if (!best_board || card_hit.t_hit <= best_board->distance) {
+                return PickHit{
+                    PickHit::Kind::PmodCard,
+                    card_hit.part_id,
+                    card_hit.t_hit,
+                    card_hit.world_pos,
+                    card_hit.part_id,
+                    static_cast<int>(card_hit.port),
+                };
+            }
+        }
+
+        return best_board;
     }
 
     SceneFrame step(
@@ -538,6 +589,7 @@ public:
         frame.show_pin_overlays = in.show_pin_overlays;
         frame.pmod_pins = in.pmod_pins;
         frame.probed_pmod_mask = in.probed_pmod_mask;
+        frame.pmod_cards = in.pmod_cards;
         frame.cross_highlight_pmod_index.reset();
         frame.cross_highlight_part_min = 0xFFFFu;
         frame.cross_highlight_part_max = 0u;
@@ -603,7 +655,8 @@ private:
         if (!a.has_value()) {
             return true;
         }
-        return a->kind == b->kind && a->id == b->id;
+        return a->kind == b->kind && a->id == b->id &&
+               a->card_part_id == b->card_part_id && a->card_port == b->card_port;
     }
 
     OrbitCamera camera_{};

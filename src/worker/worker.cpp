@@ -1,4 +1,5 @@
 #include "worker/worker.hpp"
+#include "worker/pmod_card_runtime.hpp"
 #include "worker/pmod_visual_bridge.hpp"
 #include "trace/analyzer.hpp"
 #include "ipc/transport.hpp"
@@ -158,6 +159,14 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     ipc::Snapshot snapshot; snapshot.generation=hello.generation; snapshot.worker_pid=getpid();
     ipc::OledVisualFrame disp1_oled{};
     ipc::PmodPinActivityTracker pmod_activity_tracker{};
+    worker::PmodCardRuntime pmod_cards{};
+    pmod_bridge.set_pin_change_observer([&](uint64_t t_ps, uint32_t changed_mask) {
+        pmod_cards.on_pmod_pins_changed(pmod_mux, t_ps, changed_mask);
+    });
+    struct PmodObserverGuard {
+        worker::PmodVisualBridge& bridge;
+        ~PmodObserverGuard() { bridge.set_pin_change_observer({}); }
+    } pmod_observer_guard{pmod_bridge};
     uint64_t last_visual_time_ps=boundary.stamp.time_ps;
     auto publish=[&](bool force_visual=false) {
         snapshot.serial=++serial; snapshot.time_ps=boundary.stamp.time_ps; snapshot.delta=boundary.stamp.local_delta;
@@ -209,6 +218,8 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
             vst.oled[0]=disp1_oled;
             vst.pmod_pins=pmod_bridge.sample_visual();
             pmod_activity_tracker.update(vst.pmod_pins,sim_progressed,pmod_bridge.consume_toggled_mask());
+            pmod_cards.step(pmod_mux,snapshot.time_ps);
+            pmod_cards.populate_visual(vst);
             ipc::publish_board_visual(*visual_mapping.region,vst,force_visual);
         }
         ipc::publish(region,snapshot); ipc::notify(shared.response.value);
@@ -218,6 +229,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         ipc::Message command;
         while(!ipc::full(region.acks) && ipc::pop(region.commands,command)) {
             ipc::Message ack=command; ack.kind=ipc::Kind::completed; ack.status=ipc::ok;
+            std::memset(ack.diagnostic, 0, sizeof(ack.diagnostic));
             bool shutdown=false;
             try {
                 if(command.magic_value!=ipc::magic || command.layout_version!=ipc::version || command.kind!=ipc::Kind::request) ack.status=ipc::Status::invalid;
@@ -225,6 +237,21 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                 else if(command.op==ipc::Op::shutdown) { running=false; shutdown=true; }
                 else if(command.op==ipc::Op::status) {}
                 else if(session.faulted()) ack.status=ipc::Status::fault;
+                else if(command.op==ipc::kOpPmodAclSet) {
+                    ipc::PmodAclCommand cmd{};
+                    if (!ipc::unpack_pmod_acl_set(command, cmd)) {
+                        ack.status = ipc::Status::invalid;
+                        std::snprintf(ack.diagnostic, sizeof(ack.diagnostic), "invalid PmodAclCommand payload");
+                    } else {
+                        std::string pmod_err;
+                        if (!pmod_cards.apply_command(cmd, pmod_err)) {
+                            ack.status = ipc::Status::invalid;
+                            std::snprintf(ack.diagnostic, sizeof(ack.diagnostic), "%s", pmod_err.c_str());
+                        } else {
+                            pmod_cards.step(pmod_mux, now_ps());
+                        }
+                    }
+                }
                 else switch(command.op) {
                     case ipc::Op::inputs:
                         if(command.value>255 || command.extra>31 || now_ps()==UINT64_MAX) { ack.status=ipc::Status::invalid; break; }
@@ -332,7 +359,9 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
             }
             publish(); ack.value=snapshot.serial; ack.time_ps=now_ps(); ack.boundary=boundary.boundary;
             ack.extra=analyzer.status().status_seq;
-            std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"%s",session.diagnostic().c_str());
+            if(ack.status!=ipc::Status::invalid || ack.diagnostic[0]=='\0' || !session.diagnostic().empty()) {
+                std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"%s",session.diagnostic().c_str());
+            }
             if(!ipc::push(region.acks,ack)) throw ipc::Error("reserved acknowledgement capacity changed");
             ipc::notify(shared.response.value);
             if(shutdown) return 0;

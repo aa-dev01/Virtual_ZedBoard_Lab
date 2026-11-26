@@ -1,20 +1,21 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## 1. Current Baseline (Phases 1A–6 M2 Qualified on `stable`; Phase 6 M3 Active on `feat/phase6-m3-pmod-mux-pin-probing`)
+## 1. Current Baseline (Phases 1A–6 M3 Qualified on `stable`; Phase 6 M4 Complete & Sealed on `feat/phase6-m4-pmod-cards-seal`)
 
-- **Integration Baseline:** `stable` at commit `b7c3b082` (PR #28 merging Phase 6 M2 `#24`: **349 / 349** `full-release`, **192 / 192** `vhdl-ubsan`; Phase 4/5 provenance sealed since PR #21 `adb773ad`).
-- **Active Feature Branch:** `feat/phase6-m3-pmod-mux-pin-probing` (branched from `stable` `b7c3b082` / PR #28) — **Phase 6 Milestone M3 (`#25`)**: Live `PmodMux` & IPC v12 `pmod_pins[32]`, 3D Per-Pin Logic Overlays, Interactive Pin Probing, Fault Context Menu & Bidirectional Cross-Highlighting.
+- **Integration Baseline:** `stable` at commit `070aafdc` (PR #29 merging Phase 6 M3 `#25`: **353 / 353** `full-release`, **195 / 195** `vhdl-ubsan`; Phase 4/5 provenance sealed since PR #21 `adb773ad`).
+- **Active Feature Branch:** `feat/phase6-m4-pmod-cards-seal` (branched from `stable` `070aafdc` / PR #29) — **Phase 6 Milestone M4 (`#26`)**: Live 3D Snap-On Pmod OLED & Draggable Tilted Pmod ACL Cards, `PmodCardRuntime`, Backward-Compatible 3D Workspace JSON, Native In-Process PNG Export, and Phase 6 Provenance Sealing.
 - **Subagent & Review Configuration:** Multi-model delegation via [`AGENTS.md`](../AGENTS.md) — **Gemini 4 Neon** (`Model='inherit'` / `model='gemini-4-neon-high'`) for architectural thinking, planning, design specs, and `codebase-scout` guidance; **Gemini 4 Hydrogen** (`Model='flash'` / `model='gemini-4-hydrogen-high'`) for repetitive `flash-worker`/`repo-cleaner` build/test loops, log capture, and documentation synchronization — plus **CodeRabbit plugin** (`coderabbit` CLI `review --agent` / `code-reviewer`) verification and GitHub Issue tracking (`docs/agents/{issue-tracker,triage-labels,domain}.md`).
 - **Verification Coverage:**
-  - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad` → Phase 6 M2, PR #28 `b7c3b082`):** **349 / 349** `build/full-release` and **192 / 192** `build/vhdl-ubsan` passing, with `test_phase4_provenance` (`phase4.source-integrity` **50** sealed deliverables + `phase4.retained-evidence` **6** retained artifacts) passing cleanly.
-  - **Phase 6 Milestone M3 (`#25`, `feat/phase6-m3-pmod-mux-pin-probing`, clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`):**
-    - **`build/full-release`**: **353 / 353 passed** (100%, 358.16 s, fresh `VZLAB_SMP_TEST_OUTPUT`), including `13` `bench3d.*` CTests (adding `bench3d.pmod-mux-live-worker`, `bench3d.cli-usage`, `bench3d.probe-mask-sync`) and new `control.supervisor-status-before-ack` (20/20 consecutive 8,000-pub / 800-ack 2-thread SPSC stress runs PASS); `phase4.source-integrity` PASS (`0/50` sealed files modified).
-    - **`build/vhdl-ubsan`**: **195 / 195 passed** (100%, 28.74 s, `phase4.source-integrity` PASS `0/50` sealed files modified, 0 UBSan runtime errors; 20/20 consecutive SPSC stress runs PASS).
-    - **CodeRabbit Audit & Visual Verification:** Local CodeRabbit CLI audit completed (`0` major issues; `3` minor fixes in `apps/bench3d/main.cpp` resolved); three `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA, FreeType-light) verified: `pmod_overlays_demo_gpu.png`, `pmod_live_probe_fault_gpu.png`, `pmod_light_gpu.png`.
+  - **Qualified `stable` Baseline (Phase 5C, PR #21 `adb773ad` → Phase 6 M3, PR #29 `070aafdc`):** **353 / 353** `build/full-release` and **195 / 195** `build/vhdl-ubsan` passing, with `test_phase4_provenance` (`phase4.source-integrity` **50** sealed deliverables + `phase4.retained-evidence` **6** retained artifacts) passing cleanly.
+  - **Phase 6 Milestone M4 (`#26`, `feat/phase6-m4-pmod-cards-seal`, clean `PATH` without `ccache`, C++20 `-Wall -Wextra -Wpedantic -Werror`, 0 warnings, incl. CodeRabbit PR #30 Rounds 1–4 hardening):**
+    - **Pre-seal sequential CTest (`-E '^phase6\.retained-evidence$'`):** **`build/full-release`** **359 / 359 passed** (`357.59 s`, fresh `VZLAB_SMP_TEST_OUTPUT`, including **18** `bench3d.*` CTests with new `bench3d.pmod-card-runtime`), **`build/vhdl-ubsan`** **201 / 201 passed** (`28.32 s`, 0 UBSan runtime errors, **15** headless `bench3d.*` CTests).
+    - **Post-seal verification (after `seal-retained`, registered totals **360** `full-release` / **202** `vhdl-ubsan`):** `ctest -R "phase4\.|phase6\.|bench3d\."` **22 / 22 passed** (`build/full-release`) and **19 / 19 passed** (`build/vhdl-ubsan`, 0 UBSan runtime errors).
+    - **Dual Provenance Gates:** `phase4.source-integrity` PASS (**0/50** sealed files modified) + `phase4.retained-evidence` PASS (**6** artifacts) and `phase6.source-integrity` PASS (**26** sealed Phase 6 M1–M4 files with **0** overlap) + `phase6.retained-evidence` PASS (**5** retained artifacts under `docs/validation/phase6/`).
+    - **Live GPU Native `--screenshot` Probe:** Three `1440×900` RGBA8 captures (`m4_seal_demo_dark.png`, `m4_seal_demo_light.png`, `m4_seal_live_worker.png`; `AMD Radeon 860M Graphics`, 4× MSAA, FreeType-light) plus negative live-readiness unsettled-card timeout check (`rc=1`, `png_written=False`) verified in [`docs/validation/phase6/logs/gpu-screenshot-probe.log`](validation/phase6/logs/gpu-screenshot-probe.log).
 - **Environment & Qualification Evidence:**
-  - Native Fedora 44 (`x86_64`, kernel `7.3.3-200.fc44.x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, Ninja `1.13.2`, Wayland OpenGL 4.6 Mesa 26.2.7 `AMD Radeon 860M Graphics` 1160×800, `/dev/net/tun`); all `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
-  - Retained provenance manifests, verbatim CTest logs, and Wayland display diagnostics live in [`docs/validation/phase4/`](validation/phase4/qualification-summary.md).
-- **Immutable Roots:** Tag `phase-1a-baseline` (`9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52`) and frozen `main` history (`eaa59d1e8deadf3c87472f0b75520dc30209f7dc`) remain preserved and cryptographically verified by `phase4.retained-evidence`.
+  - Native Fedora 44 (`x86_64`, kernel `7.3.3-200.fc44.x86_64`, GCC `16.2.1`, `arm-none-eabi-gcc` `15.2.0`, CMake `4.3.0`, Ninja `1.13.2`, Wayland OpenGL 4.6 Mesa 26.2.7 `AMD Radeon 860M Graphics`, `/dev/net/tun`); all `scripts/bootstrap*.py` installers completed and verified (`--verify-only`).
+  - Retained provenance manifests, verbatim CTest logs, and diagnostics live in [`docs/validation/phase4/`](validation/phase4/qualification-summary.md) and [`docs/validation/phase6/`](validation/phase6/qualification-summary.md).
+- **Immutable Roots:** Tag `phase-1a-baseline` (`9abeea37e2705c4cd9b8dda4d3b550e3f58e2e52`) and frozen `main` history (`eaa59d1e8deadf3c87472f0b75520dc30209f7dc`) remain preserved and cryptographically verified by both `phase4.retained-evidence` and `phase6.retained-evidence`.
 
 ---
 
@@ -173,7 +174,7 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
 
 ### Roadmap Completion Status (`docs/PHASE5.md` & `docs/adr/0001-phase6-3d-zedboard-bench.md`)
 - **Phases 1A–5C (17 / 17 sub-phases):** Complete and qualified on `stable` (`adb773ad`, PR #21).
-- **Phase 6 (3D ZedBoard Workbench, Issue `#22`):** Milestones **M1 (`#23`)** + Studio Workbench / Authentic Rev D 3D & Wave 5 (PR #27 `956625a6`) and **M2 (`#24`)** (PR #28 `b7c3b082`, `#24` closed) merged to `stable`; Milestone **M3 (`#25`)** complete and verified on `feat/phase6-m3-pmod-mux-pin-probing`; Milestone **M4 (`#26`)** queued next.
+- **Phase 6 (3D ZedBoard Workbench, Issue `#22`):** Milestones **M1 (`#23`)** + Studio Workbench / Authentic Rev D 3D & Wave 5 (PR #27 `956625a6`), **M2 (`#24`)** (PR #28 `b7c3b082`, `#24` closed), and **M3 (`#25`)** (PR #29 `070aafdc`, `#25` closed) merged to `stable`; Milestone **M4 (`#26`)** complete, qualified, and provenance-sealed (`docs/validation/phase6/`) on `feat/phase6-m4-pmod-cards-seal`.
 
 ---
 
@@ -236,9 +237,9 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
 
 ---
 
-## 7. Phase 6 Milestone M3: Live `PmodMux`, 3D Per-Pin Logic Overlays, Pin Probing & Cross-Highlighting (`feat/phase6-m3-pmod-mux-pin-probing`, Issue `#25`)
+## 7. Phase 6 Milestone M3: Live `PmodMux`, 3D Per-Pin Logic Overlays, Pin Probing & Cross-Highlighting (Merged via PR #29 `070aafdc`, Issue `#25` Closed)
 
-- **Branch & Base:** `feat/phase6-m3-pmod-mux-pin-probing` branched off `stable` `b7c3b082` (PR #28).
+- **Commit & Base:** Merged to `stable` at `070aafdc` via PR #29 from `feat/phase6-m3-pmod-mux-pin-probing` (branched off `b7c3b082` / PR #28); Issue `#25` closed.
 - **Live `PmodMux` & IPC v12 `pmod_pins[32]` (`src/ipc/board_visual.hpp`, `src/worker/pmod_visual_bridge.hpp`, `src/worker/worker.cpp`, `src/arm/worker.cpp`):**
   - Instantiated `sim::PmodMux` (`27..58`) directly inside both PL and ARM/DMA/SMP workers via shared unsealed `src/worker/pmod_visual_bridge.hpp` (`PmodVisualBridge`, `PmodPinActivityTracker`), preserving exact `1280 B` `BoardVisualState` ABI and zero sealed Phase 4/5 edits.
   - Populated 32-pin telemetry (`PmodPinDir`, `PmodPinLevel`, `PmodPinFault`, `activity_q8`) + `kVisualFlagPmodValid`, seeded `Analyzer` on startup / `analyzer_configure` / `analyzer_control`, and routed `Op::fault_inject`/`Op::fault_clear` (`27..58` and `0xFFFFFFFFu`) alongside existing nets.
@@ -259,6 +260,37 @@ With Phase 4C implemented and verified, the full Phase 4 hardware debugging suit
     - **`build/vhdl-ubsan`**: **195 / 195 passed** (100%, 28.74 s, 0 UBSan errors; 20/20 consecutive SPSC stress runs PASS).
     - **`phase4.source-integrity`**: PASS (`0/50` sealed files modified).
   - Three `1440×900` GPU captures (`AMD Radeon 860M`, 4× MSAA, FreeType-light): `pmod_overlays_demo_gpu.png`, `pmod_live_probe_fault_gpu.png`, `pmod_light_gpu.png`.
-- **Next Milestone:** Phase 6 Milestone **M4 (`#26`)**.
+- **Merged:** PR #29 (`070aafdc`), Issue `#25` closed.
+
+---
+
+## 8. Phase 6 Milestone M4: 3D Snap-On Pmod Cards, Workspace3D, Native PNG Export & Phase 6 Provenance Sealing (`feat/phase6-m4-pmod-cards-seal`, Issue `#26`)
+
+- **Branch & Base:** `feat/phase6-m4-pmod-cards-seal` branched off `stable` `070aafdc` (PR #29).
+- **Additive IPC `kOpPmodAclSet` & `PmodAclVisualState` (`src/ipc/board_visual.hpp`):**
+  - Added `kOpPmodAclSet` command opcode and `PmodAclVisualState` telemetry fields inside `BoardVisualState` while preserving the exact `1280 B` ABI, 100% IPC v11 wire compatibility, and zero edits to sealed Phase 4/5 files (`0/50`).
+- **Live Worker Pmod Card Runtime (`src/worker/pmod_card_runtime.hpp`, `src/worker/pmod_visual_bridge.hpp`, `src/worker/worker.cpp`, `src/arm/worker.cpp`):**
+  - Dynamically loads pure-C11 `vzlab_pmod_oled.so` and `vzlab_pmod_acl.so` hardware plugins onto `JA`–`JD` headers inside both PL and ARM/DMA/SMP workers, streaming live external OLED pixel state (`oled[1]`) and ADXL345 tilt/kinematics (`PmodAclVisualState`) into IPC v12 `BoardVisualState`.
+- **Snap-On 3D Pmod Cards, Backward-Compatible Workspace3D & Native PNG Export (`src/bench/3d/{pmod_cards,workspace3d,png_writer,scene}.hpp`, `src/bench/3d/gl_renderer.{hpp,cpp}`, `apps/bench3d/main.cpp`):**
+  - **Snap-On 3D Cards (`pmod_cards.hpp`):** Procedural 3D Digilent Pmod OLED card (`oled[1]` live framebuffer streaming) and draggable tilted Pmod ACL card rendered directly onto `JA`–`JD` headers with real-time tilt feedback and port collision guards.
+  - **Backward-Compatible 3D Workspace JSON (`workspace3d.hpp`):** Extends workspace persistence with 3D camera/theme/rig, probed Pmod pins, and attached Pmod OLED/ACL card configuration while remaining backward-compatible with Phase 4C workspace JSON files.
+  - **Native In-Process RGBA8 PNG Export (`png_writer.hpp`):** Zero-subprocess RGBA8 PNG encoder (`0600` permissions, `O_NOFOLLOW`, CRC32 + stored/zlib IDAT) powering both interactive GUI screenshot capture and headless CLI `--screenshot <path.png>`.
+  - **Strict CLI Flags (`apps/bench3d/main.cpp`, `tests/bench3d/cli_usage.py`):** Added strict validation for `--pmod-oled JA|JB|JC|JD`, `--pmod-acl JA|JB|JC|JD` (including port collision rejection), `--acl-tilt P,R`, `--screenshot PATH.png`, and `--size WxH`.
+- **Phase 6 Provenance Sealing (`tools/phase6_provenance.py`, `cmake/Phase6Provenance.cmake`, `CMakeLists.txt`, `docs/validation/phase6/`):**
+  - Added [`tools/phase6_provenance.py`](../tools/phase6_provenance.py) (`seal-sources`, `seal-retained`, `verify-sources`, `verify-retained`) and [`cmake/Phase6Provenance.cmake`](../cmake/Phase6Provenance.cmake) registering `phase6.source-integrity`, `phase6.retained-evidence`, and custom target `test_phase6_provenance`.
+  - [`docs/validation/phase6/source-integrity.json`](validation/phase6/source-integrity.json) seals **26** Phase 6 M1–M4 files at base commit `070aafdcd121cc15ec8f6630eda85b864fb381e4` (**0** overlap with Phase 4/5's **50** sealed files).
+  - [`docs/validation/phase6/retained-sha256.json`](validation/phase6/retained-sha256.json) seals **5** retained qualification artifacts (`source-integrity.json`, `qualification-summary.md`, `logs/full-release-ctest.log`, `logs/vhdl-ubsan-ctest.log`, `logs/gpu-screenshot-probe.log`) and verifies immutable `phase-1a-baseline` (`9abeea37`) and frozen `main` / `origin/main` (`eaa59d1e`).
+- **CodeRabbit PR #30 Rounds 1–4 Review Hardening:**
+  - **Round 1:** Hardened CLI live capture readiness (removed 1800 ms silent fallback when CLI cards are requested; explicit missing-card timeout diagnostic), config revision tracking preserving newer edits on IPC rejection, retained one-shot Shock Impulse (`pending_pmod_acl_shock_`), mouse-release card hit revalidation, port-matched live ACL telemetry (`has_matching_live_pmod_acl`), dash-leading `--screenshot` rejection, atomic POSIX `link()`/`unlink()` no-replace PNG export, base-first workspace restore with refused-command reporting, zero-dt (`step_sample(0.0)`) ACL telemetry refresh with transactional plugin pre-load/rollback in `PmodCardRuntime`, OLED dual-OBB tight picking, and `workspace3d.hpp` non-blocking POSIX file loading (1 MiB cap, `S_ISREG`, `ELOOP`) + RFC 8259 `\uXXXX`/surrogate-pair decoding + unified camera bounds.
+  - **Round 2:** Extracted `PmodCardCommandTracker` (`src/bench/3d/pmod_cards.hpp`) so rejected card port moves restore the last worker-accepted `(oled_port, acl_port)` pair rather than a lagging `BoardVisualState` sample; suppressed live/deferred Shock Impulse while Free-Fall is enabled; set explicit `VZLAB_PMOD_PLUGIN_DIR=$<TARGET_FILE_DIR:vzlab_pmod_acl>` on Pmod plugin CTests in `cmake/Bench3d.cmake`; resolved `--bin` before `cwd=tmpdir` with display-free parser acceptance + display/`xvfb-run` render gating in `tests/bench3d/cli_usage.py`; verified `kMaxWorkspace3dBytes` using valid serialized JSON + trailing padding; added single-encode `write_png_rgba_unique(...)` in `src/bench/3d/png_writer.hpp` + regression unit tests for tracker rollback and unique PNG collision safety.
+  - **Round 3:** Extended `PmodCardCommandTracker` with `PmodCardTrackedState` & validated `pmod_card_visual_fallback(...)` (full ACL kinematics rollback + rejecting unvalidated/colliding visual packets on first-ever rejection); ended `dragging_acl_card_` on any rollback `acl_port` change; bound deferred Shock Impulse to `pending_pmod_acl_shock_port_` with port-change cancellation & toast; required `xvfb-run` + `xauth` and replaced `assert` with `require(...)` (`PYTHONOPTIMIZE=1`-safe) in `tests/bench3d/cli_usage.py`; expanded `bench3d.pmod-cards-geometry` regression tests.
+  - **Round 4:** Consolidated Pmod card state normalization into shared `normalize_pmod_card_state(...)` in `src/bench/3d/pmod_cards.hpp` across `pmod_card_visual_fallback()`, `current_tracked_pmod_state()`, `apply_tracked_pmod_state()`, and `enqueue_pmod_cards_command()`; independently gated `oled_port` on `kVisualFlagOled1Valid` and `acl_port` + ACL kinematics on `kVisualFlagPmodAclValid` so OLED-only visual packets restore properly while legacy zero-filled and dual-flag colliding packets still return detached `(-1, -1)`; expanded `bench3d.pmod-cards-geometry` regression tests.
+- **Verification & Quality Gates (`cmake/Bench3d.cmake`, `tests/bench3d/test_bench3d_headless.cpp`, `tests/bench3d/cli_usage.py`):**
+  - Registered **5** new `bench3d.*` CTests (`bench3d.png-writer`, `bench3d.workspace3d`, `bench3d.pmod-cards-geometry`, `bench3d.pmod-card-runtime`, `bench3d.pmod-cards-live-worker` — **18** `bench3d.*` CTests total in `full-release`, **15** headless in `vhdl-ubsan`) plus `phase6.source-integrity` and `phase6.retained-evidence`.
+  - **Pre-Seal Sequential CTest (`-E '^phase6\.retained-evidence$'`):** `build/full-release` **359 / 359 passed** (`357.59 s`, fresh `VZLAB_SMP_TEST_OUTPUT`), `build/vhdl-ubsan` **201 / 201 passed** (`28.32 s`, 0 UBSan runtime errors).
+  - **Post-Seal Verification (clean `PATH`, C++20 `-Wall -Wextra -Wpedantic -Werror`, 0 warnings; registered totals **360** `full-release` / **202** `vhdl-ubsan`):**
+    - **`build/full-release`** (`ctest -R "phase4\.|phase6\.|bench3d\."`): **22 / 22 passed** (`phase4.source-integrity` **0/50**, `phase4.retained-evidence` **6**, `phase6.source-integrity` **26**, `phase6.retained-evidence` **5**, **18 / 18** `bench3d.*`).
+    - **`build/vhdl-ubsan`** (`ctest -R "phase4\.|phase6\.|bench3d\."`): **19 / 19 passed** (`phase4.*` + `phase6.*` + **15 / 15** headless `bench3d.*`, 0 UBSan runtime errors).
+  - **Live GPU Native `--screenshot` Probe:** Verified `m4_seal_demo_dark.png`, `m4_seal_demo_light.png`, `m4_seal_live_worker.png` (`1440×900` RGBA8, `AMD Radeon 860M Graphics`, 4× MSAA, FreeType-light, `0600` mode, clean `pgrep`), and `negative_unsettled_card_timeout` (`rc=1`, `png_written=False`) in [`docs/validation/phase6/logs/gpu-screenshot-probe.log`](validation/phase6/logs/gpu-screenshot-probe.log).
 
 

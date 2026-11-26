@@ -1,8 +1,11 @@
 if(BUILD_TESTING)
   add_executable(vzlab-bench3d-tests "${CMAKE_CURRENT_LIST_DIR}/../tests/bench3d/test_bench3d_headless.cpp")
   vzlab_library(vzlab-bench3d-tests)
-  target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_sim vzlab_common)
+  target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_sim vzlab_plugin_api vzlab_common ${CMAKE_DL_LIBS})
   add_dependencies(vzlab-bench3d-tests vzlabctl vzlab-plsim)
+  if(TARGET vzlab_pmod_oled AND TARGET vzlab_pmod_acl)
+    add_dependencies(vzlab-bench3d-tests vzlab_pmod_oled vzlab_pmod_acl)
+  endif()
   foreach(case
       board-model
       meshgen-golden
@@ -15,6 +18,13 @@ if(BUILD_TESTING)
     add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
     set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 15)
   endforeach()
+  foreach(case
+      png-writer
+      workspace3d
+      pmod-cards-geometry)
+    add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
+    set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 10)
+  endforeach()
   add_test(NAME bench3d.ipc-v12-live-worker
     COMMAND vzlab-bench3d-tests --case ipc-v12-live-worker
       --vzlabctl $<TARGET_FILE:vzlabctl>
@@ -25,6 +35,21 @@ if(BUILD_TESTING)
       --vzlabctl $<TARGET_FILE:vzlabctl>
       --worker $<TARGET_FILE:vzlab-plsim>)
   set_tests_properties(bench3d.pmod-mux-live-worker PROPERTIES TIMEOUT 45)
+  if(TARGET vzlab_pmod_oled AND TARGET vzlab_pmod_acl)
+    add_test(NAME bench3d.pmod-card-runtime
+      COMMAND vzlab-bench3d-tests --case pmod-card-runtime)
+    set_tests_properties(bench3d.pmod-card-runtime PROPERTIES
+      TIMEOUT 15
+      ENVIRONMENT "VZLAB_PMOD_PLUGIN_DIR=$<TARGET_FILE_DIR:vzlab_pmod_acl>")
+
+    add_test(NAME bench3d.pmod-cards-live-worker
+      COMMAND vzlab-bench3d-tests --case pmod-cards-live-worker
+        --vzlabctl $<TARGET_FILE:vzlabctl>
+        --worker $<TARGET_FILE:vzlab-plsim>)
+    set_tests_properties(bench3d.pmod-cards-live-worker PROPERTIES
+      TIMEOUT 45
+      ENVIRONMENT "VZLAB_PMOD_PLUGIN_DIR=$<TARGET_FILE_DIR:vzlab_pmod_acl>")
+  endif()
 endif()
 
 if(VZLAB_BENCH)
