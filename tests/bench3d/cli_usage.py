@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """CLI operand validation for vzlab-bench-3d (--preset / --probe-net / --pmod-* / --acl-tilt / --screenshot / --size)."""
 import argparse
+import os
 from pathlib import Path
 import subprocess
+import tempfile
 
 BAD_ARGS = [
     ["--probe-net", "27junk"],
@@ -41,6 +43,8 @@ BAD_ARGS = [
     ["--acl-tilt", "inf,0"],
     ["--screenshot"],
     ["--screenshot", ""],
+    ["--screenshot", "--software"],
+    ["--screenshot", "-x"],
     ["--size"],
     ["--size", "1440"],
     ["--size", "0x900"],
@@ -62,7 +66,39 @@ def main() -> None:
             f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}"
         )
         assert "Invalid --" in res.stderr, f"{bad}: missing usage diagnostic: {res.stderr!r}"
-    print(f"PASS bench3d.cli-usage ({len(BAD_ARGS)} malformed operands rejected)")
+
+    # Verify explicitly './'-prefixed dash-leading filename is accepted by --screenshot
+    with tempfile.TemporaryDirectory(prefix="vzlab_cli_shot_") as tmpdir:
+        env = os.environ.copy()
+        env["LIBGL_ALWAYS_SOFTWARE"] = "1"
+        env["GALLIUM_DRIVER"] = "llvmpipe"
+        res = subprocess.run(
+            [
+                str(args.bin),
+                "--demo",
+                "--software",
+                "--builtin-font",
+                "--size",
+                "320x200",
+                "--screenshot",
+                "./--software",
+            ],
+            cwd=tmpdir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert res.returncode == 0, (
+            f"--screenshot ./--software failed with {res.returncode}\n"
+            f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}"
+        )
+        out_png = Path(tmpdir) / "--software"
+        assert out_png.is_file() and out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", (
+            f"expected valid PNG at {out_png}"
+        )
+
+    print(f"PASS bench3d.cli-usage ({len(BAD_ARGS)} malformed operands rejected, ./--software accepted)")
 
 
 if __name__ == "__main__":

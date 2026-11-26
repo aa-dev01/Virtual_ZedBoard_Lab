@@ -219,8 +219,13 @@ inline bool write_png_rgba(
     uint32_t height,
     const uint8_t* rgba,
     std::string& err,
-    bool flip_y = false) {
+    bool flip_y = false,
+    bool fail_if_exists = false,
+    bool* already_exists = nullptr) {
     err.clear();
+    if (already_exists != nullptr) {
+        *already_exists = false;
+    }
     if (path.empty()) {
         err = "PNG output path is empty";
         return false;
@@ -267,6 +272,20 @@ inline bool write_png_rgba(
         err = std::string(write_ok ? "failed closing temporary PNG file: " : "failed writing PNG payload: ") +
               std::strerror(write_ok ? close_errno : write_errno);
         return false;
+    }
+
+    if (fail_if_exists) {
+        if (::link(tmpl.c_str(), path.c_str()) != 0) {
+            const int saved_errno = errno;
+            (void)::unlink(tmpl.c_str());
+            if (already_exists != nullptr && saved_errno == EEXIST) {
+                *already_exists = true;
+            }
+            err = std::string("atomic no-replace PNG publish failed: ") + std::strerror(saved_errno);
+            return false;
+        }
+        (void)::unlink(tmpl.c_str());
+        return true;
     }
 
     std::filesystem::rename(tmp_path, path, ec);

@@ -10,9 +10,10 @@ ninja --version: 1.13.2
 session_env: DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000
 
 ## Native GPU --screenshot Captures (1440x900)
-PASS m4_seal_demo_dark.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=16a9c1fc548cc65b398d5e958bb6563764df6bbf71004c7abd1d5312bb0f68ec gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light'
-PASS m4_seal_demo_light.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=3828caddaf3a8ba6cb9e1105e2c67ed367e623708434d776db6244118d6eb6c0 gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light'
-PASS m4_seal_live_worker.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=2926630c6a8e41d70c5c440e129453bd7a112abe580469e865c433f26aba5cd4 gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light' tier='gpu' msaa_samples=4 mode=live-worker
+PASS m4_seal_demo_dark.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=c9982b7b47adc7f068d5d56f01ff994e5f49aa780492b1c38e83298dd75c802a gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light'
+PASS m4_seal_demo_light.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=86c14e46b2cd21c5e6b7c7eb39b53f10e380910f13ba0b9bb84d132872bebed4 gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light'
+PASS m4_seal_live_worker.png: 1440x900 RGBA8 bytes=5185363 mode=0600 chunks=3 zlib_raw=5184900 sha256=9c3a29212f6764cb384b28b3e18f58956eb8c32358c121cd674185758c5707ce gl_renderer='AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)' font_backend='freetype-light' tier='gpu' msaa_samples=4 mode=live-worker
+PASS negative_unsettled_card_timeout: rc=1 png_written=False diag='vzlab-bench-3d: Timed out waiting for settled worker snapshot before capture: requested Pmod ACL on JD not settled (has_live=false, live_port=Detached)'
 
 ## OpenGL / Renderer Diagnostics (window_summary.json)
 font_backend: freetype-light
@@ -21,9 +22,9 @@ gl_renderer: AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-
 height: 900
 id_mrt_active: True
 lighting_rig: Studio
-luma_stddev: 51.3489
+luma_stddev: 32.7164
 max_anisotropy: 16
-mean_luma: 58.7889
+mean_luma: 36.6232
 msaa_fallback: False
 msaa_samples: 4
 pcb_baked: True
@@ -33,7 +34,7 @@ shadow_renders: 4
 theme: Obsidian Studio
 tier: gpu
 triangles: 31252
-unique_quantized_colors: 1096
+unique_quantized_colors: 993
 width: 1440
 
 ## Process Hygiene

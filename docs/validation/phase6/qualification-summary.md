@@ -10,9 +10,10 @@
   - Session env: `DISPLAY=:0`, `WAYLAND_DISPLAY=wayland-0`, `XDG_RUNTIME_DIR=/run/user/1000`
   - Renderer: `AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.3-200.fc44.x86_64)` (`tier=gpu`, `msaa_samples=4`, `id_mrt_active=True`, `pcb_tex_res=4096`, `shadow_map_res=2048`, `max_anisotropy=16`, `font_backend=freetype-light`)
   - Verified `1440×900` RGBA8 PNG captures (signature, IHDR, CRC32, `zlib` IDAT `5,184,900` raw bytes, IEND, `0600` permissions, clean `pgrep -x 'vzlabctl|vzlab-plsim'`):
-    - `m4_seal_demo_dark.png` (`5,185,363` bytes, SHA-256 `16a9c1fc548cc65b398d5e958bb6563764df6bbf71004c7abd1d5312bb0f68ec`)
-    - `m4_seal_demo_light.png` (`5,185,363` bytes, SHA-256 `3828caddaf3a8ba6cb9e1105e2c67ed367e623708434d776db6244118d6eb6c0`)
-    - `m4_seal_live_worker.png` (`5,185,363` bytes, SHA-256 `2926630c6a8e41d70c5c440e129453bd7a112abe580469e865c433f26aba5cd4`)
+    - `m4_seal_demo_dark.png` (`5,185,363` bytes, SHA-256 `c9982b7b47adc7f068d5d56f01ff994e5f49aa780492b1c38e83298dd75c802a`)
+    - `m4_seal_demo_light.png` (`5,185,363` bytes, SHA-256 `86c14e46b2cd21c5e6b7c7eb39b53f10e380910f13ba0b9bb84d132872bebed4`)
+    - `m4_seal_live_worker.png` (`5,185,363` bytes, SHA-256 `9c3a29212f6764cb384b28b3e18f58956eb8c32358c121cd674185758c5707ce`)
+    - Negative live-readiness probe (`negative_unsettled_card_timeout`): `rc=1`, `png_written=False`, exact timeout diagnostic naming missing requested `Pmod ACL on JD`.
   - Probe log: [`logs/gpu-screenshot-probe.log`](logs/gpu-screenshot-probe.log)
 
 ## 2. Sealed Source Scope (`source-integrity.json`)
@@ -32,18 +33,25 @@
 
 | Profile | Build Warnings | Pre-Seal CTest Result | Elapsed | Log |
 |---|---:|---|---:|---|
-| `full-release` | 0 | **358 / 358 passed** | 350.71 s | [`logs/full-release-ctest.log`](logs/full-release-ctest.log) |
-| `vhdl-ubsan` | 0 | **200 / 200 passed** | 28.15 s | [`logs/vhdl-ubsan-ctest.log`](logs/vhdl-ubsan-ctest.log) |
+| `full-release` | 0 | **359 / 359 passed** | 364.94 s | [`logs/full-release-ctest.log`](logs/full-release-ctest.log) |
+| `vhdl-ubsan` | 0 | **201 / 201 passed** | 27.89 s | [`logs/vhdl-ubsan-ctest.log`](logs/vhdl-ubsan-ctest.log) |
 
-(`full-release` executed sequentially with a fresh temporary `VZLAB_SMP_TEST_OUTPUT` directory; `vhdl-ubsan` executed sequentially with 0 UBSan runtime errors.)
+(`full-release` executed sequentially with a fresh temporary `VZLAB_SMP_TEST_OUTPUT` directory and includes **18** `bench3d.*` CTests after adding `bench3d.pmod-card-runtime`; `vhdl-ubsan` executed sequentially with 0 UBSan runtime errors and includes **15** headless `bench3d.*` CTests.)
 
-### Post-Seal Full Unfiltered Qualification (After `seal-retained`)
+### Post-Seal Verification (After `seal-retained`)
 
-Verified immediately after sealing [`retained-sha256.json`](retained-sha256.json) with zero edits to any sealed source or retained artifact afterward (`+1` test for `phase6.retained-evidence`):
-- `cmake --build build/full-release --target test_phase4_provenance`: exit 0 (`phase4.source-integrity` **50** files + `phase4.retained-evidence` **6** artifacts verified)
-- `cmake --build build/full-release --target test_phase6_provenance`: exit 0 (`phase6.source-integrity` **26** files + `phase6.retained-evidence` **5** artifacts verified)
-- `ctest --test-dir build/vhdl-ubsan --output-on-failure`: **201 / 201 passed**
-- `VZLAB_SMP_TEST_OUTPUT="$SMP_TMP" ctest --test-dir build/full-release --output-on-failure`: **359 / 359 passed**
+Verified immediately after sealing [`retained-sha256.json`](retained-sha256.json) with zero edits to any sealed source or retained artifact afterward (`+1` test for `phase6.retained-evidence`, bringing registered totals to **360** in `full-release` and **202** in `vhdl-ubsan`):
+- `ctest --test-dir build/full-release --output-on-failure -R "phase4\.|phase6\.|bench3d\."`: **22 / 22 passed** (`phase4.source-integrity` **50** files + `phase4.retained-evidence` **6** artifacts + `phase6.source-integrity` **26** files + `phase6.retained-evidence` **5** artifacts + **18 / 18** `bench3d.*`)
+- `ctest --test-dir build/vhdl-ubsan --output-on-failure -R "phase4\.|phase6\.|bench3d\."`: **19 / 19 passed** (`phase4.*` + `phase6.*` + **15 / 15** headless `bench3d.*`, 0 UBSan runtime errors)
+
+### CodeRabbit PR #30 Round 1 Review Hardening Summary
+
+- **`apps/bench3d/main.cpp`:** Strict CLI live capture card readiness (no 1800 ms silent fallback; explicit missing-card timeout diagnostic), config revision tracking (`pmod_cards_config_rev_`) preserving newer edits across rejected IPC replies, retained one-shot Shock Impulse (`pending_pmod_acl_shock_`) with queue-busy toast, mouse-release hit revalidation, port-matched live ACL telemetry (`has_matching_live_pmod_acl`), `--screenshot` dash-leading operand rejection, atomic no-replace GUI PNG export, and base-first workspace restore with refused-command reporting and shared camera bounds.
+- **`src/bench/3d/png_writer.hpp`:** Atomic POSIX `link()`/`unlink()` no-replace publish mode (`fail_if_exists`, `already_exists`).
+- **`src/worker/pmod_card_runtime.hpp`:** Zero-dt (`step_sample(0.0)`) immediate ACL telemetry refresh, plugin pre-loading prior to state mutation, transactional snapshot/rollback & safe detach, and `started` guards on all stepping/pin/query paths.
+- **`src/bench/3d/pmod_cards.hpp`:** Dual tight card-local picking OBBs for Pmod OLED (connector collar + PCB body).
+- **`src/bench/3d/workspace3d.hpp`:** 1 MiB file cap + POSIX `O_RDONLY|O_NONBLOCK|O_CLOEXEC` + `S_ISREG` + non-throwing `ELOOP` handling, RFC 8259 `\uXXXX`/UTF-16 surrogate pair decoding & strict control/escape rejection, and shared camera range constants.
+- **`cmake/Bench3d.cmake`, `tests/bench3d/cli_usage.py`, `tests/bench3d/test_bench3d_headless.cpp`:** Plugin-target-guarded `bench3d.pmod-card-runtime` & `bench3d.pmod-cards-live-worker`, strict PNG chunk-order verifier, vertex bounds before UV dereference, non-aliasing `wait_visual`, controlled-timestamp `PmodCardRuntime` unit tests, and Unicode/FIFO/`ELOOP`/size-cap/dual-OBB regression tests.
 
 ## 4. Retained Artifacts & Omissions
 

@@ -85,8 +85,28 @@ namespace detail_pmod_card_geom {
 inline constexpr Vec3 kOledLocalObbCenter{0.0f, 0.25f, 11.25f};
 inline constexpr Vec3 kOledLocalObbSize{35.0f, 5.8f, 22.5f};
 
+// Tight dual card-local picking OBBs for Pmod OLED so the narrower 15.24 mm right-angle
+// connector collar (z = 0..2.5) does not create phantom empty-space hits beside it.
+inline constexpr Vec3 kOledConnectorObbCenter{0.0f, 0.0f, 1.25f};
+inline constexpr Vec3 kOledConnectorObbSize{15.24f, 5.0f, 2.5f};
+inline constexpr Vec3 kOledBodyObbCenter{0.0f, 0.25f, 12.5f};
+inline constexpr Vec3 kOledBodyObbSize{35.0f, 5.8f, 20.0f};
+
 inline constexpr Vec3 kAclLocalObbCenter{0.0f, 0.0f, 11.25f};
 inline constexpr Vec3 kAclLocalObbSize{24.0f, 5.4f, 22.5f};
+
+inline OBB make_local_obb(
+    const Mat4& model,
+    const Vec3& local_center,
+    const Vec3& local_size) noexcept {
+    OBB obb{};
+    obb.center = model.transform_point(local_center);
+    obb.half_extents = local_size * 0.5f;
+    obb.axis_x = normalized(model.transform_dir({1.0f, 0.0f, 0.0f}));
+    obb.axis_y = normalized(model.transform_dir({0.0f, 1.0f, 0.0f}));
+    obb.axis_z = normalized(model.transform_dir({0.0f, 0.0f, 1.0f}));
+    return obb;
+}
 
 inline PmodCardTransform build_card_transform(
     const PmodCardMount& mount,
@@ -96,17 +116,10 @@ inline PmodCardTransform build_card_transform(
     const Mat4 base = Mat4::translate(mount.origin_mm) * Mat4::rotate_y(mount.yaw_deg * kDegToRad);
     const Mat4 model = base * local_tilt;
 
-    OBB obb{};
-    obb.center = model.transform_point(local_center);
-    obb.half_extents = local_size * 0.5f;
-    obb.axis_x = normalized(model.transform_dir({1.0f, 0.0f, 0.0f}));
-    obb.axis_y = normalized(model.transform_dir({0.0f, 1.0f, 0.0f}));
-    obb.axis_z = normalized(model.transform_dir({0.0f, 0.0f, 1.0f}));
-
     PmodCardTransform tf{};
     tf.model = model;
     tf.model_matrix = model.m;
-    tf.obb = obb;
+    tf.obb = make_local_obb(model, local_center, local_size);
     tf.mount = mount;
     return tf;
 }
@@ -341,14 +354,28 @@ inline bool pick_pmod_cards(
     PmodCardHit best{};
 
     if (const auto oled_tf = pmod_oled_card_transform(oled_port)) {
-        if (const auto t = intersect_ray_obb(ray, oled_tf->obb)) {
-            best = PmodCardHit{
-                kPmodCardPartIdOled,
-                oled_tf->mount.port,
-                *t,
-                ray.origin + ray.dir * (*t),
-            };
-            found = true;
+        const std::array<OBB, 2> oled_obbs{
+            detail_pmod_card_geom::make_local_obb(
+                oled_tf->model,
+                detail_pmod_card_geom::kOledConnectorObbCenter,
+                detail_pmod_card_geom::kOledConnectorObbSize),
+            detail_pmod_card_geom::make_local_obb(
+                oled_tf->model,
+                detail_pmod_card_geom::kOledBodyObbCenter,
+                detail_pmod_card_geom::kOledBodyObbSize),
+        };
+        for (const OBB& sub_obb : oled_obbs) {
+            if (const auto t = intersect_ray_obb(ray, sub_obb)) {
+                if (!found || *t < best.t_hit) {
+                    best = PmodCardHit{
+                        kPmodCardPartIdOled,
+                        oled_tf->mount.port,
+                        *t,
+                        ray.origin + ray.dir * (*t),
+                    };
+                    found = true;
+                }
+            }
         }
     }
 

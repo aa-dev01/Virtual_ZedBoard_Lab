@@ -245,7 +245,8 @@ public:
             return false;
         }
 
-        // 2. Stage all candidate state in locals; commit only after every plugin call succeeds.
+        // 2. Stage all candidate state in locals and snapshot host/lifecycle state;
+        //    commit only after every plugin call succeeds.
         int32_t staged_pitch_mdeg = pitch_mdeg_;
         int32_t staged_roll_mdeg = roll_mdeg_;
         int32_t staged_yaw_mdeg = yaw_mdeg_;
@@ -263,20 +264,112 @@ public:
         bool staged_oled_has_state = oled_has_state_;
         ipc::OledVisualFrame staged_oled_frame = oled_frame_;
 
-        // Best-effort rollback of ACL plugin state if a later step fails.
-        bool acl_plugin_touched = false;
-        auto rollback_acl_plugin = [&]() noexcept {
-            if (!acl_plugin_touched || acl_.instance == nullptr || acl_ext_ == nullptr) {
-                return;
+        const auto prev_acl_pins = acl_host_.pins;
+        const auto prev_acl_drivers = acl_host_.driver_names;
+        const uint64_t prev_acl_timer_cookie = acl_host_.timer_cookie;
+        const uint64_t prev_acl_timer_delay_ps = acl_host_.timer_delay_ps;
+        const bool prev_acl_timer_armed = acl_host_.timer_armed;
+        const bool prev_acl_started = acl_.started;
+
+        const auto prev_oled_pins = oled_host_.pins;
+        const auto prev_oled_drivers = oled_host_.driver_names;
+        const uint64_t prev_oled_timer_cookie = oled_host_.timer_cookie;
+        const uint64_t prev_oled_timer_delay_ps = oled_host_.timer_delay_ps;
+        const bool prev_oled_timer_armed = oled_host_.timer_armed;
+        const bool prev_oled_started = oled_.started;
+
+        bool acl_lifecycle_mutated = false;
+        bool acl_kin_mutated = false;
+        bool oled_lifecycle_mutated = false;
+
+        auto detach_acl_unstarted = [&]() noexcept {
+            acl_.started = false;
+            acl_port_ = ipc::kPmodPortDetached;
+            acl_has_state_ = false;
+            acl_state_ = vzlab_pmod_acl_state_v1{};
+            has_last_acl_time_ = false;
+            acl_accum_ps_ = 0u;
+            shock_active_ = false;
+            shock_remaining_ps_ = 0u;
+            shock_mg_ = 0;
+        };
+
+        auto detach_oled_unstarted = [&]() noexcept {
+            oled_.started = false;
+            oled_port_ = ipc::kPmodPortDetached;
+            oled_has_state_ = false;
+            oled_pins_initialized_ = false;
+            oled_frame_ = ipc::OledVisualFrame{};
+        };
+
+        auto rollback_all = [&]() noexcept {
+            if (acl_lifecycle_mutated || acl_kin_mutated) {
+                acl_host_.pins = prev_acl_pins;
+                acl_host_.driver_names = prev_acl_drivers;
+                acl_host_.timer_cookie = prev_acl_timer_cookie;
+                acl_host_.timer_delay_ps = prev_acl_timer_delay_ps;
+                acl_host_.timer_armed = prev_acl_timer_armed;
+                if (acl_port_ <= 3u && acl_.instance != nullptr && acl_ext_ != nullptr) {
+                    bool restored = true;
+                    if (!acl_.started && prev_acl_started) {
+                        if (acl_.api != nullptr &&
+                            acl_.api->reset(acl_.instance) == VZLAB_OK &&
+                            acl_.api->start(acl_.instance) == VZLAB_OK) {
+                            acl_.started = true;
+                        } else {
+                            restored = false;
+                        }
+                    }
+                    if (restored && acl_.started) {
+                        const bool prev_ff = (cmd_flags_ & ipc::kPmodAclCmdFreeFall) != 0u;
+                        const bool prev_shock = shock_active_ && !prev_ff;
+                        const auto prev_kin = build_acl_kinematics(
+                            pitch_mdeg_, roll_mdeg_, cmd_flags_, vib_amp_mg_, vib_freq_mhz_,
+                            prev_shock, prev_shock ? shock_mg_ : 0,
+                            prev_shock ? (shock_remaining_ps_ > 0u ? std::numeric_limits<uint32_t>::max() : 1u) : 0u);
+                        if (acl_ext_->set_kinematics(acl_.instance, &prev_kin) != VZLAB_OK ||
+                            acl_ext_->step_sample(acl_.instance, 0.0) != VZLAB_OK) {
+                            restored = false;
+                        }
+                    }
+                    if (!restored || !acl_.started) {
+                        detach_acl_unstarted();
+                    }
+                } else if (acl_port_ == ipc::kPmodPortDetached && acl_lifecycle_mutated) {
+                    if (acl_.started && acl_.instance != nullptr && acl_.api != nullptr && acl_.api->stop != nullptr) {
+                        (void)acl_.api->stop(acl_.instance);
+                    }
+                    acl_.started = false;
+                }
             }
-            if (acl_port_ <= 3u) {
-                const bool prev_ff = (cmd_flags_ & ipc::kPmodAclCmdFreeFall) != 0u;
-                const bool prev_shock = shock_active_ && !prev_ff;
-                const auto prev_kin = build_acl_kinematics(
-                    pitch_mdeg_, roll_mdeg_, cmd_flags_, vib_amp_mg_, vib_freq_mhz_,
-                    prev_shock, prev_shock ? shock_mg_ : 0,
-                    prev_shock ? (shock_remaining_ps_ > 0u ? std::numeric_limits<uint32_t>::max() : 1u) : 0u);
-                (void)acl_ext_->set_kinematics(acl_.instance, &prev_kin);
+            if (oled_lifecycle_mutated) {
+                oled_host_.pins = prev_oled_pins;
+                oled_host_.driver_names = prev_oled_drivers;
+                oled_host_.timer_cookie = prev_oled_timer_cookie;
+                oled_host_.timer_delay_ps = prev_oled_timer_delay_ps;
+                oled_host_.timer_armed = prev_oled_timer_armed;
+                if (oled_port_ <= 3u && oled_.instance != nullptr && oled_ext_ != nullptr) {
+                    bool restored = true;
+                    if (!oled_.started && prev_oled_started) {
+                        if (oled_.api != nullptr &&
+                            oled_.api->reset(oled_.instance) == VZLAB_OK &&
+                            oled_.api->start(oled_.instance) == VZLAB_OK) {
+                            oled_.started = true;
+                        } else {
+                            restored = false;
+                        }
+                    }
+                    if (restored && oled_.started) {
+                        oled_pins_initialized_ = false;
+                    } else {
+                        detach_oled_unstarted();
+                    }
+                } else if (oled_port_ == ipc::kPmodPortDetached) {
+                    if (oled_.started && oled_.instance != nullptr && oled_.api != nullptr && oled_.api->stop != nullptr) {
+                        (void)oled_.api->stop(oled_.instance);
+                    }
+                    oled_.started = false;
+                }
             }
         };
 
@@ -290,16 +383,17 @@ public:
             staged_shock_active = false;
             staged_shock_mg = 0;
         } else {
-            if (acl_port_changed) {
+            if (acl_port_changed || !acl_.started) {
+                acl_lifecycle_mutated = true;
                 reset_acl_host_pins();
                 acl_.started = false;
                 if (acl_.api->reset(acl_.instance) != VZLAB_OK ||
                     acl_.api->start(acl_.instance) != VZLAB_OK) {
+                    rollback_all();
                     err = "failed to reset/start vzlab_pmod_acl plugin instance";
                     return false;
                 }
                 acl_.started = true;
-                acl_plugin_touched = true;
                 staged_has_last_acl_time = false;
                 staged_acl_accum_ps = 0u;
             }
@@ -344,23 +438,23 @@ public:
                     shock_samples);
 
                 if (acl_ext_->set_kinematics(acl_.instance, &kin) != VZLAB_OK) {
-                    rollback_acl_plugin();
+                    rollback_all();
                     err = "vzlab_pmod_acl set_kinematics failed";
                     return false;
                 }
-                acl_plugin_touched = true;
+                acl_kin_mutated = true;
 
-                // Take 1 immediate sample for instant telemetry without subtracting
-                // unelapsed time from staged_shock_remaining_ps.
-                if (acl_ext_->step_sample(acl_.instance, 0.01) != VZLAB_OK) {
-                    rollback_acl_plugin();
+                // Take 1 immediate zero-dt sample for instant telemetry without advancing
+                // plugin sim_time_s, vibration phase, detector timers, or shock duration.
+                if (acl_ext_->step_sample(acl_.instance, 0.0) != VZLAB_OK) {
+                    rollback_all();
                     err = "vzlab_pmod_acl step_sample failed";
                     return false;
                 }
                 vzlab_pmod_acl_state_v1 next_acl_st{};
                 next_acl_st.struct_bytes = static_cast<uint32_t>(sizeof(next_acl_st));
                 if (acl_ext_->read_state(acl_.instance, &next_acl_st) != VZLAB_OK) {
-                    rollback_acl_plugin();
+                    rollback_all();
                     err = "vzlab_pmod_acl read_state failed";
                     return false;
                 }
@@ -375,12 +469,13 @@ public:
             staged_oled_pins_initialized = false;
             staged_oled_frame = ipc::OledVisualFrame{};
         } else {
-            if (oled_port_changed) {
+            if (oled_port_changed || !oled_.started) {
+                oled_lifecycle_mutated = true;
                 reset_oled_host_pins();
                 oled_.started = false;
                 if (oled_.api->reset(oled_.instance) != VZLAB_OK ||
                     oled_.api->start(oled_.instance) != VZLAB_OK) {
-                    rollback_acl_plugin();
+                    rollback_all();
                     err = "failed to reset/start vzlab_pmod_oled plugin instance";
                     return false;
                 }
@@ -390,7 +485,7 @@ public:
             }
             ipc::OledVisualFrame next_oled_frame{};
             if (!read_oled_frame_into(next_oled_frame)) {
-                rollback_acl_plugin();
+                rollback_all();
                 err = "vzlab_pmod_oled read_state failed";
                 return false;
             }
@@ -428,7 +523,7 @@ public:
         const sim::PmodMux& mux,
         uint64_t sim_time_ps,
         uint32_t changed_mask) noexcept {
-        if (oled_port_ > 3u || oled_.instance == nullptr || oled_ext_ == nullptr) {
+        if (oled_port_ > 3u || !oled_.started || oled_.instance == nullptr || oled_ext_ == nullptr) {
             return;
         }
         const uint32_t port_mask = 0xFFu << (static_cast<uint32_t>(oled_port_) * 8u);
@@ -443,7 +538,7 @@ public:
             return;
         }
 
-        if (acl_port_ <= 3u && acl_.instance != nullptr && acl_ext_ != nullptr) {
+        if (acl_port_ <= 3u && acl_.started && acl_.instance != nullptr && acl_ext_ != nullptr) {
             if (!has_last_acl_time_) {
                 last_acl_time_ps_ = sim_time_ps;
                 has_last_acl_time_ = true;
@@ -506,7 +601,7 @@ public:
             }
         }
 
-        if (oled_port_ <= 3u && oled_.instance != nullptr && oled_ext_ != nullptr) {
+        if (oled_port_ <= 3u && oled_.started && oled_.instance != nullptr && oled_ext_ != nullptr) {
             step_oled_pins(mux, sim_time_ps);
             refresh_oled_frame();
         }
@@ -514,10 +609,12 @@ public:
 
     void populate_visual(ipc::BoardVisualState& out) const noexcept {
         out.pmod_acl = ipc::PmodAclVisualState{};
-        out.pmod_acl.acl_port = acl_port_;
-        out.pmod_acl.oled_port = oled_port_;
+        const bool acl_live = (acl_port_ <= 3u && acl_.started);
+        const bool oled_live = (oled_port_ <= 3u && oled_.started);
+        out.pmod_acl.acl_port = acl_live ? acl_port_ : ipc::kPmodPortDetached;
+        out.pmod_acl.oled_port = oled_live ? oled_port_ : ipc::kPmodPortDetached;
 
-        if (acl_port_ <= 3u && acl_has_state_) {
+        if (acl_live && acl_has_state_) {
             out.pmod_acl.raw_x = acl_state_.raw_x;
             out.pmod_acl.raw_y = acl_state_.raw_y;
             out.pmod_acl.raw_z = acl_state_.raw_z;
@@ -547,7 +644,7 @@ public:
             out.flags |= ipc::kVisualFlagPmodAclValid;
         }
 
-        if (oled_port_ <= 3u && oled_has_state_) {
+        if (oled_live && oled_has_state_) {
             out.oled[1] = oled_frame_;
             out.flags |= ipc::kVisualFlagOled1Valid;
         }
@@ -827,6 +924,9 @@ private:
     }
 
     void step_oled_pins(const sim::PmodMux& mux, uint64_t sim_time_ps) noexcept {
+        if (!oled_.started || oled_.instance == nullptr || oled_.api == nullptr || oled_port_ > 3u) {
+            return;
+        }
         // Digilent Pmod OLED pinout on a 2x6 header (slots 0..7 = physical pins 1,2,3,4,7,8,9,10):
         //   slot 0 (pin 1)  -> cs    (host idx 1, handle 2)
         //   slot 1 (pin 2)  -> mosi  (host idx 2, handle 3)
@@ -903,7 +1003,7 @@ private:
     }
 
     bool read_oled_frame_into(ipc::OledVisualFrame& out) const noexcept {
-        if (oled_.instance == nullptr || oled_ext_ == nullptr) {
+        if (!oled_.started || oled_.instance == nullptr || oled_ext_ == nullptr) {
             return false;
         }
         vzlab_pmod_oled_state_v1 st{};

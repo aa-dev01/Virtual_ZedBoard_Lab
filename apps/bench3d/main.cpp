@@ -38,6 +38,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
@@ -543,21 +544,6 @@ std::optional<std::filesystem::path> ensure_private_screenshot_dir() {
     return base;
 }
 
-std::optional<std::filesystem::path> pick_unique_screenshot_png_path(
-    const std::filesystem::path& dir,
-    const std::string& base_name) {
-    std::error_code ec;
-    for (int attempt = 0; attempt < 100; ++attempt) {
-        const std::string stem = (attempt == 0) ? base_name : (base_name + "-" + std::to_string(attempt));
-        const std::filesystem::path cand = dir / (stem + ".png");
-        if (!std::filesystem::exists(cand, ec) && !ec) {
-            return cand;
-        }
-        ec.clear();
-    }
-    return std::nullopt;
-}
-
 bool verify_trusted_socket_path(const std::filesystem::path& sock_path, std::string& reason) {
     if (sock_path.empty()) {
         reason = "empty socket path";
@@ -682,11 +668,10 @@ public:
         pmod_cards_.acl_pitch_deg = std::clamp(opts_.initial_acl_pitch_deg, -85.0f, 85.0f);
         pmod_cards_.acl_roll_deg = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
         sync_demo_acl_from_state();
+        pmod_cards_config_rev_ = 1u;
         cli_requested_pmod_cards_ =
             (opts_.initial_pmod_oled_port >= 0) ||
-            (opts_.initial_pmod_acl_port >= 0) ||
-            (std::abs(opts_.initial_acl_pitch_deg) > 1e-4f) ||
-            (std::abs(opts_.initial_acl_roll_deg) > 1e-4f);
+            (opts_.initial_pmod_acl_port >= 0);
         pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
         pmod_oled_tex_dirty_ = true;
 
@@ -729,51 +714,120 @@ public:
     GlRenderer& renderer() noexcept { return renderer_; }
     const GlRenderer& renderer() const noexcept { return renderer_; }
     ThemeId active_theme() const noexcept { return active_theme_; }
-    bool is_live_ready() const noexcept {
+    bool live_cli_cards_satisfied(std::string* missing_reason = nullptr) const {
+        if (!cli_requested_pmod_cards_) {
+            return true;
+        }
+        if (!client_ || !client_->visual_attached()) {
+            if (missing_reason != nullptr) {
+                *missing_reason = "board visual channel not attached";
+            }
+            return false;
+        }
+        if (visual_expired_) {
+            if (missing_reason != nullptr) {
+                *missing_reason = "board visual channel expired";
+            }
+            return false;
+        }
+        if (!has_visual_state_) {
+            if (missing_reason != nullptr) {
+                *missing_reason = "no board visual snapshot received yet";
+            }
+            return false;
+        }
+        if (pending_pmod_cards_sync_ || has_pending_pmod_cards_command()) {
+            if (missing_reason != nullptr) {
+                *missing_reason = "Pmod card sync command still pending";
+            }
+            return false;
+        }
+        if (opts_.initial_pmod_oled_port >= 0) {
+            const uint8_t want_oled = static_cast<uint8_t>(opts_.initial_pmod_oled_port);
+            if (!has_live_pmod_oled_ || live_pmod_oled_port_ != want_oled) {
+                if (missing_reason != nullptr) {
+                    const int got_port = (live_pmod_oled_port_ <= 3u)
+                        ? static_cast<int>(live_pmod_oled_port_)
+                        : -1;
+                    *missing_reason = "requested Pmod OLED on " +
+                        std::string(pmod_port_name(opts_.initial_pmod_oled_port)) +
+                        " not settled (has_live=" + (has_live_pmod_oled_ ? "true" : "false") +
+                        ", live_port=" + std::string(pmod_port_name(got_port)) + ")";
+                }
+                return false;
+            }
+        }
+        if (opts_.initial_pmod_acl_port >= 0) {
+            const uint8_t want_acl = static_cast<uint8_t>(opts_.initial_pmod_acl_port);
+            if (!has_live_pmod_acl_ ||
+                live_pmod_acl_port_ != want_acl ||
+                live_pmod_acl_.acl_port != want_acl) {
+                if (missing_reason != nullptr) {
+                    const int got_port = (live_pmod_acl_port_ <= 3u)
+                        ? static_cast<int>(live_pmod_acl_port_)
+                        : -1;
+                    *missing_reason = "requested Pmod ACL on " +
+                        std::string(pmod_port_name(opts_.initial_pmod_acl_port)) +
+                        " not settled (has_live=" + (has_live_pmod_acl_ ? "true" : "false") +
+                        ", live_port=" + std::string(pmod_port_name(got_port)) + ")";
+                }
+                return false;
+            }
+            const float clamped_pitch = std::clamp(opts_.initial_acl_pitch_deg, -85.0f, 85.0f);
+            const float clamped_roll = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
+            const int want_pitch_cdeg = static_cast<int>(std::clamp(
+                std::llround(static_cast<double>(clamped_pitch) * 100.0),
+                -9000LL, 9000LL));
+            const int want_roll_cdeg = static_cast<int>(std::clamp(
+                std::llround(static_cast<double>(clamped_roll) * 100.0),
+                -9000LL, 9000LL));
+            if (std::abs(static_cast<int>(live_pmod_acl_.pitch_cdeg) - want_pitch_cdeg) > 2 ||
+                std::abs(static_cast<int>(live_pmod_acl_.roll_cdeg) - want_roll_cdeg) > 2) {
+                if (missing_reason != nullptr) {
+                    *missing_reason = "requested Pmod ACL tilt not settled (actual pitch=" +
+                        std::to_string(live_pmod_acl_.pitch_cdeg) + " cdeg, roll=" +
+                        std::to_string(live_pmod_acl_.roll_cdeg) + " cdeg; expected pitch=" +
+                        std::to_string(want_pitch_cdeg) + " cdeg, roll=" +
+                        std::to_string(want_roll_cdeg) + " cdeg)";
+                }
+                return false;
+            }
+        }
+        return true;
+    }
+
+    std::string describe_live_not_ready_reason() const {
+        if (!client_) {
+            return "not connected to worker (" + status_message_ + ")";
+        }
+        if (!live()) {
+            return "worker session not live (" + status_message_ + ")";
+        }
+        if (cli_requested_pmod_cards_) {
+            std::string missing;
+            if (!live_cli_cards_satisfied(&missing)) {
+                return missing;
+            }
+        }
+        if (client_->visual_attached() && !visual_expired_ && !has_visual_state_) {
+            return "board visual snapshot not received yet";
+        }
+        return "worker state not settled (" + status_message_ + ")";
+    }
+
+    bool is_live_ready() const {
         if (!live()) {
             return false;
         }
+        if (cli_requested_pmod_cards_) {
+            return live_cli_cards_satisfied(nullptr);
+        }
         if (client_ && client_->visual_attached() && !visual_expired_) {
-            const bool need_visual = !has_visual_state_;
-            bool need_cards = false;
-            if (cli_requested_pmod_cards_ || pending_pmod_cards_sync_ || has_pending_pmod_cards_command()) {
-                if (pending_pmod_cards_sync_ || has_pending_pmod_cards_command()) {
-                    need_cards = true;
-                } else {
-                    if (pmod_cards_.oled_port >= 0 &&
-                        (!has_live_pmod_oled_ ||
-                         live_pmod_oled_port_ != static_cast<uint8_t>(pmod_cards_.oled_port))) {
-                        need_cards = true;
-                    }
-                    if (pmod_cards_.acl_port >= 0) {
-                        const int want_pitch_cdeg = static_cast<int>(std::clamp(
-                            std::llround(static_cast<double>(pmod_cards_.acl_pitch_deg) * 100.0),
-                            -9000LL, 9000LL));
-                        const int want_roll_cdeg = static_cast<int>(std::clamp(
-                            std::llround(static_cast<double>(pmod_cards_.acl_roll_deg) * 100.0),
-                            -9000LL, 9000LL));
-                        const bool port_ok =
-                            has_live_pmod_acl_ &&
-                            live_pmod_acl_port_ == static_cast<uint8_t>(pmod_cards_.acl_port) &&
-                            live_pmod_acl_.acl_port == static_cast<uint8_t>(pmod_cards_.acl_port);
-                        const bool tilt_ok =
-                            port_ok &&
-                            std::abs(static_cast<int>(live_pmod_acl_.pitch_cdeg) - want_pitch_cdeg) <= 2 &&
-                            std::abs(static_cast<int>(live_pmod_acl_.roll_cdeg) - want_roll_cdeg) <= 2;
-                        if (!tilt_ok) {
-                            need_cards = true;
-                        }
-                    }
-                }
-            }
-            if (need_visual || need_cards) {
+            if (!has_visual_state_) {
                 if (!visual_attach_wait_since_.has_value()) {
                     return false;
                 }
-                const auto wait_limit = need_cards
-                    ? std::chrono::milliseconds(1800)
-                    : kVisualAttachWarmupTimeout;
-                if ((SteadyClock::now() - *visual_attach_wait_since_) < wait_limit) {
+                if ((SteadyClock::now() - *visual_attach_wait_since_) < kVisualAttachWarmupTimeout) {
                     return false;
                 }
             }
@@ -900,25 +954,39 @@ public:
                                 pending_arm_deferred_ = false;
                             }
                             if (action.message.op == ipc::kOpPmodAclSet) {
-                                pending_pmod_cards_sync_ = false;
-                                if (has_visual_state_) {
-                                    const uint8_t vis_oled = visual_state_.pmod_acl.oled_port;
-                                    const uint8_t vis_acl = visual_state_.pmod_acl.acl_port;
-                                    pmod_cards_.oled_port = (vis_oled <= 3u) ? static_cast<int>(vis_oled) : -1;
-                                    pmod_cards_.acl_port = (vis_acl <= 3u) ? static_cast<int>(vis_acl) : -1;
-                                    if (pmod_cards_.acl_port < 0) {
-                                        dragging_acl_card_ = false;
+                                const uint64_t rejected_rev = !queued_pmod_card_cmd_revs_.empty()
+                                    ? queued_pmod_card_cmd_revs_.front()
+                                    : pmod_cards_config_rev_;
+                                const bool more_queued = queued_pmod_card_cmd_revs_.size() > 1u;
+                                const bool has_newer_edit = (pmod_cards_config_rev_ > rejected_rev);
+                                if (!has_newer_edit && !pending_pmod_cards_sync_ && !more_queued) {
+                                    pending_pmod_cards_sync_ = false;
+                                    if (has_visual_state_) {
+                                        const uint8_t vis_oled = visual_state_.pmod_acl.oled_port;
+                                        const uint8_t vis_acl = visual_state_.pmod_acl.acl_port;
+                                        pmod_cards_.oled_port = (vis_oled <= 3u) ? static_cast<int>(vis_oled) : -1;
+                                        pmod_cards_.acl_port = (vis_acl <= 3u) ? static_cast<int>(vis_acl) : -1;
+                                        if (pmod_cards_.acl_port < 0) {
+                                            dragging_acl_card_ = false;
+                                            pending_pmod_acl_shock_ = false;
+                                        }
+                                        prune_stale_card_selection();
+                                        sync_demo_acl_from_state();
+                                        external_dirty_ = true;
                                     }
-                                    prune_stale_card_selection();
-                                    sync_demo_acl_from_state();
-                                    external_dirty_ = true;
+                                } else if (has_newer_edit) {
+                                    const bool current_rev_already_queued =
+                                        more_queued && (queued_pmod_card_cmd_revs_.back() == pmod_cards_config_rev_);
+                                    if (!current_rev_already_queued) {
+                                        pending_pmod_cards_sync_ = true;
+                                    }
                                 }
                             }
                             ++controls_.rejected;
                             status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
                             status_is_error_ = true;
                             show_toast(status_message_, true);
-                            controls_.queue.pop_front();
+                            pop_front_control_action();
                         } else {
                             const bool trigger_arm =
                                 pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_;
@@ -953,7 +1021,7 @@ public:
                             if (has_snapshot_ &&
                                 snapshot_.boundary >= action.boundary &&
                                 snapshot_.serial >= action.snapshot_serial) {
-                                controls_.queue.pop_front();
+                                pop_front_control_action();
                             }
                             if (trigger_arm) {
                                 if (!controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
@@ -973,7 +1041,7 @@ public:
                     if (action.complete && has_snapshot_ &&
                         snapshot_.boundary >= action.boundary &&
                         snapshot_.serial >= action.snapshot_serial) {
-                        controls_.queue.pop_front();
+                        pop_front_control_action();
                         changed = true;
                     } else if (!action.sent && now >= retry_send_ns_) {
                         if (!action.message.request_id) {
@@ -1010,7 +1078,15 @@ public:
                 }
                 if (!opts_.demo_mode && live() && pending_pmod_cards_sync_ &&
                     controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
-                    if (send_pmod_cards_command(false)) {
+                    if (send_pmod_cards_command()) {
+                        changed = true;
+                    }
+                }
+                if (!opts_.demo_mode && live() && !pending_pmod_cards_sync_ &&
+                    pending_pmod_acl_shock_ && pmod_cards_.acl_port >= 0 &&
+                    controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                    if (enqueue_pmod_cards_command(true, pending_pmod_acl_shock_mg_, pending_pmod_acl_shock_dur_ms_)) {
+                        pending_pmod_acl_shock_ = false;
                         changed = true;
                     }
                 }
@@ -1028,6 +1104,7 @@ public:
                     visual_attach_wait_since_.reset();
                     clear_live_oled();
                     clear_live_pmod_cards();
+                    pending_pmod_acl_shock_ = false;
                     if (had_visual) {
                         changed = true;
                     }
@@ -1232,7 +1309,7 @@ public:
             rmb_press_hit_.reset();
             if (dragging_acl_card_) {
                 dragging_acl_card_ = false;
-                send_pmod_cards_command(false);
+                send_pmod_cards_command();
             }
             if (held_3d_button_.has_value()) {
                 press_button(*held_3d_button_, false, false);
@@ -1759,19 +1836,55 @@ private:
         return false;
     }
 
-    void prune_stale_card_selection() noexcept {
-        const auto& sel = scene_.selected();
-        if (!sel.has_value() || sel->kind != PickHit::Kind::PmodCard) {
+    void pop_front_control_action() noexcept {
+        if (controls_.queue.empty()) {
             return;
         }
-        if (sel->card_part_id == kPmodCardPartIdOled) {
-            if (pmod_cards_.oled_port < 0 || sel->card_port != static_cast<uint8_t>(pmod_cards_.oled_port)) {
-                scene_.set_selected(std::nullopt);
-            }
-        } else if (sel->card_part_id == kPmodCardPartIdAcl) {
-            if (pmod_cards_.acl_port < 0 || sel->card_port != static_cast<uint8_t>(pmod_cards_.acl_port)) {
-                scene_.set_selected(std::nullopt);
-            }
+        if (controls_.queue.front().message.op == ipc::kOpPmodAclSet &&
+            !queued_pmod_card_cmd_revs_.empty()) {
+            queued_pmod_card_cmd_revs_.pop_front();
+        }
+        controls_.queue.pop_front();
+    }
+
+    void mark_pmod_cards_edited() noexcept {
+        ++pmod_cards_config_rev_;
+    }
+
+    bool is_card_hit_valid(const PickHit& hit) const noexcept {
+        if (hit.kind != PickHit::Kind::PmodCard) {
+            return true;
+        }
+        if (hit.card_part_id == kPmodCardPartIdOled) {
+            return pmod_cards_.oled_port >= 0 &&
+                   hit.card_port == pmod_cards_.oled_port;
+        }
+        if (hit.card_part_id == kPmodCardPartIdAcl) {
+            return pmod_cards_.acl_port >= 0 &&
+                   hit.card_port == pmod_cards_.acl_port;
+        }
+        return false;
+    }
+
+    bool has_matching_live_pmod_acl(int expected_port) const noexcept {
+        return !opts_.demo_mode &&
+               live() &&
+               expected_port >= 0 &&
+               expected_port <= 3 &&
+               has_live_pmod_acl_ &&
+               live_pmod_acl_port_ == static_cast<uint8_t>(expected_port) &&
+               live_pmod_acl_.acl_port == static_cast<uint8_t>(expected_port);
+    }
+
+    void prune_stale_card_selection() noexcept {
+        if (const auto& sel = scene_.selected(); sel.has_value() && !is_card_hit_valid(*sel)) {
+            scene_.set_selected(std::nullopt);
+        }
+        if (const auto& hov = scene_.hovered(); hov.has_value() && !is_card_hit_valid(*hov)) {
+            scene_.set_hovered(std::nullopt);
+        }
+        if (pressed_hit_.has_value() && !is_card_hit_valid(*pressed_hit_)) {
+            pressed_hit_.reset();
         }
     }
 
@@ -1797,7 +1910,10 @@ private:
         acl_ = pmod_acl_demo_;
     }
 
-    bool send_pmod_cards_command(bool trigger_shock = false) {
+    bool enqueue_pmod_cards_command(
+        bool include_shock,
+        uint16_t shock_mg = 4000u,
+        uint16_t shock_dur_ms = 40u) {
         if (pmod_cards_.oled_port < -1 || pmod_cards_.oled_port > 3) {
             pmod_cards_.oled_port = -1;
         }
@@ -1809,6 +1925,7 @@ private:
         }
         if (pmod_cards_.acl_port < 0) {
             dragging_acl_card_ = false;
+            pending_pmod_acl_shock_ = false;
         }
         prune_stale_card_selection();
         pmod_cards_.acl_pitch_deg = std::isfinite(pmod_cards_.acl_pitch_deg)
@@ -1823,7 +1940,7 @@ private:
             ? std::clamp(pmod_cards_.acl_vib_freq_hz, 0.0f, 500.0f) : 12.0f;
 
         sync_demo_acl_from_state();
-        if (trigger_shock) {
+        if (include_shock && opts_.demo_mode) {
             pmod_acl_demo_.trigger_shock(4u);
             acl_.trigger_shock(4u);
         }
@@ -1833,12 +1950,10 @@ private:
             if (pmod_cards_.oled_port >= 0) {
                 pmod_oled_tex_dirty_ = true;
             }
-            pending_pmod_cards_sync_ = false;
             return true;
         }
 
         if (!live()) {
-            pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
             return false;
         }
 
@@ -1851,10 +1966,10 @@ private:
         if (pmod_cards_.acl_vibration) {
             cmd.flags |= ipc::kPmodAclCmdVibration;
         }
-        if (trigger_shock) {
+        if (include_shock) {
             cmd.flags |= ipc::kPmodAclCmdShock;
-            cmd.shock_mg = 4000;
-            cmd.shock_dur_ms = 40u;
+            cmd.shock_mg = static_cast<int32_t>(shock_mg);
+            cmd.shock_dur_ms = shock_dur_ms;
         }
         cmd.acl_port = (pmod_cards_.acl_port >= 0 && pmod_cards_.acl_port <= 3)
             ? static_cast<uint8_t>(pmod_cards_.acl_port)
@@ -1879,15 +1994,56 @@ private:
             0, 500000);
 
         if (controls_.command(ipc::pack_pmod_acl_set(cmd))) {
+            queued_pmod_card_cmd_revs_.push_back(pmod_cards_config_rev_);
+            return true;
+        }
+        return false;
+    }
+
+    bool send_pmod_cards_command() {
+        if (enqueue_pmod_cards_command(false)) {
             pending_pmod_cards_sync_ = false;
             return true;
         }
-        pending_pmod_cards_sync_ = true;
+        if (opts_.demo_mode) {
+            pending_pmod_cards_sync_ = false;
+            return true;
+        }
+        pending_pmod_cards_sync_ = !live()
+            ? (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0)
+            : true;
         return false;
+    }
+
+    void request_pmod_acl_shock(uint16_t amp_mg = 4000u, uint16_t dur_ms = 40u) {
+        if (opts_.demo_mode) {
+            pmod_acl_demo_.trigger_shock(4u);
+            acl_.trigger_shock(4u);
+            external_dirty_ = true;
+            return;
+        }
+        if (!live()) {
+            show_toast("Connect to a live worker to inject Shock Impulse", true);
+            return;
+        }
+        if (pmod_cards_.acl_port < 0) {
+            show_toast("Attach Pmod ACL to a header before injecting Shock Impulse", true);
+            return;
+        }
+        if (!pending_pmod_cards_sync_ && enqueue_pmod_cards_command(true, amp_mg, dur_ms)) {
+            pending_pmod_acl_shock_ = false;
+            return;
+        }
+        pending_pmod_acl_shock_ = true;
+        pending_pmod_acl_shock_mg_ = amp_mg;
+        pending_pmod_acl_shock_dur_ms_ = dur_ms;
+        show_toast("Command queue busy \xE2\x80\x94 Shock Impulse queued to send once", false);
     }
 
     void reset_session_state() noexcept {
         controls_.reset();
+        queued_pmod_card_cmd_revs_.clear();
+        pending_pmod_acl_shock_ = false;
         has_snapshot_ = false;
         snapshot_ = Snapshot{};
         visual_state_ = ipc::BoardVisualState{};
@@ -3290,12 +3446,13 @@ private:
             if (std::abs(d.x) > 1e-4f || std::abs(d.y) > 1e-4f) {
                 left_dragging_ = true;
                 apply_acl_drag_delta(d.x, d.y, pmod_cards_.acl_pitch_deg, pmod_cards_.acl_roll_deg);
+                mark_pmod_cards_edited();
                 sync_demo_acl_from_state();
                 external_dirty_ = true;
                 if (!opts_.demo_mode) {
                     const uint64_t now_ns = monotonic_ns();
                     if ((now_ns - last_acl_drag_send_ns_) >= 50'000'000ULL) {
-                        send_pmod_cards_command(false);
+                        send_pmod_cards_command();
                         last_acl_drag_send_ns_ = now_ns;
                     }
                 }
@@ -3314,21 +3471,21 @@ private:
 
         if (dragging_acl_card_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             dragging_acl_card_ = false;
-            send_pmod_cards_command(false);
+            send_pmod_cards_command();
             last_acl_drag_send_ns_ = monotonic_ns();
         }
 
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
             if (dragging_acl_card_) {
                 dragging_acl_card_ = false;
-                send_pmod_cards_command(false);
+                send_pmod_cards_command();
                 last_acl_drag_send_ns_ = monotonic_ns();
             }
             if (held_3d_button_.has_value()) {
                 press_button(*held_3d_button_, false, false);
                 held_3d_button_.reset();
             }
-            if (!left_dragging_ && pressed_hit_.has_value()) {
+            if (!left_dragging_ && pressed_hit_.has_value() && is_card_hit_valid(*pressed_hit_)) {
                 scene_.set_selected(pressed_hit_);
                 if (pressed_hit_->kind == PickHit::Kind::PmodPin) {
                     toggle_probe_net(pressed_hit_->id);
@@ -3535,20 +3692,23 @@ private:
         std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local_tm);
 
         const std::string base_name = std::string("zedboard_") + stamp;
-        const auto png_path = pick_unique_screenshot_png_path(*dir, base_name);
-        if (!png_path.has_value()) {
-            show_toast("Failed to allocate unique screenshot PNG path", true);
-            return;
-        }
-
-        std::string err;
-        // read_rgba_pixels already converts OpenGL bottom-up rows to top-down scanlines.
-        if (!write_png_rgba(*png_path, w, h, rgba.data(), err, false)) {
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            const std::string stem = (attempt == 0) ? base_name : (base_name + "-" + std::to_string(attempt));
+            const std::filesystem::path candidate = *dir / (stem + ".png");
+            std::string err;
+            bool already_exists = false;
+            // read_rgba_pixels already converts OpenGL bottom-up rows to top-down scanlines.
+            if (write_png_rgba(candidate, w, h, rgba.data(), err, false, true, &already_exists)) {
+                show_toast("Saved " + candidate.filename().string());
+                return;
+            }
+            if (already_exists) {
+                continue;
+            }
             show_toast("Failed to save screenshot PNG: " + err, true);
             return;
         }
-        (void)::chmod(png_path->c_str(), 0600);
-        show_toast("Saved " + png_path->filename().string());
+        show_toast("Failed to allocate unique screenshot PNG path", true);
     }
 
     struct CalloutDetails {
@@ -3586,35 +3746,39 @@ private:
                 return d;
             }
             if (hit.card_part_id == kPmodCardPartIdAcl) {
-                float gx = 0.0f;
-                float gy = 0.0f;
-                float gz = 1.0f;
-                if (!opts_.demo_mode && has_live_pmod_acl_) {
-                    gx = static_cast<float>(live_pmod_acl_.raw_x) / 256.0f;
-                    gy = static_cast<float>(live_pmod_acl_.raw_y) / 256.0f;
-                    gz = static_cast<float>(live_pmod_acl_.raw_z) / 256.0f;
-                } else {
-                    const bench::Vec3 g = pmod_acl_demo_.gravity_vector();
-                    gx = g.x;
-                    gy = g.y;
-                    gz = g.z;
-                }
                 char tbuf[64];
                 std::snprintf(
                     tbuf, sizeof(tbuf),
                     "Pitch %+.1f\xC2\xB0 \xC2\xB7 Roll %+.1f\xC2\xB0",
                     static_cast<double>(pmod_cards_.acl_pitch_deg),
                     static_cast<double>(pmod_cards_.acl_roll_deg));
-                char sbuf[72];
-                std::snprintf(
-                    sbuf, sizeof(sbuf),
-                    "X %+.2fg  Y %+.2fg  Z %+.2fg",
-                    static_cast<double>(gx),
-                    static_cast<double>(gy),
-                    static_cast<double>(gz));
                 d.badge = std::string("Pmod ACL (ADXL345) \xC2\xB7 Port ") + pname;
                 d.title = tbuf;
-                d.status_line = sbuf;
+                if (opts_.demo_mode) {
+                    const bench::Vec3 g = pmod_acl_demo_.gravity_vector();
+                    char sbuf[72];
+                    std::snprintf(
+                        sbuf, sizeof(sbuf),
+                        "X %+.2fg  Y %+.2fg  Z %+.2fg",
+                        static_cast<double>(g.x),
+                        static_cast<double>(g.y),
+                        static_cast<double>(g.z));
+                    d.status_line = sbuf;
+                } else if (has_matching_live_pmod_acl(hit.card_port)) {
+                    const float gx = static_cast<float>(live_pmod_acl_.raw_x) / 256.0f;
+                    const float gy = static_cast<float>(live_pmod_acl_.raw_y) / 256.0f;
+                    const float gz = static_cast<float>(live_pmod_acl_.raw_z) / 256.0f;
+                    char sbuf[72];
+                    std::snprintf(
+                        sbuf, sizeof(sbuf),
+                        "X %+.2fg  Y %+.2fg  Z %+.2fg",
+                        static_cast<double>(gx),
+                        static_cast<double>(gy),
+                        static_cast<double>(gz));
+                    d.status_line = sbuf;
+                } else {
+                    d.status_line = "Waiting for worker";
+                }
                 d.hint = "Drag LMB to tilt";
                 if (const auto tf = pmod_acl_card_transform(hit.card_port, pmod_cards_.acl_pitch_deg, pmod_cards_.acl_roll_deg)) {
                     d.world_anchor = tf->obb.center + Vec3{0.0f, 3.0f, 0.0f};
@@ -6298,7 +6462,8 @@ private:
                         show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod ACL", true);
                     } else if (desired_port != pmod_cards_.oled_port) {
                         pmod_cards_.oled_port = desired_port;
-                        send_pmod_cards_command(false);
+                        mark_pmod_cards_edited();
+                        send_pmod_cards_command();
                     }
                 }
                 if (opts_.demo_mode && oled_attached) {
@@ -6344,12 +6509,14 @@ private:
                         show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod OLED", true);
                     } else if (desired_port != pmod_cards_.acl_port) {
                         pmod_cards_.acl_port = desired_port;
-                        send_pmod_cards_command(false);
+                        mark_pmod_cards_edited();
+                        send_pmod_cards_command();
                     }
                 }
 
                 if (acl_attached) {
                     bool acl_changed = false;
+                    bool card_acl_shock = false;
                     ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
                     ImGui::SetNextItemWidth(cw);
                     if (ImGui::SliderFloat("##CardAclPitch", &pmod_cards_.acl_pitch_deg, -85.0f, 85.0f, "Pitch %+.1f deg")) {
@@ -6375,7 +6542,7 @@ private:
                     }
                     ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
                     if (ui::pill_button(ui_ctx_, "##CardAclShock", "Shock Impulse", false, std::nullopt, false, false, "Inject +4g 40 ms shock impulse into ADXL345", 26.0f)) {
-                        send_pmod_cards_command(true);
+                        card_acl_shock = true;
                     }
 
                     if (ui::studio_toggle(ui_ctx_, "##CardAclFF", "Free-Fall", pmod_cards_.acl_free_fall, "Simulate 0 g free-fall", false)) {
@@ -6399,40 +6566,16 @@ private:
                     }
 
                     if (acl_changed) {
-                        send_pmod_cards_command(false);
+                        mark_pmod_cards_edited();
+                        send_pmod_cards_command();
+                    }
+                    if (card_acl_shock) {
+                        request_pmod_acl_shock();
                     }
 
                     // Live ADXL345 X / Y / Z (g + LSB + INT1/INT2 + samples) telemetry readout
-                    int16_t rx = 0;
-                    int16_t ry = 0;
-                    int16_t rz = 256;
-                    float gx = 0.0f;
-                    float gy = 0.0f;
-                    float gz = 1.0f;
-                    bool int1 = false;
-                    bool int2 = false;
-                    uint32_t samples = 0u;
-                    const bool live_acl = (!opts_.demo_mode && has_live_pmod_acl_);
-                    if (live_acl) {
-                        rx = live_pmod_acl_.raw_x;
-                        ry = live_pmod_acl_.raw_y;
-                        rz = live_pmod_acl_.raw_z;
-                        gx = static_cast<float>(rx) / 256.0f;
-                        gy = static_cast<float>(ry) / 256.0f;
-                        gz = static_cast<float>(rz) / 256.0f;
-                        int1 = (live_pmod_acl_.flags & ipc::kPmodAclVisualInt1) != 0u;
-                        int2 = (live_pmod_acl_.flags & ipc::kPmodAclVisualInt2) != 0u;
-                        samples = live_pmod_acl_.sample_count;
-                    } else {
-                        const bench::Vec3 g = pmod_acl_demo_.gravity_vector();
-                        const auto lsb = pmod_acl_demo_.quantized_full_res_lsb();
-                        gx = g.x;
-                        gy = g.y;
-                        gz = g.z;
-                        rx = lsb[0];
-                        ry = lsb[1];
-                        rz = lsb[2];
-                    }
+                    const bool live_acl = has_matching_live_pmod_acl(pmod_cards_.acl_port);
+                    const bool waiting_for_worker = (!opts_.demo_mode && !live_acl);
 
                     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
                     const ImVec2 tb0 = ImGui::GetCursorScreenPos();
@@ -6442,21 +6585,59 @@ private:
                     dl->AddRect(tb0, tb1, ui::to_imu32(t.border), ui_ctx_.px(6.0f), ImDrawFlags_None, 1.0f);
 
                     ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
-                    char lbuf[64];
                     const float lx = std::round(tb0.x + ui_ctx_.px(8.0f));
                     const float ly = std::round(tb0.y + ui_ctx_.px(6.0f));
                     const float lstep = ui_ctx_.px(16.0f);
-                    std::snprintf(lbuf, sizeof(lbuf), "X %+.2fg (%+4d)   Y %+.2fg (%+4d)",
-                                  static_cast<double>(gx), static_cast<int>(rx),
-                                  static_cast<double>(gy), static_cast<int>(ry));
-                    dl->AddText(ImVec2(lx, ly), ui::to_imu32(t.text_primary), lbuf);
-                    std::snprintf(lbuf, sizeof(lbuf), "Z %+.2fg (%+4d)",
-                                  static_cast<double>(gz), static_cast<int>(rz));
-                    dl->AddText(ImVec2(lx, ly + lstep), ui::to_imu32(t.accent_live), lbuf);
-                    std::snprintf(lbuf, sizeof(lbuf), "INT1:%d  INT2:%d  Samples:%u%s",
-                                  int1 ? 1 : 0, int2 ? 1 : 0, samples, live_acl ? "" : " (Demo)");
-                    dl->AddText(ImVec2(lx, ly + lstep * 2.0f), ui::to_imu32(t.text_secondary), lbuf);
-                    dl->AddText(ImVec2(lx, ly + lstep * 3.0f), ui::to_imu32(t.text_muted), "Tip: Drag LMB on 3D ACL card to tilt");
+                    if (waiting_for_worker) {
+                        dl->AddText(ImVec2(lx, ly), ui::to_imu32(t.text_primary), "Waiting for worker");
+                        char pbuf[64];
+                        std::snprintf(pbuf, sizeof(pbuf), "Target port: %s (sync pending)", pmod_port_name(pmod_cards_.acl_port));
+                        dl->AddText(ImVec2(lx, ly + lstep), ui::to_imu32(t.text_secondary), pbuf);
+                        dl->AddText(ImVec2(lx, ly + lstep * 2.0f), ui::to_imu32(t.text_secondary), "Live ADXL345 telemetry unavailable");
+                        dl->AddText(ImVec2(lx, ly + lstep * 3.0f), ui::to_imu32(t.text_muted), "Tip: Drag LMB on 3D ACL card to tilt");
+                    } else {
+                        int16_t rx = 0;
+                        int16_t ry = 0;
+                        int16_t rz = 256;
+                        float gx = 0.0f;
+                        float gy = 0.0f;
+                        float gz = 1.0f;
+                        bool int1 = false;
+                        bool int2 = false;
+                        uint32_t samples = 0u;
+                        if (live_acl) {
+                            rx = live_pmod_acl_.raw_x;
+                            ry = live_pmod_acl_.raw_y;
+                            rz = live_pmod_acl_.raw_z;
+                            gx = static_cast<float>(rx) / 256.0f;
+                            gy = static_cast<float>(ry) / 256.0f;
+                            gz = static_cast<float>(rz) / 256.0f;
+                            int1 = (live_pmod_acl_.flags & ipc::kPmodAclVisualInt1) != 0u;
+                            int2 = (live_pmod_acl_.flags & ipc::kPmodAclVisualInt2) != 0u;
+                            samples = live_pmod_acl_.sample_count;
+                        } else {
+                            const bench::Vec3 g = pmod_acl_demo_.gravity_vector();
+                            const auto lsb = pmod_acl_demo_.quantized_full_res_lsb();
+                            gx = g.x;
+                            gy = g.y;
+                            gz = g.z;
+                            rx = lsb[0];
+                            ry = lsb[1];
+                            rz = lsb[2];
+                        }
+                        char lbuf[64];
+                        std::snprintf(lbuf, sizeof(lbuf), "X %+.2fg (%+4d)   Y %+.2fg (%+4d)",
+                                      static_cast<double>(gx), static_cast<int>(rx),
+                                      static_cast<double>(gy), static_cast<int>(ry));
+                        dl->AddText(ImVec2(lx, ly), ui::to_imu32(t.text_primary), lbuf);
+                        std::snprintf(lbuf, sizeof(lbuf), "Z %+.2fg (%+4d)",
+                                      static_cast<double>(gz), static_cast<int>(rz));
+                        dl->AddText(ImVec2(lx, ly + lstep), ui::to_imu32(t.accent_live), lbuf);
+                        std::snprintf(lbuf, sizeof(lbuf), "INT1:%d  INT2:%d  Samples:%u%s",
+                                      int1 ? 1 : 0, int2 ? 1 : 0, samples, live_acl ? "" : " (Demo)");
+                        dl->AddText(ImVec2(lx, ly + lstep * 2.0f), ui::to_imu32(t.text_secondary), lbuf);
+                        dl->AddText(ImVec2(lx, ly + lstep * 3.0f), ui::to_imu32(t.text_muted), "Tip: Drag LMB on 3D ACL card to tilt");
+                    }
                     ImGui::PopFont();
                     ImGui::Dummy(ImVec2(cw, tb_h));
                 }
@@ -6639,7 +6820,6 @@ private:
         }
         bool pmod_tab_shock = false;
         if (ui::pill_button(ui_ctx_, "##AclShock", "Shock", false, std::nullopt, false, false, "Inject 4 g shock impulse", 30.0f)) {
-            acl_.trigger_shock(4u);
             pmod_tab_shock = true;
         }
         ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
@@ -6647,13 +6827,17 @@ private:
             acl_.reset_level();
             pmod_tab_acl_changed = true;
         }
-        if (pmod_tab_acl_changed || pmod_tab_shock) {
+        if (pmod_tab_acl_changed) {
             pmod_cards_.acl_pitch_deg = std::clamp(acl_.pitch_deg, -85.0f, 85.0f);
             pmod_cards_.acl_roll_deg = std::clamp(acl_.roll_deg, -85.0f, 85.0f);
             pmod_cards_.acl_yaw_deg = std::clamp(acl_.yaw_deg, -180.0f, 180.0f);
             pmod_cards_.acl_free_fall = acl_.free_fall;
             pmod_cards_.acl_vibration = acl_.vibration_enabled;
-            send_pmod_cards_command(pmod_tab_shock);
+            mark_pmod_cards_edited();
+            send_pmod_cards_command();
+        }
+        if (pmod_tab_shock) {
+            request_pmod_acl_shock();
         }
         ui::end_studio_card(ui_ctx_);
 
@@ -6875,18 +7059,22 @@ private:
             if (load_workspace3d_file(workspace_path_buf_, ws3d, err)) {
                 if (ws3d.has_3d_state) {
                     OrbitCamera& cam = scene_.camera();
-                    cam.target = {ws3d.camera.target_x_mm, ws3d.camera.target_y_mm, ws3d.camera.target_z_mm};
-                    cam.yaw_deg = ws3d.camera.yaw_deg;
-                    cam.pitch_deg = std::clamp(ws3d.camera.pitch_deg, 8.0f, 89.5f);
-                    cam.distance_mm = std::clamp(ws3d.camera.distance_mm, 55.0f, 800.0f);
-                    cam.fov_deg = std::clamp(ws3d.camera.fov_deg, 10.0f, 90.0f);
+                    cam.target = {
+                        std::clamp(ws3d.camera.target_x_mm, kCamTargetMinMm, kCamTargetMaxMm),
+                        std::clamp(ws3d.camera.target_y_mm, kCamTargetMinMm, kCamTargetMaxMm),
+                        std::clamp(ws3d.camera.target_z_mm, kCamTargetMinMm, kCamTargetMaxMm),
+                    };
+                    cam.yaw_deg = std::clamp(ws3d.camera.yaw_deg, kCamYawMinDeg, kCamYawMaxDeg);
+                    cam.pitch_deg = std::clamp(ws3d.camera.pitch_deg, kCamPitchMinDeg, kCamPitchMaxDeg);
+                    cam.distance_mm = std::clamp(ws3d.camera.distance_mm, kCamDistanceMinMm, kCamDistanceMaxMm);
+                    cam.fov_deg = std::clamp(ws3d.camera.fov_deg, kCamFovMinDeg, kCamFovMaxDeg);
                     cam.ortho_mode = ws3d.camera.ortho_mode;
                     cam.transitioning = false;
                     cam.yaw_vel_deg_s = 0.0f;
                     cam.pitch_vel_deg_s = 0.0f;
                     cam.zoom_vel = 0.0f;
                     cam.target_dirty = true;
-                    active_preset_ = std::clamp(ws3d.camera.preset, 0, 4);
+                    active_preset_ = std::clamp(ws3d.camera.preset, kCamPresetMin, kCamPresetMax);
 
                     layout_.bottom_open = ws3d.layout.bottom_open;
                     layout_.right_open = ws3d.layout.right_open;
@@ -6901,7 +7089,7 @@ private:
                     scroll_to_probed_net_.reset();
 
                     pmod_cards_ = ws3d.pmod_cards;
-                    send_pmod_cards_command(false);
+                    mark_pmod_cards_edited();
                     external_dirty_ = true;
                 }
 
@@ -6921,6 +7109,7 @@ private:
                 cfg.channel_mask = loaded_ch_mask;
                 cfg.trigger.channel_mask = loaded_ch_mask;
 
+                std::size_t refused_base_cmds = 0u;
                 if (opts_.demo_mode) {
                     demo_switches_ = cfg.switches;
                     demo_buttons_ = cfg.buttons;
@@ -6934,10 +7123,16 @@ private:
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
                     pending_arm_deferred_ = false;
-                    controls_.inputs(cfg.switches, cfg.buttons);
-                    controls_.command(pack_fault_clear(0xFFFFFFFFu));
+                    if (!controls_.inputs(cfg.switches, cfg.buttons)) {
+                        ++refused_base_cmds;
+                    }
+                    if (!controls_.command(pack_fault_clear(0xFFFFFFFFu))) {
+                        ++refused_base_cmds;
+                    }
                     for (const auto& f : cfg.faults) {
-                        controls_.command(pack_fault_inject({f.net_id, f.kind, f.bit_mask}));
+                        if (!controls_.command(pack_fault_inject({f.net_id, f.kind, f.bit_mask}))) {
+                            ++refused_base_cmds;
+                        }
                     }
 
                     TriggerConfig trig_cfg = cfg.trigger;
@@ -6953,8 +7148,11 @@ private:
 
                     bool queued_mask = false;
                     if (cfg.analyzer_freerun) {
-                        queued_mask = controls_.command(trig_msg);
-                        queued_mask = controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask)) && queued_mask;
+                        const bool ok_cfg = controls_.command(trig_msg);
+                        const bool ok_ctrl = controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, loaded_ch_mask));
+                        if (!ok_cfg) ++refused_base_cmds;
+                        if (!ok_ctrl) ++refused_base_cmds;
+                        queued_mask = ok_cfg && ok_ctrl;
                     } else if (cfg.analyzer_armed) {
                         trig_msg.request_id = next_req_id_++;
                         if (controls_.command(trig_msg)) {
@@ -6963,15 +7161,26 @@ private:
                             pending_arm_retrying_ = false;
                             pending_arm_deferred_ = false;
                             queued_mask = true;
+                        } else {
+                            ++refused_base_cmds;
                         }
                     } else {
-                        queued_mask = controls_.command(trig_msg);
-                        controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+                        const bool ok_cfg = controls_.command(trig_msg);
+                        const bool ok_disarm = controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+                        if (!ok_cfg) ++refused_base_cmds;
+                        if (!ok_disarm) ++refused_base_cmds;
+                        queued_mask = ok_cfg;
                     }
                     pending_probe_mask_sync_ = !queued_mask && !probed_pmod_nets_.empty();
                 } else {
                     pending_probe_mask_sync_ = !probed_pmod_nets_.empty();
                 }
+
+                bool cards_queued_ok = true;
+                if (ws3d.has_3d_state) {
+                    cards_queued_ok = send_pmod_cards_command();
+                }
+
                 constexpr uint64_t kMaxSpan = 100'000'000'000'000ULL;
                 const uint64_t loaded_span = (cfg.view_end_ps > cfg.view_start_ps)
                     ? std::clamp<uint64_t>(cfg.view_end_ps - cfg.view_start_ps, 1000ULL, kMaxSpan)
@@ -6980,7 +7189,17 @@ private:
                 view_end_ps_ = view_start_ps_ + loaded_span;
                 protocol_decoder_ = std::clamp(static_cast<int>(cfg.active_decoder), 0, 2);
                 workspace_cfg_ = cfg;
-                workspace_status_ = std::string("Loaded ") + workspace_path_buf_;
+                if (refused_base_cmds > 0u) {
+                    workspace_status_ =
+                        "Restore incomplete: " + std::to_string(refused_base_cmds) +
+                        " command(s) refused (queue full)";
+                    show_toast(workspace_status_, true);
+                } else if (!opts_.demo_mode && live() && ws3d.has_3d_state && !cards_queued_ok) {
+                    workspace_status_ = std::string("Loaded ") + workspace_path_buf_ + " (3D Pmod cards queued)";
+                    show_toast(workspace_status_, false);
+                } else {
+                    workspace_status_ = std::string("Loaded ") + workspace_path_buf_;
+                }
             } else {
                 workspace_status_ = "Load error: " + err;
             }
@@ -7402,6 +7621,11 @@ private:
     bool pmod_oled_tex_dirty_{true};
     bool cli_requested_pmod_cards_{false};
     bool pending_pmod_cards_sync_{false};
+    uint64_t pmod_cards_config_rev_{0u};
+    std::deque<uint64_t> queued_pmod_card_cmd_revs_{};
+    bool pending_pmod_acl_shock_{false};
+    uint16_t pending_pmod_acl_shock_mg_{4000u};
+    uint16_t pending_pmod_acl_shock_dur_ms_{40u};
     bool dragging_acl_card_{false};
     uint64_t last_acl_drag_send_ns_{0u};
     bool pmod_cards_section_open_{true};
@@ -7561,8 +7785,9 @@ Bench3dApp::Options parse_cli(int argc, char** argv) {
             opts.initial_acl_pitch_deg = pitch;
             opts.initial_acl_roll_deg = roll;
         } else if (arg == "--screenshot") {
-            constexpr const char* kShotUsage = "Invalid --screenshot (expected non-empty output PNG path)";
-            if (i + 1 >= argc || argv[i + 1][0] == '\0') {
+            constexpr const char* kShotUsage =
+                "Invalid --screenshot (expected non-empty output PNG path; prefix '-' filenames with ./)";
+            if (i + 1 >= argc || argv[i + 1][0] == '\0' || argv[i + 1][0] == '-') {
                 throw CliUsageError(kShotUsage);
             }
             opts.screenshot_out = argv[++i];
@@ -7839,7 +8064,7 @@ int main(int argc, char** argv) {
 
             const bool live_ready_this_frame = !wait_for_live_window || app.is_live_ready();
             if (wait_for_live_window) {
-                if (app.is_live_ready()) {
+                if (live_ready_this_frame) {
                     ++live_ready_frames;
                 } else {
                     live_ready_frames = 0u;
@@ -7879,7 +8104,9 @@ int main(int argc, char** argv) {
                         screenshot_written = true;
                     }
                 } else if ((SDL_GetTicksNS() - capture_start_ns) >= kLiveCaptureTimeoutNs) {
-                    throw std::runtime_error("Timed out waiting for settled worker snapshot before capture");
+                    throw std::runtime_error(
+                        "Timed out waiting for settled worker snapshot before capture: " +
+                        app.describe_live_not_ready_reason());
                 }
             }
 

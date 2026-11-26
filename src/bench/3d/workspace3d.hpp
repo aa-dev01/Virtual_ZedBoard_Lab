@@ -3,6 +3,7 @@
 #include "bench/workspace.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <charconv>
@@ -11,8 +12,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
-#include <fstream>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -22,6 +23,21 @@
 #include <vector>
 
 namespace vzlab::bench::d3d {
+
+inline constexpr std::size_t kMaxWorkspace3dBytes = 1024u * 1024u;
+
+inline constexpr float kCamTargetMinMm = -500.0f;
+inline constexpr float kCamTargetMaxMm = 500.0f;
+inline constexpr float kCamYawMinDeg = -3600.0f;
+inline constexpr float kCamYawMaxDeg = 3600.0f;
+inline constexpr float kCamPitchMinDeg = 5.0f;
+inline constexpr float kCamPitchMaxDeg = 89.9f;
+inline constexpr float kCamDistanceMinMm = 30.0f;
+inline constexpr float kCamDistanceMaxMm = 2000.0f;
+inline constexpr float kCamFovMinDeg = 10.0f;
+inline constexpr float kCamFovMaxDeg = 90.0f;
+inline constexpr int kCamPresetMin = 0;
+inline constexpr int kCamPresetMax = 4;
 
 struct Camera3dState {
     float target_x_mm{0.0f};
@@ -266,6 +282,46 @@ private:
         }
     }
 
+    static bool parse_hex4(std::string_view sv, uint16_t& out) noexcept {
+        if (sv.size() != 4u) {
+            return false;
+        }
+        uint16_t acc = 0u;
+        for (char hc : sv) {
+            uint16_t nibble = 0u;
+            if (hc >= '0' && hc <= '9') {
+                nibble = static_cast<uint16_t>(hc - '0');
+            } else if (hc >= 'a' && hc <= 'f') {
+                nibble = static_cast<uint16_t>(10 + (hc - 'a'));
+            } else if (hc >= 'A' && hc <= 'F') {
+                nibble = static_cast<uint16_t>(10 + (hc - 'A'));
+            } else {
+                return false;
+            }
+            acc = static_cast<uint16_t>((acc << 4u) | nibble);
+        }
+        out = acc;
+        return true;
+    }
+
+    static void append_utf8(std::string& dst, uint32_t cp) {
+        if (cp <= 0x7Fu) {
+            dst.push_back(static_cast<char>(cp));
+        } else if (cp <= 0x7FFu) {
+            dst.push_back(static_cast<char>(0xC0u | (cp >> 6u)));
+            dst.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        } else if (cp <= 0xFFFFu) {
+            dst.push_back(static_cast<char>(0xE0u | (cp >> 12u)));
+            dst.push_back(static_cast<char>(0x80u | ((cp >> 6u) & 0x3Fu)));
+            dst.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        } else {
+            dst.push_back(static_cast<char>(0xF0u | (cp >> 18u)));
+            dst.push_back(static_cast<char>(0x80u | ((cp >> 12u) & 0x3Fu)));
+            dst.push_back(static_cast<char>(0x80u | ((cp >> 6u) & 0x3Fu)));
+            dst.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        }
+    }
+
     bool parse_string(Json3dVal& val, std::string& err) {
         ++pos_; // '"'
         val.type = Json3dVal::String;
@@ -273,6 +329,10 @@ private:
         while (pos_ < src_.size()) {
             const char c = src_[pos_++];
             if (c == '"') return true;
+            if (static_cast<unsigned char>(c) < 0x20u) {
+                err = "unescaped control character in JSON string";
+                return false;
+            }
             if (c == '\\') {
                 if (pos_ >= src_.size()) {
                     err = "unterminated escape in JSON string";
@@ -288,17 +348,45 @@ private:
                 case 'n': val.str_val += '\n'; break;
                 case 'r': val.str_val += '\r'; break;
                 case 't': val.str_val += '\t'; break;
-                case 'u':
+                case 'u': {
                     if (pos_ + 4u > src_.size()) {
                         err = "incomplete unicode escape in JSON string";
                         return false;
                     }
-                    val.str_val += '?';
+                    uint16_t code = 0u;
+                    if (!parse_hex4(src_.substr(pos_, 4u), code)) {
+                        err = "invalid hex digits in unicode escape";
+                        return false;
+                    }
                     pos_ += 4u;
+                    if (code >= 0xD800u && code <= 0xDBFFu) {
+                        if (pos_ + 6u > src_.size() || src_[pos_] != '\\' || src_[pos_ + 1u] != 'u') {
+                            err = "unpaired high surrogate in JSON string";
+                            return false;
+                        }
+                        uint16_t low = 0u;
+                        if (!parse_hex4(src_.substr(pos_ + 2u, 4u), low) ||
+                            low < 0xDC00u || low > 0xDFFFu) {
+                            err = "invalid low surrogate in JSON string";
+                            return false;
+                        }
+                        pos_ += 6u;
+                        const uint32_t cp =
+                            0x10000u +
+                            ((static_cast<uint32_t>(code - 0xD800u) << 10u) |
+                             static_cast<uint32_t>(low - 0xDC00u));
+                        append_utf8(val.str_val, cp);
+                    } else if (code >= 0xDC00u && code <= 0xDFFFu) {
+                        err = "unpaired low surrogate in JSON string";
+                        return false;
+                    } else {
+                        append_utf8(val.str_val, static_cast<uint32_t>(code));
+                    }
                     break;
+                }
                 default:
-                    val.str_val += esc;
-                    break;
+                    err = "invalid escape sequence in JSON string";
+                    return false;
                 }
             } else {
                 val.str_val += c;
@@ -565,15 +653,15 @@ inline std::string serialize_workspace3d_json(const Workspace3dConfig& cfg) {
     ext << "  \"bench3d\": {\n";
     ext << "    \"version\": 1,\n";
     ext << "    \"camera\": {\n";
-    ext << "      \"target_x_um\": " << detail_ws3d::clamp_round_milli(cfg.camera.target_x_mm, -500.0f, 500.0f) << ",\n";
-    ext << "      \"target_y_um\": " << detail_ws3d::clamp_round_milli(cfg.camera.target_y_mm, -500.0f, 500.0f) << ",\n";
-    ext << "      \"target_z_um\": " << detail_ws3d::clamp_round_milli(cfg.camera.target_z_mm, -500.0f, 500.0f) << ",\n";
-    ext << "      \"yaw_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.camera.yaw_deg, -3600.0f, 3600.0f) << ",\n";
-    ext << "      \"pitch_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.camera.pitch_deg, 5.0f, 89.9f) << ",\n";
-    ext << "      \"distance_um\": " << detail_ws3d::clamp_round_milli(cfg.camera.distance_mm, 30.0f, 2000.0f) << ",\n";
-    ext << "      \"fov_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.camera.fov_deg, 10.0f, 90.0f) << ",\n";
+    ext << "      \"target_x_um\": " << detail_ws3d::clamp_round_milli(cfg.camera.target_x_mm, kCamTargetMinMm, kCamTargetMaxMm) << ",\n";
+    ext << "      \"target_y_um\": " << detail_ws3d::clamp_round_milli(cfg.camera.target_y_mm, kCamTargetMinMm, kCamTargetMaxMm) << ",\n";
+    ext << "      \"target_z_um\": " << detail_ws3d::clamp_round_milli(cfg.camera.target_z_mm, kCamTargetMinMm, kCamTargetMaxMm) << ",\n";
+    ext << "      \"yaw_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.camera.yaw_deg, kCamYawMinDeg, kCamYawMaxDeg) << ",\n";
+    ext << "      \"pitch_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.camera.pitch_deg, kCamPitchMinDeg, kCamPitchMaxDeg) << ",\n";
+    ext << "      \"distance_um\": " << detail_ws3d::clamp_round_milli(cfg.camera.distance_mm, kCamDistanceMinMm, kCamDistanceMaxMm) << ",\n";
+    ext << "      \"fov_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.camera.fov_deg, kCamFovMinDeg, kCamFovMaxDeg) << ",\n";
     ext << "      \"ortho_mode\": " << (cfg.camera.ortho_mode ? "true" : "false") << ",\n";
-    ext << "      \"preset\": " << std::clamp(cfg.camera.preset, 0, 4) << "\n";
+    ext << "      \"preset\": " << std::clamp(cfg.camera.preset, kCamPresetMin, kCamPresetMax) << "\n";
     ext << "    },\n";
     ext << "    \"layout\": {\n";
     ext << "      \"bottom_open\": " << (cfg.layout.bottom_open ? "true" : "false") << ",\n";
@@ -672,15 +760,15 @@ inline bool parse_workspace3d_json(
             err = "bench3d.camera must be an object";
             return false;
         }
-        if (!detail_ws3d::read_scaled_float(*cam, "target_x_um", "target_x_mm", -1000.0, 1000.0, tmp.camera.target_x_mm, err) ||
-            !detail_ws3d::read_scaled_float(*cam, "target_y_um", "target_y_mm", -1000.0, 1000.0, tmp.camera.target_y_mm, err) ||
-            !detail_ws3d::read_scaled_float(*cam, "target_z_um", "target_z_mm", -1000.0, 1000.0, tmp.camera.target_z_mm, err) ||
-            !detail_ws3d::read_scaled_float(*cam, "yaw_mdeg", "yaw_deg", -3600.0, 3600.0, tmp.camera.yaw_deg, err) ||
-            !detail_ws3d::read_scaled_float(*cam, "pitch_mdeg", "pitch_deg", 1.0, 90.0, tmp.camera.pitch_deg, err) ||
-            !detail_ws3d::read_scaled_float(*cam, "distance_um", "distance_mm", 20.0, 5000.0, tmp.camera.distance_mm, err) ||
-            !detail_ws3d::read_scaled_float(*cam, "fov_mdeg", "fov_deg", 5.0, 120.0, tmp.camera.fov_deg, err) ||
+        if (!detail_ws3d::read_scaled_float(*cam, "target_x_um", "target_x_mm", static_cast<double>(kCamTargetMinMm), static_cast<double>(kCamTargetMaxMm), tmp.camera.target_x_mm, err) ||
+            !detail_ws3d::read_scaled_float(*cam, "target_y_um", "target_y_mm", static_cast<double>(kCamTargetMinMm), static_cast<double>(kCamTargetMaxMm), tmp.camera.target_y_mm, err) ||
+            !detail_ws3d::read_scaled_float(*cam, "target_z_um", "target_z_mm", static_cast<double>(kCamTargetMinMm), static_cast<double>(kCamTargetMaxMm), tmp.camera.target_z_mm, err) ||
+            !detail_ws3d::read_scaled_float(*cam, "yaw_mdeg", "yaw_deg", static_cast<double>(kCamYawMinDeg), static_cast<double>(kCamYawMaxDeg), tmp.camera.yaw_deg, err) ||
+            !detail_ws3d::read_scaled_float(*cam, "pitch_mdeg", "pitch_deg", static_cast<double>(kCamPitchMinDeg), static_cast<double>(kCamPitchMaxDeg), tmp.camera.pitch_deg, err) ||
+            !detail_ws3d::read_scaled_float(*cam, "distance_um", "distance_mm", static_cast<double>(kCamDistanceMinMm), static_cast<double>(kCamDistanceMaxMm), tmp.camera.distance_mm, err) ||
+            !detail_ws3d::read_scaled_float(*cam, "fov_mdeg", "fov_deg", static_cast<double>(kCamFovMinDeg), static_cast<double>(kCamFovMaxDeg), tmp.camera.fov_deg, err) ||
             !detail_ws3d::read_bool_field(*cam, "ortho_mode", tmp.camera.ortho_mode, err) ||
-            !detail_ws3d::read_int_field(*cam, "preset", 0, 4, tmp.camera.preset, err)) {
+            !detail_ws3d::read_int_field(*cam, "preset", kCamPresetMin, kCamPresetMax, tmp.camera.preset, err)) {
             return false;
         }
     }
@@ -817,18 +905,66 @@ inline bool load_workspace3d_file(
     Workspace3dConfig& out,
     std::string& err) {
     err.clear();
-    if (!std::filesystem::exists(path)) {
-        err = "workspace3d file does not exist: " + path.string();
+    if (path.empty()) {
+        err = "workspace3d file path is empty";
         return false;
     }
-    std::ifstream ifs(path, std::ios::in | std::ios::binary);
-    if (!ifs) {
-        err = "cannot open workspace3d file: " + path.string();
+    struct FdGuard {
+        int fd{-1};
+        ~FdGuard() {
+            if (fd >= 0) {
+                (void)::close(fd);
+            }
+        }
+    };
+    const int raw_fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (raw_fd < 0) {
+        const int saved_errno = errno;
+        if (saved_errno == ENOENT) {
+            err = "workspace3d file does not exist: " + path.string();
+        } else {
+            err = "cannot open workspace3d file: " + path.string() + " (" + std::strerror(saved_errno) + ")";
+        }
         return false;
     }
-    std::ostringstream ss;
-    ss << ifs.rdbuf();
-    return parse_workspace3d_json(ss.str(), out, err);
+    FdGuard guard{raw_fd};
+    struct stat st{};
+    if (::fstat(guard.fd, &st) != 0) {
+        err = "cannot stat workspace3d file: " + path.string() + " (" + std::strerror(errno) + ")";
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        err = "workspace3d path is not a regular file: " + path.string();
+        return false;
+    }
+    if (st.st_size < 0 || static_cast<uint64_t>(st.st_size) > kMaxWorkspace3dBytes) {
+        err = "workspace3d file exceeds maximum size (" + std::to_string(kMaxWorkspace3dBytes) + " bytes)";
+        return false;
+    }
+
+    std::string content;
+    content.reserve(static_cast<std::size_t>(st.st_size));
+    std::array<char, 8192> buf{};
+    for (;;) {
+        const ssize_t n = ::read(guard.fd, buf.data(), buf.size());
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            err = "failed reading workspace3d file: " + path.string() + " (" + std::strerror(errno) + ")";
+            return false;
+        }
+        if (n == 0) {
+            break;
+        }
+        const std::size_t chunk = static_cast<std::size_t>(n);
+        if (content.size() + chunk > kMaxWorkspace3dBytes) {
+            err = "workspace3d file exceeds maximum size (" + std::to_string(kMaxWorkspace3dBytes) + " bytes)";
+            return false;
+        }
+        content.append(buf.data(), chunk);
+    }
+    return parse_workspace3d_json(content, out, err);
 }
 
 } // namespace vzlab::bench::d3d
