@@ -67,7 +67,7 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME plugin.detect.bad-${defect} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/verify.py" reject
       --contains "${diagnostic}" -- $<TARGET_FILE:vzlab-plugin-tests> ${scenario} $<TARGET_FILE:vzlab_semantic_model>
-      ${rom} ${od} $<TARGET_FILE:vzlab_device_probe> "${CMAKE_BINARY_DIR}")
+      ${rom} ${od} $<TARGET_FILE:vzlab_device_probe> "${CMAKE_BINARY_DIR}" "${CMAKE_BINARY_DIR}/plugin-traces-bad-${defect}")
     set_tests_properties(plugin.detect.bad-${defect} PROPERTIES TIMEOUT 20)
   endforeach()
   add_test(NAME plugin.symbols-and-order COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/plugin_boundary.py"

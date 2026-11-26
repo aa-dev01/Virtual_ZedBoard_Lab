@@ -38,8 +38,9 @@ void fault_sticky(Session& s) {
 int sc_main(int argc, char** argv) {
     try {
         sc_core::sc_set_time_resolution(1, sc_core::SC_PS);
-        if (argc != 7) throw Error("usage: plugin-tests CASE MODEL ROM OD PROBE BUILD");
+        if (argc != 7 && argc != 8) throw Error("usage: plugin-tests CASE MODEL ROM OD PROBE BUILD [TRACE_DIR]");
         std::string test = argv[1]; const std::filesystem::path build = argv[6];
+        const std::filesystem::path trace_dir = (argc == 8) ? std::filesystem::path(argv[7]) : (build / "plugin-traces");
         Config config; config.trace = true;
         if (test.find("feedback") != std::string::npos || test == "cold") config.builtin_rom = false;
         config.devices_first = test == "feedback.devices-first";
@@ -95,8 +96,8 @@ int sc_main(int argc, char** argv) {
                 eq(state.cross_capture,n<2?0:(n-2)&1,"external flop equivalent clock path");
                 check(state.settled,"publication boundary settled");
             }
-            std::filesystem::create_directories(build/"plugin-traces");
-            s.capture().write_csv(build/"plugin-traces"/(test+".csv"));
+            std::filesystem::create_directories(trace_dir);
+            s.capture().write_csv(trace_dir / (test + ".csv"));
         } else if (test == "open-drain" || test == "pause" || test == "stale-events") {
             auto id=add_od(s,argv[4]); s.initialize(); eq(s.snapshot().sda,1,"plugin release restores pull-up");
             s.run_until(6); const auto pending=s.devices().next_deadline(); s.pause(); s.pause();
