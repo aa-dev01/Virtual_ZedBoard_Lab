@@ -116,10 +116,19 @@ public:
         for (auto id : {clock_id(), NetId::reset_n, NetId::rom_data, NetId::external_ff,
                         NetId::stimulus, NetId::sda, NetId::pull_low, NetId::switches, NetId::buttons})
             sensitive << s_.net(id).changed_event();
+        sensitive << ext_input_event_;
         dont_initialize();
     }
     uint64_t evaluations() const { return evaluations_; }
     const vzlab_model_outputs& outputs() const { return outputs_; }
+    void set_ext_io_hooks(std::function<uint32_t()> read_pmod_in,
+                          std::function<void(const vzlab_model_ext_outputs&)> on_ext_eval) {
+        read_pmod_in_ = std::move(read_pmod_in);
+        on_ext_eval_ = std::move(on_ext_eval);
+    }
+    void notify_ext_input_changed() {
+        ext_input_event_.notify(sc_core::SC_ZERO_TIME);
+    }
 private:
     NetId clock_id() const { return config_.broken == Broken::skew_clock ? NetId::skew_clk : NetId::clk; }
     void evaluate() {
@@ -134,7 +143,18 @@ private:
         previous_clk_ = clk; previous_reset_ = reset;
         vzlab_model_inputs in{clk, reset, get(NetId::rom_data), get(NetId::external_ff),
             get(NetId::stimulus), get(NetId::sda), get(NetId::pull_low), get(NetId::switches), get(NetId::buttons)};
-        auto out = model_.eval(now_ps(), in);
+        vzlab_model_outputs out{};
+        if (model_.has_ext()) {
+            vzlab_model_ext_inputs ext_in{};
+            ext_in.pmod_in = read_pmod_in_ ? read_pmod_in_() : 0u;
+            vzlab_model_ext_outputs ext_out{};
+            model_.eval_ext(now_ps(), in, ext_in, out, ext_out);
+            if (on_ext_eval_) {
+                on_ext_eval_(ext_out);
+            }
+        } else {
+            out = model_.eval(now_ps(), in);
+        }
         outputs_ = out;
         ++evaluations_;
         const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
@@ -150,6 +170,9 @@ private:
     Session& s_; CompiledModel& model_; Config config_;
     std::array<DriverHandle, 10> drivers_{};
     DriverHandle sda_driver_{};
+    sc_core::sc_event ext_input_event_{};
+    std::function<uint32_t()> read_pmod_in_{};
+    std::function<void(const vzlab_model_ext_outputs&)> on_ext_eval_{};
     uint64_t last_time_{UINT64_MAX}, evaluations_{};
     uint8_t previous_clk_{}, previous_reset_{};
     vzlab_model_outputs outputs_{};
@@ -327,5 +350,12 @@ void Session::seed_analyzer(trace::Analyzer& analyzer) {
     for (unsigned id = 0; id < net_count; ++id) {
         analyzer.seed_net(id, nets_[id]->read());
     }
+}
+void Session::set_ext_io_hooks(std::function<uint32_t()> read_pmod_in,
+                               std::function<void(const vzlab_model_ext_outputs&)> on_ext_eval) {
+    adapter_->set_ext_io_hooks(std::move(read_pmod_in), std::move(on_ext_eval));
+}
+void Session::notify_ext_input_changed() {
+    adapter_->notify_ext_input_changed();
 }
 } // namespace vzlab

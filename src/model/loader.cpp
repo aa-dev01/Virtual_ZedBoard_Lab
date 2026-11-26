@@ -1,5 +1,6 @@
 #include "model/loader.hpp"
 #include "common/logic.hpp"
+#include <cstring>
 #include <dlfcn.h>
 
 namespace vzlab {
@@ -14,6 +15,19 @@ CompiledModel::CompiledModel(const std::filesystem::path& path, std::optional<Mo
         if (!api_ || api_->abi_major != 2 || api_->struct_bytes < offsetof(vzlab_model_api, create_seeded) ||
             !api_->identity || !api_->create || !api_->eval || !api_->destroy)
             throw Error("incompatible private compiled-model ABI");
+        dlerror();
+        void* ext_sym = dlsym(library_, "vzlab_model_ext_entry_v1");
+        dlerror();
+        if (ext_sym != nullptr) {
+            vzlab_model_ext_entry_fn ext_entry = nullptr;
+            std::memcpy(&ext_entry, &ext_sym, sizeof(ext_entry));
+            const vzlab_model_ext_api* ext_api = ext_entry ? ext_entry() : nullptr;
+            if (!ext_api || ext_api->abi_major != VZLAB_MODEL_EXT_ABI_MAJOR ||
+                ext_api->struct_bytes < sizeof(vzlab_model_ext_api) || !ext_api->eval_ext) {
+                throw Error("incompatible private model extension ABI");
+            }
+            ext_ = ext_api;
+        }
         char error[512]{};
         if (initialization) {
             if (api_->struct_bytes < sizeof(vzlab_model_api) || !api_->create_seeded)
@@ -36,5 +50,16 @@ vzlab_model_outputs CompiledModel::eval(uint64_t time, const vzlab_model_inputs&
     if (api_->eval(instance_, time, &inputs, &out, error, sizeof(error)))
         throw Error("compiled model evaluation failed: " + std::string(error));
     return out;
+}
+void CompiledModel::eval_ext(uint64_t time_ps,
+                             const vzlab_model_inputs& in,
+                             const vzlab_model_ext_inputs& ext_in,
+                             vzlab_model_outputs& out,
+                             vzlab_model_ext_outputs& ext_out) const {
+    if (ext_ && ext_->eval_ext) {
+        char error[512]{};
+        if (ext_->eval_ext(instance_, time_ps, &in, &ext_in, &out, &ext_out, error, sizeof(error)) != 0)
+            throw Error("compiled model evaluation failed: " + std::string(error));
+    }
 }
 } // namespace vzlab

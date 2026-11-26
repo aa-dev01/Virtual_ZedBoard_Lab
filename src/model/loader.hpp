@@ -13,10 +13,23 @@ public:
     CompiledModel(const CompiledModel&) = delete;
     CompiledModel& operator=(const CompiledModel&) = delete;
     vzlab_model_outputs eval(uint64_t time, const vzlab_model_inputs& inputs);
+    bool has_ext() const noexcept { return ext_ != nullptr; }
+    bool has_pmod() const noexcept {
+        return ext_ != nullptr && (ext_->capabilities & VZLAB_MODEL_CAP_PMOD) != 0u;
+    }
+    bool has_vga() const noexcept {
+        return ext_ != nullptr && (ext_->capabilities & VZLAB_MODEL_CAP_VGA) != 0u;
+    }
+    void eval_ext(uint64_t time_ps,
+                  const vzlab_model_inputs& in,
+                  const vzlab_model_ext_inputs& ext_in,
+                  vzlab_model_outputs& out,
+                  vzlab_model_ext_outputs& ext_out) const;
     const char* identity() const { return api_->identity; }
 private:
     void* library_{};
     const vzlab_model_api* api_{};
+    const vzlab_model_ext_api* ext_{};
     void* instance_{};
 };
 } // namespace vzlab

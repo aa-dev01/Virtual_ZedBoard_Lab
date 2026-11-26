@@ -94,6 +94,8 @@ inline std::array<ipc::PmodPinVisual, sim::kPinCount> sample_pmod_mux_visual(
 }
 
 struct PmodSourceWiring {
+    bool rtl_pmod_active{false};
+    std::function<void(uint32_t& out, uint32_t& oe)> rtl_pmod_state{};
     const Net* leds_net{nullptr};
     std::function<Logic()> leds_override{};
     const Net* buttons_net{nullptr};
@@ -108,11 +110,13 @@ struct PmodSourceWiring {
 inline std::array<Pull, sim::kPinCount> pmod_pulls_for_wiring(const PmodSourceWiring& wiring) noexcept {
     std::array<Pull, sim::kPinCount> pulls{};
     pulls.fill(Pull::none);
-    if (wiring.i2c_scl != nullptr) {
-        pulls[16] = Pull::up; // JC1
-    }
-    if (wiring.i2c_sda != nullptr) {
-        pulls[17] = Pull::up; // JC2
+    if (!wiring.rtl_pmod_active) {
+        if (wiring.i2c_scl != nullptr) {
+            pulls[16] = Pull::up; // JC1
+        }
+        if (wiring.i2c_sda != nullptr) {
+            pulls[17] = Pull::up; // JC2
+        }
     }
     return pulls;
 }
@@ -126,54 +130,62 @@ public:
         base_dirs_.fill(ipc::PmodPinDir::kHiZ);
         bound_.fill(false);
 
-        // JA1..JA4, JA7..JA10 (indices 0..7, nets 27..34): LEDs[0..7] (push-pull output)
-        if (wiring_.leds_net != nullptr || static_cast<bool>(wiring_.leds_override)) {
-            for (std::size_t i = 0u; i < 8u; ++i) {
-                bind_pin(i, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
+        if (wiring_.rtl_pmod_active) {
+            for (std::size_t i = 0u; i < sim::kPinCount; ++i) {
+                bind_pin(i, DriveMode::push_pull, Logic::released(1u), ipc::PmodPinDir::kHiZ);
             }
-        }
-
-        // JB1..JB4 (indices 8..11, nets 35..38): SPI cs_n, mosi, miso, sclk (push-pull output)
-        if (wiring_.spi_cs_n != nullptr) {
-            bind_pin(8u, DriveMode::push_pull, Logic::known(1, 1), ipc::PmodPinDir::kOutput);
-        }
-        if (wiring_.spi_mosi != nullptr) {
-            bind_pin(9u, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
-        }
-        if (wiring_.spi_miso != nullptr) {
-            bind_pin(10u, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
-        }
-        if (wiring_.spi_sclk != nullptr) {
-            bind_pin(11u, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
-        }
-
-        // JB7..JB10 (indices 12..15, nets 39..42): buttons[0..3] (push-pull output)
-        if (wiring_.buttons_net != nullptr) {
-            for (std::size_t i = 0u; i < 4u; ++i) {
-                bind_pin(12u + i, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
+        } else {
+            // JA1..JA4, JA7..JA10 (indices 0..7, nets 27..34): LEDs[0..7] (push-pull output)
+            if (wiring_.leds_net != nullptr || static_cast<bool>(wiring_.leds_override)) {
+                for (std::size_t i = 0u; i < 8u; ++i) {
+                    bind_pin(i, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
+                }
             }
-        }
 
-        // JC1..JC2 (indices 16..17, nets 43..44): I2C SCL/SDA (open-drain semantics with pull-up).
-        // Bound with DriveMode::push_pull so upstream X can propagate without Net::validate_value
-        // rejecting open-drain X; open_drain_drive_from_logic never emits strong 1 (only 0, X, or Z).
-        if (wiring_.i2c_scl != nullptr) {
-            bind_pin(16u, DriveMode::push_pull, Logic::released(1), ipc::PmodPinDir::kOpenDrain);
-        }
-        if (wiring_.i2c_sda != nullptr) {
-            bind_pin(17u, DriveMode::push_pull, Logic::released(1), ipc::PmodPinDir::kOpenDrain);
+            // JB1..JB4 (indices 8..11, nets 35..38): SPI cs_n, mosi, miso, sclk (push-pull output)
+            if (wiring_.spi_cs_n != nullptr) {
+                bind_pin(8u, DriveMode::push_pull, Logic::known(1, 1), ipc::PmodPinDir::kOutput);
+            }
+            if (wiring_.spi_mosi != nullptr) {
+                bind_pin(9u, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
+            }
+            if (wiring_.spi_miso != nullptr) {
+                bind_pin(10u, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
+            }
+            if (wiring_.spi_sclk != nullptr) {
+                bind_pin(11u, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
+            }
+
+            // JB7..JB10 (indices 12..15, nets 39..42): buttons[0..3] (push-pull output)
+            if (wiring_.buttons_net != nullptr) {
+                for (std::size_t i = 0u; i < 4u; ++i) {
+                    bind_pin(12u + i, DriveMode::push_pull, Logic::known(0, 1), ipc::PmodPinDir::kOutput);
+                }
+            }
+
+            // JC1..JC2 (indices 16..17, nets 43..44): I2C SCL/SDA (open-drain semantics with pull-up).
+            // Bound with DriveMode::push_pull so upstream X can propagate without Net::validate_value
+            // rejecting open-drain X; open_drain_drive_from_logic never emits strong 1 (only 0, X, or Z).
+            if (wiring_.i2c_scl != nullptr) {
+                bind_pin(16u, DriveMode::push_pull, Logic::released(1), ipc::PmodPinDir::kOpenDrain);
+            }
+            if (wiring_.i2c_sda != nullptr) {
+                bind_pin(17u, DriveMode::push_pull, Logic::released(1), ipc::PmodPinDir::kOpenDrain);
+            }
         }
 
         SC_METHOD(on_sources_changed);
         sensitive << async_sync_event_;
-        if (wiring_.leds_net != nullptr) sensitive << wiring_.leds_net->changed_event();
-        if (wiring_.buttons_net != nullptr) sensitive << wiring_.buttons_net->changed_event();
-        if (wiring_.spi_cs_n != nullptr) sensitive << wiring_.spi_cs_n->changed_event();
-        if (wiring_.spi_mosi != nullptr) sensitive << wiring_.spi_mosi->changed_event();
-        if (wiring_.spi_miso != nullptr) sensitive << wiring_.spi_miso->changed_event();
-        if (wiring_.spi_sclk != nullptr) sensitive << wiring_.spi_sclk->changed_event();
-        if (wiring_.i2c_scl != nullptr) sensitive << wiring_.i2c_scl->changed_event();
-        if (wiring_.i2c_sda != nullptr) sensitive << wiring_.i2c_sda->changed_event();
+        if (!wiring_.rtl_pmod_active) {
+            if (wiring_.leds_net != nullptr) sensitive << wiring_.leds_net->changed_event();
+            if (wiring_.buttons_net != nullptr) sensitive << wiring_.buttons_net->changed_event();
+            if (wiring_.spi_cs_n != nullptr) sensitive << wiring_.spi_cs_n->changed_event();
+            if (wiring_.spi_mosi != nullptr) sensitive << wiring_.spi_mosi->changed_event();
+            if (wiring_.spi_miso != nullptr) sensitive << wiring_.spi_miso->changed_event();
+            if (wiring_.spi_sclk != nullptr) sensitive << wiring_.spi_sclk->changed_event();
+            if (wiring_.i2c_scl != nullptr) sensitive << wiring_.i2c_scl->changed_event();
+            if (wiring_.i2c_sda != nullptr) sensitive << wiring_.i2c_sda->changed_event();
+        }
         dont_initialize();
 
         SC_METHOD(on_pmod_net_changed);
@@ -230,6 +242,19 @@ private:
     }
 
     void on_sources_changed() {
+        if (wiring_.rtl_pmod_active) {
+            uint32_t out = 0u;
+            uint32_t oe = 0u;
+            if (wiring_.rtl_pmod_state) {
+                wiring_.rtl_pmod_state(out, oe);
+            }
+            for (std::size_t i = 0u; i < sim::kPinCount; ++i) {
+                const bool is_out = ((oe >> i) & 1u) != 0u;
+                base_dirs_[i] = is_out ? ipc::PmodPinDir::kOutput : ipc::PmodPinDir::kHiZ;
+                drive_pin(i, is_out ? Logic::known((out >> i) & 1u, 1u) : Logic::released(1u));
+            }
+            return;
+        }
         if (wiring_.leds_net != nullptr || static_cast<bool>(wiring_.leds_override)) {
             const Logic leds = wiring_.leds_override ? wiring_.leds_override() : wiring_.leds_net->read();
             for (std::size_t i = 0u; i < 8u; ++i) {
