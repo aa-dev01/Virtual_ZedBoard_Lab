@@ -24,7 +24,7 @@ public:
                   const vzlab_model_inputs& in,
                   const vzlab_model_ext_inputs& ext_in,
                   vzlab_model_outputs& out,
-                  vzlab_model_ext_outputs& ext_out) const noexcept;
+                  vzlab_model_ext_outputs& ext_out) const;
     const char* identity() const { return api_->identity; }
 private:
     void* library_{};

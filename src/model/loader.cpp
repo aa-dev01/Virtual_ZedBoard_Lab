@@ -55,9 +55,11 @@ void CompiledModel::eval_ext(uint64_t time_ps,
                              const vzlab_model_inputs& in,
                              const vzlab_model_ext_inputs& ext_in,
                              vzlab_model_outputs& out,
-                             vzlab_model_ext_outputs& ext_out) const noexcept {
+                             vzlab_model_ext_outputs& ext_out) const {
     if (ext_ && ext_->eval_ext) {
-        ext_->eval_ext(instance_, time_ps, &in, &ext_in, &out, &ext_out);
+        char error[512]{};
+        if (ext_->eval_ext(instance_, time_ps, &in, &ext_in, &out, &ext_out, error, sizeof(error)) != 0)
+            throw Error("compiled model evaluation failed: " + std::string(error));
     }
 }
 } // namespace vzlab

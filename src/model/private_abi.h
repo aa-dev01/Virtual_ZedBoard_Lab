@@ -55,11 +55,12 @@ typedef struct vzlab_model_ext_api {
     uint32_t struct_bytes;   /* sizeof(struct vzlab_model_ext_api) */
     uint32_t capabilities;   /* bitmask of VZLAB_MODEL_CAP_* */
     uint32_t reserved;
-    void (*eval_ext)(void* instance, uint64_t time_ps,
-                     const struct vzlab_model_inputs* in,
-                     const struct vzlab_model_ext_inputs* ext_in,
-                     struct vzlab_model_outputs* out,
-                     struct vzlab_model_ext_outputs* ext_out);
+    int (*eval_ext)(void* instance, uint64_t time_ps,
+                    const struct vzlab_model_inputs* in,
+                    const struct vzlab_model_ext_inputs* ext_in,
+                    struct vzlab_model_outputs* out,
+                    struct vzlab_model_ext_outputs* ext_out,
+                    char* error, size_t capacity);
 } vzlab_model_ext_api;
 typedef const struct vzlab_model_ext_api* (*vzlab_model_ext_entry_fn)(void);
 #ifdef __cplusplus
