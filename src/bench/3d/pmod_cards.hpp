@@ -260,6 +260,21 @@ inline constexpr char ssd_decode_seg_char(uint8_t mask) noexcept {
     return '?';
 }
 
+// True only when live worker SSD telemetry matches BOTH the configured primary
+// port and the configured secondary port (kPmodPortDetached for single-header
+// targets), mirroring CLI readiness. Partial matches (e.g. JA+JB configured,
+// telemetry JA + Detached) must keep the UI in its waiting/SYNC state.
+inline constexpr bool pmod_ssd_live_ports_match(
+    int ssd_port, int ssd_dual_port, const ipc::PmodSsdVisualState& live) noexcept {
+    if (ssd_port < 0 || ssd_port > 3) {
+        return false;
+    }
+    const uint8_t want_dual = (ssd_dual_port >= 0 && ssd_dual_port <= 3)
+        ? static_cast<uint8_t>(ssd_dual_port)
+        : ipc::kPmodPortDetached;
+    return live.port == static_cast<uint8_t>(ssd_port) && live.dual_port == want_dual;
+}
+
 inline PmodCardMesh generate_pmod_oled_card_mesh() {
     MeshData tmp{};
     tmp.vertices.reserve(2400u);

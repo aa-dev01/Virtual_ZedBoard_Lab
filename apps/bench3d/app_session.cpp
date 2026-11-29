@@ -1670,11 +1670,13 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
     }
 
     bool cards_queued_ok = true;
-    pending_pmod_cards_from_preload_ = false;
-    pending_pmod_ssd_from_preload_ = false;
-    pending_pmod_ssd_pre_detach_ = false;
-    pending_pmod_ssd_pre_detach_from_preload_ = false;
+    // A base-only preset carries no 3D card state: keep any pending SSD pre-detach
+    // (and its preload markers) so it still runs before an overlapping OLED/ACL assign.
     if (ws3d.has_3d_state) {
+        pending_pmod_cards_from_preload_ = false;
+        pending_pmod_ssd_from_preload_ = false;
+        pending_pmod_ssd_pre_detach_ = false;
+        pending_pmod_ssd_pre_detach_from_preload_ = false;
         bool acl_oled_pend = false;
         bool ssd_pend = false;
         bool ssd_detach_pend = false;

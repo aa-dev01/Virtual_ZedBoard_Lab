@@ -701,10 +701,16 @@ inline std::string serialize_workspace3d_json(const Workspace3dConfig& cfg) {
     }
     ext << "],\n";
     ext << "    \"pmod_cards\": {\n";
-    ext << "      \"oled_port\": " << oled_port << ",\n";
-    ext << "      \"acl_port\": " << acl_port << ",\n";
-    ext << "      \"ssd_port\": " << ssd_port << ",\n";
-    ext << "      \"ssd_dual_port\": " << ssd_dual_port << ",\n";
+    // Port keys are emitted only for assigned cards or explicit detach intent, so a
+    // never-assigned card reloads with has_*_port == false (no detach on restore).
+    if (cfg.has_acl_oled_ports || oled_port >= 0 || acl_port >= 0) {
+        ext << "      \"oled_port\": " << oled_port << ",\n";
+        ext << "      \"acl_port\": " << acl_port << ",\n";
+    }
+    if (cfg.has_ssd_port || ssd_port >= 0) {
+        ext << "      \"ssd_port\": " << ssd_port << ",\n";
+        ext << "      \"ssd_dual_port\": " << ssd_dual_port << ",\n";
+    }
     ext << "      \"acl_pitch_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.pmod_cards.acl_pitch_deg, -90.0f, 90.0f) << ",\n";
     ext << "      \"acl_roll_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.pmod_cards.acl_roll_deg, -90.0f, 90.0f) << ",\n";
     ext << "      \"acl_yaw_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.pmod_cards.acl_yaw_deg, -180.0f, 180.0f) << ",\n";

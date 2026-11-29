@@ -139,13 +139,15 @@ void Bench3dApp::draw_tab_inspector() {
             ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
             ImGui::TextUnformatted("Pmod SSD (Dual 7-Seg)");
             ImGui::PopFont();
+            const bool ssd_live_match = has_live_pmod_ssd_ &&
+                pmod_ssd_live_ports_match(pmod_cards_.ssd_port, pmod_cards_.ssd_dual_port, live_pmod_ssd_);
             const uint8_t m0 = opts_.demo_mode
                 ? ssd_hex_seg_mask(demo_ssd_value_ & 0x0Fu)
-                : ((has_live_pmod_ssd_ && live_pmod_ssd_.port == static_cast<uint8_t>(pmod_cards_.ssd_port))
+                : (ssd_live_match
                     ? live_pmod_ssd_.digit_seg_mask[0] : 0u);
             const uint8_t m1 = opts_.demo_mode
                 ? ssd_hex_seg_mask((demo_ssd_value_ >> 4u) & 0x0Fu)
-                : ((has_live_pmod_ssd_ && live_pmod_ssd_.port == static_cast<uint8_t>(pmod_cards_.ssd_port))
+                : (ssd_live_match
                     ? live_pmod_ssd_.digit_seg_mask[1] : 0u);
             ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
             ImGui::TextColored(
@@ -964,7 +966,8 @@ void Bench3dApp::draw_tab_inspector() {
             const bool ssd_attached = (pmod_cards_.ssd_port >= 0 && pmod_cards_.ssd_port <= 3);
             const bool ssd_dual = ssd_attached && (pmod_cards_.ssd_dual_port >= 0);
             const bool live_ssd = !opts_.demo_mode && live() && has_live_pmod_ssd_ &&
-                                  ssd_attached && live_pmod_ssd_.port == static_cast<uint8_t>(pmod_cards_.ssd_port);
+                                  pmod_ssd_live_ports_match(
+                                      pmod_cards_.ssd_port, pmod_cards_.ssd_dual_port, live_pmod_ssd_);
             const bool mux_active = live_ssd && ((live_pmod_ssd_.flags & ipc::kPmodSsdVisualMuxActive) != 0u);
 
             ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
@@ -1507,6 +1510,10 @@ void Bench3dApp::draw_tab_faults_ws() {
         };
         ws3d.probed_pmod_nets = probed_pmod_nets_;
         ws3d.pmod_cards = pmod_cards_;
+        // Distinguish never-assigned cards (keys omitted) from explicit detach (-1 written).
+        ws3d.has_acl_oled_ports = (pmod_cards_.oled_port >= 0) || (pmod_cards_.acl_port >= 0) ||
+                                  acl_oled_explicit_detach_intent_;
+        ws3d.has_ssd_port = (pmod_cards_.ssd_port >= 0) || ssd_explicit_detach_intent_;
 
         std::string err;
         if (save_workspace3d_file(workspace_path_buf_, ws3d, err)) {

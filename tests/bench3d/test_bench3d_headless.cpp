@@ -2944,6 +2944,59 @@ void test_workspace3d() {
                 "SSD-only workspace round-trip values mismatch");
     }
 
+    // 2b-unassigned-vs-detach. Never-assigned SSD omits "ssd_port" (no detach intent on
+    // reload), while explicit detach persists "ssd_port": -1 with has_ssd_port == true.
+    {
+        Workspace3dConfig unassigned{};
+        unassigned.has_3d_state = true;
+        unassigned.has_ssd_port = false;
+        unassigned.has_acl_oled_ports = false;
+        const std::string ua_json = serialize_workspace3d_json(unassigned);
+        require(ua_json.find("\"ssd_port\"") == std::string::npos &&
+                ua_json.find("\"ssd_dual_port\"") == std::string::npos &&
+                ua_json.find("\"oled_port\"") == std::string::npos &&
+                ua_json.find("\"acl_port\"") == std::string::npos,
+                "unassigned Pmod cards must omit port keys");
+        Workspace3dConfig ua_rt{};
+        require(parse_workspace3d_json(ua_json, ua_rt, err),
+                "unassigned SSD workspace round-trip failed: " + err);
+        require(!ua_rt.has_ssd_port && !ua_rt.has_acl_oled_ports &&
+                ua_rt.pmod_cards.ssd_port == -1 && ua_rt.pmod_cards.oled_port == -1,
+                "unassigned SSD must reload with has_ssd_port == false");
+
+        Workspace3dConfig detached = unassigned;
+        detached.has_ssd_port = true;
+        detached.has_acl_oled_ports = true;
+        const std::string det_json = serialize_workspace3d_json(detached);
+        require(det_json.find("\"ssd_port\": -1") != std::string::npos &&
+                det_json.find("\"oled_port\": -1") != std::string::npos,
+                "explicit detach must persist -1 port keys");
+        Workspace3dConfig det_rt{};
+        require(parse_workspace3d_json(det_json, det_rt, err),
+                "explicit-detach SSD workspace round-trip failed: " + err);
+        require(det_rt.has_ssd_port && det_rt.pmod_cards.ssd_port == -1 &&
+                det_rt.has_acl_oled_ports && det_rt.pmod_cards.oled_port == -1,
+                "explicit SSD detach must reload with has_ssd_port == true, ssd_port == -1");
+    }
+
+    // 2b-live-match. Live SSD telemetry must match BOTH primary and secondary ports.
+    {
+        vzlab::ipc::PmodSsdVisualState lv{};
+        lv.port = 0u;
+        lv.dual_port = vzlab::ipc::kPmodPortDetached;
+        require(!pmod_ssd_live_ports_match(0, 1, lv),
+                "JA+JB configured vs JA+Detached telemetry must not match");
+        require(pmod_ssd_live_ports_match(0, -1, lv),
+                "JA single-header configured vs JA+Detached telemetry must match");
+        lv.dual_port = 1u;
+        require(pmod_ssd_live_ports_match(0, 1, lv),
+                "JA+JB configured vs JA+JB telemetry must match");
+        require(!pmod_ssd_live_ports_match(0, -1, lv),
+                "JA single-header configured vs JA+JB telemetry must not match");
+        require(!pmod_ssd_live_ports_match(-1, -1, lv),
+                "detached SSD must never match live telemetry");
+    }
+
     // 2c. Hand-edited float syntax inside bench3d also parses cleanly
     const std::string hand_float_json = R"JSON({
       "schema_version": 1,
