@@ -760,9 +760,11 @@ void Bench3dApp::draw_tab_inspector() {
                     if (pmod_cards_.oled_port < 0 && pmod_cards_.acl_port < 0) {
                         acl_oled_explicit_detach_intent_ = true;
                         acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
+                        acl_oled_explicit_detach_history_ = true;
                     } else {
                         acl_oled_explicit_detach_intent_ = false;
                         acl_oled_explicit_detach_rev_ = 0u;
+                        acl_oled_explicit_detach_history_ = false;
                     }
                     send_pmod_cards_command();
                 }
@@ -817,9 +819,11 @@ void Bench3dApp::draw_tab_inspector() {
                     if (pmod_cards_.oled_port < 0 && pmod_cards_.acl_port < 0) {
                         acl_oled_explicit_detach_intent_ = true;
                         acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
+                        acl_oled_explicit_detach_history_ = true;
                     } else {
                         acl_oled_explicit_detach_intent_ = false;
                         acl_oled_explicit_detach_rev_ = 0u;
+                        acl_oled_explicit_detach_history_ = false;
                     }
                     send_pmod_cards_command();
                 }
@@ -1033,9 +1037,11 @@ void Bench3dApp::draw_tab_inspector() {
                     if (desired_port < 0) {
                         ssd_explicit_detach_intent_ = true;
                         ssd_explicit_detach_rev_ = pmod_card_tracker_.ssd_rev();
+                        ssd_explicit_detach_history_ = true;
                     } else {
                         ssd_explicit_detach_intent_ = false;
                         ssd_explicit_detach_rev_ = 0u;
+                        ssd_explicit_detach_history_ = false;
                     }
                     send_pmod_ssd_command();
                 }
@@ -1512,8 +1518,10 @@ void Bench3dApp::draw_tab_faults_ws() {
         ws3d.pmod_cards = pmod_cards_;
         // Distinguish never-assigned cards (keys omitted) from explicit detach (-1 written).
         ws3d.has_acl_oled_ports = (pmod_cards_.oled_port >= 0) || (pmod_cards_.acl_port >= 0) ||
-                                  acl_oled_explicit_detach_intent_;
-        ws3d.has_ssd_port = (pmod_cards_.ssd_port >= 0) || ssd_explicit_detach_intent_;
+                                  acl_oled_explicit_detach_intent_ ||
+                                  acl_oled_explicit_detach_history_;
+        ws3d.has_ssd_port = (pmod_cards_.ssd_port >= 0) || ssd_explicit_detach_intent_ ||
+                            ssd_explicit_detach_history_;
 
         std::string err;
         if (save_workspace3d_file(workspace_path_buf_, ws3d, err)) {

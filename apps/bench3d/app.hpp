@@ -307,6 +307,10 @@ private:
     uint64_t ssd_explicit_detach_rev_{0u};
     bool acl_oled_explicit_detach_intent_{false};
     uint64_t acl_oled_explicit_detach_rev_{0u};
+    // Sticky explicit-detach history for workspace save: survives worker ack
+    // (unlike the *_intent_ sync flags) and clears only when the card attaches.
+    bool ssd_explicit_detach_history_{false};
+    bool acl_oled_explicit_detach_history_{false};
     bench::d3d::PmodCardCommandTracker pmod_card_tracker_{};
     bool pending_pmod_acl_shock_{false};
     int pending_pmod_acl_shock_port_{-1};

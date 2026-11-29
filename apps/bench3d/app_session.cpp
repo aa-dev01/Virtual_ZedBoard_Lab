@@ -957,6 +957,12 @@ void Bench3dApp::apply_pmod_rollback(
         }
         sync_demo_acl_from_state();
     }
+    if (rollback_ssd && pmod_cards_.ssd_port >= 0) {
+        ssd_explicit_detach_history_ = false;
+    }
+    if (rollback_acl_oled && (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0)) {
+        acl_oled_explicit_detach_history_ = false;
+    }
     prune_stale_card_selection();
     external_dirty_ = true;
 }
@@ -1019,6 +1025,9 @@ bool Bench3dApp::send_pmod_ssd_command() {
         pending_pmod_ssd_from_preload_ = false;
         ssd_explicit_detach_intent_ = false;
         ssd_explicit_detach_rev_ = 0u;
+        if (pmod_cards_.ssd_port >= 0) {
+            ssd_explicit_detach_history_ = false;
+        }
         prune_stale_card_selection();
         external_dirty_ = true;
         show_toast("Pending Pmod SSD assignment cancelled \xE2\x80\x94 header occupied by ACL/OLED", true);
@@ -1562,16 +1571,27 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         if (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0) {
             acl_oled_explicit_detach_intent_ = false;
             acl_oled_explicit_detach_rev_ = 0u;
-        } else if (had_attached_acl_oled || ws3d.has_acl_oled_ports || detached_acl_oled_by_reassignment) {
-            acl_oled_explicit_detach_intent_ = true;
-            acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
+            acl_oled_explicit_detach_history_ = false;
+        } else {
+            if (had_attached_acl_oled || ws3d.has_acl_oled_ports || detached_acl_oled_by_reassignment) {
+                acl_oled_explicit_detach_intent_ = true;
+                acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
+            }
+            // Explicit -1 in the file (or a reassignment detach) is sticky history;
+            // a never-assigned workspace resets it.
+            acl_oled_explicit_detach_history_ =
+                ws3d.has_acl_oled_ports || detached_acl_oled_by_reassignment;
         }
         if (pmod_cards_.ssd_port >= 0) {
             ssd_explicit_detach_intent_ = false;
             ssd_explicit_detach_rev_ = 0u;
-        } else if (prev_ssd_port >= 0 || ws3d.has_ssd_port || detached_ssd_by_reassignment) {
-            ssd_explicit_detach_intent_ = true;
-            ssd_explicit_detach_rev_ = pmod_card_tracker_.ssd_rev();
+            ssd_explicit_detach_history_ = false;
+        } else {
+            if (prev_ssd_port >= 0 || ws3d.has_ssd_port || detached_ssd_by_reassignment) {
+                ssd_explicit_detach_intent_ = true;
+                ssd_explicit_detach_rev_ = pmod_card_tracker_.ssd_rev();
+            }
+            ssd_explicit_detach_history_ = ws3d.has_ssd_port || detached_ssd_by_reassignment;
         }
         external_dirty_ = true;
     }

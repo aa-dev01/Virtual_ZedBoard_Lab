@@ -45,6 +45,12 @@ Bench3dApp::Bench3dApp(Options opts)
     pmod_cards_.acl_roll_deg = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
     sync_demo_acl_from_state();
     pmod_card_tracker_.reset();
+    if (pmod_cards_.ssd_port >= 0) {
+        ssd_explicit_detach_history_ = false;
+    }
+    if (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0) {
+        acl_oled_explicit_detach_history_ = false;
+    }
     cli_requested_pmod_cards_ =
         (opts_.initial_pmod_oled_port >= 0) ||
         (opts_.initial_pmod_acl_port >= 0) ||
