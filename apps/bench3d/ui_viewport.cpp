@@ -426,7 +426,8 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                 dragging_acl_card_ = true;
                 pressed_interactive_part_ = true;
                 scene_.set_selected(current_hover);
-            } else if (current_hover->card_part_id == kPmodCardPartIdOled) {
+            } else if (current_hover->card_part_id == kPmodCardPartIdOled ||
+                       current_hover->card_part_id == kPmodCardPartIdSsd) {
                 pressed_interactive_part_ = true;
                 scene_.set_selected(current_hover);
             }
@@ -763,6 +764,47 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
             }
             d.hint = "Drag LMB to tilt";
             if (const auto tf = pmod_acl_card_transform(hit.card_port, pmod_cards_.acl_pitch_deg, pmod_cards_.acl_roll_deg)) {
+                d.world_anchor = tf->obb.center + Vec3{0.0f, 3.0f, 0.0f};
+            } else {
+                d.world_anchor = hit.hit_mm;
+            }
+            return d;
+        }
+        if (hit.card_part_id == kPmodCardPartIdSsd) {
+            const bool dual = (pmod_cards_.ssd_dual_port >= 0);
+            const std::string port_lbl = dual
+                ? (std::string(pname) + "+" + pmod_port_name(pmod_cards_.ssd_dual_port))
+                : std::string(pname);
+            const bool live_ssd = !opts_.demo_mode && live() && has_live_pmod_ssd_ &&
+                                  live_pmod_ssd_.port == static_cast<uint8_t>(hit.card_port);
+            const uint8_t m0 = opts_.demo_mode
+                ? ssd_hex_seg_mask(demo_ssd_value_ & 0x0Fu)
+                : (live_ssd ? live_pmod_ssd_.digit_seg_mask[0] : 0u);
+            const uint8_t m1 = opts_.demo_mode
+                ? ssd_hex_seg_mask((demo_ssd_value_ >> 4u) & 0x0Fu)
+                : (live_ssd ? live_pmod_ssd_.digit_seg_mask[1] : 0u);
+            const bool mux_active = live_ssd && ((live_pmod_ssd_.flags & ipc::kPmodSsdVisualMuxActive) != 0u);
+            char tbuf[48];
+            std::snprintf(tbuf, sizeof(tbuf), "Dual 7-Segment [%c%c]",
+                          ssd_decode_seg_char(m1), ssd_decode_seg_char(m0));
+            d.badge = "Pmod SSD \xC2\xB7 Port " + port_lbl;
+            d.title = tbuf;
+            if (opts_.demo_mode) {
+                char sbuf[48];
+                std::snprintf(sbuf, sizeof(sbuf), "Demo 0x%02X \xC2\xB7 7-Seg POV", static_cast<unsigned>(demo_ssd_value_));
+                d.status_line = sbuf;
+            } else if (live_ssd) {
+                char sbuf[48];
+                std::snprintf(sbuf, sizeof(sbuf), "%s \xC2\xB7 D1:0x%02X D0:0x%02X",
+                              mux_active ? "POV Mux" : "Static",
+                              static_cast<unsigned>(m1),
+                              static_cast<unsigned>(m0));
+                d.status_line = sbuf;
+            } else {
+                d.status_line = "Waiting for worker";
+            }
+            d.hint = "Click to select Pmod SSD";
+            if (const auto tf = pmod_ssd_card_transform(hit.card_port)) {
                 d.world_anchor = tf->obb.center + Vec3{0.0f, 3.0f, 0.0f};
             } else {
                 d.world_anchor = hit.hit_mm;
@@ -1428,6 +1470,12 @@ std::string Bench3dApp::format_pick_badge(const std::optional<PickHit>& hit) con
                 static_cast<double>(pmod_cards_.acl_pitch_deg),
                 static_cast<double>(pmod_cards_.acl_roll_deg));
             return buf;
+        }
+        if (hit->card_part_id == kPmodCardPartIdSsd) {
+            if (pmod_cards_.ssd_dual_port >= 0) {
+                return std::string("Pmod SSD \xC2\xB7 Port ") + pname + "+" + pmod_port_name(pmod_cards_.ssd_dual_port);
+            }
+            return std::string("Pmod SSD \xC2\xB7 Port ") + pname;
         }
         return std::string("Pmod Card \xC2\xB7 Port ") + pname;
     }

@@ -1220,8 +1220,10 @@ uint64_t compute_shadow_fingerprint(
     }
     const int32_t oled_p = frame.pmod_cards.oled_port;
     const int32_t acl_p = frame.pmod_cards.acl_port;
+    const int32_t ssd_p = frame.pmod_cards.ssd_port;
     h = fnv1a64_val(oled_p, h);
     h = fnv1a64_val(acl_p, h);
+    h = fnv1a64_val(ssd_p, h);
     if (acl_p >= 0 && acl_p <= 3) {
         const float safe_p = std::isfinite(frame.pmod_cards.acl_pitch_deg)
             ? std::clamp(frame.pmod_cards.acl_pitch_deg, -85.0f, 85.0f) : 0.0f;
@@ -1326,6 +1328,18 @@ struct GlRenderer::Impl {
         if (pmod_acl_vao != 0u && gl.DeleteVertexArrays != nullptr) {
             gl.DeleteVertexArrays(1, &pmod_acl_vao);
             pmod_acl_vao = 0u;
+        }
+        if (pmod_ssd_ebo != 0u && gl.DeleteBuffers != nullptr) {
+            gl.DeleteBuffers(1, &pmod_ssd_ebo);
+            pmod_ssd_ebo = 0u;
+        }
+        if (pmod_ssd_vbo != 0u && gl.DeleteBuffers != nullptr) {
+            gl.DeleteBuffers(1, &pmod_ssd_vbo);
+            pmod_ssd_vbo = 0u;
+        }
+        if (pmod_ssd_vao != 0u && gl.DeleteVertexArrays != nullptr) {
+            gl.DeleteVertexArrays(1, &pmod_ssd_vao);
+            pmod_ssd_vao = 0u;
         }
         if (mesh_ebo != 0u && gl.DeleteBuffers != nullptr) {
             gl.DeleteBuffers(1, &mesh_ebo);
@@ -1857,6 +1871,17 @@ struct GlRenderer::Impl {
                 }
             }
         }
+        if (pmod_ssd_vao != 0u) {
+            if (const auto tf = pmod_ssd_card_transform(frame.pmod_cards.ssd_port)) {
+                gl.BindVertexArray(pmod_ssd_vao);
+                gl.UniformMatrix4fv(sh_model, 1, GL_FALSE, tf->model.m.data());
+                if (pmod_ssd_body_range.index_count > 0u) {
+                    const void* off = reinterpret_cast<const void*>(
+                        static_cast<std::uintptr_t>(pmod_ssd_body_range.index_offset) * sizeof(uint32_t));
+                    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(pmod_ssd_body_range.index_count), GL_UNSIGNED_INT, off);
+                }
+            }
+        }
         gl.BindVertexArray(0);
 
         glDisable(GL_POLYGON_OFFSET_FILL);
@@ -1978,6 +2003,12 @@ struct GlRenderer::Impl {
     GLuint pmod_acl_vbo{0u};
     GLuint pmod_acl_ebo{0u};
     DrawRange pmod_acl_body_range{};
+
+    GLuint pmod_ssd_vao{0u};
+    GLuint pmod_ssd_vbo{0u};
+    GLuint pmod_ssd_ebo{0u};
+    DrawRange pmod_ssd_body_range{};
+    std::array<DrawRange, 14> pmod_ssd_seg_ranges{};
 
     GLuint quad_vao{0u};
     GLuint quad_vbo{0u};
@@ -2187,7 +2218,7 @@ void GlRenderer::init() {
         gl.BindVertexArray(0);
 
         // Upload dedicated snap-on 3D Pmod card VAOs (never modifying the golden ZedBoard VAO)
-        auto upload_card_mesh = [&](const PmodCardMesh& cm, GLuint& vao, GLuint& vbo, GLuint& ebo) {
+        auto upload_card_mesh = [&](const auto& cm, GLuint& vao, GLuint& vbo, GLuint& ebo) {
             gl.GenVertexArrays(1, &vao);
             gl.GenBuffers(1, &vbo);
             gl.GenBuffers(1, &ebo);
@@ -2229,6 +2260,11 @@ void GlRenderer::init() {
             const PmodCardMesh acl_card = generate_pmod_acl_card_mesh();
             impl_->pmod_acl_body_range = acl_card.body;
             upload_card_mesh(acl_card, impl_->pmod_acl_vao, impl_->pmod_acl_vbo, impl_->pmod_acl_ebo);
+
+            const PmodSsdCardMesh ssd_card = generate_pmod_ssd_card_mesh();
+            impl_->pmod_ssd_body_range = ssd_card.body;
+            impl_->pmod_ssd_seg_ranges = ssd_card.seg_ranges;
+            upload_card_mesh(ssd_card, impl_->pmod_ssd_vao, impl_->pmod_ssd_vbo, impl_->pmod_ssd_ebo);
         }
 
         // Fullscreen / billboard quad VAO
@@ -2491,7 +2527,8 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
             (frame.pmod_cards.acl_port >= 0 && frame.pmod_cards.acl_port <= 3);
         const bool has_pmod_cards =
             has_acl_card ||
-            (frame.pmod_cards.oled_port >= 0 && frame.pmod_cards.oled_port <= 3);
+            (frame.pmod_cards.oled_port >= 0 && frame.pmod_cards.oled_port <= 3) ||
+            (frame.pmod_cards.ssd_port >= 0 && frame.pmod_cards.ssd_port <= 3);
         impl_->cached_frustum = compute_board_shadow_frustum(
             impl_->lighting_rig, impl_->shadow_res, has_pmod_cards, has_acl_card);
         impl_->render_shadow_pass(frame, impl_->cached_frustum);
@@ -2727,6 +2764,39 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
                     static_cast<GLsizei>(impl_->pmod_acl_body_range.index_count),
                     GL_UNSIGNED_INT,
                     body_off);
+            }
+            gl.UniformMatrix4fv(impl_->u_model, 1, GL_FALSE, identity.m.data());
+        }
+    }
+    if (impl_->pmod_ssd_vao != 0u) {
+        if (const auto tf = pmod_ssd_card_transform(frame.pmod_cards.ssd_port)) {
+            gl.BindVertexArray(impl_->pmod_ssd_vao);
+            gl.UniformMatrix4fv(impl_->u_model, 1, GL_FALSE, tf->model.m.data());
+            if (impl_->pmod_ssd_body_range.index_count > 0u) {
+                const void* body_off = reinterpret_cast<const void*>(
+                    static_cast<std::uintptr_t>(impl_->pmod_ssd_body_range.index_offset) * sizeof(uint32_t));
+                gl.Uniform1i(impl_->u_draw_mode, 2);
+                glDrawElements(
+                    GL_TRIANGLES,
+                    static_cast<GLsizei>(impl_->pmod_ssd_body_range.index_count),
+                    GL_UNSIGNED_INT,
+                    body_off);
+            }
+            gl.Uniform1i(impl_->u_draw_mode, 4);
+            for (std::size_t i = 0u; i < 14u; ++i) {
+                const DrawRange& sr = impl_->pmod_ssd_seg_ranges[i];
+                if (sr.index_count == 0u) {
+                    continue;
+                }
+                const float glow = std::clamp(frame.pmod_cards.ssd_seg_glow[i], 0.0f, 1.0f);
+                const void* seg_off = reinterpret_cast<const void*>(
+                    static_cast<std::uintptr_t>(sr.index_offset) * sizeof(uint32_t));
+                gl.Uniform4f(impl_->u_led_lens_emit, 1.0f, 0.08f, 0.04f, glow);
+                glDrawElements(
+                    GL_TRIANGLES,
+                    static_cast<GLsizei>(sr.index_count),
+                    GL_UNSIGNED_INT,
+                    seg_off);
             }
             gl.UniformMatrix4fv(impl_->u_model, 1, GL_FALSE, identity.m.data());
         }

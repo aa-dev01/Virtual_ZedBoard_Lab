@@ -61,6 +61,19 @@ int parse_pmod_port_cli(std::string_view operand, const char* usage_message) {
     return static_cast<int>(c1 - 'A');
 }
 
+std::pair<int, int> parse_pmod_ssd_cli(std::string_view operand, const char* usage_message) {
+    const std::size_t plus = operand.find('+');
+    if (plus == std::string_view::npos) {
+        return {parse_pmod_port_cli(operand, usage_message), -1};
+    }
+    const int p0 = parse_pmod_port_cli(operand.substr(0u, plus), usage_message);
+    const int p1 = parse_pmod_port_cli(operand.substr(plus + 1u), usage_message);
+    if (!((p0 == 0 && p1 == 1) || (p0 == 2 && p1 == 3))) {
+        throw CliUsageError(usage_message);
+    }
+    return {p0, p1};
+}
+
 } // namespace
 
 bool verify_trusted_socket_path(const std::filesystem::path& sock_path, std::string& reason) {
@@ -180,6 +193,14 @@ Bench3dOptions parse_cli(int argc, char** argv) {
                 throw CliUsageError(kAclUsage);
             }
             opts.initial_pmod_acl_port = parse_pmod_port_cli(argv[++i], kAclUsage);
+        } else if (arg == "--pmod-ssd") {
+            constexpr const char* kSsdUsage = "Invalid --pmod-ssd (expected JA|JB|JC|JD|JA+JB|JC+JD)";
+            if (i + 1 >= argc) {
+                throw CliUsageError(kSsdUsage);
+            }
+            const auto [p0, p1] = parse_pmod_ssd_cli(argv[++i], kSsdUsage);
+            opts.initial_pmod_ssd_port = p0;
+            opts.initial_pmod_ssd_dual_port = p1;
         } else if (arg == "--acl-tilt") {
             constexpr const char* kTiltUsage = "Invalid --acl-tilt (expected <pitch>,<roll> in [-85, 85] deg)";
             if (i + 1 >= argc) {
@@ -328,7 +349,7 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             throw CliUsageError(
                 "usage: vzlab-bench-3d [--socket|--connect PATH] [--demo] [--software] [--size WxH] "
                 "[--preset 0..4|hero|top|io|pmod|ports|ortho] [--probe-net 27..58] "
-                "[--pmod-oled JA|JB|JC|JD] [--pmod-acl JA|JB|JC|JD] [--acl-tilt P,R] "
+                "[--pmod-oled JA|JB|JC|JD] [--pmod-acl JA|JB|JC|JD] [--pmod-ssd JA|JB|JC|JD|JA+JB|JC+JD] [--acl-tilt P,R] "
                 "[--theme obsidian|light] [--light|--dark] [--rig studio|keyshot|darklab] [--hover-part ID] "
                 "[--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png] "
                 "[--launch-report PATH | --display-probe PATH] [--profile-label STR] [--workspace PATH]");
@@ -349,6 +370,18 @@ Bench3dOptions parse_cli(int argc, char** argv) {
         opts.initial_pmod_acl_port >= 0 &&
         opts.initial_pmod_oled_port == opts.initial_pmod_acl_port) {
         throw CliUsageError("Invalid --pmod-acl (port collision: OLED and ACL cannot attach to the same Pmod header)");
+    }
+    if (opts.initial_pmod_ssd_port >= 0) {
+        if (opts.initial_pmod_ssd_port == opts.initial_pmod_oled_port ||
+            (opts.initial_pmod_ssd_dual_port >= 0 &&
+             opts.initial_pmod_ssd_dual_port == opts.initial_pmod_oled_port)) {
+            throw CliUsageError("Invalid --pmod-ssd (port collision: SSD and OLED cannot attach to the same Pmod header)");
+        }
+        if (opts.initial_pmod_ssd_port == opts.initial_pmod_acl_port ||
+            (opts.initial_pmod_ssd_dual_port >= 0 &&
+             opts.initial_pmod_ssd_dual_port == opts.initial_pmod_acl_port)) {
+            throw CliUsageError("Invalid --pmod-ssd (port collision: SSD and ACL cannot attach to the same Pmod header)");
+        }
     }
     if (!opts.smoke_out.empty()) {
         opts.demo_mode = true;

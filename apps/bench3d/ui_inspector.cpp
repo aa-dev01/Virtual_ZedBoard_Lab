@@ -127,6 +127,35 @@ void Bench3dApp::draw_tab_inspector() {
                 static_cast<double>(pmod_cards_.acl_pitch_deg),
                 static_cast<double>(pmod_cards_.acl_roll_deg));
             ImGui::PopFont();
+        } else if (sel->card_part_id == kPmodCardPartIdSsd) {
+            char ssd_badge[24];
+            if (pmod_cards_.ssd_dual_port >= 0) {
+                std::snprintf(ssd_badge, sizeof(ssd_badge), "%s+%s", pname, pmod_port_name(pmod_cards_.ssd_dual_port));
+            } else {
+                std::snprintf(ssd_badge, sizeof(ssd_badge), "%s", pname);
+            }
+            ui::pin_badge(ui_ctx_, ssd_badge);
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextUnformatted("Pmod SSD (Dual 7-Seg)");
+            ImGui::PopFont();
+            const uint8_t m0 = opts_.demo_mode
+                ? ssd_hex_seg_mask(demo_ssd_value_ & 0x0Fu)
+                : ((has_live_pmod_ssd_ && live_pmod_ssd_.port == static_cast<uint8_t>(pmod_cards_.ssd_port))
+                    ? live_pmod_ssd_.digit_seg_mask[0] : 0u);
+            const uint8_t m1 = opts_.demo_mode
+                ? ssd_hex_seg_mask((demo_ssd_value_ >> 4u) & 0x0Fu)
+                : ((has_live_pmod_ssd_ && live_pmod_ssd_.port == static_cast<uint8_t>(pmod_cards_.ssd_port))
+                    ? live_pmod_ssd_.digit_seg_mask[1] : 0u);
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+            ImGui::TextColored(
+                ui::to_imvec4(t.text_secondary),
+                "Digits [%c%c] \xC2\xB7 Mask 0x%02X / 0x%02X",
+                ssd_decode_seg_char(m1),
+                ssd_decode_seg_char(m0),
+                static_cast<unsigned>(m1),
+                static_cast<unsigned>(m0));
+            ImGui::PopFont();
         }
     } else if (sel->kind == PickHit::Kind::PmodPin) {
         const auto pins = pmod_pin_specs();
@@ -671,7 +700,9 @@ void Bench3dApp::draw_tab_inspector() {
             ImVec2(std::round(hdr_p.x + ui_ctx_.px(14.0f)), std::round(hdr_p.y + (hdr_h - tsz.y) * 0.5f)),
             ui::to_imu32(t.text_secondary),
             sec_title);
-        const int attached_cnt = (pmod_cards_.oled_port >= 0 ? 1 : 0) + (pmod_cards_.acl_port >= 0 ? 1 : 0);
+        const int attached_cnt = (pmod_cards_.oled_port >= 0 ? 1 : 0) +
+                                 (pmod_cards_.acl_port >= 0 ? 1 : 0) +
+                                 (pmod_cards_.ssd_port >= 0 ? 1 : 0);
         char cnt_buf[20];
         std::snprintf(cnt_buf, sizeof(cnt_buf), "%d attached", attached_cnt);
         const ImVec2 csz = ImGui::CalcTextSize(cnt_buf);
@@ -718,6 +749,9 @@ void Bench3dApp::draw_tab_inspector() {
                 const int desired_port = oled_idx - 1;
                 if (desired_port >= 0 && desired_port == pmod_cards_.acl_port) {
                     show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod ACL", true);
+                } else if (desired_port >= 0 &&
+                           (desired_port == pmod_cards_.ssd_port || desired_port == pmod_cards_.ssd_dual_port)) {
+                    show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod SSD", true);
                 } else if (desired_port != pmod_cards_.oled_port) {
                     pmod_cards_.oled_port = desired_port;
                     mark_pmod_cards_edited();
@@ -765,6 +799,9 @@ void Bench3dApp::draw_tab_inspector() {
                 const int desired_port = acl_idx - 1;
                 if (desired_port >= 0 && desired_port == pmod_cards_.oled_port) {
                     show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod OLED", true);
+                } else if (desired_port >= 0 &&
+                           (desired_port == pmod_cards_.ssd_port || desired_port == pmod_cards_.ssd_dual_port)) {
+                    show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod SSD", true);
                 } else if (desired_port != pmod_cards_.acl_port) {
                     pmod_cards_.acl_port = desired_port;
                     mark_pmod_cards_edited();
@@ -896,6 +933,153 @@ void Bench3dApp::draw_tab_inspector() {
                     dl->AddText(ImVec2(lx, ly + lstep * 2.0f), ui::to_imu32(t.text_secondary), lbuf);
                     dl->AddText(ImVec2(lx, ly + lstep * 3.0f), ui::to_imu32(t.text_muted), "Tip: Drag LMB on 3D ACL card to tilt");
                 }
+                ImGui::PopFont();
+                ImGui::Dummy(ImVec2(cw, tb_h));
+            }
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+        {
+            const ImVec2 sp = ImGui::GetCursorScreenPos();
+            dl->AddLine(sp, ImVec2(sp.x + cw, sp.y), ui::to_imu32(t.border, 0.75f), 1.0f);
+        }
+        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
+
+        // --- Pmod SSD (Dual 7-Segment Display) Card Controls ---
+        {
+            const bool ssd_attached = (pmod_cards_.ssd_port >= 0 && pmod_cards_.ssd_port <= 3);
+            const bool ssd_dual = ssd_attached && (pmod_cards_.ssd_dual_port >= 0);
+            const bool live_ssd = !opts_.demo_mode && live() && has_live_pmod_ssd_ &&
+                                  ssd_attached && live_pmod_ssd_.port == static_cast<uint8_t>(pmod_cards_.ssd_port);
+            const bool mux_active = live_ssd && ((live_pmod_ssd_.flags & ipc::kPmodSsdVisualMuxActive) != 0u);
+
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+            ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod SSD (Dual 7-Seg)");
+            ImGui::PopFont();
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            char ssd_badge[36];
+            if (!ssd_attached) {
+                std::snprintf(ssd_badge, sizeof(ssd_badge), "DETACHED");
+            } else if (opts_.demo_mode) {
+                std::snprintf(ssd_badge, sizeof(ssd_badge), "DEMO %02X", static_cast<unsigned>(demo_ssd_value_));
+            } else if (live_ssd) {
+                std::snprintf(ssd_badge, sizeof(ssd_badge), "%s", mux_active ? "MUX" : "STATIC");
+            } else {
+                std::snprintf(ssd_badge, sizeof(ssd_badge), "SYNC");
+            }
+            ui::status_chip(
+                ui_ctx_,
+                ssd_badge,
+                !ssd_attached ? t.text_muted : ((opts_.demo_mode || mux_active) ? t.accent_live : t.accent_primary));
+
+            static constexpr const char* kSsdPortItems[] = {
+                "Detached", "JA", "JB", "JC", "JD", "JA+JB", "JC+JD"
+            };
+            int ssd_idx = 0;
+            if (ssd_attached) {
+                if (pmod_cards_.ssd_port == 0 && pmod_cards_.ssd_dual_port == 1) {
+                    ssd_idx = 5;
+                } else if (pmod_cards_.ssd_port == 2 && pmod_cards_.ssd_dual_port == 3) {
+                    ssd_idx = 6;
+                } else {
+                    ssd_idx = pmod_cards_.ssd_port + 1;
+                }
+            }
+            if (ui::studio_combo(
+                    ui_ctx_, "##Card3dSsdPort", ssd_idx, kSsdPortItems, static_cast<int>(std::size(kSsdPortItems)),
+                    cw,
+                    "Snap-on 3D Pmod SSD port\nSingle (JA..JD): 1-4=AA..AD, 7-10=AE..AG,CAT\nDual (JA+JB/JC+JD): Primary 1-4=AA..AD, Secondary 1-4=AE..AG,CAT",
+                    false, 28.0f)) {
+                int desired_port = -1;
+                int desired_dual = -1;
+                if (ssd_idx >= 1 && ssd_idx <= 4) {
+                    desired_port = ssd_idx - 1;
+                } else if (ssd_idx == 5) {
+                    desired_port = 0;
+                    desired_dual = 1;
+                } else if (ssd_idx == 6) {
+                    desired_port = 2;
+                    desired_dual = 3;
+                }
+                if (desired_port >= 0 &&
+                    (desired_port == pmod_cards_.oled_port ||
+                     (desired_dual >= 0 && desired_dual == pmod_cards_.oled_port))) {
+                    show_toast("Header is occupied by Pmod OLED", true);
+                } else if (desired_port >= 0 &&
+                           (desired_port == pmod_cards_.acl_port ||
+                            (desired_dual >= 0 && desired_dual == pmod_cards_.acl_port))) {
+                    show_toast("Header is occupied by Pmod ACL", true);
+                } else if (desired_port != pmod_cards_.ssd_port || desired_dual != pmod_cards_.ssd_dual_port) {
+                    pmod_cards_.ssd_port = desired_port;
+                    pmod_cards_.ssd_dual_port = desired_dual;
+                    mark_pmod_cards_edited();
+                    send_pmod_ssd_command();
+                }
+            }
+
+            if (ssd_attached) {
+                if (opts_.demo_mode) {
+                    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
+                    if (ui::pill_button(ui_ctx_, "##CardSsdDec", "-1", false, std::nullopt, false, false, "Decrement demo 2-digit hex value", 26.0f)) {
+                        --demo_ssd_value_;
+                        external_dirty_ = true;
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                    if (ui::pill_button(ui_ctx_, "##CardSsdInc", "+1", false, std::nullopt, false, false, "Increment demo 2-digit hex value", 26.0f)) {
+                        ++demo_ssd_value_;
+                        external_dirty_ = true;
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                    if (ui::pill_button(ui_ctx_, "##CardSsdZero", "00", false, std::nullopt, false, false, "Reset demo 2-digit hex value to 00", 26.0f)) {
+                        demo_ssd_value_ = 0u;
+                        external_dirty_ = true;
+                    }
+                }
+
+                const uint8_t m0 = opts_.demo_mode
+                    ? ssd_hex_seg_mask(demo_ssd_value_ & 0x0Fu)
+                    : (live_ssd ? live_pmod_ssd_.digit_seg_mask[0] : 0u);
+                const uint8_t m1 = opts_.demo_mode
+                    ? ssd_hex_seg_mask((demo_ssd_value_ >> 4u) & 0x0Fu)
+                    : (live_ssd ? live_pmod_ssd_.digit_seg_mask[1] : 0u);
+                const bool cat_hi = live_ssd && ((live_pmod_ssd_.flags & ipc::kPmodSsdVisualCatHigh) != 0u);
+
+                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+                const ImVec2 tb0 = ImGui::GetCursorScreenPos();
+                const float tb_h = ui_ctx_.px(56.0f);
+                const ImVec2 tb1(tb0.x + cw, tb0.y + tb_h);
+                dl->AddRectFilled(tb0, tb1, ui::to_imu32(t.is_dark ? t.surface1 : t.surface3), ui_ctx_.px(6.0f));
+                dl->AddRect(tb0, tb1, ui::to_imu32(t.border), ui_ctx_.px(6.0f), ImDrawFlags_None, 1.0f);
+
+                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
+                const float lx = std::round(tb0.x + ui_ctx_.px(8.0f));
+                const float ly = std::round(tb0.y + ui_ctx_.px(6.0f));
+                const float lstep = ui_ctx_.px(16.0f);
+                char lbuf[72];
+                if (!opts_.demo_mode && !live_ssd) {
+                    dl->AddText(ImVec2(lx, ly), ui::to_imu32(t.text_primary), "Waiting for worker");
+                    std::snprintf(lbuf, sizeof(lbuf), "Target: %s%s%s",
+                                  pmod_port_name(pmod_cards_.ssd_port),
+                                  ssd_dual ? "+" : "",
+                                  ssd_dual ? pmod_port_name(pmod_cards_.ssd_dual_port) : "");
+                    dl->AddText(ImVec2(lx, ly + lstep), ui::to_imu32(t.text_secondary), lbuf);
+                } else {
+                    std::snprintf(lbuf, sizeof(lbuf), "Digits [%c%c]  D1:0x%02X D0:0x%02X",
+                                  ssd_decode_seg_char(m1),
+                                  ssd_decode_seg_char(m0),
+                                  static_cast<unsigned>(m1),
+                                  static_cast<unsigned>(m0));
+                    dl->AddText(ImVec2(lx, ly), ui::to_imu32(t.text_primary), lbuf);
+                    std::snprintf(lbuf, sizeof(lbuf), "CAT:%d  Mode:%s",
+                                  cat_hi ? 1 : 0,
+                                  opts_.demo_mode ? "Demo" : (mux_active ? "POV Mux" : "Static"));
+                    dl->AddText(ImVec2(lx, ly + lstep), ui::to_imu32(t.accent_live), lbuf);
+                }
+                std::snprintf(lbuf, sizeof(lbuf), "%s",
+                              ssd_dual
+                                  ? "Dual: 1-4 AA..AD | Sec 1-4 AE..AG,CAT"
+                                  : "Single: 1-4 AA..AD | 7-10 AE..AG,CAT");
+                dl->AddText(ImVec2(lx, ly + lstep * 2.0f), ui::to_imu32(t.text_muted), lbuf);
                 ImGui::PopFont();
                 ImGui::Dummy(ImVec2(cw, tb_h));
             }

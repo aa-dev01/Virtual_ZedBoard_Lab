@@ -105,9 +105,13 @@ private:
 
     bench::d3d::PmodCardTrackedState current_tracked_pmod_state() const noexcept;
     void apply_tracked_pmod_state(const bench::d3d::PmodCardTrackedState& st) noexcept;
+    void apply_pmod_rollback(const bench::d3d::PmodCardTrackedState& restore_state, bool& cancelled_deferred_shock) noexcept;
     void sync_demo_acl_from_state() noexcept;
     bool enqueue_pmod_cards_command(bool include_shock, uint16_t shock_mg = 4000u, uint16_t shock_dur_ms = 40u);
+    bool enqueue_pmod_ssd_detach();
     bool send_pmod_cards_command();
+    bool send_pmod_ssd_command();
+    bool send_pmod_restore_transition(bool from_preload, bool& out_acl_oled_pending, bool& out_ssd_pending, bool& out_ssd_detach_pending);
     void request_pmod_acl_shock(uint16_t amp_mg = 4000u, uint16_t dur_ms = 40u);
 
     void reset_session_state() noexcept;
@@ -283,9 +287,17 @@ private:
     bool has_live_pmod_oled_{false};
     uint32_t last_pmod_oled_frame_seq_{0u};
     bool pmod_oled_tex_dirty_{true};
+    ipc::PmodSsdVisualState live_pmod_ssd_{};
+    bool has_live_pmod_ssd_{false};
+    uint8_t demo_ssd_value_{0x42u};
+    float demo_ssd_accum_s_{0.0f};
     bool cli_requested_pmod_cards_{false};
     bool pending_pmod_cards_sync_{false};
     bool pending_pmod_cards_from_preload_{false};
+    bool pending_pmod_ssd_sync_{false};
+    bool pending_pmod_ssd_from_preload_{false};
+    bool pending_pmod_ssd_pre_detach_{false};
+    bool pending_pmod_ssd_pre_detach_from_preload_{false};
     bench::d3d::PmodCardCommandTracker pmod_card_tracker_{};
     bool pending_pmod_acl_shock_{false};
     int pending_pmod_acl_shock_port_{-1};

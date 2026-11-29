@@ -1047,12 +1047,161 @@ def case_error_diagnostics(build_dir: Path | None = None) -> None:
     print("PASS user_rtl.error-diagnostics")
 
 
+def case_pmod_ssd_e2e(build_dir: Path) -> None:
+    """End-to-end custom Verilog dual-digit 7-seg mux RTL driving vzlab_pmod_ssd.so."""
+    ssd_sv = """
+module ssd_mux_top(
+    input  logic       clk,
+    input  logic [7:0] sw,
+    output logic [6:0] seg,
+    output logic       cat
+);
+    logic [7:0] div_cnt;
+    always_ff @(posedge clk) begin
+        div_cnt <= div_cnt + 8'd1;
+    end
+    assign cat = div_cnt[7]; // toggles every 128 cycles = 1.28 us
+
+    function automatic logic [6:0] hex7(input logic [3:0] n);
+        case (n)
+            4'h0: hex7 = 7'h3F;
+            4'h1: hex7 = 7'h06;
+            4'h2: hex7 = 7'h5B;
+            4'h3: hex7 = 7'h4F;
+            4'h4: hex7 = 7'h66;
+            4'h5: hex7 = 7'h6D;
+            4'h6: hex7 = 7'h7D;
+            4'h7: hex7 = 7'h07;
+            4'h8: hex7 = 7'h7F;
+            4'h9: hex7 = 7'h6F;
+            4'hA: hex7 = 7'h77;
+            4'hB: hex7 = 7'h7C;
+            4'hC: hex7 = 7'h39;
+            4'hD: hex7 = 7'h5E;
+            4'hE: hex7 = 7'h79;
+            default: hex7 = 7'h71;
+        endcase
+    endfunction
+
+    always_comb begin
+        seg = cat ? hex7(sw[7:4]) : hex7(sw[3:0]);
+    end
+endmodule
+"""
+    with tempfile.TemporaryDirectory(prefix="vzlab-ssd-e2e-") as td:
+        d = Path(td)
+        cache_build = d / "cache"
+        cache_build.mkdir()
+        rtl_file = d / "ssd_mux_top.sv"
+        rtl_file.write_text(ssd_sv, encoding="utf-8")
+
+        # 1. Single-header JA (pins 1..4 = seg[0..3], pins 7..9 = seg[4..6], pin 10 = cat)
+        xdc_single = d / "ssd_ja.xdc"
+        xdc_single.write_text(
+            "\n".join([
+                "set_property PACKAGE_PIN Y9   [get_ports clk]",
+                "set_property PACKAGE_PIN F22  [get_ports {sw[0]}]",
+                "set_property PACKAGE_PIN G22  [get_ports {sw[1]}]",
+                "set_property PACKAGE_PIN H22  [get_ports {sw[2]}]",
+                "set_property PACKAGE_PIN F21  [get_ports {sw[3]}]",
+                "set_property PACKAGE_PIN H19  [get_ports {sw[4]}]",
+                "set_property PACKAGE_PIN H18  [get_ports {sw[5]}]",
+                "set_property PACKAGE_PIN H17  [get_ports {sw[6]}]",
+                "set_property PACKAGE_PIN M15  [get_ports {sw[7]}]",
+                "set_property PACKAGE_PIN Y11  [get_ports {seg[0]}]",
+                "set_property PACKAGE_PIN AA11 [get_ports {seg[1]}]",
+                "set_property PACKAGE_PIN Y10  [get_ports {seg[2]}]",
+                "set_property PACKAGE_PIN AA9  [get_ports {seg[3]}]",
+                "set_property PACKAGE_PIN AB11 [get_ports {seg[4]}]",
+                "set_property PACKAGE_PIN AB10 [get_ports {seg[5]}]",
+                "set_property PACKAGE_PIN AB9  [get_ports {seg[6]}]",
+                "set_property PACKAGE_PIN AA8  [get_ports cat]",
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        res_single = build_user_rtl(rtl_file, cache_build, xdc_path=xdc_single)
+        assert res_single.pmod_ssd_hint == "single:JA", res_single.pmod_ssd_hint
+
+        with LiveSession(build_dir, res_single.so_path, d) as sess:
+            sess.probe("pmod_ssd", "JA")
+            # Drive sw = 0x5A -> Digit 1 ('5' = 0x6D), Digit 0 ('A' = 0x77)
+            sess.probe("inputs", "0x5A", "0")
+            # Advance 2048 cycles (8 x 256 = 20.48 us => ~8 full CAT periods)
+            for _ in range(8):
+                st = sess.probe("advance", "256")
+            ssd = st["pmod_ssd"]
+            assert ssd["visual_valid"] is True, ssd
+            assert ssd["port"] == 0 and ssd["dual_port"] == 255, ssd
+            assert (ssd["flags"] & 0x03) == 0x03, f"expected VALID|MUX_ACTIVE, got {ssd}"
+            assert ssd["digit_seg_mask"] == [0x77, 0x6D], ssd
+            glow = ssd["seg_glow_q8"]
+            for seg in range(7):
+                if (0x77 >> seg) & 1:
+                    assert glow[seg] >= 240, (seg, glow)
+                else:
+                    assert glow[seg] == 0, (seg, glow)
+                if (0x6D >> seg) & 1:
+                    assert glow[7 + seg] >= 240, (seg, glow)
+                else:
+                    assert glow[7 + seg] == 0, (seg, glow)
+
+        # 2. Dual-header JA+JB (JA pins 1..4 = seg[0..3], JB pins 1..4 = seg[4..6], cat)
+        xdc_dual = d / "ssd_jajb.xdc"
+        xdc_dual.write_text(
+            "\n".join([
+                "set_property PACKAGE_PIN Y9   [get_ports clk]",
+                "set_property PACKAGE_PIN F22  [get_ports {sw[0]}]",
+                "set_property PACKAGE_PIN G22  [get_ports {sw[1]}]",
+                "set_property PACKAGE_PIN H22  [get_ports {sw[2]}]",
+                "set_property PACKAGE_PIN F21  [get_ports {sw[3]}]",
+                "set_property PACKAGE_PIN H19  [get_ports {sw[4]}]",
+                "set_property PACKAGE_PIN H18  [get_ports {sw[5]}]",
+                "set_property PACKAGE_PIN H17  [get_ports {sw[6]}]",
+                "set_property PACKAGE_PIN M15  [get_ports {sw[7]}]",
+                "set_property PACKAGE_PIN Y11  [get_ports {seg[0]}]",
+                "set_property PACKAGE_PIN AA11 [get_ports {seg[1]}]",
+                "set_property PACKAGE_PIN Y10  [get_ports {seg[2]}]",
+                "set_property PACKAGE_PIN AA9  [get_ports {seg[3]}]",
+                "set_property PACKAGE_PIN W12  [get_ports {seg[4]}]",
+                "set_property PACKAGE_PIN W11  [get_ports {seg[5]}]",
+                "set_property PACKAGE_PIN V10  [get_ports {seg[6]}]",
+                "set_property PACKAGE_PIN W8   [get_ports cat]",
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        res_dual = build_user_rtl(rtl_file, cache_build, xdc_path=xdc_dual)
+        assert res_dual.pmod_ssd_hint == "dual:JA+JB", res_dual.pmod_ssd_hint
+
+        with LiveSession(build_dir, res_dual.so_path, d) as sess:
+            sess.probe("pmod_ssd", "JA", "JB")
+            # Drive sw = 0x42 -> Digit 1 ('4' = 0x66), Digit 0 ('2' = 0x5B)
+            sess.probe("inputs", "0x42", "0")
+            for _ in range(8):
+                st = sess.probe("advance", "256")
+            ssd = st["pmod_ssd"]
+            assert ssd["visual_valid"] is True, ssd
+            assert ssd["port"] == 0 and ssd["dual_port"] == 1, ssd
+            assert (ssd["flags"] & 0x03) == 0x03, f"expected VALID|MUX_ACTIVE, got {ssd}"
+            assert ssd["digit_seg_mask"] == [0x5B, 0x66], ssd
+            glow = ssd["seg_glow_q8"]
+            for seg in range(7):
+                if (0x5B >> seg) & 1:
+                    assert glow[seg] >= 240, (seg, glow)
+                else:
+                    assert glow[seg] == 0, (seg, glow)
+                if (0x66 >> seg) & 1:
+                    assert glow[7 + seg] >= 240, (seg, glow)
+                else:
+                    assert glow[7 + seg] == 0, (seg, glow)
+    print("PASS user_rtl.pmod-ssd-e2e (single JA & dual JA+JB Verilog mux)")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--case",
         required=True,
-        choices=["xdc-parser", "verilog-e2e", "mixed-e2e", "vhdl08-e2e", "vhdl93c-e2e", "error-diagnostics"],
+        choices=["xdc-parser", "verilog-e2e", "mixed-e2e", "vhdl08-e2e", "vhdl93c-e2e", "error-diagnostics", "pmod-ssd-e2e"],
     )
     parser.add_argument("--build", type=Path)
     args = parser.parse_args()
@@ -1073,6 +1222,8 @@ def main() -> int:
             case_vhdl08_e2e(b)
         elif args.case == "vhdl93c-e2e":
             case_vhdl93c_e2e(b)
+        elif args.case == "pmod-ssd-e2e":
+            case_pmod_ssd_e2e(b)
     return 0
 
 

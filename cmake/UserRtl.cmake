@@ -47,4 +47,12 @@ if(BUILD_TESTING)
   add_test(NAME user_rtl.error-diagnostics
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case error-diagnostics --build "${CMAKE_BINARY_DIR}")
   set_tests_properties(user_rtl.error-diagnostics PROPERTIES TIMEOUT 60)
+
+  if(TARGET vzlab_pmod_ssd)
+    add_test(NAME user_rtl.pmod-ssd-e2e
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case pmod-ssd-e2e --build "${CMAKE_BINARY_DIR}")
+    set_tests_properties(user_rtl.pmod-ssd-e2e PROPERTIES
+      TIMEOUT 90
+      ENVIRONMENT "VZLAB_PMOD_PLUGIN_DIR=$<TARGET_FILE_DIR:vzlab_pmod_ssd>")
+  endif()
 endif()

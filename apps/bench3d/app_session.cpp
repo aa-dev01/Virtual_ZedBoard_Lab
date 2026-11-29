@@ -50,6 +50,14 @@ bool Bench3dApp::tick(float dt_s) {
                 }
             }
             demo_time_ps_ = next_time_ps;
+            if (pmod_cards_.ssd_port >= 0) {
+                demo_ssd_accum_s_ += dt_s;
+                if (demo_ssd_accum_s_ >= 0.5f) {
+                    const uint32_t inc = static_cast<uint32_t>(demo_ssd_accum_s_ / 0.5f);
+                    demo_ssd_value_ = static_cast<uint8_t>(demo_ssd_value_ + inc);
+                    demo_ssd_accum_s_ = std::fmod(demo_ssd_accum_s_, 0.5f);
+                }
+            }
             changed = true;
         }
         if (!workspace_preloaded_ && !opts_.workspace_preload.empty()) {
@@ -128,8 +136,11 @@ bool Bench3dApp::tick(float dt_s) {
                         if (preload_req_ids_.erase(reply.request_id) > 0u) {
                             front_retry_from_preload_ = true;
                         }
-                        if (action.message.op == ipc::kOpPmodAclSet) {
-                            (void)pmod_card_tracker_.on_reply(false, true, pending_pmod_cards_sync_);
+                        if (action.message.op == ipc::kOpPmodAclSet || action.message.op == ipc::kOpPmodSsdSet) {
+                            const bool any_pending = pending_pmod_cards_sync_ ||
+                                                     pending_pmod_ssd_sync_ ||
+                                                     pending_pmod_ssd_pre_detach_;
+                            (void)pmod_card_tracker_.on_reply(false, true, any_pending);
                         }
                         if (pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_) {
                             pending_arm_req_id_.reset();
@@ -148,30 +159,22 @@ bool Bench3dApp::tick(float dt_s) {
                             pending_arm_deferred_ = false;
                         }
                         bool cancelled_deferred_shock = false;
-                        if (action.message.op == ipc::kOpPmodAclSet) {
+                        if (action.message.op == ipc::kOpPmodAclSet || action.message.op == ipc::kOpPmodSsdSet) {
+                            const bool any_pending = pending_pmod_cards_sync_ ||
+                                                     pending_pmod_ssd_sync_ ||
+                                                     pending_pmod_ssd_pre_detach_;
                             const PmodCardTrackedState vis_fallback =
                                 pmod_card_visual_fallback(has_visual_state_, visual_state_);
                             const PmodCardRejectionResult decision = pmod_card_tracker_.on_reply(
-                                false, false, pending_pmod_cards_sync_, vis_fallback);
+                                false, false, any_pending, vis_fallback);
                             if (decision.should_rollback) {
-                                pending_pmod_cards_sync_ = false;
-                                const int rejected_acl_port = pmod_cards_.acl_port;
-                                apply_tracked_pmod_state(decision.restore_state);
-                                if (pmod_cards_.acl_port < 0 || pmod_cards_.acl_port != rejected_acl_port) {
-                                    dragging_acl_card_ = false;
-                                }
-                                if (pending_pmod_acl_shock_ &&
-                                    (pmod_cards_.acl_port < 0 ||
-                                     pmod_cards_.acl_port != pending_pmod_acl_shock_port_)) {
-                                    pending_pmod_acl_shock_ = false;
-                                    pending_pmod_acl_shock_port_ = -1;
-                                    cancelled_deferred_shock = true;
-                                }
-                                prune_stale_card_selection();
-                                sync_demo_acl_from_state();
-                                external_dirty_ = true;
+                                apply_pmod_rollback(decision.restore_state, cancelled_deferred_shock);
                             } else if (decision.request_resync) {
-                                pending_pmod_cards_sync_ = true;
+                                if (action.message.op == ipc::kOpPmodSsdSet) {
+                                    pending_pmod_ssd_sync_ = true;
+                                } else {
+                                    pending_pmod_cards_sync_ = true;
+                                }
                             }
                         }
                         ++controls_.rejected;
@@ -189,8 +192,21 @@ bool Bench3dApp::tick(float dt_s) {
                         pop_front_control_action();
                     } else {
                         const bool is_preload_action = preload_req_ids_.contains(reply.request_id);
-                        if (action.message.op == ipc::kOpPmodAclSet) {
-                            (void)pmod_card_tracker_.on_reply(true, false, pending_pmod_cards_sync_);
+                        if (action.message.op == ipc::kOpPmodAclSet || action.message.op == ipc::kOpPmodSsdSet) {
+                            const bool any_pending = pending_pmod_cards_sync_ ||
+                                                     pending_pmod_ssd_sync_ ||
+                                                     pending_pmod_ssd_pre_detach_;
+                            const PmodCardTrackedState vis_fallback =
+                                pmod_card_visual_fallback(has_visual_state_, visual_state_);
+                            const PmodCardRejectionResult decision = pmod_card_tracker_.on_reply(
+                                true, false, any_pending, vis_fallback);
+                            if (decision.should_rollback) {
+                                bool cancelled_deferred_shock = false;
+                                apply_pmod_rollback(decision.restore_state, cancelled_deferred_shock);
+                                if (cancelled_deferred_shock) {
+                                    show_toast("Deferred Shock Impulse cancelled \xE2\x80\x94 ACL port changed", true);
+                                }
+                            }
                         }
                         const bool trigger_arm =
                             pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_;
@@ -295,13 +311,34 @@ bool Bench3dApp::tick(float dt_s) {
                     changed = true;
                 }
             }
-            if (!opts_.demo_mode && live() && pending_pmod_cards_sync_ &&
+            if (!opts_.demo_mode && live() && pending_pmod_ssd_pre_detach_ &&
+                controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                if (enqueue_pmod_ssd_detach()) {
+                    if (pending_pmod_ssd_pre_detach_from_preload_ && !controls_.queue.empty()) {
+                        mark_action_from_preload(controls_.queue.back());
+                    }
+                    pending_pmod_ssd_pre_detach_ = false;
+                    pending_pmod_ssd_pre_detach_from_preload_ = false;
+                    changed = true;
+                }
+            }
+            if (!opts_.demo_mode && live() && !pending_pmod_ssd_pre_detach_ && pending_pmod_cards_sync_ &&
                 controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
                 if (send_pmod_cards_command()) {
                     if (pending_pmod_cards_from_preload_ && !controls_.queue.empty()) {
                         mark_action_from_preload(controls_.queue.back());
                     }
                     pending_pmod_cards_from_preload_ = false;
+                    changed = true;
+                }
+            }
+            if (!opts_.demo_mode && live() && !pending_pmod_ssd_pre_detach_ && pending_pmod_ssd_sync_ &&
+                controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
+                if (send_pmod_ssd_command()) {
+                    if (pending_pmod_ssd_from_preload_ && !controls_.queue.empty()) {
+                        mark_action_from_preload(controls_.queue.back());
+                    }
+                    pending_pmod_ssd_from_preload_ = false;
                     changed = true;
                 }
             }
@@ -330,7 +367,7 @@ bool Bench3dApp::tick(float dt_s) {
                 }
             }
             if (!live()) {
-                const bool had_visual = has_visual_state_ || oled_live_uploaded_ || has_live_pmod_oled_ || has_live_pmod_acl_;
+                const bool had_visual = has_visual_state_ || oled_live_uploaded_ || has_live_pmod_oled_ || has_live_pmod_acl_ || has_live_pmod_ssd_;
                 visual_state_ = ipc::BoardVisualState{};
                 has_visual_state_ = false;
                 last_visual_epoch_ = 0u;
@@ -388,7 +425,7 @@ bool Bench3dApp::tick(float dt_s) {
                     const bool valid = (next_vis.flags & ipc::kVisualFlagValid) != 0u;
                     const bool fresh_epoch = (next_vis.epoch != last_visual_epoch_);
                     if (!valid) {
-                        if (has_visual_state_ || oled_live_uploaded_ || has_live_pmod_oled_ || has_live_pmod_acl_ || fresh_epoch) {
+                        if (has_visual_state_ || oled_live_uploaded_ || has_live_pmod_oled_ || has_live_pmod_acl_ || has_live_pmod_ssd_ || fresh_epoch) {
                             visual_state_ = ipc::BoardVisualState{};
                             has_visual_state_ = false;
                             last_visual_epoch_ = next_vis.epoch;
@@ -478,6 +515,16 @@ bool Bench3dApp::tick(float dt_s) {
                             if (had_acl) {
                                 changed = true;
                             }
+                        }
+
+                        if ((next_vis.flags & ipc::kVisualFlagPmodSsdValid) != 0u) {
+                            live_pmod_ssd_ = next_vis.pmod_ssd;
+                            has_live_pmod_ssd_ = true;
+                            changed = true;
+                        } else if (has_live_pmod_ssd_) {
+                            live_pmod_ssd_ = ipc::PmodSsdVisualState{};
+                            has_live_pmod_ssd_ = false;
+                            changed = true;
                         }
                     } else {
                         handle_stalled_visual();
@@ -578,6 +625,8 @@ void Bench3dApp::clear_live_pmod_cards() noexcept {
     live_pmod_acl_port_ = ipc::kPmodPortDetached;
     live_pmod_oled_port_ = ipc::kPmodPortDetached;
     has_live_pmod_acl_ = false;
+    live_pmod_ssd_ = ipc::PmodSsdVisualState{};
+    has_live_pmod_ssd_ = false;
     if (has_live_pmod_oled_) {
         live_pmod_oled_ = ipc::OledVisualFrame{};
         has_live_pmod_oled_ = false;
@@ -588,7 +637,7 @@ void Bench3dApp::clear_live_pmod_cards() noexcept {
 
 bool Bench3dApp::has_pending_pmod_cards_command() const noexcept {
     for (const auto& act : controls_.queue) {
-        if (act.message.op == ipc::kOpPmodAclSet) {
+        if (act.message.op == ipc::kOpPmodAclSet || act.message.op == ipc::kOpPmodSsdSet) {
             return true;
         }
     }
@@ -629,6 +678,10 @@ bool Bench3dApp::is_card_hit_valid(const PickHit& hit) const noexcept {
         return pmod_cards_.acl_port >= 0 &&
                hit.card_port == pmod_cards_.acl_port;
     }
+    if (hit.card_part_id == kPmodCardPartIdSsd) {
+        return pmod_cards_.ssd_port >= 0 &&
+               hit.card_port == pmod_cards_.ssd_port;
+    }
     return false;
 }
 
@@ -665,6 +718,8 @@ PmodCardTrackedState Bench3dApp::current_tracked_pmod_state() const noexcept {
         pmod_cards_.acl_vibration,
         pmod_cards_.acl_vib_amp_g,
         pmod_cards_.acl_vib_freq_hz,
+        pmod_cards_.ssd_port,
+        pmod_cards_.ssd_dual_port,
     });
 }
 
@@ -679,6 +734,8 @@ void Bench3dApp::apply_tracked_pmod_state(const PmodCardTrackedState& st) noexce
     pmod_cards_.acl_vibration = norm.acl_vibration;
     pmod_cards_.acl_vib_amp_g = norm.acl_vib_amp_g;
     pmod_cards_.acl_vib_freq_hz = norm.acl_vib_freq_hz;
+    pmod_cards_.ssd_port = norm.ssd_port;
+    pmod_cards_.ssd_dual_port = norm.ssd_dual_port;
 }
 
 void Bench3dApp::sync_demo_acl_from_state() noexcept {
@@ -770,10 +827,35 @@ bool Bench3dApp::enqueue_pmod_cards_command(
         0, 500000);
 
     if (controls_.command(ipc::pack_pmod_acl_set(cmd))) {
-        pmod_card_tracker_.record_enqueued(current_tracked_pmod_state());
+        pmod_card_tracker_.record_enqueued(
+            current_tracked_pmod_state(),
+            bench::d3d::PmodCardCmdScope::acl_oled);
         return true;
     }
     return false;
+}
+
+void Bench3dApp::apply_pmod_rollback(
+    const PmodCardTrackedState& restore_state,
+    bool& cancelled_deferred_shock) noexcept {
+    pending_pmod_cards_sync_ = false;
+    pending_pmod_ssd_sync_ = false;
+    pending_pmod_ssd_pre_detach_ = false;
+    const int rejected_acl_port = pmod_cards_.acl_port;
+    apply_tracked_pmod_state(restore_state);
+    if (pmod_cards_.acl_port < 0 || pmod_cards_.acl_port != rejected_acl_port) {
+        dragging_acl_card_ = false;
+    }
+    if (pending_pmod_acl_shock_ &&
+        (pmod_cards_.acl_port < 0 ||
+         pmod_cards_.acl_port != pending_pmod_acl_shock_port_)) {
+        pending_pmod_acl_shock_ = false;
+        pending_pmod_acl_shock_port_ = -1;
+        cancelled_deferred_shock = true;
+    }
+    prune_stale_card_selection();
+    sync_demo_acl_from_state();
+    external_dirty_ = true;
 }
 
 bool Bench3dApp::send_pmod_cards_command() {
@@ -789,6 +871,145 @@ bool Bench3dApp::send_pmod_cards_command() {
         ? (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0)
         : true;
     return false;
+}
+
+bool Bench3dApp::enqueue_pmod_ssd_detach() {
+    if (opts_.demo_mode) {
+        return true;
+    }
+    if (!live()) {
+        return false;
+    }
+    ipc::PmodSsdCommand detach{};
+    detach.version = ipc::kPmodSsdCmdVersion;
+    detach.flags = 0u;
+    detach.port = ipc::kPmodPortDetached;
+    detach.dual_port = ipc::kPmodPortDetached;
+    if (controls_.command(ipc::pack_pmod_ssd_set(detach))) {
+        PmodCardTrackedState detached_st = normalize_pmod_card_state(current_tracked_pmod_state());
+        detached_st.ssd_port = -1;
+        detached_st.ssd_dual_port = -1;
+        pmod_card_tracker_.record_enqueued(detached_st, bench::d3d::PmodCardCmdScope::ssd);
+        return true;
+    }
+    return false;
+}
+
+bool Bench3dApp::send_pmod_ssd_command() {
+    const PmodCardTrackedState norm = normalize_pmod_card_state(current_tracked_pmod_state());
+    apply_tracked_pmod_state(norm);
+    prune_stale_card_selection();
+    external_dirty_ = true;
+
+    if (opts_.demo_mode) {
+        pending_pmod_ssd_sync_ = false;
+        return true;
+    }
+    if (!live()) {
+        pending_pmod_ssd_sync_ = (pmod_cards_.ssd_port >= 0);
+        return false;
+    }
+    ipc::PmodSsdCommand cmd{};
+    cmd.version = ipc::kPmodSsdCmdVersion;
+    cmd.flags = 0u;
+    cmd.port = (pmod_cards_.ssd_port >= 0 && pmod_cards_.ssd_port <= 3)
+        ? static_cast<uint8_t>(pmod_cards_.ssd_port)
+        : ipc::kPmodPortDetached;
+    cmd.dual_port = (pmod_cards_.ssd_port >= 0 && pmod_cards_.ssd_dual_port >= 0 && pmod_cards_.ssd_dual_port <= 3)
+        ? static_cast<uint8_t>(pmod_cards_.ssd_dual_port)
+        : ipc::kPmodPortDetached;
+    if (controls_.command(ipc::pack_pmod_ssd_set(cmd))) {
+        pmod_card_tracker_.record_enqueued(
+            current_tracked_pmod_state(),
+            bench::d3d::PmodCardCmdScope::ssd);
+        pending_pmod_ssd_sync_ = false;
+        return true;
+    }
+    pending_pmod_ssd_sync_ = true;
+    return false;
+}
+
+bool Bench3dApp::send_pmod_restore_transition(
+    bool from_preload,
+    bool& out_acl_oled_pending,
+    bool& out_ssd_pending,
+    bool& out_ssd_detach_pending) {
+    out_acl_oled_pending = false;
+    out_ssd_pending = false;
+    out_ssd_detach_pending = false;
+    if (opts_.demo_mode || !live()) {
+        const bool acl_oled_ok = send_pmod_cards_command();
+        const bool ssd_ok = send_pmod_ssd_command();
+        out_acl_oled_pending = !acl_oled_ok;
+        out_ssd_pending = !ssd_ok;
+        return acl_oled_ok && ssd_ok;
+    }
+
+    const PmodCardTrackedState target = normalize_pmod_card_state(current_tracked_pmod_state());
+    apply_tracked_pmod_state(target);
+    const PmodCardTrackedState cur = pmod_card_tracker_.last_accepted_state().value_or(
+        pmod_card_visual_fallback(has_visual_state_, visual_state_));
+
+    auto matches_ssd = [](int port, const PmodCardTrackedState& s) noexcept {
+        return port >= 0 &&
+               (port == s.ssd_port || (s.ssd_dual_port >= 0 && port == s.ssd_dual_port));
+    };
+    auto matches_cards = [](int port, const PmodCardTrackedState& s) noexcept {
+        return port >= 0 && (port == s.acl_port || port == s.oled_port);
+    };
+
+    const bool acl_oled_hits_cur_ssd =
+        matches_ssd(target.acl_port, cur) || matches_ssd(target.oled_port, cur);
+    const bool ssd_hits_cur_cards =
+        matches_cards(target.ssd_port, cur) ||
+        (target.ssd_dual_port >= 0 && matches_cards(target.ssd_dual_port, cur));
+    const bool uncertain_prev =
+        !pmod_card_tracker_.empty() || pending_pmod_cards_sync_ || pending_pmod_ssd_sync_;
+
+    if (uncertain_prev || (acl_oled_hits_cur_ssd && ssd_hits_cur_cards)) {
+        const bool detach_ok = enqueue_pmod_ssd_detach();
+        if (!detach_ok) {
+            pending_pmod_ssd_pre_detach_ = true;
+            pending_pmod_cards_sync_ = true;
+            pending_pmod_ssd_sync_ = (target.ssd_port >= 0);
+            out_ssd_detach_pending = from_preload;
+            out_acl_oled_pending = from_preload;
+            out_ssd_pending = from_preload && (target.ssd_port >= 0);
+            return false;
+        }
+        const bool acl_oled_ok = send_pmod_cards_command();
+        bool ssd_ok = true;
+        if (target.ssd_port >= 0) {
+            ssd_ok = send_pmod_ssd_command();
+        } else {
+            pending_pmod_ssd_sync_ = false;
+        }
+        out_acl_oled_pending = from_preload && !acl_oled_ok;
+        out_ssd_pending = from_preload && !ssd_ok;
+        return acl_oled_ok && ssd_ok;
+    }
+
+    if (acl_oled_hits_cur_ssd) {
+        const bool ssd_ok = send_pmod_ssd_command();
+        if (!ssd_ok) {
+            pending_pmod_ssd_pre_detach_ = true;
+            pending_pmod_cards_sync_ = true;
+            pending_pmod_ssd_sync_ = (target.ssd_port >= 0);
+            out_ssd_detach_pending = from_preload;
+            out_acl_oled_pending = from_preload;
+            out_ssd_pending = from_preload && (target.ssd_port >= 0);
+            return false;
+        }
+        const bool acl_oled_ok = send_pmod_cards_command();
+        out_acl_oled_pending = from_preload && !acl_oled_ok;
+        return acl_oled_ok;
+    }
+
+    const bool acl_oled_ok = send_pmod_cards_command();
+    const bool ssd_ok = send_pmod_ssd_command();
+    out_acl_oled_pending = from_preload && !acl_oled_ok;
+    out_ssd_pending = from_preload && !ssd_ok;
+    return acl_oled_ok && ssd_ok;
 }
 
 void Bench3dApp::request_pmod_acl_shock(uint16_t amp_mg, uint16_t dur_ms) {
@@ -831,7 +1052,9 @@ void Bench3dApp::reset_session_state() noexcept {
         (!preload_req_ids_.empty() ||
          front_retry_from_preload_ ||
          pending_arm_deferred_from_preload_ ||
-         pending_pmod_cards_from_preload_)) {
+         pending_pmod_cards_from_preload_ ||
+         pending_pmod_ssd_from_preload_ ||
+         pending_pmod_ssd_pre_detach_from_preload_)) {
         workspace_preload_failed_ = true;
         workspace_status_ = "Preload error: worker session interrupted during workspace restore";
     }
@@ -856,6 +1079,10 @@ void Bench3dApp::reset_session_state() noexcept {
     dragging_acl_card_ = false;
     pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
     pending_pmod_cards_from_preload_ = false;
+    pending_pmod_ssd_sync_ = (pmod_cards_.ssd_port >= 0);
+    pending_pmod_ssd_from_preload_ = false;
+    pending_pmod_ssd_pre_detach_ = false;
+    pending_pmod_ssd_pre_detach_from_preload_ = false;
     analyzer_status_ = AnalyzerStatus{};
     analyzer_status_fence_.reset();
     analyzer_events_.clear();
@@ -1091,7 +1318,7 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         }
         const std::size_t analyzer_cmds =
             (ws3d.base.analyzer_armed && !ws3d.base.analyzer_freerun) ? 1u : 2u;
-        const std::size_t cards_cmds = ws3d.has_3d_state ? 1u : 0u;
+        const std::size_t cards_cmds = ws3d.has_3d_state ? 2u : 0u;
         const std::size_t batch_cmds = 2u + ws3d.base.faults.size() + analyzer_cmds + cards_cmds;
         const std::size_t btn_reserve =
             static_cast<std::size_t>(std::popcount(static_cast<uint32_t>(ws3d.base.buttons)));
@@ -1146,11 +1373,37 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
                 if (opts_.initial_pmod_acl_port < 0 && pmod_cards_.acl_port == pmod_cards_.oled_port) {
                     pmod_cards_.acl_port = -1;
                 }
+                if (opts_.initial_pmod_ssd_port < 0 &&
+                    (pmod_cards_.ssd_port == pmod_cards_.oled_port ||
+                     pmod_cards_.ssd_dual_port == pmod_cards_.oled_port)) {
+                    pmod_cards_.ssd_port = -1;
+                    pmod_cards_.ssd_dual_port = -1;
+                }
             }
             if (opts_.initial_pmod_acl_port >= 0) {
                 pmod_cards_.acl_port = opts_.initial_pmod_acl_port;
                 if (opts_.initial_pmod_oled_port < 0 && pmod_cards_.oled_port == pmod_cards_.acl_port) {
                     pmod_cards_.oled_port = -1;
+                }
+                if (opts_.initial_pmod_ssd_port < 0 &&
+                    (pmod_cards_.ssd_port == pmod_cards_.acl_port ||
+                     pmod_cards_.ssd_dual_port == pmod_cards_.acl_port)) {
+                    pmod_cards_.ssd_port = -1;
+                    pmod_cards_.ssd_dual_port = -1;
+                }
+            }
+            if (opts_.initial_pmod_ssd_port >= 0) {
+                pmod_cards_.ssd_port = opts_.initial_pmod_ssd_port;
+                pmod_cards_.ssd_dual_port = opts_.initial_pmod_ssd_dual_port;
+                if (opts_.initial_pmod_oled_port < 0 &&
+                    (pmod_cards_.oled_port == pmod_cards_.ssd_port ||
+                     pmod_cards_.oled_port == pmod_cards_.ssd_dual_port)) {
+                    pmod_cards_.oled_port = -1;
+                }
+                if (opts_.initial_pmod_acl_port < 0 &&
+                    (pmod_cards_.acl_port == pmod_cards_.ssd_port ||
+                     pmod_cards_.acl_port == pmod_cards_.ssd_dual_port)) {
+                    pmod_cards_.acl_port = -1;
                 }
             }
             if (opts_.initial_acl_tilt_explicit) {
@@ -1260,10 +1513,19 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
 
     bool cards_queued_ok = true;
     pending_pmod_cards_from_preload_ = false;
+    pending_pmod_ssd_from_preload_ = false;
+    pending_pmod_ssd_pre_detach_ = false;
+    pending_pmod_ssd_pre_detach_from_preload_ = false;
     if (ws3d.has_3d_state) {
-        cards_queued_ok = send_pmod_cards_command();
-        if (from_preload && !opts_.demo_mode && live() && !cards_queued_ok) {
-            pending_pmod_cards_from_preload_ = true;
+        bool acl_oled_pend = false;
+        bool ssd_pend = false;
+        bool ssd_detach_pend = false;
+        cards_queued_ok = send_pmod_restore_transition(
+            from_preload, acl_oled_pend, ssd_pend, ssd_detach_pend);
+        if (from_preload && !opts_.demo_mode && live()) {
+            pending_pmod_cards_from_preload_ = acl_oled_pend;
+            pending_pmod_ssd_from_preload_ = ssd_pend;
+            pending_pmod_ssd_pre_detach_from_preload_ = ssd_detach_pend;
         }
     }
     if (from_preload) {

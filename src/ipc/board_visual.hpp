@@ -16,7 +16,7 @@ namespace vzlab::ipc {
 
 inline constexpr uint64_t kBoardVisualMagic = 0x565a4c4142564953ULL;       // "VZLABVIS"
 inline constexpr uint64_t kBoardVisualAttachMagic = 0x565a4c4142564154ULL; // "VZLABVAT"
-inline constexpr uint32_t kBoardVisualVersion = 12u;
+inline constexpr uint32_t kBoardVisualVersion = 13u;
 inline constexpr uint32_t kBoardVisualSlotCount = 3u;
 inline constexpr uint32_t kBoardLedCount = 12u;
 inline constexpr uint32_t kPmodPinCount = 32u;
@@ -32,6 +32,7 @@ inline constexpr uint32_t kVisualFlagOled0Valid = 1u << 3u;
 inline constexpr uint32_t kVisualFlagOled1Valid = 1u << 4u;
 inline constexpr uint32_t kVisualFlagPmodValid = 1u << 5u;
 inline constexpr uint32_t kVisualFlagPmodAclValid = 1u << 6u;
+inline constexpr uint32_t kVisualFlagPmodSsdValid = 1u << 7u;
 
 inline constexpr uint8_t kPmodPortDetached = 0xFFu;
 inline constexpr uint8_t kPmodPortUnchanged = 0xFEu;
@@ -146,6 +147,79 @@ inline bool unpack_pmod_acl_set(const Message& msg, PmodAclCommand& out) noexcep
     return true;
 }
 
+inline constexpr uint8_t kPmodSsdVisualValid = 1u << 0u;
+inline constexpr uint8_t kPmodSsdVisualMuxActive = 1u << 1u;
+inline constexpr uint8_t kPmodSsdVisualCatHigh = 1u << 2u;
+
+struct PmodSsdVisualState {
+    uint8_t port{kPmodPortDetached};
+    uint8_t dual_port{kPmodPortDetached};
+    uint8_t flags{0u};
+    std::array<uint8_t, 2> digit_seg_mask{};
+    std::array<uint8_t, 3> reserved0{};
+    std::array<uint8_t, 14> seg_glow_q8{};
+    std::array<uint8_t, 2> reserved1{};
+};
+
+inline constexpr Op kOpPmodSsdSet = static_cast<Op>(15u);
+inline constexpr uint16_t kPmodSsdCmdVersion = 1u;
+
+struct PmodSsdCommand {
+    uint16_t version{kPmodSsdCmdVersion};
+    uint16_t flags{0u};
+    uint8_t port{kPmodPortDetached};
+    uint8_t dual_port{kPmodPortDetached};
+    std::array<uint8_t, 10> reserved{};
+};
+
+inline constexpr bool is_valid_pmod_ssd_ports(uint8_t port, uint8_t dual_port) noexcept {
+    if (port == kPmodPortDetached) {
+        return dual_port == kPmodPortDetached;
+    }
+    if (port > 3u) {
+        return false;
+    }
+    if (dual_port == kPmodPortDetached) {
+        return true;
+    }
+    return (port == 0u && dual_port == 1u) || (port == 2u && dual_port == 3u);
+}
+
+inline void pack_pmod_ssd_set(Message& msg, const PmodSsdCommand& cmd) noexcept {
+    msg.op = kOpPmodSsdSet;
+    msg.value = 0u;
+    msg.extra = 0u;
+    std::memset(msg.diagnostic, 0, sizeof(msg.diagnostic));
+    std::memcpy(msg.diagnostic, &cmd, sizeof(PmodSsdCommand));
+}
+
+inline Message pack_pmod_ssd_set(const PmodSsdCommand& cmd) noexcept {
+    Message msg{};
+    pack_pmod_ssd_set(msg, cmd);
+    return msg;
+}
+
+inline bool unpack_pmod_ssd_set(const Message& msg, PmodSsdCommand& out) noexcept {
+    if (msg.op != kOpPmodSsdSet) {
+        return false;
+    }
+    PmodSsdCommand tmp{};
+    std::memcpy(&tmp, msg.diagnostic, sizeof(PmodSsdCommand));
+    if (tmp.version != kPmodSsdCmdVersion || tmp.flags != 0u) {
+        return false;
+    }
+    for (uint8_t b : tmp.reserved) {
+        if (b != 0u) {
+            return false;
+        }
+    }
+    if (!is_valid_pmod_ssd_ports(tmp.port, tmp.dual_port)) {
+        return false;
+    }
+    out = tmp;
+    return true;
+}
+
 // Canonical 12-LED channel order verified against src/bench/3d/board_model.hpp (EmissiveIdx)
 // and src/bench/3d/scene.hpp:
 //   0..7 = LD0..LD7 (user PL LEDs, net 18 bits 0..7)
@@ -244,6 +318,7 @@ struct alignas(8) BoardVisualState {
     std::array<OledVisualFrame, 2> oled{};
     std::array<PmodPinVisual, 32> pmod_pins{};
     PmodAclVisualState pmod_acl{};
+    PmodSsdVisualState pmod_ssd{};
 };
 
 struct alignas(64) BoardVisualHeader {
@@ -298,12 +373,17 @@ static_assert(sizeof(PmodAclVisualState) == 24u);
 static_assert(std::is_standard_layout_v<PmodAclVisualState> && std::is_trivially_copyable_v<PmodAclVisualState>);
 static_assert(sizeof(PmodAclCommand) == 40u && sizeof(PmodAclCommand) <= sizeof(Message::diagnostic));
 static_assert(std::is_standard_layout_v<PmodAclCommand> && std::is_trivially_copyable_v<PmodAclCommand>);
-static_assert(sizeof(BoardVisualState) == 1280u && alignof(BoardVisualState) == 8u);
-static_assert(sizeof(BoardVisualState) % sizeof(uint64_t) == 0u && kBoardVisualStateWords == 160u);
+static_assert(sizeof(PmodSsdVisualState) == 24u);
+static_assert(std::is_standard_layout_v<PmodSsdVisualState> && std::is_trivially_copyable_v<PmodSsdVisualState>);
+static_assert(sizeof(PmodSsdCommand) == 16u && sizeof(PmodSsdCommand) <= sizeof(Message::diagnostic));
+static_assert(std::is_standard_layout_v<PmodSsdCommand> && std::is_trivially_copyable_v<PmodSsdCommand>);
+static_assert(sizeof(BoardVisualState) == 1304u && alignof(BoardVisualState) == 8u);
+static_assert(sizeof(BoardVisualState) % sizeof(uint64_t) == 0u && kBoardVisualStateWords == 163u);
 static_assert(offsetof(BoardVisualState, generation) == 24u);
 static_assert(offsetof(BoardVisualState, oled) == 88u);
 static_assert(offsetof(BoardVisualState, pmod_pins) == 1128u);
 static_assert(offsetof(BoardVisualState, pmod_acl) == 1256u);
+static_assert(offsetof(BoardVisualState, pmod_ssd) == 1280u);
 static_assert(std::is_standard_layout_v<BoardVisualState> && std::is_trivially_copyable_v<BoardVisualState>);
 static_assert(sizeof(BoardVisualHeader) == 64u && alignof(BoardVisualHeader) == 64u);
 static_assert(std::is_standard_layout_v<BoardVisualHeader> && std::is_trivially_copyable_v<BoardVisualHeader>);
@@ -312,9 +392,9 @@ static_assert(std::is_standard_layout_v<BoardVisualAttachRequest> && std::is_tri
 static_assert(sizeof(BoardVisualAttachReply) == 24u);
 static_assert(std::is_standard_layout_v<BoardVisualAttachReply> && std::is_trivially_copyable_v<BoardVisualAttachReply>);
 static_assert(std::is_standard_layout_v<BoardVisualSlot> && alignof(BoardVisualSlot) == 64u);
-static_assert(offsetof(BoardVisualSlot, words) == 64u && sizeof(BoardVisualSlot) == 1344u);
+static_assert(offsetof(BoardVisualSlot, words) == 64u && sizeof(BoardVisualSlot) == 1408u);
 static_assert(std::is_standard_layout_v<BoardVisualRegion> && alignof(BoardVisualRegion) == 64u);
-static_assert(sizeof(BoardVisualRegion) == 4160u);
+static_assert(sizeof(BoardVisualRegion) == 4352u);
 static_assert(offsetof(BoardVisualRegion, active_slot) == 64u);
 static_assert(offsetof(BoardVisualRegion, slots) == 128u);
 
@@ -359,7 +439,7 @@ inline bool validate_board_visual_header(
 
 inline bool visual_payload_equal(const BoardVisualState& a, const BoardVisualState& b) noexcept {
     // Compare all visual payload bytes strictly after (epoch, sim_time_ps, sim_cycles).
-    // BoardVisualState has zero internal padding bytes from offset 24 through 1280.
+    // BoardVisualState has zero internal padding bytes from offset 24 through 1304.
     constexpr std::size_t kPayloadOffset = offsetof(BoardVisualState, generation);
     constexpr std::size_t kPayloadBytes = sizeof(BoardVisualState) - kPayloadOffset;
     const auto* pa = reinterpret_cast<const uint8_t*>(&a) + kPayloadOffset;

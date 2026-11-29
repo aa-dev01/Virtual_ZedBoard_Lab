@@ -305,6 +305,21 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         }
                     }
                 }
+                else if(command.op==ipc::kOpPmodSsdSet) {
+                    ipc::PmodSsdCommand cmd{};
+                    if (!ipc::unpack_pmod_ssd_set(command, cmd)) {
+                        ack.status = ipc::Status::invalid;
+                        std::snprintf(ack.diagnostic, sizeof(ack.diagnostic), "invalid PmodSsdCommand payload");
+                    } else {
+                        std::string pmod_err;
+                        if (!pmod_cards.apply_ssd_command(cmd, pmod_err)) {
+                            ack.status = ipc::Status::invalid;
+                            std::snprintf(ack.diagnostic, sizeof(ack.diagnostic), "%s", pmod_err.c_str());
+                        } else {
+                            pmod_cards.step(pmod_mux, now_ps());
+                        }
+                    }
+                }
                 else switch(command.op) {
                     case ipc::Op::inputs:
                         if(command.value>255 || command.extra>31 || now_ps()==UINT64_MAX) { ack.status=ipc::Status::invalid; break; }

@@ -485,6 +485,21 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
                     }
                 }
             }
+            else if(command.op==ipc::kOpPmodSsdSet) {
+                ipc::PmodSsdCommand cmd{};
+                if(!ipc::unpack_pmod_ssd_set(command, cmd)) {
+                    ack.status=ipc::invalid;
+                    std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"invalid PmodSsdCommand payload");
+                } else {
+                    std::string pmod_err;
+                    if(!pmod_cards.apply_ssd_command(cmd, pmod_err)) {
+                        ack.status=ipc::invalid;
+                        std::snprintf(ack.diagnostic,sizeof(ack.diagnostic),"%s",pmod_err.c_str());
+                    } else {
+                        pmod_cards.step(pmod_mux, sc_time_stamp().value());
+                    }
+                }
+            }
             else switch(command.op){
                 case ipc::Op::status:break;
                 case ipc::Op::pause:running=false;break; // supervisor has confirmed QEMU stop first

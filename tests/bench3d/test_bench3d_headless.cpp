@@ -824,10 +824,13 @@ void test_board_visual_ipc() {
     // 1. Exact ABI layout & 12-LED channel order verification
     require(sizeof(OledVisualFrame) == 520u, "OledVisualFrame size mismatch");
     require(sizeof(PmodPinVisual) == 4u, "PmodPinVisual size mismatch");
-    require(sizeof(BoardVisualState) == 1280u, "BoardVisualState size mismatch");
+    require(sizeof(PmodSsdVisualState) == 24u, "PmodSsdVisualState size mismatch");
+    require(sizeof(PmodSsdCommand) == 16u, "PmodSsdCommand size mismatch");
+    require(sizeof(BoardVisualState) == 1304u, "BoardVisualState size mismatch");
     require(sizeof(BoardVisualHeader) == 64u, "BoardVisualHeader size mismatch");
     require(offsetof(BoardVisualState, oled) == 88u, "BoardVisualState oled offset mismatch");
     require(offsetof(BoardVisualState, pmod_pins) == 1128u, "BoardVisualState pmod_pins offset mismatch");
+    require(offsetof(BoardVisualState, pmod_ssd) == 1280u, "BoardVisualState pmod_ssd offset mismatch");
     require(static_cast<int>(kBoardLedLd0) == static_cast<int>(kEmissiveLd0) &&
             static_cast<int>(kBoardLedLd7) == static_cast<int>(kEmissiveLd7) &&
             static_cast<int>(kBoardLedPower) == static_cast<int>(kEmissivePower) &&
@@ -869,7 +872,7 @@ void test_board_visual_ipc() {
     expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleWorker, "bad magic");
     worker_vm.region->header = saved_hdr;
 
-    worker_vm.region->header.visual_version = 11u;
+    worker_vm.region->header.visual_version = 12u;
     expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleWorker, "wrong version");
     worker_vm.region->header = saved_hdr;
 
@@ -877,7 +880,7 @@ void test_board_visual_ipc() {
     expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleWorker, "wrong slot_count");
     worker_vm.region->header = saved_hdr;
 
-    worker_vm.region->header.state_bytes = 1272u;
+    worker_vm.region->header.state_bytes = 1296u;
     expect_map_fail(worker_vm.fd, kGen, kBoardVisualRoleWorker, "wrong state_bytes");
     worker_vm.region->header = saved_hdr;
 
@@ -2863,7 +2866,7 @@ void test_workspace3d() {
     cfg.camera = {12.5f, 3.25f, -8.75f, 32.5f, 41.25f, 385.5f, 28.5f, true, 2};
     cfg.layout = {false, true, false, 240.0f, 340.0f, 1, 2, false, true};
     cfg.probed_pmod_nets = {27u, 35u, 43u, 58u, 35u}; // includes duplicate 35 to test dedupe
-    cfg.pmod_cards = {1, 3, 22.5f, -18.75f, 45.0f, true, true, 0.75f, 24.5f};
+    cfg.pmod_cards = {1, 3, 22.5f, -18.75f, 45.0f, true, true, 0.75f, 24.5f, 0, -1};
 
     const std::string json_3d = serialize_workspace3d_json(cfg);
 
@@ -2898,6 +2901,7 @@ void test_workspace3d() {
     require(rt.probed_pmod_nets == std::vector<uint32_t>({27u, 35u, 43u, 58u}),
             "probed_pmod_nets dedupe/round-trip mismatch");
     require(rt.pmod_cards.oled_port == 1 && rt.pmod_cards.acl_port == 3 &&
+            rt.pmod_cards.ssd_port == 0 && rt.pmod_cards.ssd_dual_port == -1 &&
             approx(rt.pmod_cards.acl_pitch_deg, 22.5f, 1e-2f) &&
             approx(rt.pmod_cards.acl_roll_deg, -18.75f, 1e-2f) &&
             approx(rt.pmod_cards.acl_yaw_deg, 45.0f, 1e-2f) &&
@@ -2905,6 +2909,39 @@ void test_workspace3d() {
             approx(rt.pmod_cards.acl_vib_amp_g, 0.75f, 1e-2f) &&
             approx(rt.pmod_cards.acl_vib_freq_hz, 24.5f, 1e-2f),
             "pmod_cards round-trip mismatch");
+
+    // 2b-dual. Dual-header JA+JB SSD workspace round-trip
+    {
+        Workspace3dConfig dual_cfg = cfg;
+        dual_cfg.pmod_cards.oled_port = 2;
+        dual_cfg.pmod_cards.acl_port = 3;
+        dual_cfg.pmod_cards.ssd_port = 0;
+        dual_cfg.pmod_cards.ssd_dual_port = 1;
+        Workspace3dConfig dual_rt{};
+        require(parse_workspace3d_json(serialize_workspace3d_json(dual_cfg), dual_rt, err),
+                "dual SSD workspace round-trip failed: " + err);
+        require(dual_rt.pmod_cards.ssd_port == 0 && dual_rt.pmod_cards.ssd_dual_port == 1 &&
+                dual_rt.pmod_cards.oled_port == 2 && dual_rt.pmod_cards.acl_port == 3,
+                "dual SSD workspace round-trip values mismatch");
+    }
+
+    // 2b-ssd-only. Single-header SSD with detached OLED/ACL (-1 == -1 must NOT collide!)
+    {
+        Workspace3dConfig ssd_only{};
+        ssd_only.has_3d_state = true;
+        ssd_only.pmod_cards.oled_port = -1;
+        ssd_only.pmod_cards.acl_port = -1;
+        ssd_only.pmod_cards.ssd_port = 0;
+        ssd_only.pmod_cards.ssd_dual_port = -1;
+        Workspace3dConfig ssd_rt{};
+        require(parse_workspace3d_json(serialize_workspace3d_json(ssd_only), ssd_rt, err),
+                "SSD-only workspace round-trip failed: " + err);
+        require(ssd_rt.pmod_cards.ssd_port == 0 &&
+                ssd_rt.pmod_cards.ssd_dual_port == -1 &&
+                ssd_rt.pmod_cards.oled_port == -1 &&
+                ssd_rt.pmod_cards.acl_port == -1,
+                "SSD-only workspace round-trip values mismatch");
+    }
 
     // 2c. Hand-edited float syntax inside bench3d also parses cleanly
     const std::string hand_float_json = R"JSON({
@@ -2958,6 +2995,14 @@ void test_workspace3d() {
 
     expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"oled_port":2,"acl_port":2}}})",
                   "port collision oled==acl");
+    expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"oled_port":0,"ssd_port":0}}})",
+                  "port collision oled==ssd");
+    expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"acl_port":1,"ssd_port":0,"ssd_dual_port":1}}})",
+                  "port collision acl==ssd_dual");
+    expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"ssd_port":0,"ssd_dual_port":2}}})",
+                  "invalid dual SSD pair JA+JC");
+    expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"ssd_port":-1,"ssd_dual_port":1}}})",
+                  "ssd_dual_port without ssd_port");
     expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"oled_port":4}}})",
                   "oled_port out of range");
     expect_reject(R"({"schema_version":1,"bench3d":{"pmod_cards":{"oled_port":18446744073709551615}}})",
@@ -3155,6 +3200,26 @@ void test_pmod_cards_geometry() {
     validate_card_mesh(oled_mesh, kPmodCardPartIdOled, true);
     validate_card_mesh(acl_mesh, kPmodCardPartIdAcl, false);
 
+    // 1b. Validate Pmod SSD procedural mesh (body + 14 segment DrawRanges)
+    const PmodSsdCardMesh ssd_mesh = generate_pmod_ssd_card_mesh();
+    require(!ssd_mesh.vertices.empty() && !ssd_mesh.indices.empty(), "empty SSD card mesh");
+    require((ssd_mesh.indices.size() % 3u) == 0u, "SSD indices not divisible by 3");
+    require(ssd_mesh.body.index_count > 0u && ssd_mesh.body.owner_part_id == kPmodCardPartIdSsd,
+            "invalid SSD body DrawRange");
+    for (std::size_t i = 0u; i < 14u; ++i) {
+        const auto& sr = ssd_mesh.seg_ranges[i];
+        require(sr.kind == SubmeshKind::LedLens && sr.index_count > 0u &&
+                (sr.index_count % 3u) == 0u && sr.owner_part_id == kPmodCardPartIdSsd &&
+                sr.index_offset + sr.index_count <= ssd_mesh.indices.size(),
+                "invalid SSD segment DrawRange");
+    }
+    for (const auto& v : ssd_mesh.vertices) {
+        require(std::isfinite(v.pos.x) && std::isfinite(v.pos.y) && std::isfinite(v.pos.z),
+                "non-finite SSD vertex");
+        require(approx(length(v.normal), 1.0f, 1e-3f), "SSD vertex normal not unit");
+        require(v.part_id == kPmodCardPartIdSsd, "SSD vertex part_id mismatch");
+    }
+
     // 2. Verify exact mount positions & outward directions on all 4 headers JA..JD
     require(!pmod_card_mount(-1).has_value() && !pmod_card_mount(4).has_value(),
             "invalid port indices must return nullopt");
@@ -3206,6 +3271,17 @@ void test_pmod_cards_geometry() {
     // Verify off-card ray misses cleanly
     require(!pick_pmod_cards({0.0f, 80.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 1, 3, 35.0f, -25.0f, hit),
             "board-center ray should miss Pmod cards");
+
+    // 3a. Ray-vs-OBB picking for Pmod SSD on JA=0
+    if (const auto ssd_ja = pmod_ssd_card_transform(0)) {
+        require(pick_pmod_cards({ssd_ja->obb.center.x, 80.0f, ssd_ja->obb.center.z},
+                                {0.0f, -1.0f, 0.0f}, 1, 3, 35.0f, -25.0f, hit, 0),
+                "expected ray hit on Pmod SSD card");
+        require(hit.part_id == kPmodCardPartIdSsd && hit.port == 0u && hit.t_hit > 0.0f,
+                "SSD ray hit fields mismatch");
+    } else {
+        require(false, "pmod_ssd_card_transform(0) failed");
+    }
 
     // 3b. OLED dual-OBB tight picking: empty space beside narrow connector misses; connector & PCB hit
     for (int test_port : {1, 2}) {
@@ -3554,6 +3630,56 @@ void test_pmod_cards_geometry() {
                     approx(fb_clamped.acl_yaw_deg, 180.0f),
                     "pmod_card_visual_fallback must produce identically normalized bounds to enqueue/rollback");
         }
+
+        // 6g. Scoped PmodCardCommandTracker: accepted ACL/OLED never commits unaccepted SSD;
+        // earlier sibling rejection still rolls back rejected domain once batch drains.
+        {
+            PmodCardCommandTracker scoped_tr;
+            PmodCardTrackedState combined{};
+            combined.oled_port = 0;
+            combined.acl_port = 3;
+            combined.ssd_port = 1;
+            combined.ssd_dual_port = -1;
+            scoped_tr.mark_edited();
+            scoped_tr.record_enqueued(combined, PmodCardCmdScope::acl_oled);
+            scoped_tr.record_enqueued(combined, PmodCardCmdScope::ssd);
+
+            PmodCardTrackedState vis_empty{};
+            PmodCardRejectionResult r_acc = scoped_tr.on_reply(true, false, false, vis_empty);
+            require(!r_acc.should_rollback && scoped_tr.last_accepted_state().has_value() &&
+                    scoped_tr.last_accepted_state()->oled_port == 0 &&
+                    scoped_tr.last_accepted_state()->acl_port == 3 &&
+                    scoped_tr.last_accepted_state()->ssd_port == -1 &&
+                    scoped_tr.last_accepted_state()->ssd_dual_port == -1,
+                    "accepted ACL/OLED must not commit queued SSD assignment");
+
+            PmodCardRejectionResult r_rej = scoped_tr.on_reply(false, false, false, vis_empty);
+            require(r_rej.should_rollback &&
+                    r_rej.restore_state.oled_port == 0 &&
+                    r_rej.restore_state.acl_port == 3 &&
+                    r_rej.restore_state.ssd_port == -1 &&
+                    r_rej.restore_state.ssd_dual_port == -1,
+                    "rejected SSD must restore prior accepted SSD while preserving accepted ACL/OLED");
+
+            // Case B: ACL/OLED rejected first, then SSD accepted -> rolls back ACL/OLED while preserving accepted SSD
+            PmodCardCommandTracker scoped_tr2;
+            PmodCardTrackedState vis_prev{};
+            vis_prev.oled_port = 2;
+            PmodCardTrackedState next_both{};
+            next_both.oled_port = 0;
+            next_both.ssd_port = 1;
+            scoped_tr2.mark_edited();
+            scoped_tr2.record_enqueued(next_both, PmodCardCmdScope::acl_oled);
+            scoped_tr2.record_enqueued(next_both, PmodCardCmdScope::ssd);
+
+            PmodCardRejectionResult r1 = scoped_tr2.on_reply(false, false, false, vis_prev);
+            require(!r1.should_rollback, "pending SSD in queue should defer rollback until batch drains");
+            PmodCardRejectionResult r2 = scoped_tr2.on_reply(true, false, false, vis_prev);
+            require(r2.should_rollback &&
+                    r2.restore_state.oled_port == 2 &&
+                    r2.restore_state.ssd_port == 1,
+                    "after ACL/OLED reject + SSD accept, drain must commit SSD and restore previous OLED");
+        }
     }
 
     std::cout << "PASS bench3d.pmod-cards-geometry (oled_tris=" << (oled_mesh.indices.size() / 3u)
@@ -3595,6 +3721,38 @@ void test_pmod_cards_live_worker(
         bad = ok_cmd;
         bad.version = 99u;
         require(!unpack_pmod_acl_set(pack_pmod_acl_set(bad), decoded), "bad version must fail unpack");
+
+        // 0b. Pack/unpack unit validation on PmodSsdCommand
+        PmodSsdCommand ssd_ok{};
+        ssd_ok.port = 0u;
+        ssd_ok.dual_port = 1u;
+        PmodSsdCommand ssd_dec{};
+        require(unpack_pmod_ssd_set(pack_pmod_ssd_set(ssd_ok), ssd_dec) &&
+                ssd_dec.port == 0u && ssd_dec.dual_port == 1u,
+                "valid dual PmodSsdCommand must unpack");
+        PmodSsdCommand ssd_single{};
+        ssd_single.port = 2u;
+        ssd_single.dual_port = kPmodPortDetached;
+        require(unpack_pmod_ssd_set(pack_pmod_ssd_set(ssd_single), ssd_dec) &&
+                ssd_dec.port == 2u && ssd_dec.dual_port == kPmodPortDetached,
+                "valid single PmodSsdCommand must unpack");
+        PmodSsdCommand ssd_det{};
+        require(unpack_pmod_ssd_set(pack_pmod_ssd_set(ssd_det), ssd_dec) &&
+                ssd_dec.port == kPmodPortDetached && ssd_dec.dual_port == kPmodPortDetached,
+                "valid detached PmodSsdCommand must unpack");
+
+        PmodSsdCommand ssd_bad = ssd_ok;
+        ssd_bad.dual_port = 2u; // invalid JA+JC pair
+        require(!unpack_pmod_ssd_set(pack_pmod_ssd_set(ssd_bad), ssd_dec), "JA+JC must fail unpack");
+        ssd_bad = ssd_ok;
+        ssd_bad.port = kPmodPortDetached; // dual_port=1 with detached port
+        require(!unpack_pmod_ssd_set(pack_pmod_ssd_set(ssd_bad), ssd_dec), "detached+dual must fail unpack");
+        ssd_bad = ssd_ok;
+        ssd_bad.flags = 1u;
+        require(!unpack_pmod_ssd_set(pack_pmod_ssd_set(ssd_bad), ssd_dec), "unknown SSD flags must fail unpack");
+        ssd_bad = ssd_ok;
+        ssd_bad.reserved[3] = 1u;
+        require(!unpack_pmod_ssd_set(pack_pmod_ssd_set(ssd_bad), ssd_dec), "non-zero SSD reserved must fail unpack");
     }
 
     LiveWorkerFixture fx("vzlab_pcard", vzlabctl_override, worker_override);
@@ -3831,6 +3989,63 @@ void test_pmod_cards_live_worker(
         st_det,
         "detached cards");
 
+    // 8. Live worker Pmod SSD attach (JA single -> JC+JD dual -> collision check -> detach)
+    {
+        PmodSsdCommand ssd_ja{};
+        ssd_ja.port = 0u;
+        ssd_ja.dual_port = kPmodPortDetached;
+        const Message rep = fx.send_msg(pack_pmod_ssd_set(ssd_ja));
+        require(rep.status == Status::ok, "live SSD attach JA failed");
+
+        BoardVisualState st_ssd{};
+        fx.wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.epoch > st_det.epoch &&
+                       (s.flags & kVisualFlagPmodSsdValid) != 0u &&
+                       s.pmod_ssd.port == 0u &&
+                       s.pmod_ssd.dual_port == kPmodPortDetached;
+            },
+            st_ssd,
+            "SSD attach JA");
+
+        PmodAclCommand collide_ssd{};
+        collide_ssd.acl_port = 0u;
+        collide_ssd.oled_port = kPmodPortDetached;
+        const Message rep_col = fx.send_msg(pack_pmod_acl_set(collide_ssd));
+        require(rep_col.status == Status::invalid, "ACL colliding with attached SSD must fail");
+
+        PmodSsdCommand ssd_dual{};
+        ssd_dual.port = 2u;
+        ssd_dual.dual_port = 3u;
+        const Message rep_dual = fx.send_msg(pack_pmod_ssd_set(ssd_dual));
+        require(rep_dual.status == Status::ok, "live SSD attach JC+JD failed");
+
+        BoardVisualState st_ssd_dual{};
+        fx.wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.epoch > st_ssd.epoch &&
+                       (s.flags & kVisualFlagPmodSsdValid) != 0u &&
+                       s.pmod_ssd.port == 2u &&
+                       s.pmod_ssd.dual_port == 3u;
+            },
+            st_ssd_dual,
+            "SSD attach JC+JD");
+
+        PmodSsdCommand ssd_det{};
+        const Message rep_det = fx.send_msg(pack_pmod_ssd_set(ssd_det));
+        require(rep_det.status == Status::ok, "live SSD detach failed");
+
+        BoardVisualState st_ssd_det{};
+        fx.wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.epoch > st_ssd_dual.epoch &&
+                       (s.flags & kVisualFlagPmodSsdValid) == 0u &&
+                       s.pmod_ssd.port == kPmodPortDetached;
+            },
+            st_ssd_det,
+            "SSD detach");
+    }
+
     fx.shutdown_cleanly();
 
     std::cout << "PASS bench3d.pmod-cards-live-worker (tilt_raw="
@@ -4066,6 +4281,67 @@ void test_pmod_card_runtime() {
                 vst_both.pmod_acl.pitch_cdeg == 3000 &&
                 vst_both.pmod_acl.roll_cdeg == -1500,
                 "port collision failure must preserve both attached cards");
+
+        // 5. Pmod SSD runtime: dual JA+JB rejected because OLED is on JB(1), single JA(0) accepted, POV + timer decay
+        PmodSsdCommand ssd_bad_dual{};
+        ssd_bad_dual.port = 0u;
+        ssd_bad_dual.dual_port = 1u; // JB occupied by OLED
+        require(!rt.apply_ssd_command(ssd_bad_dual, err) && !err.empty(),
+                "dual JA+JB SSD must collide with OLED on JB");
+
+        PmodSsdCommand ssd_ja{};
+        ssd_ja.port = 0u;
+        ssd_ja.dual_port = kPmodPortDetached;
+        require(rt.apply_ssd_command(ssd_ja, err), "attach SSD on JA failed: " + err);
+
+        // Drive JA pins via PmodMux (0..6 = AA..AG, 7 = CAT) for POV mux test
+        std::array<DriverHandle, 8> ssd_drv{};
+        for (std::size_t i = 0u; i < 8u; ++i) {
+            ssd_drv[i] = mux.bind(sim::PmodHeader::JA, i < 4u ? (i + 1u) : (i + 3u), 99u,
+                                  DriveMode::push_pull, Logic::known(0u));
+        }
+        auto drive_ja_ssd = [&](uint8_t mask, uint8_t cat, uint64_t t_ps) {
+            uint32_t changed = 0u;
+            for (std::size_t i = 0u; i < 7u; ++i) {
+                mux.drive(sim::PmodHeader::JA, i < 4u ? (i + 1u) : (i + 3u), ssd_drv[i], 99u,
+                          Logic::known(((mask >> i) & 1u) != 0u ? 1u : 0u));
+                changed |= (1u << i);
+            }
+            mux.drive(sim::PmodHeader::JA, 10u, ssd_drv[7], 99u, Logic::known(cat ? 1u : 0u));
+            changed |= (1u << 7u);
+            sc_core::sc_start(sc_core::SC_ZERO_TIME);
+            rt.on_pmod_pins_changed(mux, t_ps, changed);
+        };
+
+        uint64_t t_ssd = 200'000'000'000ULL;
+        for (int cyc = 0; cyc < 10; ++cyc) {
+            drive_ja_ssd(0x3Fu, 0u, t_ssd); // Digit 0 = '0'
+            t_ssd += 500'000'000ULL;        // 500 us
+            drive_ja_ssd(0x06u, 1u, t_ssd); // Digit 1 = '1'
+            t_ssd += 500'000'000ULL;
+        }
+        rt.step(mux, t_ssd);
+        BoardVisualState vst_ssd{};
+        rt.populate_visual(vst_ssd);
+        require((vst_ssd.flags & kVisualFlagPmodSsdValid) != 0u &&
+                (vst_ssd.pmod_ssd.flags & kPmodSsdVisualValid) != 0u &&
+                (vst_ssd.pmod_ssd.flags & kPmodSsdVisualMuxActive) != 0u &&
+                vst_ssd.pmod_ssd.digit_seg_mask[0] == 0x3Fu &&
+                vst_ssd.pmod_ssd.digit_seg_mask[1] == 0x06u &&
+                vst_ssd.pmod_ssd.seg_glow_q8[0] >= 230u &&
+                vst_ssd.pmod_ssd.seg_glow_q8[6] == 0u &&
+                vst_ssd.pmod_ssd.seg_glow_q8[7 + 1] >= 230u &&
+                vst_ssd.pmod_ssd.seg_glow_q8[7 + 0] == 0u,
+                "PmodCardRuntime SSD POV mux visual state mismatch");
+
+        // Turn off all segments and step 220 ms -> timer-pumped decay must reach 0
+        drive_ja_ssd(0x00u, 0u, t_ssd);
+        t_ssd += 220'000'000'000ULL;
+        rt.step(mux, t_ssd);
+        rt.populate_visual(vst_ssd);
+        for (uint8_t g : vst_ssd.pmod_ssd.seg_glow_q8) {
+            require(g == 0u, "SSD segments must decay to 0 after 220 ms off");
+        }
     }
 
     std::cout << "PASS bench3d.pmod-card-runtime\n";
@@ -4108,6 +4384,13 @@ void test_cli() {
     const auto explicit_zero_tilt = parse_vec({"--acl-tilt", "0,0"});
     require(explicit_zero_tilt.initial_acl_tilt_explicit,
             "--acl-tilt 0,0 must mark initial_acl_tilt_explicit");
+
+    const auto ssd_single = parse_vec({"--pmod-ssd", "jb"});
+    require(ssd_single.initial_pmod_ssd_port == 1 && ssd_single.initial_pmod_ssd_dual_port == -1,
+            "--pmod-ssd jb must select single JB");
+    const auto ssd_dual = parse_vec({"--pmod-ssd", "JC+jd"});
+    require(ssd_dual.initial_pmod_ssd_port == 2 && ssd_dual.initial_pmod_ssd_dual_port == 3,
+            "--pmod-ssd JC+jd must select dual JC+JD");
 
     std::cout << "PASS bench3d.cli\n";
 }

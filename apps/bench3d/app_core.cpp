@@ -39,14 +39,19 @@ Bench3dApp::Bench3dApp(Options opts)
     pmod_oled_demo_.load_demo_pattern();
     pmod_cards_.oled_port = opts_.initial_pmod_oled_port;
     pmod_cards_.acl_port = opts_.initial_pmod_acl_port;
+    pmod_cards_.ssd_port = opts_.initial_pmod_ssd_port;
+    pmod_cards_.ssd_dual_port = opts_.initial_pmod_ssd_dual_port;
     pmod_cards_.acl_pitch_deg = std::clamp(opts_.initial_acl_pitch_deg, -85.0f, 85.0f);
     pmod_cards_.acl_roll_deg = std::clamp(opts_.initial_acl_roll_deg, -85.0f, 85.0f);
     sync_demo_acl_from_state();
     pmod_card_tracker_.reset();
     cli_requested_pmod_cards_ =
         (opts_.initial_pmod_oled_port >= 0) ||
-        (opts_.initial_pmod_acl_port >= 0);
+        (opts_.initial_pmod_acl_port >= 0) ||
+        (opts_.initial_pmod_ssd_port >= 0);
     pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
+    pending_pmod_ssd_sync_ = (pmod_cards_.ssd_port >= 0);
+    pending_pmod_ssd_pre_detach_ = false;
     pmod_oled_tex_dirty_ = true;
 
     if (!opts_.smoke_out.empty() || !opts_.window_out.empty() || !opts_.screenshot_out.empty()) {
@@ -105,7 +110,10 @@ bool Bench3dApp::live_cli_cards_satisfied(std::string* missing_reason) const {
         }
         return false;
     }
-    if (pending_pmod_cards_sync_ || has_pending_pmod_cards_command()) {
+    if (pending_pmod_cards_sync_ ||
+        pending_pmod_ssd_sync_ ||
+        pending_pmod_ssd_pre_detach_ ||
+        has_pending_pmod_cards_command()) {
         if (missing_reason != nullptr) {
             *missing_reason = "Pmod card sync command still pending";
         }
@@ -168,6 +176,26 @@ bool Bench3dApp::live_cli_cards_satisfied(std::string* missing_reason) const {
             return false;
         }
     }
+    if (opts_.initial_pmod_ssd_port >= 0) {
+        const uint8_t want_ssd = static_cast<uint8_t>(opts_.initial_pmod_ssd_port);
+        const uint8_t want_dual = (opts_.initial_pmod_ssd_dual_port >= 0)
+            ? static_cast<uint8_t>(opts_.initial_pmod_ssd_dual_port)
+            : ipc::kPmodPortDetached;
+        if (!has_live_pmod_ssd_ ||
+            live_pmod_ssd_.port != want_ssd ||
+            live_pmod_ssd_.dual_port != want_dual) {
+            if (missing_reason != nullptr) {
+                const int got_port = (live_pmod_ssd_.port <= 3u)
+                    ? static_cast<int>(live_pmod_ssd_.port)
+                    : -1;
+                *missing_reason = "requested Pmod SSD on " +
+                    std::string(pmod_port_name(opts_.initial_pmod_ssd_port)) +
+                    " not settled (has_live=" + (has_live_pmod_ssd_ ? "true" : "false") +
+                    ", live_port=" + std::string(pmod_port_name(got_port)) + ")";
+            }
+            return false;
+        }
+    }
     return true;
 }
 
@@ -180,6 +208,8 @@ bool Bench3dApp::has_pending_workspace_restore() const noexcept {
            pending_arm_req_id_.has_value() ||
            pending_arm_retrying_ ||
            pending_pmod_cards_sync_ ||
+           pending_pmod_ssd_sync_ ||
+           pending_pmod_ssd_pre_detach_ ||
            has_pending_pmod_cards_command();
 }
 
@@ -749,6 +779,25 @@ SceneInput Bench3dApp::build_scene_input() const noexcept {
     in.pmod_cards.acl_port = pmod_cards_.acl_port;
     in.pmod_cards.acl_pitch_deg = pmod_cards_.acl_pitch_deg;
     in.pmod_cards.acl_roll_deg = pmod_cards_.acl_roll_deg;
+    in.pmod_cards.ssd_port = pmod_cards_.ssd_port;
+    in.pmod_cards.ssd_dual_port = pmod_cards_.ssd_dual_port;
+    if (opts_.demo_mode) {
+        if (pmod_cards_.ssd_port >= 0) {
+            const uint8_t m0 = ssd_hex_seg_mask(demo_ssd_value_ & 0x0Fu);
+            const uint8_t m1 = ssd_hex_seg_mask((demo_ssd_value_ >> 4u) & 0x0Fu);
+            for (std::size_t seg = 0u; seg < 7u; ++seg) {
+                in.pmod_cards.ssd_seg_glow[seg] = (((m0 >> seg) & 1u) != 0u) ? 1.0f : 0.0f;
+                in.pmod_cards.ssd_seg_glow[7u + seg] = (((m1 >> seg) & 1u) != 0u) ? 1.0f : 0.0f;
+            }
+        }
+    } else if (has_live_pmod_ssd_ &&
+               pmod_cards_.ssd_port >= 0 &&
+               live_pmod_ssd_.port == static_cast<uint8_t>(pmod_cards_.ssd_port)) {
+        for (std::size_t i = 0u; i < 14u; ++i) {
+            in.pmod_cards.ssd_seg_glow[i] =
+                static_cast<float>(live_pmod_ssd_.seg_glow_q8[i]) / 255.0f;
+        }
+    }
     if (opts_.demo_mode) {
         in.pmod_cards.oled_valid = (pmod_cards_.oled_port >= 0);
         in.pmod_cards.oled_display_on = pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on;

@@ -5,6 +5,7 @@
 #include "vzlab/plugin_v1.h"
 #include "vzlab/pmod_acl_ext_v1.h"
 #include "vzlab/pmod_oled_ext_v1.h"
+#include "vzlab/pmod_ssd_ext_v1.h"
 
 #include <algorithm>
 #include <array>
@@ -72,12 +73,46 @@ struct MiniHost {
         vzlab_logic64 value{};
     };
 
+    struct Snapshot {
+        std::vector<PinSlot> pins;
+        std::vector<const char*> driver_names;
+        uint64_t current_sim_time_ps{0u};
+        uint64_t timer_cookie{0u};
+        uint64_t timer_delay_ps{0u};
+        uint64_t timer_deadline_ps{0u};
+        bool timer_armed{false};
+    };
+
+    Snapshot snapshot_state() const {
+        return Snapshot{
+            pins,
+            driver_names,
+            current_sim_time_ps,
+            timer_cookie,
+            timer_delay_ps,
+            timer_deadline_ps,
+            timer_armed,
+        };
+    }
+
+    void restore_state(const Snapshot& snap) noexcept {
+        pins = snap.pins;
+        driver_names = snap.driver_names;
+        current_sim_time_ps = snap.current_sim_time_ps;
+        timer_cookie = snap.timer_cookie;
+        timer_delay_ps = snap.timer_delay_ps;
+        timer_deadline_ps = snap.timer_deadline_ps;
+        timer_armed = snap.timer_armed;
+    }
+
     vzlab_host_v1 table{};
     std::vector<PinSlot> pins;
     // Driver names registered solely to satisfy plugin connect()/bind()/drive() ABI contracts.
     std::vector<const char*> driver_names;
+    uint64_t current_sim_time_ps{0u};
     uint64_t timer_cookie{0u};
     uint64_t timer_delay_ps{0u};
+    uint64_t timer_deadline_ps{0u};
     bool timer_armed{false};
     uint64_t published_count{0u};
 };
@@ -155,8 +190,12 @@ inline vzlab_status vzlab_pmod_card_host_timer_set(
     if (host == nullptr) {
         return VZLAB_E_ARGUMENT;
     }
+    if (delay_ps >= std::numeric_limits<uint64_t>::max() - host->current_sim_time_ps) {
+        return VZLAB_E_ARGUMENT;
+    }
     host->timer_cookie = cookie;
     host->timer_delay_ps = delay_ps;
+    host->timer_deadline_ps = host->current_sim_time_ps + delay_ps;
     host->timer_armed = true;
     return VZLAB_OK;
 }
@@ -211,6 +250,7 @@ public:
     ~PmodCardRuntime() {
         acl_.unload();
         oled_.unload();
+        ssd_.unload();
     }
 
     PmodCardRuntime(const PmodCardRuntime&) = delete;
@@ -218,6 +258,8 @@ public:
 
     uint8_t acl_port() const noexcept { return acl_port_; }
     uint8_t oled_port() const noexcept { return oled_port_; }
+    uint8_t ssd_port() const noexcept { return ssd_port_; }
+    uint8_t ssd_dual_port() const noexcept { return ssd_dual_port_; }
 
     bool apply_command(const ipc::PmodAclCommand& cmd, std::string& err) {
         err.clear();
@@ -228,8 +270,7 @@ public:
             err = "invalid Pmod card port assignment";
             return false;
         }
-        if (next_acl <= 3u && next_oled <= 3u && next_acl == next_oled) {
-            err = "Pmod port collision: ACL and OLED cannot attach to the same header";
+        if (has_port_collision(next_acl, next_oled, ssd_port_, ssd_dual_port_, err)) {
             return false;
         }
 
@@ -264,18 +305,10 @@ public:
         bool staged_oled_has_state = oled_has_state_;
         ipc::OledVisualFrame staged_oled_frame = oled_frame_;
 
-        const auto prev_acl_pins = acl_host_.pins;
-        const auto prev_acl_drivers = acl_host_.driver_names;
-        const uint64_t prev_acl_timer_cookie = acl_host_.timer_cookie;
-        const uint64_t prev_acl_timer_delay_ps = acl_host_.timer_delay_ps;
-        const bool prev_acl_timer_armed = acl_host_.timer_armed;
+        const auto prev_acl_snap = acl_host_.snapshot_state();
         const bool prev_acl_started = acl_.started;
 
-        const auto prev_oled_pins = oled_host_.pins;
-        const auto prev_oled_drivers = oled_host_.driver_names;
-        const uint64_t prev_oled_timer_cookie = oled_host_.timer_cookie;
-        const uint64_t prev_oled_timer_delay_ps = oled_host_.timer_delay_ps;
-        const bool prev_oled_timer_armed = oled_host_.timer_armed;
+        const auto prev_oled_snap = oled_host_.snapshot_state();
         const bool prev_oled_started = oled_.started;
 
         bool acl_lifecycle_mutated = false;
@@ -304,11 +337,7 @@ public:
 
         auto rollback_all = [&]() noexcept {
             if (acl_lifecycle_mutated || acl_kin_mutated) {
-                acl_host_.pins = prev_acl_pins;
-                acl_host_.driver_names = prev_acl_drivers;
-                acl_host_.timer_cookie = prev_acl_timer_cookie;
-                acl_host_.timer_delay_ps = prev_acl_timer_delay_ps;
-                acl_host_.timer_armed = prev_acl_timer_armed;
+                acl_host_.restore_state(prev_acl_snap);
                 if (acl_port_ <= 3u && acl_.instance != nullptr && acl_ext_ != nullptr) {
                     bool restored = true;
                     if (!acl_.started && prev_acl_started) {
@@ -343,11 +372,7 @@ public:
                 }
             }
             if (oled_lifecycle_mutated) {
-                oled_host_.pins = prev_oled_pins;
-                oled_host_.driver_names = prev_oled_drivers;
-                oled_host_.timer_cookie = prev_oled_timer_cookie;
-                oled_host_.timer_delay_ps = prev_oled_timer_delay_ps;
-                oled_host_.timer_armed = prev_oled_timer_armed;
+                oled_host_.restore_state(prev_oled_snap);
                 if (oled_port_ <= 3u && oled_.instance != nullptr && oled_ext_ != nullptr) {
                     bool restored = true;
                     if (!oled_.started && prev_oled_started) {
@@ -516,25 +541,140 @@ public:
         return true;
     }
 
+    bool apply_ssd_command(const ipc::PmodSsdCommand& cmd, std::string& err) {
+        err.clear();
+        if (cmd.version != ipc::kPmodSsdCmdVersion || cmd.flags != 0u) {
+            err = "invalid PmodSsdCommand header";
+            return false;
+        }
+        for (uint8_t b : cmd.reserved) {
+            if (b != 0u) {
+                err = "non-zero reserved field in PmodSsdCommand";
+                return false;
+            }
+        }
+        if (!ipc::is_valid_pmod_ssd_ports(cmd.port, cmd.dual_port)) {
+            err = "invalid Pmod SSD port assignment";
+            return false;
+        }
+        if (has_port_collision(acl_port_, oled_port_, cmd.port, cmd.dual_port, err)) {
+            return false;
+        }
+
+        const uint8_t next_port = cmd.port;
+        const uint8_t next_dual = cmd.dual_port;
+        if (next_port <= 3u && !ensure_ssd_loaded(err)) {
+            return false;
+        }
+
+        const bool port_changed = (next_port != ssd_port_ || next_dual != ssd_dual_port_);
+        bool staged_pins_init = ssd_pins_initialized_;
+        bool staged_has_state = ssd_has_state_;
+        vzlab_pmod_ssd_state_v1 staged_state = ssd_state_;
+
+        const auto prev_snap = ssd_host_.snapshot_state();
+        const bool prev_started = ssd_.started;
+        bool lifecycle_mutated = false;
+
+        auto rollback_ssd = [&]() noexcept {
+            if (!lifecycle_mutated) {
+                return;
+            }
+            ssd_host_.restore_state(prev_snap);
+            if (ssd_port_ <= 3u && ssd_.instance != nullptr && ssd_ext_ != nullptr) {
+                bool restored = true;
+                if (!ssd_.started && prev_started) {
+                    if (ssd_.api != nullptr &&
+                        ssd_.api->reset(ssd_.instance) == VZLAB_OK &&
+                        ssd_.api->start(ssd_.instance) == VZLAB_OK) {
+                        ssd_.started = true;
+                    } else {
+                        restored = false;
+                    }
+                }
+                if (restored && ssd_.started) {
+                    ssd_pins_initialized_ = false;
+                } else {
+                    ssd_.started = false;
+                    ssd_port_ = ipc::kPmodPortDetached;
+                    ssd_dual_port_ = ipc::kPmodPortDetached;
+                    ssd_has_state_ = false;
+                    ssd_pins_initialized_ = false;
+                    ssd_state_ = vzlab_pmod_ssd_state_v1{};
+                }
+            } else if (ssd_port_ == ipc::kPmodPortDetached) {
+                if (ssd_.started && ssd_.instance != nullptr && ssd_.api != nullptr && ssd_.api->stop != nullptr) {
+                    (void)ssd_.api->stop(ssd_.instance);
+                }
+                ssd_.started = false;
+            }
+        };
+
+        if (next_port == ipc::kPmodPortDetached) {
+            staged_has_state = false;
+            staged_pins_init = false;
+            staged_state = vzlab_pmod_ssd_state_v1{};
+        } else {
+            if (port_changed || !ssd_.started) {
+                lifecycle_mutated = true;
+                reset_ssd_host_pins();
+                ssd_.started = false;
+                if (ssd_.api->reset(ssd_.instance) != VZLAB_OK ||
+                    ssd_.api->start(ssd_.instance) != VZLAB_OK) {
+                    rollback_ssd();
+                    err = "failed to reset/start vzlab_pmod_ssd plugin instance";
+                    return false;
+                }
+                ssd_.started = true;
+                staged_pins_init = false;
+            }
+            vzlab_pmod_ssd_state_v1 next_st{};
+            next_st.struct_bytes = static_cast<uint32_t>(sizeof(next_st));
+            if (ssd_ext_->read_state(ssd_.instance, &next_st) != VZLAB_OK) {
+                rollback_ssd();
+                err = "vzlab_pmod_ssd read_state failed";
+                return false;
+            }
+            staged_state = next_st;
+            staged_has_state = true;
+        }
+
+        ssd_port_ = next_port;
+        ssd_dual_port_ = next_dual;
+        ssd_pins_initialized_ = staged_pins_init;
+        ssd_has_state_ = staged_has_state;
+        ssd_state_ = staged_state;
+        return true;
+    }
+
     // Called from PmodVisualBridge::on_pmod_net_changed() at the exact SystemC timestamp
     // of every PmodMux pin transition so sub-step SPI clocks and power-rail edges are
-    // forwarded to vzlab_pmod_oled.so in order without losing edges between publishes.
+    // forwarded to vzlab_pmod_oled.so / vzlab_pmod_ssd.so in order without losing edges between publishes.
     void on_pmod_pins_changed(
         const sim::PmodMux& mux,
         uint64_t sim_time_ps,
         uint32_t changed_mask) noexcept {
-        if (oled_port_ > 3u || !oled_.started || oled_.instance == nullptr || oled_ext_ == nullptr) {
-            return;
+        if (oled_port_ <= 3u && oled_.started && oled_.instance != nullptr && oled_ext_ != nullptr) {
+            const uint32_t port_mask = 0xFFu << (static_cast<uint32_t>(oled_port_) * 8u);
+            if (!oled_pins_initialized_ || (changed_mask & port_mask) != 0u) {
+                step_oled_pins(mux, sim_time_ps);
+            }
         }
-        const uint32_t port_mask = 0xFFu << (static_cast<uint32_t>(oled_port_) * 8u);
-        if (oled_pins_initialized_ && (changed_mask & port_mask) == 0u) {
-            return;
+        if (ssd_port_ <= 3u && ssd_.started && ssd_.instance != nullptr && ssd_ext_ != nullptr) {
+            uint32_t ssd_mask = 0xFFu << (static_cast<uint32_t>(ssd_port_) * 8u);
+            if (ssd_dual_port_ <= 3u) {
+                ssd_mask |= 0xFFu << (static_cast<uint32_t>(ssd_dual_port_) * 8u);
+            }
+            if (!ssd_pins_initialized_ || (changed_mask & ssd_mask) != 0u) {
+                step_ssd_pins(mux, sim_time_ps);
+            }
         }
-        step_oled_pins(mux, sim_time_ps);
     }
 
     void step(const sim::PmodMux& mux, uint64_t sim_time_ps) noexcept {
-        if (acl_port_ == ipc::kPmodPortDetached && oled_port_ == ipc::kPmodPortDetached) {
+        if (acl_port_ == ipc::kPmodPortDetached &&
+            oled_port_ == ipc::kPmodPortDetached &&
+            ssd_port_ == ipc::kPmodPortDetached) {
             return;
         }
 
@@ -605,12 +745,22 @@ public:
             step_oled_pins(mux, sim_time_ps);
             refresh_oled_frame();
         }
+        if (ssd_port_ <= 3u && ssd_.started && ssd_.instance != nullptr && ssd_ext_ != nullptr) {
+            step_ssd_pins(mux, sim_time_ps);
+            if (sim_time_ps > ssd_host_.current_sim_time_ps) {
+                ssd_host_.current_sim_time_ps = sim_time_ps;
+            }
+            (void)ssd_ext_->advance_time(ssd_.instance, sim_time_ps);
+            refresh_ssd_state();
+        }
     }
 
     void populate_visual(ipc::BoardVisualState& out) const noexcept {
         out.pmod_acl = ipc::PmodAclVisualState{};
+        out.pmod_ssd = ipc::PmodSsdVisualState{};
         const bool acl_live = (acl_port_ <= 3u && acl_.started);
         const bool oled_live = (oled_port_ <= 3u && oled_.started);
+        const bool ssd_live = (ssd_port_ <= 3u && ssd_.started);
         out.pmod_acl.acl_port = acl_live ? acl_port_ : ipc::kPmodPortDetached;
         out.pmod_acl.oled_port = oled_live ? oled_port_ : ipc::kPmodPortDetached;
 
@@ -648,6 +798,23 @@ public:
             out.oled[1] = oled_frame_;
             out.flags |= ipc::kVisualFlagOled1Valid;
         }
+        if (ssd_live && ssd_has_state_) {
+            out.pmod_ssd.port = ssd_port_;
+            out.pmod_ssd.dual_port = ssd_dual_port_;
+            out.pmod_ssd.flags = static_cast<uint8_t>(ssd_state_.flags & 0x07u);
+            out.pmod_ssd.digit_seg_mask[0] = ssd_state_.digit_seg_mask[0];
+            out.pmod_ssd.digit_seg_mask[1] = ssd_state_.digit_seg_mask[1];
+            out.pmod_ssd.reserved0 = {};
+            for (std::size_t d = 0u; d < 2u; ++d) {
+                for (std::size_t s = 0u; s < 7u; ++s) {
+                    const uint32_t q16 = ssd_state_.seg_intensity_q16[d][s];
+                    out.pmod_ssd.seg_glow_q8[d * 7u + s] =
+                        static_cast<uint8_t>((q16 * 255u + 32767u) / 65535u);
+                }
+            }
+            out.pmod_ssd.reserved1 = {};
+            out.flags |= ipc::kVisualFlagPmodSsdValid;
+        }
     }
 
 private:
@@ -680,6 +847,29 @@ private:
 
     static constexpr bool is_valid_port(uint8_t port) noexcept {
         return port <= 3u || port == ipc::kPmodPortDetached;
+    }
+
+    static bool has_port_collision(
+        uint8_t acl_p,
+        uint8_t oled_p,
+        uint8_t ssd_p,
+        uint8_t ssd_dp,
+        std::string& err) {
+        if (acl_p <= 3u && oled_p <= 3u && acl_p == oled_p) {
+            err = "Pmod port collision: ACL and OLED cannot attach to the same header";
+            return true;
+        }
+        if (ssd_p <= 3u) {
+            if (ssd_p == acl_p || (ssd_dp <= 3u && ssd_dp == acl_p)) {
+                err = "Pmod port collision: SSD and ACL cannot share a header";
+                return true;
+            }
+            if (ssd_p == oled_p || (ssd_dp <= 3u && ssd_dp == oled_p)) {
+                err = "Pmod port collision: SSD and OLED cannot share a header";
+                return true;
+            }
+        }
+        return false;
     }
 
     static vzlab_pmod_acl_kinematics_v1 build_acl_kinematics(
@@ -813,7 +1003,30 @@ private:
             {"vdd", detail_pmod_cards::make_logic_known(1u)},
         };
         oled_host_.driver_names.clear();
+        oled_host_.current_sim_time_ps = 0u;
+        oled_host_.timer_cookie = 0u;
+        oled_host_.timer_delay_ps = 0u;
+        oled_host_.timer_deadline_ps = 0u;
         oled_host_.timer_armed = false;
+    }
+
+    void reset_ssd_host_pins() noexcept {
+        ssd_host_.pins = {
+            {"aa", detail_pmod_cards::make_logic_known(0u)},
+            {"ab", detail_pmod_cards::make_logic_known(0u)},
+            {"ac", detail_pmod_cards::make_logic_known(0u)},
+            {"ad", detail_pmod_cards::make_logic_known(0u)},
+            {"ae", detail_pmod_cards::make_logic_known(0u)},
+            {"af", detail_pmod_cards::make_logic_known(0u)},
+            {"ag", detail_pmod_cards::make_logic_known(0u)},
+            {"cat", detail_pmod_cards::make_logic_known(0u)},
+        };
+        ssd_host_.driver_names.clear();
+        ssd_host_.current_sim_time_ps = 0u;
+        ssd_host_.timer_cookie = 0u;
+        ssd_host_.timer_delay_ps = 0u;
+        ssd_host_.timer_deadline_ps = 0u;
+        ssd_host_.timer_armed = false;
     }
 
     bool ensure_acl_loaded(std::string& err) {
@@ -1028,15 +1241,176 @@ private:
         }
     }
 
+    bool ensure_ssd_loaded(std::string& err) {
+        if (ssd_.instance != nullptr && ssd_ext_ != nullptr) {
+            return true;
+        }
+        ssd_.unload();
+        ssd_ext_ = nullptr;
+
+        if (!open_plugin_entry("vzlab_pmod_ssd.so", ssd_, err)) {
+            return false;
+        }
+        const auto* ext = static_cast<const vzlab_pmod_ssd_ext_v1*>(
+            ssd_.api->extension(VZLAB_PMOD_SSD_EXT_V1));
+        if (ext == nullptr ||
+            ext->struct_bytes < sizeof(vzlab_pmod_ssd_ext_v1) ||
+            ext->abi_major != 1u ||
+            ext->read_state == nullptr ||
+            ext->advance_time == nullptr) {
+            ssd_.unload();
+            err = "vzlab_pmod_ssd.so missing valid VZLAB_PMOD_SSD_EXT_V1";
+            return false;
+        }
+
+        init_host_table(ssd_host_);
+        reset_ssd_host_pins();
+
+        vzlab_instance_v1 desc{};
+        desc.header = VZLAB_HEADER(vzlab_instance_v1);
+        desc.instance_id = 3u;
+        desc.configuration = "";
+
+        if (ssd_.api->create(&ssd_host_.table, &desc, &ssd_.instance) != VZLAB_OK ||
+            ssd_.instance == nullptr) {
+            ssd_.unload();
+            err = "vzlab_pmod_ssd create failed";
+            return false;
+        }
+        if (ssd_.api->connect(ssd_.instance) != VZLAB_OK) {
+            ssd_.unload();
+            err = "vzlab_pmod_ssd connect failed";
+            return false;
+        }
+        ssd_.connected = true;
+        if (ssd_.api->reset(ssd_.instance) != VZLAB_OK ||
+            ssd_.api->start(ssd_.instance) != VZLAB_OK) {
+            ssd_.unload();
+            err = "vzlab_pmod_ssd reset/start failed";
+            return false;
+        }
+        ssd_.started = true;
+        ssd_ext_ = ext;
+        ssd_pins_initialized_ = false;
+        return true;
+    }
+
+    void pump_ssd_timers(uint64_t sim_time_ps) noexcept {
+        constexpr uint32_t kMaxTimerPumps = 256u;
+        uint32_t pumped = 0u;
+        while (ssd_host_.timer_armed &&
+               ssd_host_.timer_deadline_ps <= sim_time_ps &&
+               pumped < kMaxTimerPumps) {
+            const uint64_t fire_time = ssd_host_.timer_deadline_ps;
+            const uint64_t cookie = ssd_host_.timer_cookie;
+            ssd_host_.current_sim_time_ps = fire_time;
+            ssd_host_.timer_armed = false;
+
+            vzlab_event ev{};
+            ev.time_ps = fire_time;
+            ev.local_delta = 0u;
+            ev.sequence = ++ssd_event_seq_;
+            ev.target = 0u;
+            ev.kind = VZLAB_EVENT_TIMER;
+            ev.flags = 0u;
+            ev.cookie = cookie;
+
+            vzlab_batch_v1 batch{};
+            batch.header = VZLAB_HEADER(vzlab_batch_v1);
+            batch.events = &ev;
+            batch.count = 1u;
+            batch.stride = static_cast<uint32_t>(sizeof(vzlab_event));
+            (void)ssd_.api->dispatch(ssd_.instance, &batch);
+            ++pumped;
+        }
+        if (ssd_host_.timer_armed && ssd_host_.timer_deadline_ps <= sim_time_ps) {
+            const uint64_t step = std::max<uint64_t>(ssd_host_.timer_delay_ps, 1ULL);
+            const uint64_t max_val = std::numeric_limits<uint64_t>::max();
+            ssd_host_.timer_deadline_ps = (step >= max_val - sim_time_ps) ? max_val : (sim_time_ps + step);
+        }
+    }
+
+    void step_ssd_pins(const sim::PmodMux& mux, uint64_t sim_time_ps) noexcept {
+        if (!ssd_.started || ssd_.instance == nullptr || ssd_.api == nullptr || ssd_port_ > 3u) {
+            return;
+        }
+        if (sim_time_ps < ssd_host_.current_sim_time_ps) {
+            reset_ssd_host_pins();
+            (void)ssd_.api->reset(ssd_.instance);
+            (void)ssd_.api->start(ssd_.instance);
+            ssd_pins_initialized_ = false;
+        }
+        pump_ssd_timers(sim_time_ps);
+        ssd_host_.current_sim_time_ps = sim_time_ps;
+
+        const std::size_t prim_base = static_cast<std::size_t>(ssd_port_) * sim::kPinsPerHeader;
+        const std::size_t sec_base = (ssd_dual_port_ <= 3u)
+            ? (static_cast<std::size_t>(ssd_dual_port_) * sim::kPinsPerHeader)
+            : (prim_base + 4u);
+
+        alignas(8) std::array<vzlab_event, 8> events{};
+        uint32_t count = 0u;
+
+        auto push_if_changed = [&](std::size_t host_idx, const vzlab_logic64& next) noexcept {
+            if (!ssd_pins_initialized_ || !detail_pmod_cards::logic_equal(ssd_host_.pins[host_idx].value, next)) {
+                ssd_host_.pins[host_idx].value = next;
+                vzlab_event& ev = events[count++];
+                ev.time_ps = sim_time_ps;
+                ev.local_delta = 0u;
+                ev.sequence = ++ssd_event_seq_;
+                ev.target = static_cast<vzlab_pin>(host_idx + 1u);
+                ev.kind = VZLAB_EVENT_PIN;
+                ev.flags = 0u;
+                ev.cookie = 0u;
+                ev.value.logic = next;
+            }
+        };
+
+        for (std::size_t i = 0u; i < 4u; ++i) {
+            push_if_changed(i, detail_pmod_cards::logic_to_vzlab(mux.net_by_index(prim_base + i).read()));
+        }
+        for (std::size_t i = 0u; i < 4u; ++i) {
+            push_if_changed(4u + i, detail_pmod_cards::logic_to_vzlab(mux.net_by_index(sec_base + i).read()));
+        }
+
+        ssd_pins_initialized_ = true;
+
+        if (count > 0u) {
+            vzlab_batch_v1 batch{};
+            batch.header = VZLAB_HEADER(vzlab_batch_v1);
+            batch.events = events.data();
+            batch.count = count;
+            batch.stride = static_cast<uint32_t>(sizeof(vzlab_event));
+            (void)ssd_.api->dispatch(ssd_.instance, &batch);
+        }
+    }
+
+    void refresh_ssd_state() noexcept {
+        if (!ssd_.started || ssd_.instance == nullptr || ssd_ext_ == nullptr) {
+            return;
+        }
+        vzlab_pmod_ssd_state_v1 next{};
+        next.struct_bytes = static_cast<uint32_t>(sizeof(next));
+        if (ssd_ext_->read_state(ssd_.instance, &next) == VZLAB_OK) {
+            ssd_state_ = next;
+            ssd_has_state_ = true;
+        }
+    }
+
     detail_pmod_cards::MiniHost acl_host_{};
     detail_pmod_cards::MiniHost oled_host_{};
+    detail_pmod_cards::MiniHost ssd_host_{};
     LoadedPlugin acl_{};
     LoadedPlugin oled_{};
+    LoadedPlugin ssd_{};
     const vzlab_pmod_acl_ext_v1* acl_ext_{nullptr};
     const vzlab_pmod_oled_ext_v1* oled_ext_{nullptr};
+    const vzlab_pmod_ssd_ext_v1* ssd_ext_{nullptr};
 
     uint8_t acl_port_{ipc::kPmodPortDetached};
     uint8_t oled_port_{ipc::kPmodPortDetached};
+    uint8_t ssd_port_{ipc::kPmodPortDetached};
+    uint8_t ssd_dual_port_{ipc::kPmodPortDetached};
 
     int32_t pitch_mdeg_{0};
     int32_t roll_mdeg_{0};
@@ -1058,6 +1432,11 @@ private:
     bool oled_has_state_{false};
     uint64_t oled_event_seq_{0u};
     ipc::OledVisualFrame oled_frame_{};
+
+    bool ssd_pins_initialized_{false};
+    bool ssd_has_state_{false};
+    uint64_t ssd_event_seq_{0u};
+    vzlab_pmod_ssd_state_v1 ssd_state_{};
 };
 
 } // namespace vzlab::worker

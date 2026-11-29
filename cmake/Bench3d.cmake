@@ -9,6 +9,9 @@ if(BUILD_TESTING)
   if(TARGET vzlab_pmod_oled AND TARGET vzlab_pmod_acl)
     add_dependencies(vzlab-bench3d-tests vzlab_pmod_oled vzlab_pmod_acl)
   endif()
+  if(TARGET vzlab_pmod_ssd)
+    add_dependencies(vzlab-bench3d-tests vzlab_pmod_ssd)
+  endif()
   foreach(case
       board-model
       meshgen-golden
