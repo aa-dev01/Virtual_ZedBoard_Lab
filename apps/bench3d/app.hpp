@@ -98,14 +98,19 @@ private:
     bool has_pending_workspace_restore() const noexcept;
     void pop_front_control_action() noexcept;
     void mark_action_from_preload(bench::Action& act);
-    void mark_pmod_cards_edited() noexcept;
+    void mark_pmod_cards_edited(
+        bench::d3d::PmodCardCmdScope scope = bench::d3d::PmodCardCmdScope::all) noexcept;
     bool is_card_hit_valid(const bench::d3d::PickHit& hit) const noexcept;
     bool has_matching_live_pmod_acl(int expected_port) const noexcept;
     void prune_stale_card_selection() noexcept;
 
     bench::d3d::PmodCardTrackedState current_tracked_pmod_state() const noexcept;
     void apply_tracked_pmod_state(const bench::d3d::PmodCardTrackedState& st) noexcept;
-    void apply_pmod_rollback(const bench::d3d::PmodCardTrackedState& restore_state, bool& cancelled_deferred_shock) noexcept;
+    void apply_pmod_rollback(
+        const bench::d3d::PmodCardTrackedState& restore_state,
+        bool rollback_acl_oled,
+        bool rollback_ssd,
+        bool& cancelled_deferred_shock) noexcept;
     void sync_demo_acl_from_state() noexcept;
     bool enqueue_pmod_cards_command(bool include_shock, uint16_t shock_mg = 4000u, uint16_t shock_dur_ms = 40u);
     bool enqueue_pmod_ssd_detach();
@@ -298,6 +303,10 @@ private:
     bool pending_pmod_ssd_from_preload_{false};
     bool pending_pmod_ssd_pre_detach_{false};
     bool pending_pmod_ssd_pre_detach_from_preload_{false};
+    bool ssd_explicit_detach_intent_{false};
+    uint64_t ssd_explicit_detach_rev_{0u};
+    bool acl_oled_explicit_detach_intent_{false};
+    uint64_t acl_oled_explicit_detach_rev_{0u};
     bench::d3d::PmodCardCommandTracker pmod_card_tracker_{};
     bool pending_pmod_acl_shock_{false};
     int pending_pmod_acl_shock_port_{-1};

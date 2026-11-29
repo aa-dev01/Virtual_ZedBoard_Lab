@@ -49,9 +49,14 @@ Bench3dApp::Bench3dApp(Options opts)
         (opts_.initial_pmod_oled_port >= 0) ||
         (opts_.initial_pmod_acl_port >= 0) ||
         (opts_.initial_pmod_ssd_port >= 0);
-    pending_pmod_cards_sync_ = (pmod_cards_.oled_port >= 0 || pmod_cards_.acl_port >= 0);
-    pending_pmod_ssd_sync_ = (pmod_cards_.ssd_port >= 0);
-    pending_pmod_ssd_pre_detach_ = false;
+    const PmodCardSyncPlan sync_plan =
+        plan_pmod_card_reconnect_sync(
+            current_tracked_pmod_state(),
+            ssd_explicit_detach_intent_,
+            acl_oled_explicit_detach_intent_);
+    pending_pmod_cards_sync_ = sync_plan.pending_acl_oled;
+    pending_pmod_ssd_sync_ = sync_plan.pending_ssd;
+    pending_pmod_ssd_pre_detach_ = sync_plan.pending_ssd_pre_detach;
     pmod_oled_tex_dirty_ = true;
 
     if (!opts_.smoke_out.empty() || !opts_.window_out.empty() || !opts_.screenshot_out.empty()) {

@@ -754,7 +754,14 @@ void Bench3dApp::draw_tab_inspector() {
                     show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod SSD", true);
                 } else if (desired_port != pmod_cards_.oled_port) {
                     pmod_cards_.oled_port = desired_port;
-                    mark_pmod_cards_edited();
+                    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
+                    if (pmod_cards_.oled_port < 0 && pmod_cards_.acl_port < 0) {
+                        acl_oled_explicit_detach_intent_ = true;
+                        acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
+                    } else {
+                        acl_oled_explicit_detach_intent_ = false;
+                        acl_oled_explicit_detach_rev_ = 0u;
+                    }
                     send_pmod_cards_command();
                 }
             }
@@ -804,7 +811,14 @@ void Bench3dApp::draw_tab_inspector() {
                     show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod SSD", true);
                 } else if (desired_port != pmod_cards_.acl_port) {
                     pmod_cards_.acl_port = desired_port;
-                    mark_pmod_cards_edited();
+                    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
+                    if (pmod_cards_.oled_port < 0 && pmod_cards_.acl_port < 0) {
+                        acl_oled_explicit_detach_intent_ = true;
+                        acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
+                    } else {
+                        acl_oled_explicit_detach_intent_ = false;
+                        acl_oled_explicit_detach_rev_ = 0u;
+                    }
                     send_pmod_cards_command();
                 }
             }
@@ -861,7 +875,7 @@ void Bench3dApp::draw_tab_inspector() {
                 }
 
                 if (acl_changed) {
-                    mark_pmod_cards_edited();
+                    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
                     send_pmod_cards_command();
                 }
                 if (card_acl_shock) {
@@ -1012,7 +1026,14 @@ void Bench3dApp::draw_tab_inspector() {
                 } else if (desired_port != pmod_cards_.ssd_port || desired_dual != pmod_cards_.ssd_dual_port) {
                     pmod_cards_.ssd_port = desired_port;
                     pmod_cards_.ssd_dual_port = desired_dual;
-                    mark_pmod_cards_edited();
+                    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::ssd);
+                    if (desired_port < 0) {
+                        ssd_explicit_detach_intent_ = true;
+                        ssd_explicit_detach_rev_ = pmod_card_tracker_.ssd_rev();
+                    } else {
+                        ssd_explicit_detach_intent_ = false;
+                        ssd_explicit_detach_rev_ = 0u;
+                    }
                     send_pmod_ssd_command();
                 }
             }
@@ -1275,7 +1296,7 @@ void Bench3dApp::draw_tab_pmod() {
         pmod_cards_.acl_yaw_deg = std::clamp(acl_.yaw_deg, -180.0f, 180.0f);
         pmod_cards_.acl_free_fall = acl_.free_fall;
         pmod_cards_.acl_vibration = acl_.vibration_enabled;
-        mark_pmod_cards_edited();
+        mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
         send_pmod_cards_command();
     }
     if (pmod_tab_shock) {

@@ -80,6 +80,8 @@ struct PmodCards3dState {
 struct Workspace3dConfig {
     bench::WorkspaceConfig base{};
     bool has_3d_state{false};
+    bool has_acl_oled_ports{false};
+    bool has_ssd_port{false};
     Camera3dState camera{};
     Layout3dState layout{};
     std::vector<uint32_t> probed_pmod_nets{};
@@ -838,6 +840,9 @@ inline bool parse_workspace3d_json(
             err = "bench3d.pmod_cards must be an object";
             return false;
         }
+        tmp.has_acl_oled_ports =
+            (cards->find("oled_port") != nullptr || cards->find("acl_port") != nullptr);
+        tmp.has_ssd_port = (cards->find("ssd_port") != nullptr);
         if (!detail_ws3d::read_int_field(*cards, "oled_port", -1, 3, tmp.pmod_cards.oled_port, err) ||
             !detail_ws3d::read_int_field(*cards, "acl_port", -1, 3, tmp.pmod_cards.acl_port, err) ||
             !detail_ws3d::read_int_field(*cards, "ssd_port", -1, 3, tmp.pmod_cards.ssd_port, err) ||

@@ -703,7 +703,8 @@ enum class PmodCardCmdScope : uint8_t {
 };
 
 struct QueuedPmodCardCmd {
-    uint64_t rev{0u};
+    uint64_t acl_oled_rev{0u};
+    uint64_t ssd_rev{0u};
     PmodCardTrackedState state{};
     PmodCardCmdScope scope{PmodCardCmdScope::all};
 };
@@ -711,51 +712,129 @@ struct QueuedPmodCardCmd {
 struct PmodCardRejectionResult {
     bool should_rollback{false};
     bool request_resync{false};
+    bool rollback_acl_oled{false};
+    bool rollback_ssd{false};
+    bool resync_acl_oled{false};
+    bool resync_ssd{false};
+    bool acked_acl_oled_detached{false};
+    uint64_t acked_acl_oled_rev{0u};
+    bool acked_ssd{false};
+    bool acked_ssd_detached{false};
+    bool more_ssd_queued{false};
+    uint64_t acked_ssd_rev{0u};
     PmodCardTrackedState restore_state{};
 };
 
+struct PmodCardSyncPlan {
+    bool pending_acl_oled{false};
+    bool pending_ssd{false};
+    bool pending_ssd_pre_detach{false};
+};
+
+// Computes collision-free pending sync flags on session connect/reconnect
+// from the client's desired PmodCardTrackedState and explicit detach intents.
+inline PmodCardSyncPlan plan_pmod_card_reconnect_sync(
+    const PmodCardTrackedState& target,
+    bool ssd_explicit_detach_intent,
+    bool acl_oled_explicit_detach_intent = false) noexcept {
+    PmodCardSyncPlan plan{};
+    plan.pending_acl_oled =
+        (target.oled_port >= 0 || target.acl_port >= 0) || acl_oled_explicit_detach_intent;
+    plan.pending_ssd = (target.ssd_port >= 0) || ssd_explicit_detach_intent;
+    plan.pending_ssd_pre_detach = plan.pending_acl_oled && (target.ssd_port >= 0);
+    return plan;
+}
+
+enum class PmodCardFlushStep : uint8_t {
+    none = 0u,
+    ssd_pre_detach = 1u,
+    ssd_detach = 2u,
+    acl_oled = 3u,
+    ssd_attach = 4u,
+};
+
+// Selects the next pending Pmod card command to flush to a live worker so SSD
+// header releases always precede ACL/OLED header assignments, and ACL/OLED
+// assignments always precede SSD attachments.
+inline PmodCardFlushStep next_pmod_card_flush_step(
+    bool pending_acl_oled,
+    bool pending_ssd,
+    bool pending_ssd_pre_detach,
+    int target_ssd_port) noexcept {
+    if (pending_ssd_pre_detach) {
+        return PmodCardFlushStep::ssd_pre_detach;
+    }
+    if (pending_ssd && target_ssd_port < 0) {
+        return PmodCardFlushStep::ssd_detach;
+    }
+    if (pending_acl_oled) {
+        return PmodCardFlushStep::acl_oled;
+    }
+    if (pending_ssd && target_ssd_port >= 0) {
+        return PmodCardFlushStep::ssd_attach;
+    }
+    return PmodCardFlushStep::none;
+}
+
 // Tracks queued/in-flight kOpPmodAclSet / kOpPmodSsdSet commands and the last
 // worker-accepted PmodCardTrackedState fields per command domain so a rejected
-// command never commits sibling fields and always rolls back cleanly.
+// command never commits sibling fields and rolls back/resyncs per domain.
 class PmodCardCommandTracker {
 public:
-    uint64_t config_rev() const noexcept { return config_rev_; }
+    uint64_t config_rev() const noexcept { return std::max(acl_oled_rev_, ssd_rev_); }
+    uint64_t acl_oled_rev() const noexcept { return acl_oled_rev_; }
+    uint64_t ssd_rev() const noexcept { return ssd_rev_; }
     bool empty() const noexcept { return queued_.empty(); }
     std::size_t pending_count() const noexcept { return queued_.size(); }
     const std::optional<PmodCardTrackedState>& last_accepted_state() const noexcept {
         return last_accepted_state_;
     }
 
-    uint64_t mark_edited() noexcept {
-        return ++config_rev_;
+    uint64_t mark_edited(PmodCardCmdScope scope = PmodCardCmdScope::all) noexcept {
+        if (scope_has_acl_oled(scope)) {
+            ++acl_oled_rev_;
+        }
+        if (scope_has_ssd(scope)) {
+            ++ssd_rev_;
+        }
+        return config_rev();
     }
 
     void record_enqueued(
         const PmodCardTrackedState& state,
         PmodCardCmdScope scope = PmodCardCmdScope::all) {
-        queued_.push_back(QueuedPmodCardCmd{config_rev_, state, scope});
+        queued_.push_back(QueuedPmodCardCmd{acl_oled_rev_, ssd_rev_, state, scope});
     }
 
     PmodCardRejectionResult on_reply(
         bool accepted,
         bool again,
-        bool pending_sync,
+        bool acl_oled_pending_sync,
+        bool ssd_pending_sync,
         const PmodCardTrackedState& visual_fallback_state = {}) noexcept {
         PmodCardRejectionResult out{};
         if (again) {
             return out;
         }
         const bool had_entry = !queued_.empty();
-        QueuedPmodCardCmd entry{config_rev_, PmodCardTrackedState{}, PmodCardCmdScope::all};
+        QueuedPmodCardCmd entry{acl_oled_rev_, ssd_rev_, PmodCardTrackedState{}, PmodCardCmdScope::all};
         if (had_entry) {
             entry = queued_.front();
             queued_.pop_front();
         }
-        const bool more_queued = !queued_.empty();
+        const bool more_acl_oled = has_more_queued(PmodCardCmdScope::acl_oled);
+        const bool more_ssd = has_more_queued(PmodCardCmdScope::ssd);
+        if (pending_acl_oled_rollback_ && acl_oled_rev_ > rejected_acl_oled_rev_) {
+            pending_acl_oled_rollback_ = false;
+        }
+        if (pending_ssd_rollback_ && ssd_rev_ > rejected_ssd_rev_) {
+            pending_ssd_rollback_ = false;
+        }
+
         if (accepted) {
             if (had_entry) {
                 if (entry.scope == PmodCardCmdScope::all) {
-                    last_accepted_state_ = entry.state;
+                    last_accepted_state_ = normalize_pmod_card_state(entry.state);
                 } else {
                     PmodCardTrackedState merged = last_accepted_state_.value_or(visual_fallback_state);
                     if (entry.scope == PmodCardCmdScope::acl_oled) {
@@ -774,34 +853,78 @@ public:
                     }
                     last_accepted_state_ = normalize_pmod_card_state(merged);
                 }
-            }
-            if (pending_rollback_) {
-                if (config_rev_ > rejected_rev_) {
-                    pending_rollback_ = false;
-                } else if (!more_queued && !pending_sync) {
-                    out.should_rollback = true;
-                    out.restore_state = last_accepted_state_.value_or(visual_fallback_state);
-                    pending_rollback_ = false;
+                if (scope_has_acl_oled(entry.scope)) {
+                    out.acked_acl_oled_detached =
+                        (entry.state.oled_port < 0 && entry.state.acl_port < 0);
+                    out.acked_acl_oled_rev = entry.acl_oled_rev;
+                    if (pending_acl_oled_rollback_ && entry.acl_oled_rev >= rejected_acl_oled_rev_) {
+                        pending_acl_oled_rollback_ = false;
+                    }
                 }
+                if (scope_has_ssd(entry.scope)) {
+                    out.acked_ssd = true;
+                    out.acked_ssd_detached = (entry.state.ssd_port < 0);
+                    out.more_ssd_queued = more_ssd;
+                    out.acked_ssd_rev = entry.ssd_rev;
+                    if (pending_ssd_rollback_ && entry.ssd_rev >= rejected_ssd_rev_) {
+                        pending_ssd_rollback_ = false;
+                    }
+                }
+            }
+            if (pending_acl_oled_rollback_ && !more_acl_oled && !acl_oled_pending_sync) {
+                out.rollback_acl_oled = true;
+                pending_acl_oled_rollback_ = false;
+            }
+            if (pending_ssd_rollback_ && !more_ssd && !ssd_pending_sync) {
+                out.rollback_ssd = true;
+                pending_ssd_rollback_ = false;
+            }
+            out.should_rollback = out.rollback_acl_oled || out.rollback_ssd;
+            if (out.should_rollback) {
+                out.restore_state = last_accepted_state_.value_or(visual_fallback_state);
             }
             return out;
         }
 
-        const bool has_newer_edit = (config_rev_ > entry.rev);
-        if (!has_newer_edit && !pending_sync && !more_queued) {
-            pending_rollback_ = false;
-            out.should_rollback = true;
-            out.restore_state = last_accepted_state_.value_or(visual_fallback_state);
-        } else if (!has_newer_edit && !pending_sync && more_queued) {
-            pending_rollback_ = true;
-            rejected_rev_ = entry.rev;
-        } else if (has_newer_edit) {
-            pending_rollback_ = false;
-            const bool current_rev_already_queued =
-                more_queued && (queued_.back().rev == config_rev_);
-            if (!current_rev_already_queued) {
-                out.request_resync = true;
+        if (scope_has_acl_oled(entry.scope)) {
+            const bool has_newer_acl_oled = (acl_oled_rev_ > entry.acl_oled_rev);
+            if (!has_newer_acl_oled && !acl_oled_pending_sync) {
+                if (!more_acl_oled) {
+                    pending_acl_oled_rollback_ = false;
+                    out.rollback_acl_oled = true;
+                } else {
+                    pending_acl_oled_rollback_ = true;
+                    rejected_acl_oled_rev_ = entry.acl_oled_rev;
+                }
+            } else if (has_newer_acl_oled) {
+                pending_acl_oled_rollback_ = false;
+                if (!has_current_rev_queued(PmodCardCmdScope::acl_oled)) {
+                    out.resync_acl_oled = true;
+                }
             }
+        }
+        if (scope_has_ssd(entry.scope)) {
+            const bool has_newer_ssd = (ssd_rev_ > entry.ssd_rev);
+            if (!has_newer_ssd && !ssd_pending_sync) {
+                if (!more_ssd) {
+                    pending_ssd_rollback_ = false;
+                    out.rollback_ssd = true;
+                } else {
+                    pending_ssd_rollback_ = true;
+                    rejected_ssd_rev_ = entry.ssd_rev;
+                }
+            } else if (has_newer_ssd) {
+                pending_ssd_rollback_ = false;
+                if (!has_current_rev_queued(PmodCardCmdScope::ssd)) {
+                    out.resync_ssd = true;
+                }
+            }
+        }
+
+        out.should_rollback = out.rollback_acl_oled || out.rollback_ssd;
+        out.request_resync = out.resync_acl_oled || out.resync_ssd;
+        if (out.should_rollback) {
+            out.restore_state = last_accepted_state_.value_or(visual_fallback_state);
         }
         return out;
     }
@@ -809,19 +932,57 @@ public:
     void reset() noexcept {
         queued_.clear();
         last_accepted_state_.reset();
-        pending_rollback_ = false;
-        rejected_rev_ = 0u;
-        if (config_rev_ == 0u) {
-            config_rev_ = 1u;
+        pending_acl_oled_rollback_ = false;
+        rejected_acl_oled_rev_ = 0u;
+        pending_ssd_rollback_ = false;
+        rejected_ssd_rev_ = 0u;
+        if (acl_oled_rev_ == 0u) {
+            acl_oled_rev_ = 1u;
+        }
+        if (ssd_rev_ == 0u) {
+            ssd_rev_ = 1u;
         }
     }
 
 private:
-    uint64_t config_rev_{1u};
+    static constexpr bool scope_has_acl_oled(PmodCardCmdScope s) noexcept {
+        return s == PmodCardCmdScope::all || s == PmodCardCmdScope::acl_oled;
+    }
+
+    static constexpr bool scope_has_ssd(PmodCardCmdScope s) noexcept {
+        return s == PmodCardCmdScope::all || s == PmodCardCmdScope::ssd;
+    }
+
+    bool has_more_queued(PmodCardCmdScope domain) const noexcept {
+        for (const auto& q : queued_) {
+            if (domain == PmodCardCmdScope::acl_oled ? scope_has_acl_oled(q.scope) : scope_has_ssd(q.scope)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool has_current_rev_queued(PmodCardCmdScope domain) const noexcept {
+        for (const auto& q : queued_) {
+            if (domain == PmodCardCmdScope::acl_oled) {
+                if (scope_has_acl_oled(q.scope) && q.acl_oled_rev == acl_oled_rev_) {
+                    return true;
+                }
+            } else if (scope_has_ssd(q.scope) && q.ssd_rev == ssd_rev_) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    uint64_t acl_oled_rev_{1u};
+    uint64_t ssd_rev_{1u};
     std::deque<QueuedPmodCardCmd> queued_{};
     std::optional<PmodCardTrackedState> last_accepted_state_{};
-    bool pending_rollback_{false};
-    uint64_t rejected_rev_{0u};
+    bool pending_acl_oled_rollback_{false};
+    uint64_t rejected_acl_oled_rev_{0u};
+    bool pending_ssd_rollback_{false};
+    uint64_t rejected_ssd_rev_{0u};
 };
 
 } // namespace vzlab::bench::d3d

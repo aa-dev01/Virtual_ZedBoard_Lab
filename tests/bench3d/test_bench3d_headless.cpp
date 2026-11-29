@@ -2936,7 +2936,8 @@ void test_workspace3d() {
         Workspace3dConfig ssd_rt{};
         require(parse_workspace3d_json(serialize_workspace3d_json(ssd_only), ssd_rt, err),
                 "SSD-only workspace round-trip failed: " + err);
-        require(ssd_rt.pmod_cards.ssd_port == 0 &&
+        require(ssd_rt.has_ssd_port &&
+                ssd_rt.pmod_cards.ssd_port == 0 &&
                 ssd_rt.pmod_cards.ssd_dual_port == -1 &&
                 ssd_rt.pmod_cards.oled_port == -1 &&
                 ssd_rt.pmod_cards.acl_port == -1,
@@ -2957,7 +2958,7 @@ void test_workspace3d() {
     Workspace3dConfig hand{};
     require(parse_workspace3d_json(hand_float_json, hand, err),
             "hand-edited float bench3d JSON failed: " + err);
-    require(hand.has_3d_state && hand.base.switches == 12u &&
+    require(hand.has_3d_state && !hand.has_ssd_port && hand.base.switches == 12u &&
             approx(hand.camera.yaw_deg, 26.5f, 1e-3f) &&
             approx(hand.pmod_cards.acl_pitch_deg, -15.5f, 1e-3f),
             "hand-edited float values mismatch");
@@ -3349,11 +3350,11 @@ void test_pmod_cards_geometry() {
         };
         tracker.mark_edited();
         tracker.record_enqueued(st_ja);
-        auto res = tracker.on_reply(false, true, false, detached); // transient Status::again
+        auto res = tracker.on_reply(false, true, false, false, detached); // transient Status::again
         require(!res.should_rollback && !res.request_resync && tracker.pending_count() == 1u &&
                 !tracker.last_accepted_state().has_value(),
                 "transient again reply must keep entry queued without mutating accepted state");
-        res = tracker.on_reply(true, false, false, detached);
+        res = tracker.on_reply(true, false, false, false, detached);
         require(!res.should_rollback && tracker.empty() &&
                 tracker.last_accepted_state().has_value() &&
                 *tracker.last_accepted_state() == st_ja,
@@ -3365,7 +3366,7 @@ void test_pmod_cards_geometry() {
         };
         tracker.mark_edited();
         tracker.record_enqueued(st_jb);
-        res = tracker.on_reply(true, false, false, st_ja);
+        res = tracker.on_reply(true, false, false, false, st_ja);
         require(!res.should_rollback && tracker.empty() &&
                 tracker.last_accepted_state().has_value() &&
                 *tracker.last_accepted_state() == st_jb,
@@ -3377,7 +3378,7 @@ void test_pmod_cards_geometry() {
         };
         tracker.mark_edited();
         tracker.record_enqueued(st_jc_rejected);
-        res = tracker.on_reply(false, false, false, st_ja);
+        res = tracker.on_reply(false, false, false, false, st_ja);
         require(res.should_rollback && !res.request_resync &&
                 res.restore_state == st_jb &&
                 res.restore_state.oled_port == 0 && res.restore_state.acl_port == 1 &&
@@ -3394,7 +3395,7 @@ void test_pmod_cards_geometry() {
         tracker.mark_edited();
         tracker.record_enqueued(st_jc_rejected);
         tracker.mark_edited(); // newer edit not yet queued
-        res = tracker.on_reply(false, false, false, st_ja);
+        res = tracker.on_reply(false, false, false, false, st_ja);
         require(!res.should_rollback && res.request_resync,
                 "older rejection with newer unqueued edit must preserve edit and request resync");
 
@@ -3406,15 +3407,15 @@ void test_pmod_cards_geometry() {
         tracker.record_enqueued(st_jc_rejected);
         tracker.mark_edited();
         tracker.record_enqueued(st_jd);
-        res = tracker.on_reply(false, false, false, st_ja);
+        res = tracker.on_reply(false, false, false, false, st_ja);
         require(!res.should_rollback && !res.request_resync && tracker.pending_count() == 1u,
                 "older rejection with newer queued edit must neither roll back nor flag resync");
-        (void)tracker.on_reply(true, false, false, st_ja);
+        (void)tracker.on_reply(true, false, false, false, st_ja);
 
         // Rejection while pending_sync is already true -> no rollback
         tracker.mark_edited();
         tracker.record_enqueued(PmodCardTrackedState{0, 3});
-        res = tracker.on_reply(false, false, true, st_ja);
+        res = tracker.on_reply(false, false, true, true, st_ja);
         require(!res.should_rollback && !res.request_resync,
                 "rejection while pending_sync is active must not roll back");
 
@@ -3435,7 +3436,7 @@ void test_pmod_cards_geometry() {
                     "legacy zero-filled visual packet must decode to detached default state");
             tracker.mark_edited();
             tracker.record_enqueued(PmodCardTrackedState{1, 2});
-            res = tracker.on_reply(false, false, false, fb_zero);
+            res = tracker.on_reply(false, false, false, false, fb_zero);
             require(res.should_rollback && !res.request_resync &&
                     res.restore_state == detached &&
                     res.restore_state.oled_port == -1 && res.restore_state.acl_port == -1,
@@ -3469,7 +3470,7 @@ void test_pmod_cards_geometry() {
                     "OLED-only visual packet must restore oled_port=1, acl_port=-1, and default ACL kinematics");
             tracker.mark_edited();
             tracker.record_enqueued(PmodCardTrackedState{2, 3});
-            res = tracker.on_reply(false, false, false, fb_oled_only);
+            res = tracker.on_reply(false, false, false, false, fb_oled_only);
             require(res.should_rollback && !res.request_resync &&
                     res.restore_state == expected_oled_only &&
                     res.restore_state.oled_port == 1 && res.restore_state.acl_port == -1 &&
@@ -3496,7 +3497,7 @@ void test_pmod_cards_geometry() {
                     "visual packet with colliding equal ports must decode to detached default state");
             tracker.mark_edited();
             tracker.record_enqueued(PmodCardTrackedState{1, 2});
-            res = tracker.on_reply(false, false, false, fb_colliding);
+            res = tracker.on_reply(false, false, false, false, fb_colliding);
             require(res.should_rollback && res.restore_state == detached &&
                     res.restore_state.oled_port == -1 && res.restore_state.acl_port == -1,
                     "first-ever rejection with colliding visual ports must roll back to (-1, -1)");
@@ -3518,7 +3519,7 @@ void test_pmod_cards_geometry() {
             const PmodCardTrackedState fb_valid = pmod_card_visual_fallback(true, valid_vis);
             tracker.mark_edited();
             tracker.record_enqueued(PmodCardTrackedState{1, 2});
-            res = tracker.on_reply(false, false, false, fb_valid);
+            res = tracker.on_reply(false, false, false, false, fb_valid);
             require(res.should_rollback && !res.request_resync &&
                     res.restore_state.oled_port == 0 && res.restore_state.acl_port == 3 &&
                     approx(res.restore_state.acl_pitch_deg, 15.25f) &&
@@ -3546,7 +3547,7 @@ void test_pmod_cards_geometry() {
                     "has_visual_state=false must decode to detached default state");
             tracker.mark_edited();
             tracker.record_enqueued(PmodCardTrackedState{1, 2});
-            res = tracker.on_reply(false, false, false, fb_none);
+            res = tracker.on_reply(false, false, false, false, fb_none);
             require(res.should_rollback && res.restore_state == detached &&
                     res.restore_state.oled_port == -1 && res.restore_state.acl_port == -1,
                     "first-ever rejection with no visual state must fall back to (-1, -1)");
@@ -3632,7 +3633,7 @@ void test_pmod_cards_geometry() {
         }
 
         // 6g. Scoped PmodCardCommandTracker: accepted ACL/OLED never commits unaccepted SSD;
-        // earlier sibling rejection still rolls back rejected domain once batch drains.
+        // domain-scoped rollback/resync isolation between ACL/OLED and SSD.
         {
             PmodCardCommandTracker scoped_tr;
             PmodCardTrackedState combined{};
@@ -3645,7 +3646,7 @@ void test_pmod_cards_geometry() {
             scoped_tr.record_enqueued(combined, PmodCardCmdScope::ssd);
 
             PmodCardTrackedState vis_empty{};
-            PmodCardRejectionResult r_acc = scoped_tr.on_reply(true, false, false, vis_empty);
+            PmodCardRejectionResult r_acc = scoped_tr.on_reply(true, false, false, false, vis_empty);
             require(!r_acc.should_rollback && scoped_tr.last_accepted_state().has_value() &&
                     scoped_tr.last_accepted_state()->oled_port == 0 &&
                     scoped_tr.last_accepted_state()->acl_port == 3 &&
@@ -3653,15 +3654,18 @@ void test_pmod_cards_geometry() {
                     scoped_tr.last_accepted_state()->ssd_dual_port == -1,
                     "accepted ACL/OLED must not commit queued SSD assignment");
 
-            PmodCardRejectionResult r_rej = scoped_tr.on_reply(false, false, false, vis_empty);
+            PmodCardRejectionResult r_rej = scoped_tr.on_reply(false, false, false, false, vis_empty);
             require(r_rej.should_rollback &&
+                    r_rej.rollback_ssd &&
+                    !r_rej.rollback_acl_oled &&
                     r_rej.restore_state.oled_port == 0 &&
                     r_rej.restore_state.acl_port == 3 &&
                     r_rej.restore_state.ssd_port == -1 &&
                     r_rej.restore_state.ssd_dual_port == -1,
                     "rejected SSD must restore prior accepted SSD while preserving accepted ACL/OLED");
 
-            // Case B: ACL/OLED rejected first, then SSD accepted -> rolls back ACL/OLED while preserving accepted SSD
+            // Case B: ACL/OLED rejected first while SSD is still queued -> rolls back ACL/OLED immediately
+            // without being suppressed by queued SSD, then SSD accept commits SSD alongside prior OLED.
             PmodCardCommandTracker scoped_tr2;
             PmodCardTrackedState vis_prev{};
             vis_prev.oled_port = 2;
@@ -3672,13 +3676,262 @@ void test_pmod_cards_geometry() {
             scoped_tr2.record_enqueued(next_both, PmodCardCmdScope::acl_oled);
             scoped_tr2.record_enqueued(next_both, PmodCardCmdScope::ssd);
 
-            PmodCardRejectionResult r1 = scoped_tr2.on_reply(false, false, false, vis_prev);
-            require(!r1.should_rollback, "pending SSD in queue should defer rollback until batch drains");
-            PmodCardRejectionResult r2 = scoped_tr2.on_reply(true, false, false, vis_prev);
-            require(r2.should_rollback &&
-                    r2.restore_state.oled_port == 2 &&
-                    r2.restore_state.ssd_port == 1,
-                    "after ACL/OLED reject + SSD accept, drain must commit SSD and restore previous OLED");
+            PmodCardRejectionResult r1 = scoped_tr2.on_reply(false, false, false, false, vis_prev);
+            require(r1.should_rollback &&
+                    r1.rollback_acl_oled &&
+                    !r1.rollback_ssd &&
+                    r1.restore_state.oled_port == 2,
+                    "rejected ACL/OLED must roll back ACL/OLED immediately despite queued SSD-only command");
+            PmodCardRejectionResult r2 = scoped_tr2.on_reply(true, false, false, false, vis_prev);
+            require(!r2.should_rollback &&
+                    scoped_tr2.last_accepted_state().has_value() &&
+                    scoped_tr2.last_accepted_state()->oled_port == 2 &&
+                    scoped_tr2.last_accepted_state()->ssd_port == 1,
+                    "after ACL/OLED rollback + SSD accept, SSD must commit alongside previous OLED");
+        }
+
+        // 6h. Domain-scoped rollback & resync isolation regression tests (Findings 1 & 4)
+        {
+            // Case 1: Rejected SSD with acl_oled_pending_sync=true AND queued acl_oled-only command
+            // at current rev must roll back SSD and NOT be suppressed by ACL/OLED state.
+            PmodCardCommandTracker tr;
+            PmodCardTrackedState ssd_prev{};
+            ssd_prev.ssd_port = 0;
+            PmodCardTrackedState ssd_bad{};
+            ssd_bad.ssd_port = 1;
+            PmodCardTrackedState oled_new{};
+            oled_new.oled_port = 2;
+            oled_new.ssd_port = 1;
+
+            tr.mark_edited(PmodCardCmdScope::ssd);
+            tr.record_enqueued(ssd_bad, PmodCardCmdScope::ssd);
+            tr.mark_edited(PmodCardCmdScope::acl_oled);
+            tr.record_enqueued(oled_new, PmodCardCmdScope::acl_oled);
+
+            const PmodCardRejectionResult r_ssd = tr.on_reply(false, false, true, false, ssd_prev);
+            require(r_ssd.should_rollback &&
+                    r_ssd.rollback_ssd &&
+                    !r_ssd.rollback_acl_oled &&
+                    !r_ssd.resync_ssd &&
+                    !r_ssd.resync_acl_oled &&
+                    r_ssd.restore_state.ssd_port == 0,
+                    "rejected SSD must roll back SSD despite acl_oled_pending_sync and queued ACL/OLED");
+
+            // Case 2: Symmetrically, rejected ACL/OLED with ssd_pending_sync=true AND queued ssd-only
+            // command at current rev must roll back ACL/OLED and NOT be suppressed by SSD state.
+            PmodCardCommandTracker tr_sym;
+            PmodCardTrackedState acl_prev{};
+            acl_prev.oled_port = 3;
+            PmodCardTrackedState acl_bad{};
+            acl_bad.oled_port = 0;
+            PmodCardTrackedState ssd_new{};
+            ssd_new.oled_port = 0;
+            ssd_new.ssd_port = 1;
+
+            tr_sym.mark_edited(PmodCardCmdScope::acl_oled);
+            tr_sym.record_enqueued(acl_bad, PmodCardCmdScope::acl_oled);
+            tr_sym.mark_edited(PmodCardCmdScope::ssd);
+            tr_sym.record_enqueued(ssd_new, PmodCardCmdScope::ssd);
+
+            const PmodCardRejectionResult r_acl = tr_sym.on_reply(false, false, false, true, acl_prev);
+            require(r_acl.should_rollback &&
+                    r_acl.rollback_acl_oled &&
+                    !r_acl.rollback_ssd &&
+                    !r_acl.resync_acl_oled &&
+                    !r_acl.resync_ssd &&
+                    r_acl.restore_state.oled_port == 3,
+                    "rejected ACL/OLED must roll back ACL/OLED despite ssd_pending_sync and queued SSD");
+
+            // Case 3: Rejected SSD with newer unqueued SSD edit while an ACL/OLED command is at
+            // queued_.back() must request SSD resync only (not suppressed by queued_.back()).
+            PmodCardCommandTracker tr_resync;
+            tr_resync.mark_edited(PmodCardCmdScope::ssd);
+            tr_resync.record_enqueued(ssd_bad, PmodCardCmdScope::ssd);
+            tr_resync.mark_edited(PmodCardCmdScope::ssd);      // newer SSD edit (unqueued)
+            tr_resync.mark_edited(PmodCardCmdScope::acl_oled); // ACL/OLED edit queued at back
+            tr_resync.record_enqueued(oled_new, PmodCardCmdScope::acl_oled);
+
+            const PmodCardRejectionResult r_resync_ssd = tr_resync.on_reply(false, false, false, false, ssd_prev);
+            require(!r_resync_ssd.should_rollback &&
+                    r_resync_ssd.request_resync &&
+                    r_resync_ssd.resync_ssd &&
+                    !r_resync_ssd.resync_acl_oled,
+                    "rejected SSD with newer unqueued SSD edit must request SSD resync even if ACL/OLED is at queued_.back()");
+
+            // Case 4: Symmetrically, rejected ACL/OLED with newer unqueued ACL/OLED edit while SSD is
+            // at queued_.back() must request ACL/OLED resync only.
+            PmodCardCommandTracker tr_resync_acl;
+            tr_resync_acl.mark_edited(PmodCardCmdScope::acl_oled);
+            tr_resync_acl.record_enqueued(acl_bad, PmodCardCmdScope::acl_oled);
+            tr_resync_acl.mark_edited(PmodCardCmdScope::acl_oled); // newer ACL/OLED edit (unqueued)
+            tr_resync_acl.mark_edited(PmodCardCmdScope::ssd);
+            tr_resync_acl.record_enqueued(ssd_new, PmodCardCmdScope::ssd);
+
+            const PmodCardRejectionResult r_resync_acl = tr_resync_acl.on_reply(false, false, false, false, acl_prev);
+            require(!r_resync_acl.should_rollback &&
+                    r_resync_acl.request_resync &&
+                    r_resync_acl.resync_acl_oled &&
+                    !r_resync_acl.resync_ssd,
+                    "rejected ACL/OLED with newer unqueued ACL/OLED edit must request ACL/OLED resync even if SSD is at queued_.back()");
+
+            // Case 5: Rejected SSD while another SSD command at same rev is still queued waits for
+            // remaining SSD command to drain, ignoring interleaved ACL/OLED completion.
+            PmodCardCommandTracker tr_drain;
+            tr_drain.mark_edited(PmodCardCmdScope::ssd);
+            tr_drain.record_enqueued(ssd_bad, PmodCardCmdScope::ssd);
+            tr_drain.record_enqueued(oled_new, PmodCardCmdScope::acl_oled);
+            tr_drain.record_enqueued(ssd_bad, PmodCardCmdScope::ssd);
+
+            const PmodCardRejectionResult r_d1 = tr_drain.on_reply(false, false, false, false, ssd_prev);
+            require(!r_d1.should_rollback, "pending same-rev SSD in queue must defer SSD rollback");
+            const PmodCardRejectionResult r_d2 = tr_drain.on_reply(true, false, false, false, ssd_prev);
+            require(!r_d2.should_rollback, "interleaved ACL/OLED completion must not prematurely trigger SSD rollback");
+            const PmodCardRejectionResult r_d3 = tr_drain.on_reply(false, false, false, false, ssd_prev);
+            require(r_d3.should_rollback && r_d3.rollback_ssd && !r_d3.rollback_acl_oled &&
+                    r_d3.restore_state.ssd_port == 0,
+                    "draining final same-rev SSD command must trigger SSD rollback");
+        }
+
+        // 6i. Offline SSD detach intent & collision-free reconnect sync planning (Findings 2 & 3)
+        {
+            // Untouched default detached config must not send unsolicited SSD detach
+            const PmodCardTrackedState untouched{};
+            const PmodCardSyncPlan p_untouched = plan_pmod_card_reconnect_sync(untouched, false);
+            require(!p_untouched.pending_acl_oled && !p_untouched.pending_ssd &&
+                    !p_untouched.pending_ssd_pre_detach,
+                    "untouched default config must not schedule any sync or unsolicited SSD detach");
+            require(next_pmod_card_flush_step(
+                        p_untouched.pending_acl_oled,
+                        p_untouched.pending_ssd,
+                        p_untouched.pending_ssd_pre_detach,
+                        untouched.ssd_port) == PmodCardFlushStep::none,
+                    "untouched default config must flush nothing");
+
+            // Attached OLED with untouched detached SSD must not send unsolicited SSD detach
+            PmodCardTrackedState oled_only{};
+            oled_only.oled_port = 0;
+            const PmodCardSyncPlan p_oled_only = plan_pmod_card_reconnect_sync(oled_only, false);
+            require(p_oled_only.pending_acl_oled && !p_oled_only.pending_ssd &&
+                    !p_oled_only.pending_ssd_pre_detach,
+                    "attached OLED with untouched SSD must not schedule SSD detach");
+            require(next_pmod_card_flush_step(
+                        p_oled_only.pending_acl_oled,
+                        p_oled_only.pending_ssd,
+                        p_oled_only.pending_ssd_pre_detach,
+                        oled_only.ssd_port) == PmodCardFlushStep::acl_oled,
+                    "attached OLED with untouched SSD must only flush ACL/OLED");
+
+            // Explicit offline SSD detach (ssd_port=-1, ssd_explicit_detach_intent=true) survives reconnect
+            const PmodCardSyncPlan p_exp_det = plan_pmod_card_reconnect_sync(untouched, true);
+            require(!p_exp_det.pending_acl_oled && p_exp_det.pending_ssd &&
+                    !p_exp_det.pending_ssd_pre_detach,
+                    "explicit offline SSD detach intent must schedule SSD sync on reconnect");
+            require(next_pmod_card_flush_step(
+                        p_exp_det.pending_acl_oled,
+                        p_exp_det.pending_ssd,
+                        p_exp_det.pending_ssd_pre_detach,
+                        untouched.ssd_port) == PmodCardFlushStep::ssd_detach,
+                    "explicit offline SSD detach must flush ssd_detach");
+
+            // Explicit offline SSD detach with OLED=JA must flush SSD detach BEFORE ACL/OLED
+            PmodCardTrackedState det_with_oled{};
+            det_with_oled.oled_port = 0;
+            det_with_oled.ssd_port = -1;
+            const PmodCardSyncPlan p_det_oled = plan_pmod_card_reconnect_sync(det_with_oled, true);
+            require(p_det_oled.pending_acl_oled && p_det_oled.pending_ssd &&
+                    !p_det_oled.pending_ssd_pre_detach,
+                    "explicit SSD detach + OLED=JA must schedule both without extra pre-detach");
+            require(next_pmod_card_flush_step(
+                        p_det_oled.pending_acl_oled,
+                        p_det_oled.pending_ssd,
+                        p_det_oled.pending_ssd_pre_detach,
+                        det_with_oled.ssd_port) == PmodCardFlushStep::ssd_detach,
+                    "explicit SSD detach must flush BEFORE ACL/OLED on reconnect");
+            require(next_pmod_card_flush_step(
+                        p_det_oled.pending_acl_oled,
+                        false,
+                        false,
+                        det_with_oled.ssd_port) == PmodCardFlushStep::acl_oled,
+                    "ACL/OLED must flush after explicit SSD detach completes");
+
+            // Reconnect with OLED=JA, SSD=JB must order SSD pre-detach -> ACL/OLED -> SSD attach
+            PmodCardTrackedState swap_cfg{};
+            swap_cfg.oled_port = 0;
+            swap_cfg.ssd_port = 1;
+            PmodCardSyncPlan p_swap = plan_pmod_card_reconnect_sync(swap_cfg, false);
+            require(p_swap.pending_acl_oled && p_swap.pending_ssd && p_swap.pending_ssd_pre_detach,
+                    "reconnect with OLED=JA and SSD=JB must enable SSD pre-detach");
+            require(next_pmod_card_flush_step(
+                        p_swap.pending_acl_oled, p_swap.pending_ssd, p_swap.pending_ssd_pre_detach,
+                        swap_cfg.ssd_port) == PmodCardFlushStep::ssd_pre_detach,
+                    "step 1 on reconnect swap must be ssd_pre_detach");
+            p_swap.pending_ssd_pre_detach = false;
+            require(next_pmod_card_flush_step(
+                        p_swap.pending_acl_oled, p_swap.pending_ssd, p_swap.pending_ssd_pre_detach,
+                        swap_cfg.ssd_port) == PmodCardFlushStep::acl_oled,
+                    "step 2 on reconnect swap must be acl_oled");
+            p_swap.pending_acl_oled = false;
+            require(next_pmod_card_flush_step(
+                        p_swap.pending_acl_oled, p_swap.pending_ssd, p_swap.pending_ssd_pre_detach,
+                        swap_cfg.ssd_port) == PmodCardFlushStep::ssd_attach,
+                    "step 3 on reconnect swap must be ssd_attach");
+            p_swap.pending_ssd = false;
+            require(next_pmod_card_flush_step(
+                        p_swap.pending_acl_oled, p_swap.pending_ssd, p_swap.pending_ssd_pre_detach,
+                        swap_cfg.ssd_port) == PmodCardFlushStep::none,
+                    "step 4 after reconnect swap must be none");
+
+            // Earlier detach A ack must report an earlier ssd_rev than newer detach B
+            PmodCardCommandTracker tr_det_rev;
+            PmodCardTrackedState st_det{};
+            PmodCardTrackedState st_att{};
+            st_att.ssd_port = 1;
+            tr_det_rev.mark_edited(PmodCardCmdScope::ssd);
+            const uint64_t rev_a = tr_det_rev.ssd_rev();
+            tr_det_rev.record_enqueued(st_det, PmodCardCmdScope::ssd);
+            tr_det_rev.mark_edited(PmodCardCmdScope::ssd);
+            tr_det_rev.record_enqueued(st_att, PmodCardCmdScope::ssd);
+            tr_det_rev.mark_edited(PmodCardCmdScope::ssd);
+            const uint64_t rev_b = tr_det_rev.ssd_rev();
+            tr_det_rev.record_enqueued(st_det, PmodCardCmdScope::ssd);
+
+            const PmodCardRejectionResult ack_a = tr_det_rev.on_reply(true, false, false, false, st_det);
+            require(ack_a.acked_ssd && ack_a.acked_ssd_detached && ack_a.more_ssd_queued &&
+                    ack_a.acked_ssd_rev == rev_a && ack_a.acked_ssd_rev < rev_b,
+                    "earlier detach A ack must not match newer detach B revision");
+            const PmodCardRejectionResult ack_att = tr_det_rev.on_reply(true, false, false, false, st_det);
+            require(ack_att.acked_ssd && !ack_att.acked_ssd_detached && ack_att.more_ssd_queued,
+                    "attach ack must not report detached");
+            const PmodCardRejectionResult ack_b = tr_det_rev.on_reply(true, false, false, false, st_det);
+            require(ack_b.acked_ssd && ack_b.acked_ssd_detached && !ack_b.more_ssd_queued &&
+                    ack_b.acked_ssd_rev == rev_b,
+                    "detach B ack must match detach B revision");
+
+            // Explicit ACL/OLED release intent with SSD attach reusing JA must order acl_oled -> ssd_attach
+            PmodCardTrackedState release_oled_attach_ssd{};
+            release_oled_attach_ssd.ssd_port = 0;
+            PmodCardSyncPlan p_rel_oled =
+                plan_pmod_card_reconnect_sync(release_oled_attach_ssd, false, true);
+            require(p_rel_oled.pending_acl_oled && p_rel_oled.pending_ssd &&
+                    p_rel_oled.pending_ssd_pre_detach,
+                    "explicit ACL/OLED release + SSD attach must schedule ACL/OLED release");
+            require(next_pmod_card_flush_step(
+                        p_rel_oled.pending_acl_oled, p_rel_oled.pending_ssd,
+                        p_rel_oled.pending_ssd_pre_detach,
+                        release_oled_attach_ssd.ssd_port) == PmodCardFlushStep::ssd_pre_detach,
+                    "step 1 with explicit ACL/OLED release + SSD=JA must flush ssd_pre_detach");
+            p_rel_oled.pending_ssd_pre_detach = false;
+            require(next_pmod_card_flush_step(
+                        p_rel_oled.pending_acl_oled, p_rel_oled.pending_ssd,
+                        p_rel_oled.pending_ssd_pre_detach,
+                        release_oled_attach_ssd.ssd_port) == PmodCardFlushStep::acl_oled,
+                    "step 2 with explicit ACL/OLED release + SSD=JA must release ACL/OLED before ssd_attach");
+            p_rel_oled.pending_acl_oled = false;
+            require(next_pmod_card_flush_step(
+                        p_rel_oled.pending_acl_oled, p_rel_oled.pending_ssd,
+                        p_rel_oled.pending_ssd_pre_detach,
+                        release_oled_attach_ssd.ssd_port) == PmodCardFlushStep::ssd_attach,
+                    "step 3 after ACL/OLED release must attach SSD");
         }
     }
 
@@ -4044,6 +4297,113 @@ void test_pmod_cards_live_worker(
             },
             st_ssd_det,
             "SSD detach");
+
+        // 9. Collision-free reconnect sync sequences against live worker holding SSD on JA:
+        // 9a. Worker holds SSD=JA, client reconnects with OLED=JA, SSD=JB -> SSD pre-detach -> OLED=JA -> SSD=JB
+        const Message rep_ja2 = fx.send_msg(pack_pmod_ssd_set(ssd_ja));
+        require(rep_ja2.status == Status::ok, "re-attach SSD JA failed");
+        BoardVisualState st_ja2{};
+        fx.wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.epoch > st_ssd_det.epoch &&
+                       (s.flags & kVisualFlagPmodSsdValid) != 0u &&
+                       s.pmod_ssd.port == 0u;
+            },
+            st_ja2,
+            "SSD re-attach JA");
+
+        auto run_reconnect_plan = [&](const PmodCardTrackedState& target, bool explicit_detach) {
+            PmodCardSyncPlan plan = plan_pmod_card_reconnect_sync(target, explicit_detach);
+            for (int iter = 0; iter < 4; ++iter) {
+                const PmodCardFlushStep step = next_pmod_card_flush_step(
+                    plan.pending_acl_oled, plan.pending_ssd, plan.pending_ssd_pre_detach, target.ssd_port);
+                if (step == PmodCardFlushStep::none) {
+                    break;
+                }
+                if (step == PmodCardFlushStep::ssd_pre_detach) {
+                    const Message rep = fx.send_msg(pack_pmod_ssd_set(PmodSsdCommand{}));
+                    require(rep.status == Status::ok, "reconnect ssd_pre_detach failed");
+                    plan.pending_ssd_pre_detach = false;
+                } else if (step == PmodCardFlushStep::ssd_detach || step == PmodCardFlushStep::ssd_attach) {
+                    PmodSsdCommand cmd{};
+                    cmd.port = (target.ssd_port >= 0 && target.ssd_port <= 3)
+                        ? static_cast<uint8_t>(target.ssd_port)
+                        : kPmodPortDetached;
+                    cmd.dual_port = (target.ssd_port >= 0 && target.ssd_dual_port >= 0 && target.ssd_dual_port <= 3)
+                        ? static_cast<uint8_t>(target.ssd_dual_port)
+                        : kPmodPortDetached;
+                    const Message rep = fx.send_msg(pack_pmod_ssd_set(cmd));
+                    require(rep.status == Status::ok, "reconnect ssd command failed");
+                    plan.pending_ssd = false;
+                } else if (step == PmodCardFlushStep::acl_oled) {
+                    PmodAclCommand cmd{};
+                    cmd.acl_port = (target.acl_port >= 0 && target.acl_port <= 3)
+                        ? static_cast<uint8_t>(target.acl_port)
+                        : kPmodPortDetached;
+                    cmd.oled_port = (target.oled_port >= 0 && target.oled_port <= 3)
+                        ? static_cast<uint8_t>(target.oled_port)
+                        : kPmodPortDetached;
+                    const Message rep = fx.send_msg(pack_pmod_acl_set(cmd));
+                    require(rep.status == Status::ok, "reconnect acl_oled command failed");
+                    plan.pending_acl_oled = false;
+                }
+            }
+            require(!plan.pending_acl_oled && !plan.pending_ssd && !plan.pending_ssd_pre_detach,
+                    "reconnect plan did not drain cleanly");
+        };
+
+        PmodCardTrackedState swap_target{};
+        swap_target.oled_port = 0; // JA (collides with worker's current SSD on JA)
+        swap_target.ssd_port = 1;  // JB
+        run_reconnect_plan(swap_target, false);
+
+        BoardVisualState st_swap{};
+        fx.wait_visual(
+            [&](const BoardVisualState& s) {
+                return s.epoch > st_ja2.epoch &&
+                       (s.flags & kVisualFlagOled1Valid) != 0u &&
+                       (s.flags & kVisualFlagPmodSsdValid) != 0u &&
+                       s.pmod_acl.oled_port == 0u &&
+                       s.pmod_ssd.port == 1u;
+            },
+            st_swap,
+            "reconnect swap OLED=JA SSD=JB");
+
+        // 9b. Worker holds SSD=JA, client explicitly detached SSD before reconnect while wanting OLED=JA
+        {
+            PmodAclCommand detach_cards{};
+            detach_cards.acl_port = kPmodPortDetached;
+            detach_cards.oled_port = kPmodPortDetached;
+            require(fx.send_msg(pack_pmod_acl_set(detach_cards)).status == Status::ok, "detach OLED failed");
+            require(fx.send_msg(pack_pmod_ssd_set(ssd_ja)).status == Status::ok, "attach SSD JA failed");
+            BoardVisualState st_reset{};
+            fx.wait_visual(
+                [&](const BoardVisualState& s) {
+                    return s.epoch > st_swap.epoch &&
+                           (s.flags & kVisualFlagOled1Valid) == 0u &&
+                           (s.flags & kVisualFlagPmodSsdValid) != 0u &&
+                           s.pmod_ssd.port == 0u;
+                },
+                st_reset,
+                "reset worker to SSD=JA");
+
+            PmodCardTrackedState det_oled_target{};
+            det_oled_target.oled_port = 0; // JA
+            det_oled_target.ssd_port = -1; // explicitly detached
+            run_reconnect_plan(det_oled_target, true);
+
+            BoardVisualState st_det_oled{};
+            fx.wait_visual(
+                [&](const BoardVisualState& s) {
+                    return s.epoch > st_reset.epoch &&
+                           (s.flags & kVisualFlagOled1Valid) != 0u &&
+                           (s.flags & kVisualFlagPmodSsdValid) == 0u &&
+                           s.pmod_acl.oled_port == 0u &&
+                           s.pmod_ssd.port == kPmodPortDetached;
+                },
+                st_det_oled,
+                "reconnect explicit SSD detach + OLED=JA");
+        }
     }
 
     fx.shutdown_cleanly();

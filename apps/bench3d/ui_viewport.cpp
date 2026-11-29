@@ -450,7 +450,7 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
         if (std::abs(d.x) > 1e-4f || std::abs(d.y) > 1e-4f) {
             left_dragging_ = true;
             apply_acl_drag_delta(d.x, d.y, pmod_cards_.acl_pitch_deg, pmod_cards_.acl_roll_deg);
-            mark_pmod_cards_edited();
+            mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
             sync_demo_acl_from_state();
             external_dirty_ = true;
             if (!opts_.demo_mode) {
