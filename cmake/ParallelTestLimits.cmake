@@ -84,6 +84,11 @@ if(BUILD_TESTING)
     user_rtl.vhdl08-e2e
     user_rtl.vhdl93c-e2e
     user_rtl.error-diagnostics
+    # User firmware & Linux app QEMU co-sim tests (cmake/UserFirmware.cmake)
+    user_fw.bare-c-and-elf
+    user_fw.bare-custom-rtl
+    user_fw.linux-app-c
+    user_fw.linux-app-custom-rtl
   )
 
   foreach(_vzlab_test IN LISTS _vzlab_heavy_tests)

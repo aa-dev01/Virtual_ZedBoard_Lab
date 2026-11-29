@@ -170,4 +170,5 @@ include(cmake/Phase1cReceipts.cmake)
 
 include(cmake/Launch.cmake)
 include(cmake/UserRtl.cmake)
+include(cmake/UserFirmware.cmake)
 include(cmake/ParallelTestLimits.cmake)
