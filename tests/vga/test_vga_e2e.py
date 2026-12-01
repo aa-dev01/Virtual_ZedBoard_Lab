@@ -125,22 +125,27 @@ class Serve:
     def __exit__(self, *_: object) -> None:
         if self.proc is None:
             return
-        if self.proc.poll() is None:
-            subprocess.run(
-                [str(self.build_dir / "vzlabctl"), "--socket", str(self.sock), "stop"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-            try:
-                self.proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait(timeout=5)
-        for stream in (self.proc.stdout, self.proc.stderr):
-            if stream:
-                stream.close()
+        try:
+            if self.proc.poll() is None:
+                try:
+                    subprocess.run(
+                        [str(self.build_dir / "vzlabctl"), "--socket", str(self.sock), "stop"],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=False,
+                    )
+                except (subprocess.TimeoutExpired, OSError):
+                    pass
+                try:
+                    self.proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+                    self.proc.wait(timeout=5)
+        finally:
+            for stream in (self.proc.stdout, self.proc.stderr):
+                if stream:
+                    stream.close()
 
     def probe(self, *args: str, timeout: float = 60.0) -> dict:
         return run_probe(self.build_dir, self.sock, *args, timeout=timeout)

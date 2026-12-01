@@ -6,6 +6,9 @@
 #include <cstring>
 #include <fcntl.h>
 #include <linux/memfd.h>
+#ifndef F_SEAL_FUTURE_WRITE
+#define F_SEAL_FUTURE_WRITE 0x0010U
+#endif
 #include <cstdio>
 #include <new>
 #include <poll.h>
@@ -672,7 +675,7 @@ bool create_vga_visual_shared(uint32_t gen, VgaMapping& out, std::string& error)
         error = std::string("ftruncate VGA visual failed: ") + std::strerror(errno);
         return false;
     }
-    if (fcntl(mem.value, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) < 0) {
+    if (fcntl(mem.value, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK) < 0) {
         error = std::string("seal VGA visual memfd failed: ") + std::strerror(errno);
         return false;
     }
@@ -694,6 +697,20 @@ bool create_vga_visual_shared(uint32_t gen, VgaMapping& out, std::string& error)
     return true;
 }
 
+bool seal_vga_visual_future_write(int fd, std::string& error) {
+    error.clear();
+    if (fd < 0) {
+        error = "invalid VGA visual file descriptor to seal";
+        return false;
+    }
+    const int seals = static_cast<int>(F_SEAL_FUTURE_WRITE | F_SEAL_SEAL);
+    if (fcntl(fd, F_ADD_SEALS, seals) < 0) {
+        error = std::string("seal VGA visual memfd future-write failed: ") + std::strerror(errno);
+        return false;
+    }
+    return true;
+}
+
 bool map_vga_visual_fd(int fd, uint32_t expected_generation, bool read_only, VgaMapping& out, std::string& error) {
     out.reset();
     error.clear();
@@ -706,9 +723,13 @@ bool map_vga_visual_fd(int fd, uint32_t expected_generation, bool read_only, Vga
         return false;
     }
     const int seals = fcntl(fd, F_GET_SEALS);
-    constexpr int kRequiredSeals = F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
-    if (seals < 0 || (seals & kRequiredSeals) != kRequiredSeals) {
-        error = "VGA visual memfd lacks required size seals";
+    const int required_seals = read_only
+        ? static_cast<int>(F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_FUTURE_WRITE | F_SEAL_SEAL)
+        : (F_SEAL_GROW | F_SEAL_SHRINK);
+    if (seals < 0 || (seals & required_seals) != required_seals) {
+        error = read_only
+            ? "VGA visual memfd lacks required read-only seals"
+            : "VGA visual memfd lacks required size seals";
         return false;
     }
     struct stat st{};

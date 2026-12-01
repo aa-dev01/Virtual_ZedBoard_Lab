@@ -139,11 +139,16 @@ struct VgaMapping {
     explicit operator bool() const noexcept { return fd >= 0 && base != nullptr; }
 };
 
-// memfd "vzlab_vga_visual" (CLOEXEC, sealed GROW|SHRINK|SEAL), mapped read-write and initialized.
+// memfd "vzlab_vga_visual" (CLOEXEC, initially sealed GROW|SHRINK so the spawned
+// worker can map RW before sealing), mapped read-write and initialized.
 bool create_vga_visual_shared(uint32_t generation, VgaMapping& out, std::string& error);
-// Validates seals, regular-file type, size, access mode (read_only requires an
-// O_RDONLY descriptor and maps PROT_READ) and header. Duplicates `fd` with
-// FD_CLOEXEC on success; never closes the caller's `fd`.
+// Seals the VGA memfd against future writable mappings and file writes
+// (F_SEAL_FUTURE_WRITE | F_SEAL_SEAL) once RW mappings are established.
+bool seal_vga_visual_future_write(int fd, std::string& error);
+// Validates seals (GROW|SHRINK for RW; GROW|SHRINK|FUTURE_WRITE|SEAL for RO),
+// regular-file type, size, access mode (read_only requires an O_RDONLY
+// descriptor and maps PROT_READ) and header. Duplicates `fd` with FD_CLOEXEC
+// on success; never closes the caller's `fd`.
 bool map_vga_visual_fd(int fd, uint32_t expected_generation, bool read_only, VgaMapping& out, std::string& error);
 // Opens a fresh O_RDONLY description of `rw_fd`'s memfd via /proc/self/fd and
 // verifies it names the same inode.

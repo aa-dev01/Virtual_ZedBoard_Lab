@@ -460,14 +460,15 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
             if(shutdown) return 0;
         }
         pollfd fds[]{{parent.value,POLLIN,0},{shared.notify.value,POLLIN,0}};
-        int timeout=running && !ipc::full(region.acks)?0:-1;
+        const bool can_run=running && !ipc::full(region.acks);
+        int timeout=can_run?0:-1;
         if(timeout<0 && vga_capture!=nullptr) timeout=worker::vga_idle_timeout_ms(*vga_capture,ipc::monotonic_ns());
         int result; do { result=poll(fds,2,timeout); } while(result<0 && errno==EINTR);
         if(result<0) throw ipc::Error("worker poll failed");
         if(fds[0].revents) return 2; // Confirmed control-channel loss, not a heartbeat timeout.
         if(fds[1].revents) { ipc::drain(shared.notify.value); continue; }
-        if(!running && vga_capture!=nullptr) vga_capture->poll(ipc::monotonic_ns()); // flush a throttled frame while paused
-        if(running) {
+        if(vga_capture!=nullptr) vga_capture->poll(ipc::monotonic_ns()); // flush a throttled frame even while paused or backpressured
+        if(can_run) {
             if(analyzer.pause_on_trigger_armed()) {
                 try { boundary=session.step_edge(); }
                 catch(const std::exception& e) { session.fail(e.what()); running=false; }

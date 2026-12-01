@@ -7,7 +7,9 @@
 #include "worker/vga_capture.hpp"
 
 #include <atomic>
+#include <cerrno>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
@@ -17,6 +19,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <sys/mman.h>
 #include <thread>
 #include <unistd.h>
 
@@ -252,12 +255,36 @@ void case_layout() {
     ipc::Fd ro;
     check(ipc::reopen_vga_fd_readonly(rw.fd, ro, err), "reopen read-only: " + err);
     check((fcntl(ro.value, F_GETFL) & O_ACCMODE) == O_RDONLY, "reopened descriptor is O_RDONLY");
+    // (a) Before seal_vga_visual_future_write, RO attach must reject the unsealed memfd.
+    check(!ipc::map_vga_visual_fd(ro.value, 9u, true, wrong, err), "unsealed memfd rejected for read-only map");
+    // Seal future writes + seals after RW mappings exist.
+    check(ipc::seal_vga_visual_future_write(rw.fd, err), "seal_vga_visual_future_write: " + err);
+    // (b) After seal_vga_visual_future_write, pre-existing RW mappings still write and RO attach succeeds.
     ipc::VgaMapping client;
     check(ipc::map_vga_visual_fd(ro.value, 9u, true, client, err), "client RO map: " + err);
     check(client.rw() == nullptr && client.ro() != nullptr, "client mapping is read-only");
     check(!ipc::map_vga_visual_fd(ro.value, 9u, false, wrong, err), "RO descriptor rejected for RW map");
     ipc::set_vga_source_state(*worker.rw(), ipc::VgaSource::Live);
     check(ipc::get_vga_source_state(*client.ro()) == ipc::VgaSource::Live, "shared state visible to client");
+    ipc::set_vga_source_state(*rw.rw(), ipc::VgaSource::Retired);
+    check(ipc::get_vga_source_state(*client.ro()) == ipc::VgaSource::Retired, "creator RW mapping still writes after seal");
+    // (c) Reopening ro_fd via /proc/self/fd/<ro_fd> with O_RDWR cannot mmap PROT_WRITE|MAP_SHARED or write().
+    {
+        char proc_path[64]{};
+        std::snprintf(proc_path, sizeof(proc_path), "/proc/self/fd/%d", ro.value);
+        ipc::Fd reopened_rw(::open(proc_path, O_RDWR | O_CLOEXEC));
+        check(reopened_rw || errno == EACCES || errno == EPERM, "proc/self/fd O_RDWR open either succeeds or is denied");
+        if (reopened_rw) {
+            void* bad_map =
+                ::mmap(nullptr, sizeof(VgaVisualRegion), PROT_READ | PROT_WRITE, MAP_SHARED, reopened_rw.value, 0);
+            check(bad_map == MAP_FAILED && errno == EPERM,
+                  "O_RDWR reopen mmap PROT_WRITE|MAP_SHARED rejected with EPERM");
+            if (bad_map != MAP_FAILED) ::munmap(bad_map, sizeof(VgaVisualRegion));
+            const uint8_t byte = 0u;
+            const ssize_t wr = ::write(reopened_rw.value, &byte, 1u);
+            check(wr == -1 && errno == EPERM, "O_RDWR reopen write() rejected with EPERM");
+        }
+    }
     // Not a memfd: a pipe end has no seals.
     int pfd[2];
     check(pipe(pfd) == 0, "pipe");
@@ -398,6 +425,140 @@ uint16_t custom_window_fn(uint32_t x, uint32_t y, uint32_t, uint32_t) {
     return pat::vga_bars_pixel(x - 14u, y - 3u, 100u, 75u);
 }
 
+uint16_t coarse8_window_fn(uint32_t x, uint32_t y, uint32_t, uint32_t) {
+    if (x < 14u || x >= 114u || y < 3u || y >= 78u) return 0u;
+    return ((x / 2u) & 1u) != 0u ? 0xFFFu : 0x000u;
+}
+
+void check_raw_divider_revalidation() {
+    // 1. All-black initial lock window: picks smallest divider (cpp=1 when width<=kVgaMaxWidth,
+    //    cpp=2 when >kVgaMaxWidth) instead of blindly choosing cpp=8.
+    {
+        auto s = custom_spec();
+        s.fn = black_fn;
+        RegionBox box;
+        worker::VgaCapture cap(*box.r, every_frame());
+        Raster raster(s);
+        Driver d{cap, raster};
+        d.clocks(s.frame_clocks() * 5);
+        check(cap.signal() == ipc::VgaSignal::Locked, "all-black raw raster locked");
+        check(cap.locked_info().cpp_q8 == 256u, "all-black raw raster picks cpp=1 (not cpp=8)");
+
+        raster.respec(custom_spec());
+        d.clocks(custom_spec().frame_clocks() * 3);
+        const auto info = read_latest(*box.r);
+        check(info.width == 480u && info.height == 80u, "all-black cpp=1 captures full 4-cpp grid");
+        for (uint32_t y = 0; y < 80u; ++y) {
+            for (uint32_t x = 0; x < 480u; ++x) {
+                const uint16_t want = custom_window_fn(x / 4u, y, 120u, 80u);
+                check(g_frame[std::size_t{y} * 480u + x] == want, "all-black->live pixel at cpp=1");
+            }
+        }
+    }
+    // 2. Coarser divider (cpp=8) -> later transitions at cpp=4 -> relocks and captures 4-cpp grid.
+    {
+        auto coarse = custom_spec();
+        coarse.fn = coarse8_window_fn;
+        RegionBox box;
+        worker::VgaCapture cap(*box.r, every_frame());
+        Raster raster(coarse);
+        Driver d{cap, raster};
+        d.clocks(coarse.frame_clocks() * 5);
+        check(cap.signal() == ipc::VgaSignal::Locked && cap.locked_info().cpp_q8 == 2048u,
+              "coarse pattern initially locks at cpp=8");
+
+        raster.respec(custom_spec());
+        d.clocks(custom_spec().frame_clocks() * 6);
+        check(cap.signal() == ipc::VgaSignal::Locked && cap.locked_info().cpp_q8 == 1024u,
+              "finer cpp=4 transitions force relock to cpp=4");
+        const auto info = read_latest(*box.r);
+        expect_pixels(info, 120, 80, custom_window_fn, "relocked cpp=4 grid");
+    }
+}
+
+void check_line_length_jitter_and_121() {
+    auto drive_raw_lines = [](bool alternating) {
+        RegionBox box;
+        auto cfg = every_frame();
+        cfg.cpp_override = 1u;
+        worker::VgaCapture cap(*box.r, cfg);
+        uint64_t t_ps = 0;
+        auto clock_once = [&](uint32_t rgb, uint8_t hs, uint8_t vs) {
+            cap.on_eval(true, rgb, hs, vs, t_ps);
+            t_ps += 5000;
+            cap.on_eval(false, rgb, hs, vs, t_ps);
+            t_ps += 5000;
+        };
+        constexpr uint32_t hs_clks = 20u, vt = 18u, vs_lines = 2u;
+        for (uint32_t frame = 0; frame < 6u; ++frame) {
+            for (uint32_t line = 0; line < vt; ++line) {
+                const uint32_t len = (alternating && (line & 1u) == 0u) ? 120u : 121u;
+                const uint8_t vs = (line < vs_lines) ? 0u : 1u;
+                for (uint32_t c = 0; c < len; ++c) {
+                    const uint8_t hs = (c < hs_clks) ? 0u : 1u;
+                    uint32_t rgb = 0u;
+                    if (line >= vs_lines && c >= hs_clks) {
+                        const uint32_t x = c - hs_clks;
+                        const uint32_t y = line - vs_lines;
+                        const uint32_t w = alternating ? 100u : 101u;
+                        if (x < w) rgb = pat::vga_bars_pixel(x, y, w, vt - vs_lines);
+                    }
+                    clock_once(rgb, hs, vs);
+                }
+            }
+        }
+        check(cap.signal() == ipc::VgaSignal::Locked, "raw 120/121 raster locked");
+        check(cap.frames_dropped() == 0u, "raw 120/121 raster zero drops");
+        const auto info = read_latest(*box.r);
+        check((info.flags & ipc::kVgaFrameComplete) != 0u, "raw 120/121 Complete");
+        return std::pair{info, cap.frames_dropped()};
+    };
+
+    const auto [info121, drops121] = drive_raw_lines(false);
+    check(info121.width == 101u && info121.height == 16u && drops121 == 0u, "constant 121-clock width == 101");
+    expect_pixels(info121, 101u, 16u, bars_fn, "constant 121-clock raster");
+
+    const auto [info_alt, drops_alt] = drive_raw_lines(true);
+    check(info_alt.width == 100u && info_alt.height == 16u && drops_alt == 0u,
+          "alternating 120/121-clock width == 100");
+    expect_pixels(info_alt, 100u, 16u, bars_fn, "alternating 120/121-clock raster");
+}
+
+void check_midline_vs_lead_drop() {
+    RegionBox box;
+    auto cfg = every_frame();
+    cfg.cpp_override = 1u;
+    worker::VgaCapture cap(*box.r, cfg);
+    uint64_t t_ps = 0;
+    auto clock_once = [&](uint32_t rgb, uint8_t hs, uint8_t vs) {
+        cap.on_eval(true, rgb, hs, vs, t_ps);
+        t_ps += 5000;
+        cap.on_eval(false, rgb, hs, vs, t_ps);
+        t_ps += 5000;
+    };
+    constexpr uint32_t L = 100u, hs_clks = 10u, vt = 20u, vs_lines = 2u;
+    // VS transitions at clock 70 (> mid 54, < last sample 99), placing VS lead mid-active-line.
+    for (uint32_t frame = 0; frame < 6u; ++frame) {
+        for (uint32_t line = 0; line < vt; ++line) {
+            for (uint32_t c = 0; c < L; ++c) {
+                const uint8_t hs = (c < hs_clks) ? 0u : 1u;
+                const bool in_vs = (line == vt - 1u && c >= 70u) || (line < vs_lines - 1u) ||
+                                   (line == vs_lines - 1u && c < 70u);
+                const uint8_t vs = in_vs ? 0u : 1u;
+                const uint32_t rgb = (c >= hs_clks) ? 0xA5Au : 0u;
+                clock_once(rgb, hs, vs);
+            }
+        }
+    }
+    check(cap.signal() == ipc::VgaSignal::Locked, "mid-line VS raster locked");
+    check(cap.frames_dropped() >= 2u, "mid-line VS lead increments frames_dropped");
+    check(cap.frames_decoded() == 0u && cap.commits() == 0u,
+          "mid-line VS lead never publishes Complete frame");
+    VgaFrameInfo info{};
+    auto buf = std::make_unique<uint16_t[]>(ipc::kVgaMaxPixels);
+    check(!ipc::read_vga_frame(*box.r, 0u, info, buf.get(), ipc::kVgaMaxPixels), "no published frame in region");
+}
+
 void case_decode_custom_raw() {
     const auto info = decode(custom_spec(), 6);
     check((info.flags & ipc::kVgaFrameRawRaster) != 0u && (info.flags & ipc::kVgaFrameStandardTiming) == 0u,
@@ -407,6 +568,9 @@ void case_decode_custom_raw() {
     check(info.h_total_px == 130u && info.h_sync_px == 10u && info.v_total_lines == 82u && info.v_sync_lines == 2u,
           "raw totals");
     expect_pixels(info, 120, 80, custom_window_fn, "custom raw");
+    check_raw_divider_revalidation();
+    check_line_length_jitter_and_121();
+    check_midline_vs_lead_drop();
 }
 
 void case_decode_skew() {
@@ -544,6 +708,42 @@ void case_black_frame() {
 uint64_t g_fake_now = 0;
 uint64_t fake_now() noexcept { return g_fake_now; }
 
+void check_partial_truncated_row() {
+    RegionBox box;
+    worker::VgaCaptureConfig cfg{};
+    cfg.min_commit_interval_ns = 1'000'000'000u;
+    cfg.partial_after_ns = 250'000'000u;
+    cfg.now_fn = fake_now;
+    g_fake_now = 10'000'000'000u;
+    worker::VgaCapture cap(*box.r, cfg);
+    const auto s = mode_spec(6, 1); // 160x120: 200 clks/line, v_sync=2, v_bp=7, h_act+h_fp=164
+    Raster raster(s);
+    Driver d{cap, raster};
+    uint64_t guard = 0;
+    while (cap.commits() == 0u && guard++ < s.frame_clocks() * 8u) d.clocks(1);
+    check(cap.commits() == 1u, "truncated partial: initial frame committed");
+    // Advance to the start of active row 0 (hc=164 after 9 hsync leads), then complete 10 active rows (y=0..9).
+    d.clocks(164u + 18u * s.line_clocks());
+    // Truncate row 10 after 50 clocks (< 196 needed for 160 pixels), pulse hsync, then run 1 full line (row 11).
+    d.hold(50u, 0xFFF, 1u, 1u);
+    d.hold(24u, 0x000, 0u, 1u);
+    d.hold(176u, 0xFFF, 1u, 1u);
+    g_fake_now += 300'000'000u;
+    cap.poll(g_fake_now);
+    check(cap.commits() == 2u, "truncated partial: partial commit fired");
+    const auto info = read_latest(*box.r);
+    check((info.flags & ipc::kVgaFramePartial) != 0u && (info.flags & ipc::kVgaFrameComplete) == 0u,
+          "truncated partial: Partial flag");
+    check(info.rows_valid == 10u, "truncated partial: rows_valid stops before truncated row 10 (got " +
+                                       std::to_string(info.rows_valid) + ")");
+    for (uint32_t y = 0; y < 10u; ++y) {
+        for (uint32_t x = 0; x < 160u; ++x) {
+            check(g_frame[std::size_t{y} * 160u + x] == bars_fn(x, y, 160u, 120u),
+                  "truncated partial: prefix pixel");
+        }
+    }
+}
+
 void case_zero_alloc() {
     RegionBox box;
     auto cfg = every_frame();
@@ -608,6 +808,7 @@ void case_throttle() {
     info = read_latest(*box.r);
     check((info.flags & ipc::kVgaFrameComplete) != 0u && info.frame_seq == cap.frames_decoded(), "latest complete");
     expect_pixels(info, 160, 120, bars_fn, "throttled frame");
+    check_partial_truncated_row();
 }
 
 void case_rgba_convert() {

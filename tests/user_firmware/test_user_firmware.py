@@ -619,6 +619,39 @@ endmodule
         )
         _expect_rtl_error(lambda: build_user_rtl(wrong_dir_rtl, fake_build, mode="arm"), "arm-ports")
 
+        # Unrelated INPUT ports named vga_* remain unmapped (tied low) rather than failing or enabling VGA.
+        input_vga_rtl = d / "input_vga.v"
+        input_vga_rtl.write_text(
+            minimal_axil_src.replace(
+                "    output wire [7:0]  leds\n",
+                "    output wire [7:0]  leds,\n    input  wire [3:0]  vga_r,\n    input  wire        vga_hs\n",
+            ),
+            encoding="utf-8",
+        )
+        input_vga_res = build_user_rtl(input_vga_rtl, fake_build, mode="arm")
+        assert input_vga_res.mode == "arm" and not input_vga_res.has_vga, input_vga_res
+
+        # OUTPUT VGA ports still enforce alias conflicts and [1..max_w] width checks.
+        conflict_vga_rtl = d / "conflict_vga.v"
+        conflict_vga_rtl.write_text(
+            minimal_axil_src.replace(
+                "    output wire [7:0]  leds\n",
+                "    output wire [7:0]  leds,\n    output wire        vga_hs,\n    output wire        vga_hsync\n",
+            ).replace("endmodule", "    assign vga_hs = 1'b0;\n    assign vga_hsync = 1'b0;\nendmodule"),
+            encoding="utf-8",
+        )
+        _expect_rtl_error(lambda: build_user_rtl(conflict_vga_rtl, fake_build, mode="arm"), "arm-ports")
+
+        wide_vga_rtl = d / "wide_vga.v"
+        wide_vga_rtl.write_text(
+            minimal_axil_src.replace(
+                "    output wire [7:0]  leds\n",
+                "    output wire [7:0]  leds,\n    output wire [4:0]  vga_r\n",
+            ).replace("endmodule", "    assign vga_r = 5'h0;\nendmodule"),
+            encoding="utf-8",
+        )
+        _expect_rtl_error(lambda: build_user_rtl(wide_vga_rtl, fake_build, mode="arm"), "arm-ports")
+
         minimal_axil = d / "minimal_axil.v"
         minimal_axil.write_text(minimal_axil_src, encoding="utf-8")
         rtl_arm_res = build_user_rtl(minimal_axil, fake_build, mode="arm")

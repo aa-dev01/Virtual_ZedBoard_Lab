@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +18,7 @@
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 extern char** environ;
 
@@ -82,6 +84,7 @@ private:
             }
         }
         worker_vga_.reset();
+        worker_vga_sealed_=false;
         // VZLAB_VGA_MONITOR=off opts out of the companion VGA region (no fd 201, no capability bit).
         if(const char* vga_env=std::getenv("VZLAB_VGA_MONITOR"); !vga_env || (std::string_view(vga_env)!="off" && std::string_view(vga_env)!="0")) {
             std::string vga_err;
@@ -347,6 +350,8 @@ private:
         if(req.version!=kVgaVisualVersion) return reject(Status::invalid);
         if(expected_gen==0u || req.generation!=expected_gen) return reject(Status::stale);
         if(peer.vga_attached || pid_<0 || !worker_vga_) return reject(Status::invalid);
+        Status seal_fail=Status::fault;
+        if(!ensure_worker_vga_sealed(seal_fail,err)) return reject(seal_fail);
         Fd read_only;
         if(!reopen_vga_fd_readonly(worker_vga_.fd,read_only,err)) return reject(Status::fault);
         reply.status=0u;
@@ -357,9 +362,56 @@ private:
         }
         return true;
     }
+    bool ensure_worker_vga_sealed(Status& fail_status,std::string& err) {
+        if(worker_vga_sealed_) return true;
+        if(!worker_vga_ || worker_vga_.ro()==nullptr || pid_<0) {
+            fail_status=Status::fault;
+            err="worker VGA region unavailable";
+            return false;
+        }
+        const uint64_t deadline_ns=ipc::monotonic_ns()+500'000'000ULL;
+        bool worker_dead=false;
+        auto src=ipc::get_vga_source_state(*worker_vga_.ro());
+        while(src==ipc::VgaSource::Unbound) {
+            siginfo_t si{};
+            if(waitid(P_PID,static_cast<id_t>(pid_),&si,WEXITED|WNOHANG|WNOWAIT)==0 && si.si_pid==pid_) {
+                worker_dead=true;
+                break;
+            }
+            if(ipc::monotonic_ns()>=deadline_ns) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            src=ipc::get_vga_source_state(*worker_vga_.ro());
+        }
+        if(src==ipc::VgaSource::Unbound) {
+            if(!worker_dead) {
+                siginfo_t si{};
+                if(waitid(P_PID,static_cast<id_t>(pid_),&si,WEXITED|WNOHANG|WNOWAIT)==0 && si.si_pid==pid_) {
+                    worker_dead=true;
+                }
+            }
+            std::cerr<<"vzlabctl: VGA attach "<<(worker_dead?"failed (worker exited)":"deferred (worker still Unbound after 500 ms)")<<'\n';
+            fail_status=worker_dead?Status::fault:Status::again;
+            err=worker_dead?"worker exited before binding VGA region":"worker VGA region still unbound";
+            return false;
+        }
+        if(src!=ipc::VgaSource::Live && src!=ipc::VgaSource::NoVgaPorts) {
+            std::cerr<<"vzlabctl: unexpected worker VGA source state "<<static_cast<unsigned>(src)<<" during attach\n";
+            fail_status=Status::fault;
+            err="unexpected worker VGA source state";
+            return false;
+        }
+        if(!ipc::seal_vga_visual_future_write(worker_vga_.fd,err)) {
+            std::cerr<<"vzlabctl: failed to seal VGA memfd for read-only attach: "<<err<<'\n';
+            fail_status=Status::fault;
+            return false;
+        }
+        worker_vga_sealed_=true;
+        return true;
+    }
     void retire_worker_vga() noexcept {
         if(auto* r=worker_vga_.rw()) set_vga_source_state(*r,VgaSource::Retired);
         worker_vga_.reset();
+        worker_vga_sealed_=false;
     }
     void reply_to(size_t n,const Message& reply) {
         // Loss reconciliation may close this slot while flushing other outcomes.
@@ -701,6 +753,7 @@ private:
     Shared shared_; uint64_t generation_{},next_id_{1},serial_{}; Snapshot snapshot_;
     VisualMapping worker_visual_; uint64_t last_worker_visual_epoch_{0};
     VgaMapping worker_vga_;
+    bool worker_vga_sealed_{false};
     BoardVisualState latest_visual_{}; bool has_latest_visual_{false};
     AnalyzerStatus analyzer_status_{}; bool has_analyzer_status_{false};
 #ifdef VZLAB_CONTROL_TESTS

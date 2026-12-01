@@ -1175,7 +1175,7 @@ def _map_ports_arm(ports: list[RtlPort], top_module: str) -> tuple[dict[str, Rtl
         ("vga_hs", ("vga_hs", "vga_hsync"), 1),
         ("vga_vs", ("vga_vs", "vga_vsync"), 1),
     ):
-        found = [by_lower[n] for n in names if n in by_lower]
+        found = [by_lower[n] for n in names if n in by_lower and by_lower[n].direction == "OUTPUT"]
         if not found:
             continue
         if len(found) > 1:
@@ -1184,10 +1184,6 @@ def _map_ports_arm(ports: list[RtlPort], top_module: str) -> tuple[dict[str, Rtl
                 f"provide at most one of {', '.join(names)}"
             )
         vport = found[0]
-        if vport.direction != "OUTPUT":
-            raise UserRtlError(
-                f"[stage: arm-ports] optional port '{vport.orig_name}' must be OUTPUT, got {vport.direction}"
-            )
         if vport.width < 1 or vport.width > max_w:
             raise UserRtlError(
                 f"[stage: arm-ports] optional port '{vport.orig_name}' width {vport.width} out of range [1..{max_w}]"

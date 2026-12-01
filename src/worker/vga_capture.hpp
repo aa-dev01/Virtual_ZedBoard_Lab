@@ -190,6 +190,8 @@ private:
         res_seen_ = false;
         lat_ok_ = {true, true, true};
         res_ = {0u, 0u, 0u};
+        raw_phase_ = 0u;
+        raw_phase_valid_ = false;
         line_k_ = 0;
         rows_done_ = 0u;
         last_partial_rows_ = 0u;
@@ -298,11 +300,25 @@ private:
                 }
                 res_seen_ = true;
             }
-        } else if (in_active_ && clk_in_line_ == next_sample_) {
-            // 6. Locked: store one sample per pixel.
-            back_[row_base_ + px_] = static_cast<uint16_t>(rgb);
-            nonblack_ |= rgb;
-            next_sample_ = (++px_ < width_) ? sample_clk_[px_] : UINT32_MAX;
+        } else {
+            // 6. Locked: revalidate raw raster divider if live RGB transitions break the phase lattice.
+            if ((lock_flags_ & ipc::kVgaFrameRawRaster) != 0u && cfg_.cpp_override == 0u && cpp_q8_ > 256u &&
+                rgb != prev_rgb_ && clk_in_line_ >= S_lock_) {
+                const uint32_t cpp = cpp_q8_ / 256u;
+                const uint32_t r = clk_in_line_ % cpp;
+                if (!raw_phase_valid_) {
+                    raw_phase_ = r;
+                    raw_phase_valid_ = true;
+                } else if (r != raw_phase_) {
+                    relock();
+                }
+            }
+            if (locked_ && in_active_ && clk_in_line_ == next_sample_) {
+                // 7. Store one sample per pixel.
+                back_[row_base_ + px_] = static_cast<uint16_t>(rgb);
+                nonblack_ |= rgb;
+                next_sample_ = (++px_ < width_) ? sample_clk_[px_] : UINT32_MAX;
+            }
         }
         prev_rgb_ = rgb;
     }
@@ -330,9 +346,10 @@ private:
         }
         if (in_active_) {
             if (px_ < width_) {
-                frame_bad_ = true; // truncated scanline: never publish stale pixels as complete
+                frame_bad_ = true; // truncated scanline: never publish stale pixels as complete or partial
+            } else if (!frame_bad_) {
+                rows_done_ = static_cast<uint32_t>(y_) + 1u;
             }
-            rows_done_ = static_cast<uint32_t>(y_) + 1u;
         }
         ++line_k_;
         if (line_k_ > static_cast<int64_t>(Vt_lock_) + 8) {
@@ -366,6 +383,13 @@ private:
                 relock();
                 start_frame_measure();
                 return;
+            }
+            if (in_active_) {
+                if (px_ < width_) {
+                    frame_bad_ = true;
+                } else if (!frame_bad_) {
+                    rows_done_ = static_cast<uint32_t>(y_) + 1u;
+                }
             }
             frame_end(t_ps);
             align_line();
@@ -408,8 +432,9 @@ private:
             set_signal(ipc::VgaSignal::Locking);
             return;
         }
+        const uint32_t L_safe = t.l_min;
         const uint32_t L = t.l_max;
-        if (L > kMaxLineClocks || t.s == 0u || t.s >= L || t.vt <= t.vs || t.vs == 0u) {
+        if (L > kMaxLineClocks || t.s == 0u || t.s >= L_safe || t.vt <= t.vs || t.vs == 0u) {
             have_prev_tuple_ = false;
             set_signal(ipc::VgaSignal::OutOfRange);
             return;
@@ -427,6 +452,8 @@ private:
             const int64_t sdiff = static_cast<int64_t>(t.s) * 256 - static_cast<int64_t>(m.h_sync) * cpp_q8;
             if (sdiff > 256 || sdiff < -256) continue;
             if (t.vt != m.v_total() || t.vs != m.v_sync) continue;
+            raw_phase_ = 0u;
+            raw_phase_valid_ = false;
             install_lock(t, m.h_act, m.v_act, cpp_q8, (uint32_t{m.h_sync} + m.h_bp) * cpp_q8,
                          uint32_t{m.v_sync} + m.v_bp, m.id,
                          ipc::kVgaFrameStandardTiming | pol_flags | ovr_flag,
@@ -443,15 +470,30 @@ private:
         uint32_t cpp = cfg_.cpp_override;
         if (cpp == 0u) {
             cpp = 1u;
-            for (std::size_t i = 3u; i-- > 0u;) {
-                const uint32_t k = 2u << i;
-                if (lat_ok_[i] && L % k == 0u && t.s % k == 0u) {
-                    cpp = k;
-                    break;
+            if (res_seen_) {
+                for (std::size_t i = 3u; i-- > 0u;) {
+                    const uint32_t k = 2u << i;
+                    if (lat_ok_[i] && L_safe % k == 0u && t.s % k == 0u) {
+                        cpp = k;
+                        raw_phase_ = res_[i];
+                        break;
+                    }
                 }
+                raw_phase_valid_ = (cpp > 1u);
+            } else {
+                for (const uint32_t k : {1u, 2u, 4u, 8u}) {
+                    if (L_safe % k == 0u && t.s % k == 0u && (L_safe - t.s) / k <= ipc::kVgaMaxWidth) {
+                        cpp = k;
+                        break;
+                    }
+                }
+                raw_phase_valid_ = false;
             }
+        } else {
+            raw_phase_ = 0u;
+            raw_phase_valid_ = false;
         }
-        const uint32_t width = (L - t.s) / cpp;
+        const uint32_t width = (L_safe - t.s) / cpp;
         const uint32_t height = t.vt - t.vs;
         if (width == 0u || width > ipc::kVgaMaxWidth || height == 0u || height > ipc::kVgaMaxHeight) {
             have_prev_tuple_ = false;
@@ -459,7 +501,7 @@ private:
             return;
         }
         install_lock(t, width, height, cpp * 256u, t.s * 256u, t.vs, 0u,
-                     ipc::kVgaFrameRawRaster | pol_flags | ovr_flag, L / cpp, t.s / cpp, 0u, 0u);
+                     ipc::kVgaFrameRawRaster | pol_flags | ovr_flag, L_safe / cpp, t.s / cpp, 0u, 0u);
     }
 
     void install_lock(const Tuple& t, uint32_t width, uint32_t height, uint32_t cpp_q8, uint32_t active_start_q8,
@@ -476,13 +518,14 @@ private:
                 }
             }
         }
+        const bool is_raw = (flags & ipc::kVgaFrameRawRaster) != 0u;
+        const int64_t first = is_raw ? static_cast<int64_t>(t.s) : 0;
+        const int64_t last = static_cast<int64_t>(is_raw ? t.l_min : t.l_max) - 1;
         for (uint32_t p = 0u; p < width; ++p) {
             const int64_t c = static_cast<int64_t>((static_cast<uint64_t>(active_start_q8) +
                                                     static_cast<uint64_t>(p) * cpp_q8 + cpp_q8 / 2u) >> 8u) + r;
-            // A positive phase residue may push the last raw-raster sample past the
-            // line end; clock L-1 still lies inside that (shifted) pixel.
-            const int64_t last = static_cast<int64_t>(t.l_max) - 1;
-            sample_clk_[p] = c < 0 ? 0u : static_cast<uint32_t>(c > last ? last : c);
+            // Keep raw-raster samples inside [t.s, L_safe - 1] even with a phase residue.
+            sample_clk_[p] = static_cast<uint32_t>(c < first ? first : (c > last ? last : c));
         }
         locked_ = true;
         width_ = width;
@@ -525,8 +568,8 @@ private:
     }
 
     void frame_end(uint64_t t_ps) noexcept {
-        if (frame_bad_) {
-            // A truncated active scanline left stale pixels: drop the frame, keep the lock.
+        if (frame_bad_ || rows_done_ < height_) {
+            // A truncated active scanline or incomplete frame left stale pixels: drop the frame, keep the lock.
             ++frames_dropped_;
             region_.control.frames_dropped.store(frames_dropped_, std::memory_order_relaxed);
             return;
@@ -597,6 +640,8 @@ private:
     bool res_seen_{false};
     std::array<bool, 3> lat_ok_{true, true, true};
     std::array<uint32_t, 3> res_{};
+    uint32_t raw_phase_{0};
+    bool raw_phase_valid_{false};
 
     // Lock.
     bool locked_{false};
