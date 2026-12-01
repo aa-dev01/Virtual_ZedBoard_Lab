@@ -159,5 +159,6 @@ BoardVisualAttachOutcome request_vga_visual_shared_ex(
     uint32_t generation,
     VgaMapping& out,
     int timeout_ms,
-    std::string& error);
+    std::string& error,
+    uint32_t* out_reply_status = nullptr);
 } // namespace vzlab::ipc

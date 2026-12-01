@@ -195,6 +195,8 @@ private:
         line_k_ = 0;
         rows_done_ = 0u;
         last_partial_rows_ = 0u;
+        nonblack_ = false;
+        row_nonblack_ = false;
     }
 
     // Records one raw-level run on a sync line and returns its idle level once
@@ -316,7 +318,7 @@ private:
             if (locked_ && in_active_ && clk_in_line_ == next_sample_) {
                 // 7. Store one sample per pixel.
                 back_[row_base_ + px_] = static_cast<uint16_t>(rgb);
-                nonblack_ |= rgb;
+                if (rgb != 0u) row_nonblack_ = true;
                 next_sample_ = (++px_ < width_) ? sample_clk_[px_] : UINT32_MAX;
             }
         }
@@ -348,6 +350,7 @@ private:
             if (px_ < width_) {
                 frame_bad_ = true; // truncated scanline: never publish stale pixels as complete or partial
             } else if (!frame_bad_) {
+                if (row_nonblack_) nonblack_ = true;
                 rows_done_ = static_cast<uint32_t>(y_) + 1u;
             }
         }
@@ -358,6 +361,7 @@ private:
         }
         y_ = line_k_ - static_cast<int64_t>(y_offset_);
         in_active_ = y_ >= 0 && y_ < static_cast<int64_t>(height_);
+        row_nonblack_ = false;
         if (in_active_) {
             row_base_ = static_cast<uint32_t>(y_) * width_;
             px_ = 0u;
@@ -388,6 +392,7 @@ private:
                 if (px_ < width_) {
                     frame_bad_ = true;
                 } else if (!frame_bad_) {
+                    if (row_nonblack_) nonblack_ = true;
                     rows_done_ = static_cast<uint32_t>(y_) + 1u;
                 }
             }
@@ -422,7 +427,8 @@ private:
         next_sample_ = UINT32_MAX;
         rows_done_ = 0u;
         last_partial_rows_ = 0u;
-        nonblack_ = 0u;
+        nonblack_ = false;
+        row_nonblack_ = false;
         frame_bad_ = false;
     }
 
@@ -553,7 +559,7 @@ private:
         info.width = width_;
         info.height = height_;
         info.rows_valid = rows;
-        info.flags = lock_flags_ | extra_flags | (nonblack_ == 0u ? ipc::kVgaFrameBlack : 0u);
+        info.flags = lock_flags_ | extra_flags | (!nonblack_ ? ipc::kVgaFrameBlack : 0u);
         info.h_total_px = h_total_px_;
         info.v_total_lines = Vt_lock_;
         info.h_sync_px = h_sync_px_;
@@ -656,7 +662,7 @@ private:
     bool in_active_{false};
     uint32_t row_base_{0}, px_{0}, next_sample_{UINT32_MAX};
     uint32_t rows_done_{0}, last_partial_rows_{0};
-    uint32_t nonblack_{0};
+    bool nonblack_{false}, row_nonblack_{false};
 
     // Commit.
     ipc::VgaFrameInfo ready_info_{};

@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -18,7 +17,6 @@
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
-#include <thread>
 #include <unistd.h>
 extern char** environ;
 
@@ -369,29 +367,19 @@ private:
             err="worker VGA region unavailable";
             return false;
         }
-        const uint64_t deadline_ns=ipc::monotonic_ns()+500'000'000ULL;
-        bool worker_dead=false;
-        auto src=ipc::get_vga_source_state(*worker_vga_.ro());
-        while(src==ipc::VgaSource::Unbound) {
-            siginfo_t si{};
-            if(waitid(P_PID,static_cast<id_t>(pid_),&si,WEXITED|WNOHANG|WNOWAIT)==0 && si.si_pid==pid_) {
-                worker_dead=true;
-                break;
-            }
-            if(ipc::monotonic_ns()>=deadline_ns) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            src=ipc::get_vga_source_state(*worker_vga_.ro());
-        }
+        const auto src=ipc::get_vga_source_state(*worker_vga_.ro());
         if(src==ipc::VgaSource::Unbound) {
-            if(!worker_dead) {
-                siginfo_t si{};
-                if(waitid(P_PID,static_cast<id_t>(pid_),&si,WEXITED|WNOHANG|WNOWAIT)==0 && si.si_pid==pid_) {
-                    worker_dead=true;
-                }
+            siginfo_t si{};
+            const bool worker_dead=
+                waitid(P_PID,static_cast<id_t>(pid_),&si,WEXITED|WNOHANG|WNOWAIT)==0 && si.si_pid==pid_;
+            if(worker_dead) {
+                std::cerr<<"vzlabctl: VGA attach failed (worker exited)\n";
+                fail_status=Status::fault;
+                err="worker exited before binding VGA region";
+            } else {
+                fail_status=Status::again;
+                err="worker VGA region still unbound";
             }
-            std::cerr<<"vzlabctl: VGA attach "<<(worker_dead?"failed (worker exited)":"deferred (worker still Unbound after 500 ms)")<<'\n';
-            fail_status=worker_dead?Status::fault:Status::again;
-            err=worker_dead?"worker exited before binding VGA region":"worker VGA region still unbound";
             return false;
         }
         if(src!=ipc::VgaSource::Live && src!=ipc::VgaSource::NoVgaPorts) {

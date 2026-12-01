@@ -251,7 +251,6 @@ void case_layout() {
     check(ipc::map_vga_visual_fd(rw.fd, 9u, false, worker, err), "worker RW map: " + err);
     ipc::VgaMapping wrong;
     check(!ipc::map_vga_visual_fd(rw.fd, 10u, false, wrong, err), "stale generation rejected");
-    check(!ipc::map_vga_visual_fd(rw.fd, 9u, true, wrong, err), "RW descriptor rejected for read-only map");
     ipc::Fd ro;
     check(ipc::reopen_vga_fd_readonly(rw.fd, ro, err), "reopen read-only: " + err);
     check((fcntl(ro.value, F_GETFL) & O_ACCMODE) == O_RDONLY, "reopened descriptor is O_RDONLY");
@@ -259,7 +258,9 @@ void case_layout() {
     check(!ipc::map_vga_visual_fd(ro.value, 9u, true, wrong, err), "unsealed memfd rejected for read-only map");
     // Seal future writes + seals after RW mappings exist.
     check(ipc::seal_vga_visual_future_write(rw.fd, err), "seal_vga_visual_future_write: " + err);
-    // (b) After seal_vga_visual_future_write, pre-existing RW mappings still write and RO attach succeeds.
+    // (b) After seal_vga_visual_future_write, pre-existing RW mappings still write, RO attach succeeds,
+    // and an O_RDWR descriptor is rejected by the O_ACCMODE == O_RDONLY check.
+    check(!ipc::map_vga_visual_fd(rw.fd, 9u, true, wrong, err), "RW descriptor rejected for read-only map");
     ipc::VgaMapping client;
     check(ipc::map_vga_visual_fd(ro.value, 9u, true, client, err), "client RO map: " + err);
     check(client.rw() == nullptr && client.ro() != nullptr, "client mapping is read-only");
@@ -724,10 +725,13 @@ void check_partial_truncated_row() {
     check(cap.commits() == 1u, "truncated partial: initial frame committed");
     // Advance to the start of active row 0 (hc=164 after 9 hsync leads), then complete 10 active rows (y=0..9).
     d.clocks(164u + 18u * s.line_clocks());
-    // Truncate row 10 after 50 clocks (< 196 needed for 160 pixels), pulse hsync, then run 1 full line (row 11).
+    // Truncate row 10 after 50 clocks (< 196 needed for 160 pixels), pulse hsync, then run 1 full line (row 11)
+    // and drive its closing HS lead so we prove row 11 cannot advance rows_done_ past truncated row 10.
     d.hold(50u, 0xFFF, 1u, 1u);
     d.hold(24u, 0x000, 0u, 1u);
     d.hold(176u, 0xFFF, 1u, 1u);
+    d.hold(24u, 0x000, 0u, 1u);
+    d.hold(1u, 0xFFF, 1u, 1u);
     g_fake_now += 300'000'000u;
     cap.poll(g_fake_now);
     check(cap.commits() == 2u, "truncated partial: partial commit fired");
@@ -741,6 +745,63 @@ void check_partial_truncated_row() {
             check(g_frame[std::size_t{y} * 160u + x] == bars_fn(x, y, 160u, 120u),
                   "truncated partial: prefix pixel");
         }
+    }
+
+    // Black rows 0..9 + non-black pixels in truncated row 10 (and closed row 11) must keep kVgaFrameBlack set.
+    {
+        RegionBox blk_box;
+        g_fake_now = 20'000'000'000u;
+        worker::VgaCapture blk_cap(*blk_box.r, cfg);
+        auto bs = mode_spec(6, 1);
+        bs.fn = black_fn;
+        Raster blk_raster(bs);
+        Driver bd{blk_cap, blk_raster};
+        uint64_t bguard = 0;
+        while (blk_cap.commits() == 0u && bguard++ < bs.frame_clocks() * 8u) bd.clocks(1);
+        check(blk_cap.commits() == 1u, "truncated black partial: initial frame committed");
+        bd.clocks(164u + 18u * bs.line_clocks());
+        bd.hold(50u, 0xF00u, 1u, 1u);
+        bd.hold(24u, 0x000u, 0u, 1u);
+        bd.hold(176u, 0xF00u, 1u, 1u);
+        bd.hold(24u, 0x000u, 0u, 1u);
+        bd.hold(1u, 0x000u, 1u, 1u);
+        g_fake_now += 300'000'000u;
+        blk_cap.poll(g_fake_now);
+        check(blk_cap.commits() == 2u, "truncated black partial: partial commit fired");
+        const auto binfo = read_latest(*blk_box.r);
+        check(binfo.rows_valid == 10u, "truncated black partial: rows_valid == 10");
+        check((binfo.flags & ipc::kVgaFrameBlack) != 0u,
+              "truncated black partial: kVgaFrameBlack remains set for 10 black rows");
+    }
+
+    // Valid black rows 0..9 + in-progress non-black row 10 keeps kVgaFrameBlack until row 10 finishes.
+    {
+        RegionBox red_box;
+        g_fake_now = 30'000'000'000u;
+        worker::VgaCapture red_cap(*red_box.r, cfg);
+        auto rs = mode_spec(6, 1);
+        rs.fn = [](uint32_t, uint32_t y, uint32_t, uint32_t) -> uint16_t { return y >= 10u ? 0xF00u : 0x000u; };
+        Raster red_raster(rs);
+        Driver rd{red_cap, red_raster};
+        uint64_t rguard = 0;
+        while (red_cap.commits() == 0u && rguard++ < rs.frame_clocks() * 8u) rd.clocks(1);
+        check(red_cap.commits() == 1u, "valid nonblack partial: initial frame committed");
+        rd.clocks(164u + 18u * rs.line_clocks() + 100u); // mid-row 10 after sampling 0xF00u pixels
+        g_fake_now += 300'000'000u;
+        red_cap.poll(g_fake_now);
+        check(red_cap.commits() == 2u, "valid nonblack partial: mid-row partial commit fired");
+        auto rinfo = read_latest(*red_box.r);
+        check(rinfo.rows_valid == 10u, "valid nonblack partial: mid-row rows_valid == 10");
+        check((rinfo.flags & ipc::kVgaFrameBlack) != 0u,
+              "valid nonblack partial: kVgaFrameBlack still set before row 10 completes");
+        rd.clocks(rs.line_clocks() - 100u); // complete row 10 cleanly past closing HS lead
+        g_fake_now += 300'000'000u;
+        red_cap.poll(g_fake_now);
+        check(red_cap.commits() == 3u, "valid nonblack partial: post-row partial commit fired");
+        rinfo = read_latest(*red_box.r);
+        check(rinfo.rows_valid == 11u, "valid nonblack partial: rows_valid == 11 after completed row 10");
+        check((rinfo.flags & ipc::kVgaFrameBlack) == 0u,
+              "valid nonblack partial: kVgaFrameBlack cleared after valid non-black row");
     }
 }
 

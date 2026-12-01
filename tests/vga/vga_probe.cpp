@@ -10,6 +10,7 @@
 #include "ipc/transport.hpp"
 #include "ipc/vga_visual.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <fstream>
@@ -40,7 +41,7 @@ struct Attachment {
     uint32_t vgen{0};
 };
 
-Attachment attach(control::Client& client) {
+Attachment attach(control::Client& client, uint64_t timeout_ms = 2000) {
     Attachment a;
     a.vgen = ipc::visual_generation_tag(client.generation());
     std::string err;
@@ -53,11 +54,29 @@ Attachment attach(control::Client& client) {
     if ((a.caps & ipc::kBoardVisualAttachCapVga) == 0u) {
         throw ipc::Error("supervisor did not advertise the VGA capability");
     }
-    const auto outcome = ipc::request_vga_visual_shared_ex(client.socket(), a.vgen, a.vga, 1000, err);
-    if (outcome != ipc::BoardVisualAttachOutcome::Attached || !a.vga) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    constexpr uint32_t kAgainStatus = static_cast<uint32_t>(-static_cast<int>(ipc::Status::again));
+    for (;;) {
+        const auto now = std::chrono::steady_clock::now();
+        const auto rem_ms = std::chrono::ceil<std::chrono::milliseconds>(
+                                deadline > now ? (deadline - now) : std::chrono::steady_clock::duration::zero())
+                                .count();
+        const int attempt_timeout_ms = static_cast<int>(std::clamp<int64_t>(rem_ms, 1, 1000));
+        uint32_t reply_status = 0u;
+        const auto outcome =
+            ipc::request_vga_visual_shared_ex(client.socket(), a.vgen, a.vga, attempt_timeout_ms, err, &reply_status);
+        if (outcome == ipc::BoardVisualAttachOutcome::Attached && a.vga) {
+            return a;
+        }
+        if (outcome == ipc::BoardVisualAttachOutcome::Rejected && reply_status == kAgainStatus) {
+            if (std::chrono::steady_clock::now() >= deadline) {
+                throw ipc::Error("VGA attach timed out waiting for worker bind: " + err);
+            }
+            sleep_ms(5);
+            continue;
+        }
         throw ipc::Error("VGA attach failed: " + err);
     }
-    return a;
 }
 
 ipc::VgaSource wait_source(const ipc::VgaVisualRegion& r, uint64_t timeout_ms, bool want_bound,

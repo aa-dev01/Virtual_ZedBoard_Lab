@@ -846,9 +846,13 @@ BoardVisualAttachOutcome request_vga_visual_shared_ex(
     uint32_t gen,
     VgaMapping& out,
     int timeout_ms,
-    std::string& error) {
+    std::string& error,
+    uint32_t* out_reply_status) {
     out.reset();
     error.clear();
+    if (out_reply_status != nullptr) {
+        *out_reply_status = 0u;
+    }
     if (sock_fd < 0) {
         error = "invalid socket descriptor for VGA attach request";
         return BoardVisualAttachOutcome::TransportError;
@@ -970,6 +974,9 @@ BoardVisualAttachOutcome request_vga_visual_shared_ex(
         if (reply.magic_value != kVgaAttachMagic || reply.version != kVgaVisualVersion) {
             error = "invalid VGA attach reply magic or version";
             return BoardVisualAttachOutcome::TransportError;
+        }
+        if (out_reply_status != nullptr) {
+            *out_reply_status = reply.status;
         }
         if (reply.status != 0u) {
             error = "VGA attach rejected with status " + std::to_string(reply.status);
