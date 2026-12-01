@@ -2,6 +2,7 @@
 #include "arm/platform.hpp"
 #include "worker/pmod_card_runtime.hpp"
 #include "worker/pmod_visual_bridge.hpp"
+#include "worker/vga_capture.hpp"
 #include "trace/analyzer.hpp"
 #include "sim/net.hpp"
 #include "ipc/transport.hpp"
@@ -199,8 +200,8 @@ void settle(Platform* platform=nullptr){
     }
 }
 }
-int worker_main(int control,int remote,const std::filesystem::path& model,int visual_fd){
-    ipc::Fd parent(control),rp_socket(remote),raw_visual(visual_fd);ipc::Message hello;auto shared=ipc::receive_shared(control,1,hello);auto& region=shared.region();
+int worker_main(int control,int remote,const std::filesystem::path& model,int visual_fd,int vga_fd){
+    ipc::Fd parent(control),rp_socket(remote),raw_visual(visual_fd),raw_vga(vga_fd);ipc::Message hello;auto shared=ipc::receive_shared(control,1,hello);auto& region=shared.region();
     const uint32_t visual_gen=ipc::visual_generation_tag(hello.generation);
     ipc::VisualMapping visual_mapping;
     if(raw_visual){
@@ -209,6 +210,14 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
             std::cerr<<"vzlab-plsim: ARM board visual map failed (continuing without visual telemetry): "<<visual_err<<'\n';
         }
         raw_visual=ipc::Fd{};
+    }
+    ipc::VgaMapping vga_mapping;
+    if(raw_vga){
+        std::string vga_err;
+        if(!ipc::map_vga_visual_fd(raw_vga.value,visual_gen,false,vga_mapping,vga_err)){
+            std::cerr<<"vzlab-plsim: ARM VGA map failed (continuing without VGA): "<<vga_err<<'\n';
+        }
+        raw_vga=ipc::Fd{};
     }
     tlm_utils::tlm_quantumkeeper::set_global_quantum(sc_time(1000,SC_NS));
     // Bus capture is opt-in and bounded by the fixture/evidence runner. The
@@ -228,6 +237,20 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     analyzer.bind_region(&region, &ipc::append_analyzer_event, &ipc::publish_analyzer_status);
     capture.attach_analyzer(&analyzer);
     Platform platform("arm_pl",remote,model,evidence?evidence:"",1,1,dma_model?dma_model:"",spi_model?spi_model:"",spi_device?spi_device:"",i2c_model?i2c_model:"",i2c_device?i2c_device:"",&capture,gem_enabled,gem_mode,gem_echo);
+    std::unique_ptr<worker::VgaCapture> vga;
+    if(auto* vga_region=vga_mapping.rw()){
+        if(platform.has_vga()){
+            vga=std::make_unique<worker::VgaCapture>(*vga_region,worker::VgaCaptureConfig::from_env());
+            ipc::set_vga_source_state(*vga_region,ipc::VgaSource::Live);
+        }else{
+            ipc::set_vga_source_state(*vga_region,ipc::VgaSource::NoVgaPorts);
+        }
+    }
+    struct VgaCaptureGuard {
+        Platform& platform;
+        ~VgaCaptureGuard(){platform.set_vga_capture(nullptr);}
+    } vga_capture_guard{platform};
+    platform.set_vga_capture(vga.get());
     ActivityGuard guard(4096);
     Net switches("arm_switches",16,8,Pull::none,guard,capture),buttons("arm_buttons",17,5,Pull::none,guard,capture);
     const auto sw=switches.bind(1,DriveMode::push_pull,Logic::known(0,8));
@@ -296,6 +319,7 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
     bool pending_gem_activity=false;
 #endif
     auto publish=[&](bool force_visual=false){
+        if(vga)vga->poll(ipc::monotonic_ns());
         guard.check_owner();pmod_bridge.sync_now();settle(&platform);capture.commit();snapshot.serial=++serial;snapshot.boundary=++boundary;snapshot.time_ps=sc_time_stamp().value();
         snapshot.delta=sc_delta_count_at_current_time();snapshot.state=running?ipc::running:ipc::paused;
         snapshot.cycles=snapshot.time_ps/10000;snapshot.wall_ns=ipc::monotonic_ns()-start;
@@ -621,10 +645,13 @@ int worker_main(int control,int remote,const std::filesystem::path& model,int vi
         pollfd fds[]{{parent.value,POLLIN,0},{shared.notify.value,POLLIN,0},
             {can_run && platform.rp.waiting?remote:-1,platform.rp.poll_events(),0},
             {gem0_fd,POLLIN,0},{gem1_fd,POLLIN,0},{echo_fd,POLLIN,0}};
-        int rc;do{rc=poll(fds,6,can_run && (!platform.rp.waiting || gem_pending)?0:-1);}while(rc<0 && errno==EINTR);
+        int idle_timeout=can_run && (!platform.rp.waiting || gem_pending)?0:-1;
+        if(idle_timeout<0 && vga) idle_timeout=worker::vga_idle_timeout_ms(*vga,ipc::monotonic_ns());
+        int rc;do{rc=poll(fds,6,idle_timeout);}while(rc<0 && errno==EINTR);
         if(rc<0)throw ipc::Error("ARM owner poll failed");
         if(fds[0].revents)return 2;
         if(fds[1].revents){ipc::drain(shared.notify.value);continue;}
+        if(vga)vga->poll(ipc::monotonic_ns()); // flush a throttled frame even while paused or waiting
         if(can_run){
             [[maybe_unused]] bool gem_activity=false;
 #ifdef VZLAB_GEM_ENABLED

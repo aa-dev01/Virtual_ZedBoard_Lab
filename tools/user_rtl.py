@@ -1167,6 +1167,42 @@ def _map_ports_arm(ports: list[RtlPort], top_module: str) -> tuple[dict[str, Rtl
             )
         _bind("gpio", gpio_port)
 
+    # Optional conventional VGA outputs (Phase 7 M4): vga_r/g/b[1..4], vga_hs|vga_hsync, vga_vs|vga_vsync.
+    for sig, names, max_w in (
+        ("vga_r", ("vga_r",), 4),
+        ("vga_g", ("vga_g",), 4),
+        ("vga_b", ("vga_b",), 4),
+        ("vga_hs", ("vga_hs", "vga_hsync"), 1),
+        ("vga_vs", ("vga_vs", "vga_vsync"), 1),
+    ):
+        found = [by_lower[n] for n in names if n in by_lower and by_lower[n].direction == "OUTPUT"]
+        if not found:
+            continue
+        if len(found) > 1:
+            raise UserRtlError(
+                f"[stage: arm-ports] conflicting VGA output ports ({', '.join(p.orig_name for p in found)}); "
+                f"provide at most one of {', '.join(names)}"
+            )
+        vport = found[0]
+        if vport.width < 1 or vport.width > max_w:
+            raise UserRtlError(
+                f"[stage: arm-ports] optional port '{vport.orig_name}' width {vport.width} out of range [1..{max_w}]"
+            )
+        mapped[sig] = vport
+        for bit in range(vport.width):
+            bindings.append(
+                PinBinding(
+                    signal=sig,
+                    index=bit,
+                    port_cxx=vport.cxx_name,
+                    port_orig=vport.orig_name,
+                    port_bit=bit,
+                    direction=vport.direction,
+                    inverted=False,
+                    ball=None,
+                )
+            )
+
     return mapped, bindings
 
 
@@ -1468,6 +1504,42 @@ def _emit_arm_shim_cpp(
             return "0u"
         return f"static_cast<uint8_t>(static_cast<uint32_t>(r.{p.cxx_name}) & {_width_mask_u32(p.width)})"
 
+    has_vga = any(sig in port_map for sig in ("vga_r", "vga_g", "vga_b", "vga_hs", "vga_vs"))
+    vga_lines: list[str] = []
+    if has_vga:
+        rgb_terms: list[str] = []
+        for sig, shift in (("vga_r", 8), ("vga_g", 4), ("vga_b", 0)):
+            p = port_map.get(sig)
+            if p is not None:
+                rgb_terms.append(f"((static_cast<uint32_t>(r.{p.cxx_name}) & {_width_mask_u32(p.width)}) << {shift}u)")
+        rgb_expr = " | ".join(rgb_terms) if rgb_terms else "0u"
+        vga_lines = [
+            "",
+            "int read_vga(void* p, vzlab_arm_vga_values* out) {",
+            "    if (p == nullptr || out == nullptr) {",
+            "        return -1;",
+            "    }",
+            "    auto& r = *static_cast<Model*>(p)->rtl;",
+            "    *out = vzlab_arm_vga_values{};",
+            f"    out->rgb12 = ({rgb_expr}) & 0xFFFu;",
+            f"    out->hsync = {_out_u8('vga_hs')};",
+            f"    out->vsync = {_out_u8('vga_vs')};",
+            "    return 0;",
+            "}",
+            "",
+            "const vzlab_arm_ext_api ext_api{VZLAB_ARM_EXT_VERSION, sizeof(vzlab_arm_ext_api), VZLAB_ARM_CAP_VGA, 0u, read_vga};",
+        ]
+    vga_export = (
+        [
+            "",
+            'extern "C" __attribute__((visibility("default"))) const vzlab_arm_ext_api* vzlab_arm_model_ext_entry_v1() {',
+            "    return &ext_api;",
+            "}",
+        ]
+        if has_vga
+        else []
+    )
+
     lines = [
         '#include "arm/model_abi.h"',
         '#include "Vvzlab_user.h"',
@@ -1576,11 +1648,13 @@ def _emit_arm_shim_cpp(
         "}",
         "",
         "const vzlab_arm_api api{1u, sizeof(vzlab_arm_api), create, destroy, eval};",
+        *vga_lines,
         "} // namespace",
         "",
         'extern "C" __attribute__((visibility("default"))) const vzlab_arm_api* vzlab_arm_model_entry_v1() {',
         "    return &api;",
         "}",
+        *vga_export,
         "",
     ]
     return "\n".join(lines)
@@ -1864,7 +1938,7 @@ def build_user_rtl(
                     arm_port_map, bindings = _map_ports_arm(ports, top_module)
                     pmod_ssd_hint = None
                     has_pmod = False
-                    has_vga = False
+                    has_vga = any(b.signal.startswith("vga_") for b in bindings)
                 else:
                     if xdc_res is not None:
                         assert xdc is not None
@@ -1911,8 +1985,9 @@ def build_user_rtl(
                 fixture_cpp = tmp_dir / "user_fixture.cpp"
                 if mode == "arm":
                     assert arm_port_map is not None
+                    arm_exports = "vzlab_arm_model_entry_v1; vzlab_arm_model_ext_entry_v1;" if has_vga else "vzlab_arm_model_entry_v1;"
                     exports_map.write_text(
-                        "{ global: vzlab_arm_model_entry_v1; local: *; };\n",
+                        f"{{ global: {arm_exports} local: *; }};\n",
                         encoding="utf-8",
                     )
                     fixture_cpp.write_text(

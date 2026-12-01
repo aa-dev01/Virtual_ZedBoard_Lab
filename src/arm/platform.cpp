@@ -1,6 +1,7 @@
 #include "trace/bounded_log.hpp"
 #include "arm/platform.hpp"
 #include "sim/net.hpp"
+#include "worker/vga_capture.hpp"
 #include <dlfcn.h>
 #include <sys/socket.h>
 #include <cerrno>
@@ -70,6 +71,11 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
     if(!library_) throw std::runtime_error(dlerror());
     auto entry=reinterpret_cast<const vzlab_arm_api*(*)()>(dlsym(library_,"vzlab_arm_model_entry_v1"));
     if(!entry || !(api_=entry()) || api_->version!=1 || api_->bytes!=sizeof(vzlab_arm_api) || !api_->create || !api_->destroy || !api_->eval) throw std::runtime_error("incompatible private ARM model");
+    if(auto ext_entry=reinterpret_cast<const vzlab_arm_ext_api*(*)()>(dlsym(library_,"vzlab_arm_model_ext_entry_v1"))) {
+        const vzlab_arm_ext_api* ext=ext_entry();
+        if(ext && ext->version==VZLAB_ARM_EXT_VERSION && ext->bytes>=sizeof(vzlab_arm_ext_api) &&
+           (ext->capabilities&VZLAB_ARM_CAP_VGA)!=0u && ext->read_vga) ext_=ext;
+    }
     if(!(model_=api_->create(mode,seed))) throw std::runtime_error("ARM model creation failed");
     if(!log.empty()) {log_.open(log);if(!log_) throw std::runtime_error("cannot open ARM bus evidence");router.log=&log_;}
     #ifdef VZLAB_I2C_ENABLED
@@ -202,6 +208,10 @@ void Platform::evaluate() {
     in.awaddr&=~3u;in.araddr&=~3u;
     char error[256]{};
     if(api_->eval(model_,sc_time_stamp().value(),&in,&values,error,sizeof(error))) throw std::runtime_error(error);
+    if(vga_ && ext_) {
+        vzlab_arm_vga_values v{};
+        if(ext_->read_vga(model_,&v)==0) vga_->on_eval(fclk0.read(),v.rgb12,v.hsync,v.vsync,sc_time_stamp().value());
+    }
     ++evaluations;
     pins.awready=bool(values.awready);pins.wready=bool(values.wready);pins.bvalid=bool(values.bvalid);pins.bresp=values.bresp;
     pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;irq=bool(values.irq);

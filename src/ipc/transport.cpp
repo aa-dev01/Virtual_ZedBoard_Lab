@@ -6,6 +6,10 @@
 #include <cstring>
 #include <fcntl.h>
 #include <linux/memfd.h>
+#ifndef F_SEAL_FUTURE_WRITE
+#define F_SEAL_FUTURE_WRITE 0x0010U
+#endif
+#include <cstdio>
 #include <new>
 #include <poll.h>
 #include <sys/eventfd.h>
@@ -452,9 +456,13 @@ BoardVisualAttachOutcome request_board_visual_shared_ex(
     uint32_t gen,
     VisualMapping& out,
     int timeout_ms,
-    std::string& error) {
+    std::string& error,
+    uint32_t* out_server_caps) {
     out.reset();
     error.clear();
+    if (out_server_caps != nullptr) {
+        *out_server_caps = 0u;
+    }
     if (sock_fd < 0) {
         error = "invalid socket descriptor for visual attach request";
         return BoardVisualAttachOutcome::TransportError;
@@ -628,11 +636,364 @@ BoardVisualAttachOutcome request_board_visual_shared_ex(
         if (!map_board_visual_fd(received_fds[0].value, gen, kBoardVisualRoleClient, out, error)) {
             return BoardVisualAttachOutcome::TransportError;
         }
+        if (out_server_caps != nullptr) {
+            *out_server_caps = reply.reserved;
+        }
         return BoardVisualAttachOutcome::Attached;
     }
 }
 
 bool request_board_visual_shared(int sock_fd, uint32_t gen, VisualMapping& out, int timeout_ms, std::string& error) {
     return request_board_visual_shared_ex(sock_fd, gen, out, timeout_ms, error) == BoardVisualAttachOutcome::Attached;
+}
+void VgaMapping::reset() noexcept {
+    if (base != nullptr && bytes > 0u) {
+        ::munmap(base, bytes);
+    }
+    base = nullptr;
+    bytes = 0u;
+    writable = false;
+    if (fd >= 0) {
+        ::close(fd);
+        fd = -1;
+    }
+}
+
+bool create_vga_visual_shared(uint32_t gen, VgaMapping& out, std::string& error) {
+    out.reset();
+    error.clear();
+    if (gen == 0u) {
+        error = "VGA visual generation must be non-zero";
+        return false;
+    }
+    Fd mem(memfd_create("vzlab_vga_visual", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+    if (!mem) {
+        error = std::string("memfd_create VGA visual failed: ") + std::strerror(errno);
+        return false;
+    }
+    if (ftruncate(mem.value, static_cast<off_t>(sizeof(VgaVisualRegion))) < 0) {
+        error = std::string("ftruncate VGA visual failed: ") + std::strerror(errno);
+        return false;
+    }
+    if (fcntl(mem.value, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK) < 0) {
+        error = std::string("seal VGA visual memfd failed: ") + std::strerror(errno);
+        return false;
+    }
+    void* mapped = mmap(nullptr, sizeof(VgaVisualRegion), PROT_READ | PROT_WRITE, MAP_SHARED, mem.value, 0);
+    if (mapped == MAP_FAILED) {
+        error = std::string("mmap VGA visual failed: ") + std::strerror(errno);
+        return false;
+    }
+    VgaVisualRegion* reg = init_vga_visual_region(mapped, gen);
+    if (reg == nullptr || !validate_vga_visual_header(reg->header, gen)) {
+        ::munmap(mapped, sizeof(VgaVisualRegion));
+        error = "initialized VGA visual header failed validation";
+        return false;
+    }
+    out.fd = std::exchange(mem.value, -1);
+    out.base = reg;
+    out.bytes = sizeof(VgaVisualRegion);
+    out.writable = true;
+    return true;
+}
+
+bool seal_vga_visual_future_write(int fd, std::string& error) {
+    error.clear();
+    if (fd < 0) {
+        error = "invalid VGA visual file descriptor to seal";
+        return false;
+    }
+    const int seals = static_cast<int>(F_SEAL_FUTURE_WRITE | F_SEAL_SEAL);
+    if (fcntl(fd, F_ADD_SEALS, seals) < 0) {
+        error = std::string("seal VGA visual memfd future-write failed: ") + std::strerror(errno);
+        return false;
+    }
+    return true;
+}
+
+bool map_vga_visual_fd(int fd, uint32_t expected_generation, bool read_only, VgaMapping& out, std::string& error) {
+    out.reset();
+    error.clear();
+    if (fd < 0) {
+        error = "invalid VGA visual file descriptor";
+        return false;
+    }
+    if (expected_generation == 0u) {
+        error = "expected VGA visual generation must be non-zero";
+        return false;
+    }
+    const int seals = fcntl(fd, F_GET_SEALS);
+    const int required_seals = read_only
+        ? static_cast<int>(F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_FUTURE_WRITE | F_SEAL_SEAL)
+        : (F_SEAL_GROW | F_SEAL_SHRINK);
+    if (seals < 0 || (seals & required_seals) != required_seals) {
+        error = read_only
+            ? "VGA visual memfd lacks required read-only seals"
+            : "VGA visual memfd lacks required size seals";
+        return false;
+    }
+    struct stat st{};
+    if (fstat(fd, &st) < 0) {
+        error = std::string("fstat VGA visual fd failed: ") + std::strerror(errno);
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        error = "VGA visual fd is not a regular memfd";
+        return false;
+    }
+    if (st.st_size != static_cast<off_t>(sizeof(VgaVisualRegion))) {
+        error = "VGA visual region size mismatch";
+        return false;
+    }
+    const int fl = fcntl(fd, F_GETFL);
+    if (fl < 0) {
+        error = std::string("F_GETFL VGA visual fd failed: ") + std::strerror(errno);
+        return false;
+    }
+    if (read_only && (fl & O_ACCMODE) != O_RDONLY) {
+        error = "VGA visual client descriptor is not read-only";
+        return false;
+    }
+    if (!read_only && (fl & O_ACCMODE) != O_RDWR) {
+        error = "VGA visual worker descriptor is not read-write";
+        return false;
+    }
+    const int prot = read_only ? PROT_READ : (PROT_READ | PROT_WRITE);
+    void* mapped = mmap(nullptr, sizeof(VgaVisualRegion), prot, MAP_SHARED, fd, 0);
+    if (mapped == MAP_FAILED) {
+        error = std::string("mmap VGA visual fd failed: ") + std::strerror(errno);
+        return false;
+    }
+    const auto* reg = static_cast<const VgaVisualRegion*>(mapped);
+    if (!validate_vga_visual_header(reg->header, expected_generation)) {
+        ::munmap(mapped, sizeof(VgaVisualRegion));
+        error = "VGA visual header validation failed";
+        return false;
+    }
+    const int dup_fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    if (dup_fd < 0) {
+        ::munmap(mapped, sizeof(VgaVisualRegion));
+        error = std::string("dup VGA visual fd failed: ") + std::strerror(errno);
+        return false;
+    }
+    out.fd = dup_fd;
+    out.base = mapped;
+    out.bytes = sizeof(VgaVisualRegion);
+    out.writable = !read_only;
+    return true;
+}
+
+bool reopen_vga_fd_readonly(int rw_fd, Fd& out, std::string& error) {
+    out = Fd{};
+    error.clear();
+    if (rw_fd < 0) {
+        error = "invalid VGA visual descriptor to reopen";
+        return false;
+    }
+    char path[64]{};
+    std::snprintf(path, sizeof(path), "/proc/self/fd/%d", rw_fd);
+    Fd ro(::open(path, O_RDONLY | O_CLOEXEC));
+    if (!ro) {
+        error = std::string("reopen VGA visual read-only failed: ") + std::strerror(errno);
+        return false;
+    }
+    struct stat a{}, b{};
+    if (fstat(rw_fd, &a) < 0 || fstat(ro.value, &b) < 0) {
+        error = std::string("fstat VGA visual reopen failed: ") + std::strerror(errno);
+        return false;
+    }
+    if (a.st_dev != b.st_dev || a.st_ino != b.st_ino) {
+        error = "VGA visual read-only reopen resolved to a different inode";
+        return false;
+    }
+    out = std::move(ro);
+    return true;
+}
+
+bool send_vga_visual_attach_reply(int sock_fd, const VgaVisualAttachReply& reply, int vga_fd, std::string& error) {
+    error.clear();
+    if (sock_fd < 0) {
+        error = "invalid socket descriptor for VGA attach reply";
+        return false;
+    }
+    iovec data{const_cast<VgaVisualAttachReply*>(&reply), sizeof(reply)};
+    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
+    msghdr packet{};
+    packet.msg_iov = &data;
+    packet.msg_iovlen = 1;
+    if (vga_fd >= 0 && reply.status == 0u) {
+        packet.msg_control = control;
+        packet.msg_controllen = CMSG_SPACE(sizeof(int));
+        auto* c = CMSG_FIRSTHDR(&packet);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(sizeof(int));
+        std::memcpy(CMSG_DATA(c), &vga_fd, sizeof(int));
+    }
+    ssize_t n = -1;
+    do {
+        n = sendmsg(sock_fd, &packet, MSG_DONTWAIT | MSG_NOSIGNAL);
+    } while (n < 0 && errno == EINTR);
+    if (n != static_cast<ssize_t>(sizeof(reply))) {
+        error = std::string("sendmsg VGA attach reply failed: ") + std::strerror(n < 0 ? errno : EIO);
+        return false;
+    }
+    return true;
+}
+
+BoardVisualAttachOutcome request_vga_visual_shared_ex(
+    int sock_fd,
+    uint32_t gen,
+    VgaMapping& out,
+    int timeout_ms,
+    std::string& error,
+    uint32_t* out_reply_status) {
+    out.reset();
+    error.clear();
+    if (out_reply_status != nullptr) {
+        *out_reply_status = 0u;
+    }
+    if (sock_fd < 0) {
+        error = "invalid socket descriptor for VGA attach request";
+        return BoardVisualAttachOutcome::TransportError;
+    }
+    if (gen == 0u) {
+        error = "VGA attach request generation must be non-zero";
+        return BoardVisualAttachOutcome::TransportError;
+    }
+    if (timeout_ms < 0) {
+        timeout_ms = 0;
+    }
+    const uint64_t deadline_ns = monotonic_ns() + static_cast<uint64_t>(timeout_ms) * 1000000ULL;
+    auto remaining_ms = [deadline_ns]() -> int {
+        const uint64_t now = monotonic_ns();
+        if (now >= deadline_ns) {
+            return 0;
+        }
+        const uint64_t diff_ms = (deadline_ns - now + 999999ULL) / 1000000ULL;
+        return diff_ms > static_cast<uint64_t>(INT32_MAX) ? INT32_MAX : static_cast<int>(diff_ms);
+    };
+    // Waits for `events`; returns 1 ready, 0 timed out, -1 poll error (errno set).
+    auto wait_for = [&](short events) -> int {
+        for (;;) {
+            const int rem = remaining_ms();
+            if (rem <= 0) {
+                return 0;
+            }
+            pollfd p{sock_fd, events, 0};
+            const int pr = poll(&p, 1, rem);
+            if (pr < 0 && errno == EINTR) {
+                continue;
+            }
+            return pr < 0 ? -1 : (pr == 0 ? 0 : 1);
+        }
+    };
+
+    VgaVisualAttachRequest req{};
+    req.generation = gen;
+    iovec send_iov{&req, sizeof(req)};
+    msghdr send_pkt{};
+    send_pkt.msg_iov = &send_iov;
+    send_pkt.msg_iovlen = 1;
+    for (;;) {
+        const ssize_t sent = sendmsg(sock_fd, &send_pkt, MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (sent == static_cast<ssize_t>(sizeof(req))) {
+            break;
+        }
+        if (sent < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
+            const int w = (errno == EINTR) ? (remaining_ms() > 0 ? 1 : 0) : wait_for(POLLOUT);
+            if (w == 0) {
+                error = "timed out sending VGA attach request";
+                return BoardVisualAttachOutcome::TimedOut;
+            }
+            if (w < 0) {
+                error = std::string("poll POLLOUT failed: ") + std::strerror(errno);
+                return BoardVisualAttachOutcome::TransportError;
+            }
+            continue;
+        }
+        const int err_no = sent < 0 ? errno : EIO;
+        error = std::string("sendmsg VGA attach request failed: ") + std::strerror(err_no);
+        return (sent < 0 && (err_no == EPIPE || err_no == ECONNRESET)) ? BoardVisualAttachOutcome::PeerDisconnected
+                                                                      : BoardVisualAttachOutcome::TransportError;
+    }
+
+    for (;;) {
+        const int w = wait_for(POLLIN);
+        if (w == 0) {
+            error = "timed out waiting for VGA attach reply";
+            return BoardVisualAttachOutcome::TimedOut;
+        }
+        if (w < 0) {
+            error = std::string("poll POLLIN VGA attach reply failed: ") + std::strerror(errno);
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        VgaVisualAttachReply reply{};
+        iovec recv_iov{&reply, sizeof(reply)};
+        alignas(cmsghdr) char control[CMSG_SPACE(8 * sizeof(int))]{};
+        msghdr recv_pkt{};
+        recv_pkt.msg_iov = &recv_iov;
+        recv_pkt.msg_iovlen = 1;
+        recv_pkt.msg_control = control;
+        recv_pkt.msg_controllen = sizeof(control);
+        ssize_t n = -1;
+        do {
+            n = recvmsg(sock_fd, &recv_pkt, MSG_CMSG_CLOEXEC | MSG_DONTWAIT);
+        } while (n < 0 && errno == EINTR);
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            continue;
+        }
+        if (n < 0) {
+            const int err_no = errno;
+            error = std::string("recvmsg VGA attach reply failed: ") + std::strerror(err_no);
+            return (err_no == ECONNRESET || err_no == EPIPE) ? BoardVisualAttachOutcome::PeerDisconnected
+                                                             : BoardVisualAttachOutcome::TransportError;
+        }
+        std::vector<Fd> received_fds;
+        for (auto* c = CMSG_FIRSTHDR(&recv_pkt); c != nullptr; c = CMSG_NXTHDR(&recv_pkt, c)) {
+            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+                const std::size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+                const auto* raw = reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
+                for (std::size_t i = 0u; i < count; ++i) {
+                    int rfd = -1;
+                    std::memcpy(&rfd, raw + i * sizeof(int), sizeof(int));
+                    if (rfd >= 0) {
+                        received_fds.emplace_back(rfd);
+                    }
+                }
+            }
+        }
+        if (n == 0) {
+            error = "peer closed socket during VGA attach handshake";
+            return BoardVisualAttachOutcome::PeerDisconnected;
+        }
+        if (n != static_cast<ssize_t>(sizeof(reply)) || (recv_pkt.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0) {
+            error = "malformed VGA attach reply packet";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (reply.magic_value != kVgaAttachMagic || reply.version != kVgaVisualVersion) {
+            error = "invalid VGA attach reply magic or version";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (out_reply_status != nullptr) {
+            *out_reply_status = reply.status;
+        }
+        if (reply.status != 0u) {
+            error = "VGA attach rejected with status " + std::to_string(reply.status);
+            return BoardVisualAttachOutcome::Rejected;
+        }
+        if (reply.generation != gen) {
+            error = "VGA attach reply generation mismatch";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (received_fds.size() != 1u) {
+            error = "VGA attach reply did not carry exactly one SCM_RIGHTS descriptor";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        if (!map_vga_visual_fd(received_fds[0].value, gen, true, out, error)) {
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        return BoardVisualAttachOutcome::Attached;
+    }
 }
 } // namespace vzlab::ipc

@@ -36,6 +36,7 @@ using namespace sc_dt;
 #endif
 
 namespace vzlab { class Net; }
+namespace vzlab::worker { class VgaCapture; }
 
 namespace vzlab::arm {
 class Endpoint : public remoteport_tlm {
@@ -115,6 +116,9 @@ public:
     bool inject_fault(uint32_t net_id, ipc::FaultKind kind, uint64_t bit_mask = ~0ULL);
     bool clear_fault(uint32_t net_id = 0xFFFFFFFFu);
     void register_input_nets(Net* sw, Net* btn) { sw_net_ = sw; btn_net_ = btn; }
+    bool has_vga() const noexcept { return ext_ != nullptr; }
+    // Non-owning; the caller clears it before the capture is destroyed.
+    void set_vga_capture(worker::VgaCapture* vga) noexcept { vga_ = vga; }
 private:
     void evaluate();
     void observe_irq();
@@ -130,6 +134,8 @@ private:
     Net* sw_net_{nullptr};
     Net* btn_net_{nullptr};
     void* library_{}; void* model_{}; const vzlab_arm_api* api_{};
+    const vzlab_arm_ext_api* ext_{};
+    worker::VgaCapture* vga_{};
     std::ofstream log_;
 };
 }
