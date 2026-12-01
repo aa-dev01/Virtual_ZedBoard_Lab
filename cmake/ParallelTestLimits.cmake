@@ -90,6 +90,14 @@ if(BUILD_TESTING)
     user_fw.bare-custom-rtl
     user_fw.linux-app-c
     user_fw.linux-app-custom-rtl
+    # Phase 7 M4a VGA capture E2E tests (cmake/Phase7Vga.cmake)
+    vga.e2e-verilog-fast160
+    vga.e2e-verilog-640-div4
+    vga.e2e-verilog-640-div2
+    vga.e2e-verilog-custom-raw
+    vga.e2e-vhdl-xdc-fast320
+    vga.e2e-restart-retire
+    vga.e2e-arm-fast160
   )
 
   foreach(_vzlab_test IN LISTS _vzlab_heavy_tests)

@@ -4,6 +4,7 @@
 #include <atomic>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <fcntl.h>
 #include <iostream>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <poll.h>
 #include <spawn.h>
+#include <string_view>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -35,6 +37,7 @@ struct Peer {
     VisualMapping visual_shared;
     bool visual_attached{false};
     uint64_t last_visual_epoch{0};
+    bool vga_attached{false};
 };
 struct Pending { uint64_t id{},request{}; size_t peer{}; Op op{}; };
 class Supervisor {
@@ -56,7 +59,7 @@ public:
             stop_child();
             if(shared_.memory) store(shared_.region().alive,0);
             shared_=Shared{};
-            worker_visual_.reset(); last_worker_visual_epoch_=0;
+            worker_visual_.reset(); last_worker_visual_epoch_=0; retire_worker_vga();
             latest_visual_=BoardVisualState{}; has_latest_visual_=false;
             analyzer_status_=AnalyzerStatus{}; has_analyzer_status_=false;
             snapshot_={}; snapshot_.generation=generation_;
@@ -78,6 +81,15 @@ private:
                 std::cerr<<"vzlabctl: board visual region unavailable (continuing in IPC v11 mode): "<<visual_err<<'\n';
             }
         }
+        worker_vga_.reset();
+        // VZLAB_VGA_MONITOR=off opts out of the companion VGA region (no fd 201, no capability bit).
+        if(const char* vga_env=std::getenv("VZLAB_VGA_MONITOR"); !vga_env || (std::string_view(vga_env)!="off" && std::string_view(vga_env)!="0")) {
+            std::string vga_err;
+            if(!create_vga_visual_shared(visual_generation_tag(generation_),worker_vga_,vga_err)) {
+                worker_vga_.reset();
+                std::cerr<<"vzlabctl: VGA monitor region unavailable (continuing without VGA): "<<vga_err<<'\n';
+            }
+        }
         Fd remote; if(arm_) remote=arm_->start(generation_);
         int pair[2]; if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) throw Error("worker socketpair failed");
         Fd parent(pair[0]),child(pair[1]);
@@ -86,8 +98,8 @@ private:
         std::vector<Fd> spawn_fd_guards;
         auto relocate_spawn_fd=[&](int fd) -> int {
             if(fd<0) return fd;
-            if(fd==STDERR_FILENO || fd==198 || fd==199 || fd==200) {
-                Fd moved(fcntl(fd,F_DUPFD_CLOEXEC,201));
+            if(fd==STDERR_FILENO || (fd>=198 && fd<=201)) {
+                Fd moved(fcntl(fd,F_DUPFD_CLOEXEC,202));
                 if(!moved) throw Error("relocate worker spawn fd failed");
                 const int relocated=moved.value;
                 spawn_fd_guards.push_back(std::move(moved));
@@ -98,17 +110,20 @@ private:
         const int child_src_fd=relocate_spawn_fd(child.value);
         const int remote_src_fd=arm_?relocate_spawn_fd(remote.value):-1;
         const int visual_src_fd=relocate_spawn_fd(worker_visual_.fd);
+        const int vga_src_fd=relocate_spawn_fd(worker_vga_.fd);
         const int log_write_src_fd=relocate_spawn_fd(log_write.value);
         posix_spawn_file_actions_t actions; posix_spawn_file_actions_init(&actions);
         posix_spawn_file_actions_adddup2(&actions,child_src_fd,198);
         if(arm_) posix_spawn_file_actions_adddup2(&actions,remote_src_fd,199);
         if(visual_src_fd>=0) posix_spawn_file_actions_adddup2(&actions,visual_src_fd,200);
+        if(vga_src_fd>=0) posix_spawn_file_actions_adddup2(&actions,vga_src_fd,201);
         posix_spawn_file_actions_adddup2(&actions,log_write_src_fd,STDERR_FILENO);
         posix_spawnattr_t attr; posix_spawnattr_init(&attr); sigset_t empty; sigemptyset(&empty);
         posix_spawnattr_setsigmask(&attr,&empty); posix_spawnattr_setflags(&attr,POSIX_SPAWN_SETSIGMASK);
         std::vector<char*> args{const_cast<char*>(worker_.c_str()),const_cast<char*>(arm_?"--arm-worker-fd":"--worker-fd"),const_cast<char*>("198"),const_cast<char*>("--model"),const_cast<char*>(model_.c_str())};
         if(arm_) {args.push_back(const_cast<char*>("--remote-fd"));args.push_back(const_cast<char*>("199"));}
         if(visual_src_fd>=0) {args.push_back(const_cast<char*>("--visual-fd"));args.push_back(const_cast<char*>("200"));}
+        if(vga_src_fd>=0) {args.push_back(const_cast<char*>("--vga-fd"));args.push_back(const_cast<char*>("201"));}
         args.push_back(nullptr);
         std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_ARM_BUS_LOG=") && !std::string(*e).starts_with("VZLAB_DMA_MODEL=") && !std::string(*e).starts_with("VZLAB_ARM_CPUS=") && !std::string(*e).starts_with("VZLAB_SPI_MODEL=") && !std::string(*e).starts_with("VZLAB_SPI_DEVICE=") && !std::string(*e).starts_with("VZLAB_I2C_MODEL=") && !std::string(*e).starts_with("VZLAB_I2C_DEVICE=") && !std::string(*e).starts_with("VZLAB_GEM_ENABLE=") && !std::string(*e).starts_with("VZLAB_GEM_MODE=") && !std::string(*e).starts_with("VZLAB_GEM_ECHO="))env_storage.emplace_back(*e);
         if(arm_ && !arm_->bus_log().empty())env_storage.emplace_back("VZLAB_ARM_BUS_LOG="+arm_->bus_log().string());
@@ -172,7 +187,7 @@ public:
                     if(events&(POLLERR|POLLHUP)) { close_peer(i); continue; }
                     if(events&POLLOUT) flush(*peers_[i]);
                     if(events&POLLIN) {
-                        if(!try_handle_visual_attach(i)) {
+                        if(!try_handle_visual_attach(i) && !try_handle_vga_attach(i)) {
                             Message request;
                             if(ipc::receive(peers_[i]->socket.value,request)) finish=handle(i,request)||finish;
                         }
@@ -270,6 +285,7 @@ private:
             publish_board_visual(*vm.region,latest_visual_,true);
         }
         reply.status=0u;
+        reply.reserved=worker_vga_?kBoardVisualAttachCapVga:0u;
         if(send_board_visual_attach_reply(peer.socket.value,reply,vm.fd,err)) {
             peer.visual_shared=std::move(vm);
             peer.visual_attached=true;
@@ -278,6 +294,72 @@ private:
             close_peer(n);
         }
         return true;
+    }
+    bool try_handle_vga_attach(size_t n) {
+        if(!peers_[n]) return false;
+        auto& peer=*peers_[n];
+        VgaVisualAttachRequest peek{};
+        ssize_t peek_n=-1;
+        do {
+            peek_n=recv(peer.socket.value,&peek,sizeof(peek),MSG_PEEK|MSG_TRUNC|MSG_DONTWAIT);
+        } while(peek_n<0 && errno==EINTR);
+        if(peek_n!=static_cast<ssize_t>(sizeof(VgaVisualAttachRequest)) || peek.magic_value!=kVgaAttachMagic) {
+            return false;
+        }
+        VgaVisualAttachRequest req{};
+        iovec data{&req,sizeof(req)};
+        alignas(cmsghdr) char control[CMSG_SPACE(8*sizeof(int))]{};
+        msghdr packet{};
+        packet.msg_iov=&data;
+        packet.msg_iovlen=1;
+        packet.msg_control=control;
+        packet.msg_controllen=sizeof(control);
+        ssize_t got=-1;
+        do {
+            got=recvmsg(peer.socket.value,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
+        } while(got<0 && errno==EINTR);
+        std::vector<Fd> unexpected_fds;
+        if(got>=0) {
+            for(auto* c=CMSG_FIRSTHDR(&packet);c!=nullptr;c=CMSG_NXTHDR(&packet,c)) {
+                if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_RIGHTS) {
+                    const size_t count=(c->cmsg_len-CMSG_LEN(0))/sizeof(int);
+                    const auto* raw=reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
+                    for(size_t i=0;i<count;++i) {
+                        int rfd=-1;
+                        std::memcpy(&rfd,raw+i*sizeof(int),sizeof(int));
+                        if(rfd>=0) unexpected_fds.emplace_back(rfd);
+                    }
+                }
+            }
+        }
+        if(got!=static_cast<ssize_t>(sizeof(req)) || (packet.msg_flags&(MSG_TRUNC|MSG_CTRUNC))!=0 || !unexpected_fds.empty()) {
+            throw Error("malformed VGA attach packet");
+        }
+        const uint32_t expected_gen=visual_generation_tag(generation_);
+        VgaVisualAttachReply reply{};
+        reply.generation=expected_gen;
+        std::string err;
+        auto reject=[&](Status status) {
+            reply.status=static_cast<uint32_t>(-status);
+            if(!send_vga_visual_attach_reply(peer.socket.value,reply,-1,err)) close_peer(n);
+            return true;
+        };
+        if(req.version!=kVgaVisualVersion) return reject(Status::invalid);
+        if(expected_gen==0u || req.generation!=expected_gen) return reject(Status::stale);
+        if(peer.vga_attached || pid_<0 || !worker_vga_) return reject(Status::invalid);
+        Fd read_only;
+        if(!reopen_vga_fd_readonly(worker_vga_.fd,read_only,err)) return reject(Status::fault);
+        reply.status=0u;
+        if(send_vga_visual_attach_reply(peer.socket.value,reply,read_only.value,err)) {
+            peer.vga_attached=true;
+        } else {
+            close_peer(n);
+        }
+        return true;
+    }
+    void retire_worker_vga() noexcept {
+        if(auto* r=worker_vga_.rw()) set_vga_source_state(*r,VgaSource::Retired);
+        worker_vga_.reset();
     }
     void reply_to(size_t n,const Message& reply) {
         // Loss reconciliation may close this slot while flushing other outcomes.
@@ -562,7 +644,7 @@ private:
         const auto tail=error!=std::string::npos?log_tail_.substr(error,140):log_tail_.substr(log_tail_.size()>120?log_tail_.size()-120:0);
         std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"worker exited, wait status %d; %s",status,tail.c_str());
         store(shared_.region().alive,0); pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
-        worker_visual_.reset(); last_worker_visual_epoch_=0;
+        worker_visual_.reset(); last_worker_visual_epoch_=0; retire_worker_vga();
         latest_visual_=BoardVisualState{}; has_latest_visual_=false;
         analyzer_status_=AnalyzerStatus{}; has_analyzer_status_=false;
         if(arm_) {arm_->stop();snapshot_.uart=arm_->terminal_status();}
@@ -595,7 +677,7 @@ private:
             store(shared_.region().alive,0); Message discarded; while(pop(shared_.region().acks,discarded)) {}
         }
         pid_=-1; pidfd_=Fd{}; parent_=Fd{}; log_=Fd{};
-        worker_visual_.reset(); last_worker_visual_epoch_=0;
+        worker_visual_.reset(); last_worker_visual_epoch_=0; retire_worker_vga();
         latest_visual_=BoardVisualState{}; has_latest_visual_=false;
         analyzer_status_ = AnalyzerStatus{}; has_analyzer_status_ = false;
         if(arm_){arm_->stop();snapshot_.uart=arm_->terminal_status();}
@@ -618,6 +700,7 @@ private:
     Fd listener_,signals_,pidfd_,parent_,log_; std::string log_tail_; size_t log_forwarded_{}; sigset_t old_mask_{}; pid_t pid_{-1};
     Shared shared_; uint64_t generation_{},next_id_{1},serial_{}; Snapshot snapshot_;
     VisualMapping worker_visual_; uint64_t last_worker_visual_epoch_{0};
+    VgaMapping worker_vga_;
     BoardVisualState latest_visual_{}; bool has_latest_visual_{false};
     AnalyzerStatus analyzer_status_{}; bool has_analyzer_status_{false};
 #ifdef VZLAB_CONTROL_TESTS

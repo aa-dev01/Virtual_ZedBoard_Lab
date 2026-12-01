@@ -1,6 +1,7 @@
 #include "worker/worker.hpp"
 #include "worker/pmod_card_runtime.hpp"
 #include "worker/pmod_visual_bridge.hpp"
+#include "worker/vga_capture.hpp"
 #include "trace/analyzer.hpp"
 #include "ipc/transport.hpp"
 #include "plugin/host.hpp"
@@ -111,8 +112,8 @@ private:
 };
 } // namespace
 
-int worker_main(int socket,const std::filesystem::path& model,const std::filesystem::path& rom,const std::filesystem::path& od,int visual_fd) {
-    ipc::Fd parent(socket); ipc::Fd raw_visual(visual_fd); ipc::Message hello;
+int worker_main(int socket,const std::filesystem::path& model,const std::filesystem::path& rom,const std::filesystem::path& od,int visual_fd,int vga_fd) {
+    ipc::Fd parent(socket); ipc::Fd raw_visual(visual_fd); ipc::Fd raw_vga(vga_fd); ipc::Message hello;
     auto shared=ipc::receive_shared(socket,1,hello); auto& region=shared.region();
     const uint32_t visual_gen=ipc::visual_generation_tag(hello.generation);
     ipc::VisualMapping visual_mapping;
@@ -123,6 +124,14 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         }
         raw_visual=ipc::Fd{};
     }
+    ipc::VgaMapping vga_mapping;
+    if(raw_vga) {
+        std::string vga_err;
+        if(!ipc::map_vga_visual_fd(raw_vga.value,visual_gen,false,vga_mapping,vga_err)) {
+            std::cerr<<"vzlab-plsim: VGA map failed (continuing without VGA): "<<vga_err<<'\n';
+        }
+        raw_vga=ipc::Fd{};
+    }
     Config config; config.half_period_ps=5000; config.reset_release_ps=2000; config.builtin_rom=false;
     auto initialization=[](const char* name,uint32_t fallback) {
         const char* text=std::getenv(name); if(!text) return fallback;
@@ -132,6 +141,17 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     };
     config.initialization=ModelInitialization{initialization("VZLAB_INIT_MODE",1),initialization("VZLAB_INIT_SEED",1)};
     Session session(model,config);
+    // Declared before the extension-hook guard so the hook is cleared first.
+    std::unique_ptr<worker::VgaCapture> vga;
+    if(auto* vga_region=vga_mapping.rw()) {
+        if(session.has_vga()) {
+            vga=std::make_unique<worker::VgaCapture>(*vga_region,worker::VgaCaptureConfig::from_env());
+            ipc::set_vga_source_state(*vga_region,ipc::VgaSource::Live);
+        } else {
+            ipc::set_vga_source_state(*vga_region,ipc::VgaSource::NoVgaPorts);
+        }
+    }
+    worker::VgaCapture* const vga_capture=vga.get();
     ActivityGuard pmod_guard(4096);
     uint32_t rtl_pmod_out = 0u;
     uint32_t rtl_pmod_oe = 0u;
@@ -173,6 +193,10 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                 return rtl_pmod_in_cached;
             },
             [&](const vzlab_model_ext_outputs& ext_out) {
+                if (vga_capture != nullptr) {
+                    vga_capture->on_eval(session.net(NetId::clk).binary() != 0u, ext_out.vga_rgb,
+                                         ext_out.vga_hsync, ext_out.vga_vsync, now_ps());
+                }
                 if (rtl_pmod_active) {
                     const bool changed = !rtl_pmod_have_eval ||
                                          ext_out.pmod_out != rtl_pmod_out ||
@@ -222,6 +246,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     } pmod_observer_guard{pmod_bridge};
     uint64_t last_visual_time_ps=boundary.stamp.time_ps;
     auto publish=[&](bool force_visual=false) {
+        if(vga_capture!=nullptr) vga_capture->poll(ipc::monotonic_ns());
         snapshot.serial=++serial; snapshot.time_ps=boundary.stamp.time_ps; snapshot.delta=boundary.stamp.local_delta;
         snapshot.boundary=boundary.boundary; snapshot.state=session.faulted()?ipc::State::faulted:running?ipc::State::running:ipc::State::paused;
         snapshot.wall_ns=ipc::monotonic_ns()-start; snapshot.cycles=(snapshot.time_ps+5000)/10000;
@@ -435,11 +460,13 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
             if(shutdown) return 0;
         }
         pollfd fds[]{{parent.value,POLLIN,0},{shared.notify.value,POLLIN,0}};
-        const int timeout=running && !ipc::full(region.acks)?0:-1;
+        int timeout=running && !ipc::full(region.acks)?0:-1;
+        if(timeout<0 && vga_capture!=nullptr) timeout=worker::vga_idle_timeout_ms(*vga_capture,ipc::monotonic_ns());
         int result; do { result=poll(fds,2,timeout); } while(result<0 && errno==EINTR);
         if(result<0) throw ipc::Error("worker poll failed");
         if(fds[0].revents) return 2; // Confirmed control-channel loss, not a heartbeat timeout.
         if(fds[1].revents) { ipc::drain(shared.notify.value); continue; }
+        if(!running && vga_capture!=nullptr) vga_capture->poll(ipc::monotonic_ns()); // flush a throttled frame while paused
         if(running) {
             if(analyzer.pause_on_trigger_armed()) {
                 try { boundary=session.step_edge(); }

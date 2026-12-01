@@ -9,6 +9,7 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <string_view>
 #include <unistd.h>
 
 namespace {
@@ -39,6 +40,45 @@ int parse_fd(const std::string& text) {
         throw vzlab::Error("file descriptor out of range: " + text);
     }
     return static_cast<int>(raw);
+}
+// Optional supervisor-provided descriptors after the fixed worker prefix, in
+// any order, each at most once. Any other tail falls through to the CLI parser.
+struct WorkerTailFds {
+    ScopedRawFd visual;
+    ScopedRawFd vga;
+};
+bool parse_tail_fd(const char* text, int& out) noexcept {
+    const std::string_view sv(text);
+    uint64_t raw{};
+    const auto result = std::from_chars(sv.data(), sv.data() + sv.size(), raw);
+    if (sv.empty() || result.ec != std::errc{} || result.ptr != sv.data() + sv.size() ||
+        raw > static_cast<uint64_t>(std::numeric_limits<int>::max())) {
+        return false;
+    }
+    out = static_cast<int>(raw);
+    return true;
+}
+bool parse_worker_tail(int argc, char** argv, int first, WorkerTailFds& tail) {
+    bool have_visual = false, have_vga = false;
+    int visual = -1, vga = -1;
+    for (int i = first; i < argc; i += 2) {
+        if (i + 1 >= argc) return false;
+        const std::string_view flag(argv[i]);
+        if (flag == "--visual-fd" && !have_visual) {
+            if (!parse_tail_fd(argv[i + 1], visual)) return false;
+            have_visual = true;
+        } else if (flag == "--vga-fd" && !have_vga) {
+            if (!parse_tail_fd(argv[i + 1], vga)) return false;
+            have_vga = true;
+        } else {
+            return false;
+        }
+    }
+    // Take ownership only once the whole tail is valid, so a rejected tail
+    // never closes descriptors it does not own.
+    tail.visual.fd = visual;
+    tail.vga.fd = vga;
+    return true;
 }
 void show(const vzlab::Snapshot& s) {
     std::cout << "settled time_ps=" << s.stamp.time_ps << " delta=" << s.stamp.local_delta
@@ -84,19 +124,19 @@ int sc_main(int argc, char** argv) {
         // This precedes all kernel time objects and graph construction.
         sc_core::sc_set_time_resolution(1, sc_core::SC_PS);
 #ifdef VZLAB_ARM_ENABLED
-        if ((argc == 7 || (argc == 9 && std::string(argv[7]) == "--visual-fd")) &&
-            std::string(argv[1]) == "--arm-worker-fd" && std::string(argv[3]) == "--model" && std::string(argv[5]) == "--remote-fd") {
-            ScopedRawFd visual_fd(argc == 9 ? parse_fd(argv[8]) : -1);
+        if (WorkerTailFds tail; argc >= 7 && std::string(argv[1]) == "--arm-worker-fd" && std::string(argv[3]) == "--model" &&
+            std::string(argv[5]) == "--remote-fd" && parse_worker_tail(argc, argv, 7, tail)) {
             const int worker_fd = parse_fd(argv[2]);
             const int remote_fd = parse_fd(argv[6]);
-            return vzlab::arm::worker_main(worker_fd, remote_fd, argv[4], visual_fd.release());
+            const int visual_fd = tail.visual.release();
+            return vzlab::arm::worker_main(worker_fd, remote_fd, argv[4], visual_fd, tail.vga.release());
         }
 #endif
-        if ((argc == 5 || (argc == 7 && std::string(argv[5]) == "--visual-fd")) &&
-            std::string(argv[1]) == "--worker-fd" && std::string(argv[3]) == "--model") {
-            ScopedRawFd visual_fd(argc == 7 ? parse_fd(argv[6]) : -1);
+        if (WorkerTailFds tail; argc >= 5 && std::string(argv[1]) == "--worker-fd" && std::string(argv[3]) == "--model" &&
+            parse_worker_tail(argc, argv, 5, tail)) {
             const int worker_fd = parse_fd(argv[2]);
-            return vzlab::worker_main(worker_fd, argv[4], VZLAB_DEVICE_ROM, VZLAB_DEVICE_OD, visual_fd.release());
+            const int visual_fd = tail.visual.release();
+            return vzlab::worker_main(worker_fd, argv[4], VZLAB_DEVICE_ROM, VZLAB_DEVICE_OD, visual_fd, tail.vga.release());
         }
         uint64_t cycles = 8;
         std::optional<uint64_t> until, pause_at, steps;

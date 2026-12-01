@@ -1,6 +1,7 @@
 #pragma once
 #include "ipc/board_visual.hpp"
 #include "ipc/protocol.hpp"
+#include "ipc/vga_visual.hpp"
 #include <cstddef>
 #include <filesystem>
 #include <string>
@@ -100,6 +101,58 @@ BoardVisualAttachOutcome request_board_visual_shared_ex(
     uint32_t generation,
     VisualMapping& out,
     int timeout_ms,
-    std::string& error);
+    std::string& error,
+    uint32_t* out_server_caps = nullptr);
 bool request_board_visual_shared(int sock_fd, uint32_t generation, VisualMapping& out, int timeout_ms, std::string& error);
+
+// Phase 7 M4 companion VGA region (src/ipc/vga_visual.hpp). The worker maps the
+// memfd read-write; clients receive a read-only reopen of the same memfd.
+struct VgaMapping {
+    int fd{-1};
+    void* base{nullptr};
+    std::size_t bytes{0};
+    bool writable{false};
+
+    VgaMapping() = default;
+    ~VgaMapping() { reset(); }
+    VgaMapping(VgaMapping&& other) noexcept
+        : fd(std::exchange(other.fd, -1)),
+          base(std::exchange(other.base, nullptr)),
+          bytes(std::exchange(other.bytes, 0u)),
+          writable(std::exchange(other.writable, false)) {}
+    VgaMapping& operator=(VgaMapping&& other) noexcept {
+        if (this != &other) {
+            reset();
+            fd = std::exchange(other.fd, -1);
+            base = std::exchange(other.base, nullptr);
+            bytes = std::exchange(other.bytes, 0u);
+            writable = std::exchange(other.writable, false);
+        }
+        return *this;
+    }
+    VgaMapping(const VgaMapping&) = delete;
+    VgaMapping& operator=(const VgaMapping&) = delete;
+
+    VgaVisualRegion* rw() const noexcept { return writable ? static_cast<VgaVisualRegion*>(base) : nullptr; }
+    const VgaVisualRegion* ro() const noexcept { return static_cast<const VgaVisualRegion*>(base); }
+    void reset() noexcept;
+    explicit operator bool() const noexcept { return fd >= 0 && base != nullptr; }
+};
+
+// memfd "vzlab_vga_visual" (CLOEXEC, sealed GROW|SHRINK|SEAL), mapped read-write and initialized.
+bool create_vga_visual_shared(uint32_t generation, VgaMapping& out, std::string& error);
+// Validates seals, regular-file type, size, access mode (read_only requires an
+// O_RDONLY descriptor and maps PROT_READ) and header. Duplicates `fd` with
+// FD_CLOEXEC on success; never closes the caller's `fd`.
+bool map_vga_visual_fd(int fd, uint32_t expected_generation, bool read_only, VgaMapping& out, std::string& error);
+// Opens a fresh O_RDONLY description of `rw_fd`'s memfd via /proc/self/fd and
+// verifies it names the same inode.
+bool reopen_vga_fd_readonly(int rw_fd, Fd& out, std::string& error);
+bool send_vga_visual_attach_reply(int sock_fd, const VgaVisualAttachReply& reply, int vga_fd, std::string& error);
+BoardVisualAttachOutcome request_vga_visual_shared_ex(
+    int sock_fd,
+    uint32_t generation,
+    VgaMapping& out,
+    int timeout_ms,
+    std::string& error);
 } // namespace vzlab::ipc
