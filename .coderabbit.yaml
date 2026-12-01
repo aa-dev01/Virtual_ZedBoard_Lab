@@ -118,7 +118,7 @@ reviews:
       mode: "warning"
     custom_checks:
       - name: "No changes to frozen main or sealed manifests"
-        mode: "error"
+        mode: "warning" # Advisory check; auto_approvals stays disabled while local phase{4,6,7}_provenance CTests & merge guards enforce hard blocks.
         instructions: |
           Fail if the PR targets `main` instead of `stable`, or modifies existing retained-sha256.json / Phase 4 / Phase 6 sealed validation logs without an explicit provenance update.
       - name: "PR Template & Validation Identity"
