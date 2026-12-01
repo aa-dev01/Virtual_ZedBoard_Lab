@@ -55,7 +55,18 @@ void print_json(const vzlab::ipc::Snapshot& snap,
                   << ",\"fault\":" << static_cast<unsigned>(p.fault)
                   << ",\"activity\":" << static_cast<unsigned>(p.activity_q8) << '}';
     }
-    std::cout << "]}\n";
+    std::cout << "],\"pmod_ssd\":{\"port\":" << static_cast<unsigned>(vst.pmod_ssd.port)
+              << ",\"dual_port\":" << static_cast<unsigned>(vst.pmod_ssd.dual_port)
+              << ",\"flags\":" << static_cast<unsigned>(vst.pmod_ssd.flags)
+              << ",\"visual_valid\":" << (((vst.flags & vzlab::ipc::kVisualFlagPmodSsdValid) != 0u) ? "true" : "false")
+              << ",\"digit_seg_mask\":[" << static_cast<unsigned>(vst.pmod_ssd.digit_seg_mask[0])
+              << ',' << static_cast<unsigned>(vst.pmod_ssd.digit_seg_mask[1]) << ']'
+              << ",\"seg_glow_q8\":[";
+    for (std::size_t i = 0; i < vst.pmod_ssd.seg_glow_q8.size(); ++i) {
+        if (i > 0) std::cout << ',';
+        std::cout << static_cast<unsigned>(vst.pmod_ssd.seg_glow_q8[i]);
+    }
+    std::cout << "]}}\n";
 }
 
 } // namespace
@@ -116,6 +127,22 @@ int main(int argc, char** argv) {
                 net = static_cast<uint32_t>(net_raw);
             }
             ack = client.command(vzlab::ipc::pack_fault_clear(net));
+        } else if (action == "pmod_ssd") {
+            if (argc < 4 || argc > 5) {
+                throw vzlab::ipc::Error("pmod_ssd requires <port|detached> [dual_port]");
+            }
+            auto parse_port_arg = [](const std::string& s) -> uint8_t {
+                if (s == "detached" || s == "none") return vzlab::ipc::kPmodPortDetached;
+                if (s == "JA" || s == "ja" || s == "0") return 0u;
+                if (s == "JB" || s == "jb" || s == "1") return 1u;
+                if (s == "JC" || s == "jc" || s == "2") return 2u;
+                if (s == "JD" || s == "jd" || s == "3") return 3u;
+                throw vzlab::ipc::Error("invalid pmod_ssd port: " + s);
+            };
+            vzlab::ipc::PmodSsdCommand cmd{};
+            cmd.port = parse_port_arg(argv[3]);
+            cmd.dual_port = (argc == 5) ? parse_port_arg(argv[4]) : vzlab::ipc::kPmodPortDetached;
+            ack = client.command(vzlab::ipc::pack_pmod_ssd_set(cmd));
         } else {
             throw vzlab::ipc::Error("unknown action: " + action);
         }

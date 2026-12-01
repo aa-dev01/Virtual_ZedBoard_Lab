@@ -98,16 +98,25 @@ private:
     bool has_pending_workspace_restore() const noexcept;
     void pop_front_control_action() noexcept;
     void mark_action_from_preload(bench::Action& act);
-    void mark_pmod_cards_edited() noexcept;
+    void mark_pmod_cards_edited(
+        bench::d3d::PmodCardCmdScope scope = bench::d3d::PmodCardCmdScope::all) noexcept;
     bool is_card_hit_valid(const bench::d3d::PickHit& hit) const noexcept;
     bool has_matching_live_pmod_acl(int expected_port) const noexcept;
     void prune_stale_card_selection() noexcept;
 
     bench::d3d::PmodCardTrackedState current_tracked_pmod_state() const noexcept;
     void apply_tracked_pmod_state(const bench::d3d::PmodCardTrackedState& st) noexcept;
+    void apply_pmod_rollback(
+        const bench::d3d::PmodCardTrackedState& restore_state,
+        bool rollback_acl_oled,
+        bool rollback_ssd,
+        bool& cancelled_deferred_shock) noexcept;
     void sync_demo_acl_from_state() noexcept;
     bool enqueue_pmod_cards_command(bool include_shock, uint16_t shock_mg = 4000u, uint16_t shock_dur_ms = 40u);
+    bool enqueue_pmod_ssd_detach();
     bool send_pmod_cards_command();
+    bool send_pmod_ssd_command();
+    bool send_pmod_restore_transition(bool from_preload, bool& out_acl_oled_pending, bool& out_ssd_pending, bool& out_ssd_detach_pending);
     void request_pmod_acl_shock(uint16_t amp_mg = 4000u, uint16_t dur_ms = 40u);
 
     void reset_session_state() noexcept;
@@ -283,9 +292,25 @@ private:
     bool has_live_pmod_oled_{false};
     uint32_t last_pmod_oled_frame_seq_{0u};
     bool pmod_oled_tex_dirty_{true};
+    ipc::PmodSsdVisualState live_pmod_ssd_{};
+    bool has_live_pmod_ssd_{false};
+    uint8_t demo_ssd_value_{0x42u};
+    float demo_ssd_accum_s_{0.0f};
     bool cli_requested_pmod_cards_{false};
     bool pending_pmod_cards_sync_{false};
     bool pending_pmod_cards_from_preload_{false};
+    bool pending_pmod_ssd_sync_{false};
+    bool pending_pmod_ssd_from_preload_{false};
+    bool pending_pmod_ssd_pre_detach_{false};
+    bool pending_pmod_ssd_pre_detach_from_preload_{false};
+    bool ssd_explicit_detach_intent_{false};
+    uint64_t ssd_explicit_detach_rev_{0u};
+    bool acl_oled_explicit_detach_intent_{false};
+    uint64_t acl_oled_explicit_detach_rev_{0u};
+    // Sticky explicit-detach history for workspace save: survives worker ack
+    // (unlike the *_intent_ sync flags) and clears only when the card attaches.
+    bool ssd_explicit_detach_history_{false};
+    bool acl_oled_explicit_detach_history_{false};
     bench::d3d::PmodCardCommandTracker pmod_card_tracker_{};
     bool pending_pmod_acl_shock_{false};
     int pending_pmod_acl_shock_port_{-1};

@@ -84,6 +84,7 @@ if(BUILD_TESTING)
     user_rtl.vhdl08-e2e
     user_rtl.vhdl93c-e2e
     user_rtl.error-diagnostics
+    user_rtl.pmod-ssd-e2e
     # User firmware & Linux app QEMU co-sim tests (cmake/UserFirmware.cmake)
     user_fw.bare-c-and-elf
     user_fw.bare-custom-rtl

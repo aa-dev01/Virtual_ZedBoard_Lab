@@ -261,7 +261,13 @@ class Run:
     self.save();self.check()
    gui=None
    if not self.args.headless:
-    self.data['phase']='gui-starting';self.save();gui=self.spawn('gui',[self.info['selected_bench'],'--socket',self.socket,'--launch-report',self.report,'--profile-label',self.args.profile+' / '+self.data['run_id']],gui_env(self.args));self.wait_gui(gui)
+    self.data['phase']='gui-starting';self.save()
+    gui_cmd=[self.info['selected_bench'],'--socket',self.socket,'--launch-report',self.report,'--profile-label',self.args.profile+' / '+self.data['run_id']]
+    if not getattr(self.args,'legacy_2d',False) and user_rtl_res is not None and user_rtl_res.pmod_ssd_hint:
+     ssd_arg=user_rtl_res.pmod_ssd_hint.split(':',1)[1]if':'in user_rtl_res.pmod_ssd_hint else user_rtl_res.pmod_ssd_hint
+     gui_cmd+=['--pmod-ssd',ssd_arg]
+     self.data['pmod_ssd']=ssd_arg
+    gui=self.spawn('gui',gui_cmd,gui_env(self.args));self.wait_gui(gui)
     self.emit('First frame rendered; desktop visibility UNCONFIRMED. If visible, click Window visible / F2. COPY MODE is a WSLg transport diagnostic, not a GPU success check.')
    args=[self.build/'vzlabctl','--socket',self.socket,*self.info['profiles'][self.args.profile]['args']]
    if self.args.profile!='pl':args+=['--uart-pty']

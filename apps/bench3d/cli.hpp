@@ -29,6 +29,8 @@ struct Bench3dOptions {
     std::vector<uint32_t> initial_probe_nets{};
     int initial_pmod_oled_port{-1};
     int initial_pmod_acl_port{-1};
+    int initial_pmod_ssd_port{-1};
+    int initial_pmod_ssd_dual_port{-1};
     float initial_acl_pitch_deg{0.0f};
     float initial_acl_roll_deg{0.0f};
     bool initial_acl_tilt_explicit{false};

@@ -73,11 +73,15 @@ struct PmodCards3dState {
     bool acl_vibration{false};
     float acl_vib_amp_g{0.25f};
     float acl_vib_freq_hz{12.0f};
+    int ssd_port{-1};
+    int ssd_dual_port{-1};
 };
 
 struct Workspace3dConfig {
     bench::WorkspaceConfig base{};
     bool has_3d_state{false};
+    bool has_acl_oled_ports{false};
+    bool has_ssd_port{false};
     Camera3dState camera{};
     Layout3dState layout{};
     std::vector<uint32_t> probed_pmod_nets{};
@@ -644,6 +648,20 @@ inline std::string serialize_workspace3d_json(const Workspace3dConfig& cfg) {
     if (oled_port >= 0 && acl_port == oled_port) {
         acl_port = -1;
     }
+    int ssd_port = (cfg.pmod_cards.ssd_port >= 0 && cfg.pmod_cards.ssd_port <= 3)
+        ? cfg.pmod_cards.ssd_port : -1;
+    int ssd_dual_port = -1;
+    if (ssd_port >= 0 &&
+        ((ssd_port == 0 && cfg.pmod_cards.ssd_dual_port == 1) ||
+         (ssd_port == 2 && cfg.pmod_cards.ssd_dual_port == 3))) {
+        ssd_dual_port = cfg.pmod_cards.ssd_dual_port;
+    }
+    if (ssd_port >= 0 &&
+        (ssd_port == oled_port || ssd_port == acl_port ||
+         (ssd_dual_port >= 0 && (ssd_dual_port == oled_port || ssd_dual_port == acl_port)))) {
+        ssd_port = -1;
+        ssd_dual_port = -1;
+    }
 
     // NOTE: All numbers inside "bench3d" are serialized as exact integers (um/mdeg/mg/mHz/px)
     // so the sealed integer-only JSON parser in src/bench/workspace.hpp parses the entire file
@@ -683,8 +701,16 @@ inline std::string serialize_workspace3d_json(const Workspace3dConfig& cfg) {
     }
     ext << "],\n";
     ext << "    \"pmod_cards\": {\n";
-    ext << "      \"oled_port\": " << oled_port << ",\n";
-    ext << "      \"acl_port\": " << acl_port << ",\n";
+    // Port keys are emitted only for assigned cards or explicit detach intent, so a
+    // never-assigned card reloads with has_*_port == false (no detach on restore).
+    if (cfg.has_acl_oled_ports || oled_port >= 0 || acl_port >= 0) {
+        ext << "      \"oled_port\": " << oled_port << ",\n";
+        ext << "      \"acl_port\": " << acl_port << ",\n";
+    }
+    if (cfg.has_ssd_port || ssd_port >= 0) {
+        ext << "      \"ssd_port\": " << ssd_port << ",\n";
+        ext << "      \"ssd_dual_port\": " << ssd_dual_port << ",\n";
+    }
     ext << "      \"acl_pitch_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.pmod_cards.acl_pitch_deg, -90.0f, 90.0f) << ",\n";
     ext << "      \"acl_roll_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.pmod_cards.acl_roll_deg, -90.0f, 90.0f) << ",\n";
     ext << "      \"acl_yaw_mdeg\": " << detail_ws3d::clamp_round_milli(cfg.pmod_cards.acl_yaw_deg, -180.0f, 180.0f) << ",\n";
@@ -820,8 +846,13 @@ inline bool parse_workspace3d_json(
             err = "bench3d.pmod_cards must be an object";
             return false;
         }
+        tmp.has_acl_oled_ports =
+            (cards->find("oled_port") != nullptr || cards->find("acl_port") != nullptr);
+        tmp.has_ssd_port = (cards->find("ssd_port") != nullptr);
         if (!detail_ws3d::read_int_field(*cards, "oled_port", -1, 3, tmp.pmod_cards.oled_port, err) ||
             !detail_ws3d::read_int_field(*cards, "acl_port", -1, 3, tmp.pmod_cards.acl_port, err) ||
+            !detail_ws3d::read_int_field(*cards, "ssd_port", -1, 3, tmp.pmod_cards.ssd_port, err) ||
+            !detail_ws3d::read_int_field(*cards, "ssd_dual_port", -1, 3, tmp.pmod_cards.ssd_dual_port, err) ||
             !detail_ws3d::read_scaled_float(*cards, "acl_pitch_mdeg", "acl_pitch_deg", -90.0, 90.0, tmp.pmod_cards.acl_pitch_deg, err) ||
             !detail_ws3d::read_scaled_float(*cards, "acl_roll_mdeg", "acl_roll_deg", -90.0, 90.0, tmp.pmod_cards.acl_roll_deg, err) ||
             !detail_ws3d::read_scaled_float(*cards, "acl_yaw_mdeg", "acl_yaw_deg", -180.0, 180.0, tmp.pmod_cards.acl_yaw_deg, err) ||
@@ -831,11 +862,33 @@ inline bool parse_workspace3d_json(
             !detail_ws3d::read_scaled_float(*cards, "acl_vib_freq_mhz", "acl_vib_freq_hz", 0.0, 500.0, tmp.pmod_cards.acl_vib_freq_hz, err)) {
             return false;
         }
+        if (tmp.pmod_cards.ssd_port < 0 && tmp.pmod_cards.ssd_dual_port >= 0) {
+            err = "bench3d.pmod_cards invalid ssd_dual_port without ssd_port";
+            return false;
+        }
+        if (tmp.pmod_cards.ssd_dual_port >= 0 &&
+            !((tmp.pmod_cards.ssd_port == 0 && tmp.pmod_cards.ssd_dual_port == 1) ||
+              (tmp.pmod_cards.ssd_port == 2 && tmp.pmod_cards.ssd_dual_port == 3))) {
+            err = "bench3d.pmod_cards invalid dual SSD pair (only JA+JB or JC+JD supported)";
+            return false;
+        }
         if (tmp.pmod_cards.oled_port >= 0 &&
             tmp.pmod_cards.acl_port >= 0 &&
             tmp.pmod_cards.oled_port == tmp.pmod_cards.acl_port) {
             err = "bench3d.pmod_cards port collision: oled_port == acl_port";
             return false;
+        }
+        if (tmp.pmod_cards.ssd_port >= 0) {
+            if (tmp.pmod_cards.ssd_port == tmp.pmod_cards.oled_port ||
+                (tmp.pmod_cards.ssd_dual_port >= 0 && tmp.pmod_cards.ssd_dual_port == tmp.pmod_cards.oled_port)) {
+                err = "bench3d.pmod_cards port collision: ssd_port collides with oled_port";
+                return false;
+            }
+            if (tmp.pmod_cards.ssd_port == tmp.pmod_cards.acl_port ||
+                (tmp.pmod_cards.ssd_dual_port >= 0 && tmp.pmod_cards.ssd_dual_port == tmp.pmod_cards.acl_port)) {
+                err = "bench3d.pmod_cards port collision: ssd_port collides with acl_port";
+                return false;
+            }
         }
     }
 

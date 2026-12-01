@@ -268,6 +268,9 @@ struct PmodCardsRenderState {
     bool oled_entire_on{false};
     uint8_t oled_contrast{192u};
     uint32_t oled_frame_seq{0u};
+    int ssd_port{-1};
+    int ssd_dual_port{-1};
+    std::array<float, 14> ssd_seg_glow{};
 
     bool operator==(const PmodCardsRenderState&) const noexcept = default;
 };
@@ -448,7 +451,8 @@ public:
                 cards.acl_port,
                 cards.acl_pitch_deg,
                 cards.acl_roll_deg,
-                card_hit)) {
+                card_hit,
+                cards.ssd_port)) {
             if (!best_board || card_hit.t_hit <= best_board->distance) {
                 return PickHit{
                     PickHit::Kind::PmodCard,
