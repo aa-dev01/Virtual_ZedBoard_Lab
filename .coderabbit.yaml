@@ -1,0 +1,154 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+early_access: true
+enable_free_tier: true
+
+reviews:
+  profile: "chill"
+  sequence_diagrams: true
+  changed_files_summary: true
+  collapse_walkthrough: false
+  estimate_code_review_effort: true
+  assess_linked_issues: true
+  enable_prompt_for_ai_agents: true
+  high_level_summary: true
+  high_level_summary_in_walkthrough: false
+
+  # Keep PRs inside the file-per-review cap and skip build/deps/sealed binary & log artifacts
+  path_filters:
+    - "!build/**"
+    - "!.deps/**"
+    - "!**/__pycache__/**"
+    - "!docs/validation/**/*.log"
+    - "!docs/validation/**/*.xml"
+    - "!docs/validation/**/*.csv"
+    - "!docs/validation/**/*.json"
+    - "!docs/validation/**/*.vcd"
+    - "!docs/validation/**/*.png"
+    - "!docs/validation/**/*.bin"
+    - "!docs/validation/**/*.elf"
+    - "!docs/archive/**"
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 5
+    base_branches:
+      - "stable"
+    ignore_title_keywords:
+      - "WIP"
+      - "DO NOT MERGE"
+
+  path_instructions:
+    - path: "{src,include,apps}/**/*.{c,cc,cpp,h,hpp}"
+      instructions: |
+        Enforce C++20 / C11 standards and strict -Wall -Wextra -Wpedantic -Werror cleanliness.
+        Verify RAII / std::unique_ptr ownership for SystemC submodules and Verilated models (no raw owning pointers).
+        Check TLM-2.0 payload handling, mutex/IPC bounds in src/ipc/ and src/worker/, and ABI compatibility in include/vzlab/*.h.
+        Ignore missing-header diagnostics from sandboxed clang/cppcheck for external .deps/install headers (SystemC, Verilator, SDL3, Dear ImGui) that are built out-of-tree locally.
+    - path: "plugins/**/*.c"
+      instructions: |
+        Plugins must adhere strictly to C11 (-pedantic-errors -Wall -Wextra -Werror -fvisibility=hidden) and the public ABI headers in include/vzlab/.
+        Check symbol visibility, bounds checking on host callbacks, and zero leaks across plugin load/unload.
+    - path: "{designs,tests}/**/*.{v,sv,vhd,vhdl}"
+      instructions: |
+        Verify explicit reset/initialization contracts, clock/reset polarity, AXI4-Lite handshake invariants, and avoid unintended latches or width mismatches.
+        Keep negative test fixtures under designs/vhdl/negative/ intentionally invalid.
+    - path: "{tools,scripts,tests}/**/*.py"
+      instructions: |
+        Verify deterministic subprocess handling, bounded timeouts, safe temp-dir isolation for parallel ctest -j4, and SHA-256 provenance manifest integrity.
+    - path: "cmake/**/*.cmake"
+      instructions: |
+        Enforce out-of-source build presets, bounded parallelism, PROCESSORS 2 weights via ParallelTestLimits.cmake, and -Wall -Wextra -Wpedantic -Werror on targets.
+
+  merge_risk_instructions: |
+    Changes touching include/vzlab/*.h (public plugin ABI), src/ipc/ (SHM/IPC layout), cmake/*Provenance.cmake,
+    or docs/validation/** sealed evidence carry high merge risk. Changes to `main` (frozen at eaa59d1) are forbidden.
+
+  security_risk_instructions: |
+    This is a local hardware emulation & co-simulation platform. Flag untrusted input parsing in ELF/firmware loaders (src/arm/, tools/user_firmware.py),
+    dynamic shared-library loading (src/plugin/loader.cpp), TAP network bridging (src/gem/tap_bridge.cpp), and IPC shared memory bounds (src/ipc/).
+
+  tools:
+    cppcheck:
+      enabled: true
+    clang:
+      enabled: true
+    verilator:
+      enabled: true
+    ruff:
+      enabled: true
+    flake8:
+      enabled: false
+    shellcheck:
+      enabled: true
+    markdownlint:
+      enabled: true
+    yamllint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    semgrep:
+      enabled: true
+    opengrep:
+      enabled: true
+    github-checks:
+      enabled: true
+
+  finishing_touches:
+    autofix:
+      enabled: true
+    unit_tests:
+      enabled: true
+    simplify:
+      enabled: true
+    fix_ci:
+      enabled: true
+    resolve_merge_conflict:
+      enabled: true
+
+  pre_merge_checks:
+    title:
+      mode: "warning"
+      requirements: "Use Conventional Commits format (e.g., feat(scope): ..., fix(scope): ..., refactor(scope): ...)."
+    description:
+      mode: "warning"
+    issue_assessment:
+      mode: "warning"
+    custom_checks:
+      - name: "No changes to frozen main or sealed manifests"
+        mode: "warning" # Advisory check; auto_approvals stays disabled while local phase{4,6,7}_provenance CTests & merge guards enforce hard blocks.
+        instructions: |
+          Fail if the PR targets `main` instead of `stable`, or modifies existing retained-sha256.json / Phase 4 / Phase 6 sealed validation logs without an explicit provenance update.
+      - name: "PR Template & Validation Identity"
+        mode: "warning"
+        instructions: |
+          Verify the PR description includes `## Review identity` (base branch/SHA, full head SHA), `## Validation actually run` (commands, observed results, evidence paths, commit/source manifest tested, distinguishing local tests from GitHub CI), and `## Remaining limitations` per .github/PULL_REQUEST_TEMPLATE.md.
+
+knowledge_base:
+  opt_out: false
+  web_search:
+    enabled: true
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "**/AGENTS.md"
+      - "CONTRIBUTING.md"
+      - files: "docs/agents/domain.md,docs/agents/issue-tracker.md"
+        applyTo: "**/*"
+  learnings:
+    scope: "local"
+    approval_delay: 0
+  issues:
+    scope: "local"
+  pull_requests:
+    scope: "local"
+
+code_generation:
+  unit_tests:
+    path_instructions:
+      - path: "{src,plugins,apps}/**"
+        instructions: "Register new C++20/C11 unit tests in CTest with -Wall -Wextra -Wpedantic -Werror and parallel-safe temp dirs."
+      - path: "{tools,scripts}/**"
+        instructions: "Use Python unittest/pytest conventions matching tests/ and isolate temporary artifacts per test."
