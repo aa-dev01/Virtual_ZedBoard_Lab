@@ -69,7 +69,7 @@ VgaStatusBadge describe_vga_status(
 void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) {
     const ThemeTokens& t = *ui_ctx_.theme;
     const float pad = ui_ctx_.px(10.0f);
-    const float cam_bar_clear = ui_ctx_.px(66.0f);
+    const float cam_bar_clear = ui_ctx_.px(62.0f);
     const Rect bounds = (safe_r.w > ui_ctx_.px(64.0f) && safe_r.h > ui_ctx_.px(64.0f))
         ? safe_r
         : Rect{0.0f, 0.0f, std::max(1.0f, win_w), std::max(1.0f, win_h)};
@@ -80,7 +80,7 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
     const float min_h = std::min(ui_ctx_.px(260.0f), avail_h);
     const float avail_default_h = std::max(min_h, std::min(avail_h, bounds.h - pad - cam_bar_clear));
     const float def_w = std::clamp(ui_ctx_.px(536.0f), min_w, avail_w);
-    const float def_h = std::clamp(ui_ctx_.px(484.0f), min_h, avail_default_h);
+    const float def_h = std::clamp(ui_ctx_.px(488.0f), min_h, avail_default_h);
 
     ImGui::SetNextWindowSizeConstraints(ImVec2(min_w, min_h), ImVec2(avail_w, avail_h));
     ImGui::SetNextWindowSize(ImVec2(def_w, def_h), ImGuiCond_FirstUseEver);
@@ -281,8 +281,6 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
             }
         }
 
-        ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
-
         const auto src = static_cast<ipc::VgaSource>(vga_.source);
         const auto sig = static_cast<ipc::VgaSignal>(vga_.signal);
 
@@ -341,9 +339,8 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
         const float footer_line_h = ImGui::GetTextLineHeight();
         const float footer_wrapped_h = ImGui::CalcTextSize(footer_text, nullptr, false, content_w).y;
         ImGui::PopFont();
-        const float footer_reserve_h =
-            ui_ctx_.px(4.0f) + ImGui::GetStyle().ItemSpacing.y * 2.0f +
-            std::max(footer_line_h, footer_wrapped_h) + ui_ctx_.px(2.0f);
+        const float footer_text_h = std::max(footer_line_h, footer_wrapped_h);
+        const float footer_reserve_h = ui_ctx_.px(3.0f) + ImGui::GetStyle().ItemSpacing.y + footer_text_h;
 
         const float avail_bezel_h = std::max(ui_ctx_.px(80.0f), ImGui::GetContentRegionAvail().y - footer_reserve_h);
         const ImVec2 bezel_p0 = ImGui::GetCursorScreenPos();
@@ -481,7 +478,7 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
         }
 
         ImGui::SetCursorScreenPos(ImVec2(bezel_p0.x, bezel_p1.y));
-        ImGui::Dummy(ImVec2(content_w, ui_ctx_.px(4.0f)));
+        ImGui::Dummy(ImVec2(content_w, ui_ctx_.px(3.0f)));
 
         // Wrapped monospace telemetry footer (t.text_secondary on t.surface1)
         ImGui::PushFont(fonts_.mono ? fonts_.mono : fonts_.sans, ui_ctx_.font_px(12));
