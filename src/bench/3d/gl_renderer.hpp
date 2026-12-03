@@ -52,6 +52,9 @@ public:
         bool entire_on,
         float contrast);
     void upload_pmod_oled_gddram(const uint8_t* gddram_512);
+    void upload_vga_rgba(const uint8_t* rgba, uint32_t w, uint32_t h, bool linear_filter);
+    void clear_vga() noexcept;
+    uint32_t vga_texture_id() const noexcept;
 
     void set_tier_override(std::optional<QualityTier> override_tier);
     void set_backdrop_theme(ThemeId theme, LightingRig rig);

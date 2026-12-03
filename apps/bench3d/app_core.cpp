@@ -37,6 +37,9 @@ Bench3dApp::Bench3dApp(Options opts)
 
     oled_.load_demo_pattern();
     pmod_oled_demo_.load_demo_pattern();
+    vga_.rgb444.assign(ipc::kVgaMaxPixels, 0u);
+    vga_.rgba.assign(std::size_t{ipc::kVgaMaxPixels} * 4u, 0u);
+    vga_.open = opts_.vga_monitor;
     pmod_cards_.oled_port = opts_.initial_pmod_oled_port;
     pmod_cards_.acl_port = opts_.initial_pmod_acl_port;
     pmod_cards_.ssd_port = opts_.initial_pmod_ssd_port;
@@ -579,6 +582,10 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
         }
         pmod_oled_tex_dirty_ = false;
     }
+    if (vga_.tex_dirty && vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u) {
+        renderer_.upload_vga_rgba(vga_.rgba.data(), vga_.info.width, vga_.info.height, vga_.linear);
+        vga_.tex_dirty = false;
+    }
     renderer_.render(frame, fbo_w_, fbo_h_);
 
     // 1. Full-bleed 3D Viewport FIRST (always behind floating chrome)
@@ -598,6 +605,11 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     if (rects.right_drawer.w > 0.0f) {
         draw_right_splitter(rects.right_splitter, rects.right_drawer.w / dpi_scale, logical_w, dpi_scale);
         draw_right_drawer(rects.right_drawer);
+    }
+
+    // 3b. Floating Live VGA Monitor (J10)
+    if (vga_.open) {
+        draw_vga_monitor(rects.safe_viewport, logical_w, logical_h);
     }
 
     // 4. Floating Studio Top Bar

@@ -339,6 +339,8 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             opts.hover_part_id = static_cast<uint32_t>(pid);
         } else if (arg == "--deterministic") {
             opts.deterministic = true;
+        } else if (arg == "--vga-monitor") {
+            opts.vga_monitor = true;
         } else if (arg == "--builtin-font") {
             opts.builtin_font = true;
         } else if (arg == "--smoke-out" && i + 1 < argc) {
@@ -351,7 +353,7 @@ Bench3dOptions parse_cli(int argc, char** argv) {
                 "[--preset 0..4|hero|top|io|pmod|ports|ortho] [--probe-net 27..58] "
                 "[--pmod-oled JA|JB|JC|JD] [--pmod-acl JA|JB|JC|JD] [--pmod-ssd JA|JB|JC|JD|JA+JB|JC+JD] [--acl-tilt P,R] "
                 "[--theme obsidian|light] [--light|--dark] [--rig studio|keyshot|darklab] [--hover-part ID] "
-                "[--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png] "
+                "[--vga-monitor] [--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png] "
                 "[--launch-report PATH | --display-probe PATH] [--profile-label STR] [--workspace PATH]");
         }
     }

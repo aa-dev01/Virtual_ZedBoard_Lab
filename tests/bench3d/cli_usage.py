@@ -129,6 +129,22 @@ def main() -> None:
         f"--screenshot ./--software was not accepted by CLI parser: {parse_ok.stderr!r}",
     )
 
+    vga_ok = subprocess.run(
+        [bin_path, "--demo", "--vga-monitor", "--software", "--size", "0x0"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    require(
+        vga_ok.returncode == 2,
+        f"--vga-monitor --software --size 0x0: expected exit 2, got {vga_ok.returncode}\n"
+        f"stdout:\n{vga_ok.stdout}\nstderr:\n{vga_ok.stderr}",
+    )
+    require(
+        "Invalid --size" in vga_ok.stderr and "usage:" not in vga_ok.stderr,
+        f"--vga-monitor was not accepted by CLI parser: {vga_ok.stderr!r}",
+    )
+
     # End-to-end `--screenshot ./--software` render verification when a display
     # backend (DISPLAY / WAYLAND_DISPLAY / SDL_VIDEO_DRIVER) or xvfb-run+xauth exists.
     env = os.environ.copy()

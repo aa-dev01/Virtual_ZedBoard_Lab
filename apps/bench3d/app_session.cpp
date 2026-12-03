@@ -35,6 +35,8 @@ bool Bench3dApp::tick(float dt_s) {
     }
 
     if (opts_.demo_mode) {
+        bool update_demo_vga = !vga_.has_frame ||
+            (!opts_.deterministic && vga_.info.sim_time_ps != demo_time_ps_);
         if (demo_running_ && !opts_.deterministic) {
             const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
             const uint64_t next_time_ps = demo_time_ps_ + static_cast<uint64_t>(std::max(1.0f, dt_s * 1e9f));
@@ -58,6 +60,11 @@ bool Bench3dApp::tick(float dt_s) {
                     demo_ssd_accum_s_ = std::fmod(demo_ssd_accum_s_, 0.5f);
                 }
             }
+            update_demo_vga = true;
+            changed = true;
+        }
+        if (update_demo_vga) {
+            fill_demo_vga_smpte(opts_.deterministic ? 0ULL : demo_time_ps_);
             changed = true;
         }
         if (!workspace_preloaded_ && !opts_.workspace_preload.empty()) {
@@ -592,6 +599,17 @@ bool Bench3dApp::tick(float dt_s) {
                 last_v11_time_ps_ = snapshot_.time_ps;
                 last_v11_cycles_ = snapshot_.cycles;
                 last_v11_leds_ = cur_v11_leds;
+            }
+            {
+                const uint64_t prev_vga_epoch = vga_.last_epoch;
+                const uint32_t prev_vga_signal = vga_.signal;
+                const uint32_t prev_vga_source = vga_.source;
+                poll_vga(now);
+                if (vga_.last_epoch != prev_vga_epoch ||
+                    vga_.signal != prev_vga_signal ||
+                    vga_.source != prev_vga_source) {
+                    changed = true;
+                }
             }
             if (has_snapshot_) {
                 AnalyzerStatus next_analyzer_status{};
@@ -1212,6 +1230,8 @@ void Bench3dApp::reset_session_state() noexcept {
     v11_advance_without_visual_since_.reset();
     visual_attach_wait_since_.reset();
     clear_live_oled();
+    clear_live_vga();
+    renderer_.clear_vga();
     clear_live_pmod_cards();
     dragging_acl_card_ = false;
     const PmodCardSyncPlan sync_plan =
@@ -2106,6 +2126,86 @@ bool Bench3dApp::matches_board_highlight(uint32_t ch_net_id) const noexcept {
         return false;
     default:
         return false;
+    }
+}
+
+void Bench3dApp::clear_live_vga() noexcept {
+    vga_.last_epoch = 0u;
+    vga_.info = ipc::VgaFrameInfo{};
+    vga_.signal = static_cast<uint32_t>(ipc::VgaSignal::NoSignal);
+    vga_.source = static_cast<uint32_t>(ipc::VgaSource::Unbound);
+    vga_.has_frame = false;
+    vga_.tex_dirty = false;
+    vga_.fps_ema = 0.0;
+    vga_.last_frame_ns = 0u;
+    vga_.demo_frame_seq = 0u;
+}
+
+void Bench3dApp::poll_vga(uint64_t now_ns) {
+    if (!client_ || !client_->vga_attached()) {
+        if (vga_.source != static_cast<uint32_t>(ipc::VgaSource::Unbound) ||
+            vga_.signal != static_cast<uint32_t>(ipc::VgaSignal::NoSignal) ||
+            vga_.has_frame) {
+            clear_live_vga();
+            external_dirty_ = true;
+        }
+        return;
+    }
+    const ipc::VgaVisualRegion* reg = client_->vga_region();
+    if (reg == nullptr) {
+        return;
+    }
+    const uint32_t next_source = static_cast<uint32_t>(ipc::get_vga_source_state(*reg));
+    const uint32_t next_signal = static_cast<uint32_t>(ipc::get_vga_live_signal(*reg));
+    if (next_source != vga_.source || next_signal != vga_.signal) {
+        vga_.source = next_source;
+        vga_.signal = next_signal;
+        external_dirty_ = true;
+    }
+
+    ipc::VgaFrameInfo next_info{};
+    if (!ipc::read_vga_frame(*reg, vga_.last_epoch, next_info, vga_.rgb444.data(), ipc::kVgaMaxPixels)) {
+        return;
+    }
+    if (next_info.width == 0u || next_info.height == 0u ||
+        next_info.width > ipc::kVgaMaxWidth || next_info.height > ipc::kVgaMaxHeight) {
+        vga_.last_epoch = next_info.epoch;
+        return;
+    }
+    if (vga_.rgb444.size() < ipc::kVgaMaxPixels) {
+        vga_.rgb444.assign(ipc::kVgaMaxPixels, 0u);
+    }
+    if (vga_.rgba.size() < std::size_t{ipc::kVgaMaxPixels} * 4u) {
+        vga_.rgba.assign(std::size_t{ipc::kVgaMaxPixels} * 4u, 0u);
+    }
+    const std::size_t total_px = static_cast<std::size_t>(next_info.width) * next_info.height;
+    const uint32_t valid_rows = std::min(next_info.rows_valid, next_info.height);
+    const std::size_t valid_px = static_cast<std::size_t>(next_info.width) * valid_rows;
+    if (valid_px < total_px) {
+        std::fill(
+            vga_.rgb444.begin() + static_cast<std::ptrdiff_t>(valid_px),
+            vga_.rgb444.begin() + static_cast<std::ptrdiff_t>(total_px),
+            uint16_t{0u});
+    }
+    ipc::vga_rgb444_to_rgba8(vga_.rgb444.data(), total_px, vga_.rgba.data());
+    vga_.last_epoch = next_info.epoch;
+    vga_.info = next_info;
+    vga_.has_frame = true;
+    vga_.tex_dirty = true;
+    external_dirty_ = true;
+
+    if ((next_info.flags & ipc::kVgaFrameComplete) != 0u) {
+        if (vga_.last_frame_ns != 0u && now_ns > vga_.last_frame_ns) {
+            const double frame_dt_s = static_cast<double>(now_ns - vga_.last_frame_ns) * 1e-9;
+            if (frame_dt_s > 1e-6) {
+                const double inst_fps = 1.0 / frame_dt_s;
+                constexpr double kAlpha = 0.2;
+                vga_.fps_ema = (vga_.fps_ema <= 0.0)
+                    ? inst_fps
+                    : ((1.0 - kAlpha) * vga_.fps_ema + kAlpha * inst_fps);
+            }
+        }
+        vga_.last_frame_ns = now_ns;
     }
 }
 

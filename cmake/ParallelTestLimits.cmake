@@ -78,6 +78,7 @@ if(BUILD_TESTING)
     gem.linux-ping-loopback
     # Mesa llvmpipe multi-threaded software OpenGL smoke test (cmake/Bench3d.cmake)
     bench3d.gl-smoke-llvmpipe
+    bench3d.vga-demo-smoke
     # User RTL Verilator/GHDL compile & live e2e tests (cmake/UserRtl.cmake)
     user_rtl.verilog-e2e
     user_rtl.mixed-e2e

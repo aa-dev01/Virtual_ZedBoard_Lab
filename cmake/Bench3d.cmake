@@ -20,7 +20,10 @@ if(BUILD_TESTING)
       workbench-layout
       theme-contrast
       board-visual-ipc
-      probe-mask-sync)
+      probe-mask-sync
+      vga-caps-gating
+      vga-attach-timeout
+      vga-attach-rejected)
     add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
     set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 15)
   endforeach()
@@ -61,7 +64,8 @@ endif()
 
 if(VZLAB_BENCH)
   add_library(vzlab_bench_3d_gl STATIC
-    "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/gl_renderer.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/gl_renderer.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/vga_texture.cpp")
   vzlab_library(vzlab_bench_3d_gl)
   target_link_libraries(vzlab_bench_3d_gl PUBLIC SDL3::SDL3 OpenGL::GL vzlab_common)
 
@@ -76,7 +80,8 @@ if(VZLAB_BENCH)
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_demo.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_viewport.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_analyzer.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_inspector.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_inspector.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_vga.cpp")
   vzlab_library(vzlab-bench-3d)
   target_include_directories(vzlab-bench-3d PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d")
   target_link_libraries(vzlab-bench-3d PRIVATE
@@ -121,5 +126,12 @@ if(VZLAB_BENCH)
         --bin $<TARGET_FILE:vzlab-bench-3d>
         --out "${CMAKE_BINARY_DIR}/bench3d-smoke")
     set_tests_properties(bench3d.gl-smoke-llvmpipe PROPERTIES TIMEOUT 30)
+
+    add_test(NAME bench3d.vga-demo-smoke
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bench3d/gl_smoke.py"
+        --case vga-demo
+        --bin $<TARGET_FILE:vzlab-bench-3d>
+        --out "${CMAKE_BINARY_DIR}/bench3d-vga-smoke")
+    set_tests_properties(bench3d.vga-demo-smoke PROPERTIES TIMEOUT 30)
   endif()
 endif()

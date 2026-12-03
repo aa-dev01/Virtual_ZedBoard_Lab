@@ -1634,7 +1634,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         const char* shortcut;
         int action_id;
     };
-    static constexpr std::array<CmdItem, 19> kCommands{{
+    static constexpr std::array<CmdItem, 20> kCommands{{
         {"CAMERA",      "Hero 3/4",                           "Ctrl+2", 0},
         {"CAMERA",      "Top-Down",                           "Ctrl+1", 1},
         {"CAMERA",      "OLED & I/O",                         "Ctrl+3", 2},
@@ -1648,6 +1648,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         {"THEME",       "Precision Lab (Light)",              "",       10},
         {"DRAWERS",     "Toggle Logic Analyzer",              "",       11},
         {"DRAWERS",     "Toggle Inspector",                   "",       12},
+        {"TOOLS",       "Toggle VGA Monitor",                 "",       19},
         {"DIAGNOSTICS", "Toggle Telemetry HUD",               "F3",     13},
         {"OVERLAYS",    "Toggle Pin Overlays",                "",       18},
         {"SIMULATION",  "Run / Pause",                        "F6/F8",  14},
@@ -1715,6 +1716,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         case 16: trigger_reset(); break;
         case 17: export_viewport_screenshot(); break;
         case 18: show_pin_overlays_ = !show_pin_overlays_; external_dirty_ = true; break;
+        case 19: vga_.open = !vga_.open; external_dirty_ = true; break;
         default: break;
         }
         palette_open_ = false;

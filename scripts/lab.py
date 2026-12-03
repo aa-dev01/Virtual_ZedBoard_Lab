@@ -267,6 +267,10 @@ class Run:
      ssd_arg=user_rtl_res.pmod_ssd_hint.split(':',1)[1]if':'in user_rtl_res.pmod_ssd_hint else user_rtl_res.pmod_ssd_hint
      gui_cmd+=['--pmod-ssd',ssd_arg]
      self.data['pmod_ssd']=ssd_arg
+    if not getattr(self.args,'legacy_2d',False) and user_rtl_res is not None and user_rtl_res.has_vga:
+     gui_cmd+=['--vga-monitor']
+     self.data['vga_monitor']=True
+     self.emit('Custom RTL drives VGA (J10): Live VGA Monitor opened')
     gui=self.spawn('gui',gui_cmd,gui_env(self.args));self.wait_gui(gui)
     self.emit('First frame rendered; desktop visibility UNCONFIRMED. If visible, click Window visible / F2. COPY MODE is a WSLg transport diagnostic, not a GPU success check.')
    args=[self.build/'vzlabctl','--socket',self.socket,*self.info['profiles'][self.args.profile]['args']]

@@ -5,6 +5,7 @@
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/silkscreen.hpp"
+#include "bench/3d/vga_texture.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1305,6 +1306,7 @@ struct GlRenderer::Impl {
             glDeleteTextures(1, &pmod_oled_tex);
             pmod_oled_tex = 0u;
         }
+        vga_tex.release();
         if (pmod_oled_ebo != 0u && gl.DeleteBuffers != nullptr) {
             gl.DeleteBuffers(1, &pmod_oled_ebo);
             pmod_oled_ebo = 0u;
@@ -2017,6 +2019,7 @@ struct GlRenderer::Impl {
     GLuint mat_norm_tex{0u};
     GLuint oled_tex{0u};
     GLuint pmod_oled_tex{0u};
+    VgaTexture vga_tex{};
     GLuint brdf_lut_tex{0u};
 
     // Shadow map cache
@@ -2446,6 +2449,27 @@ void GlRenderer::upload_pmod_oled_gddram(const uint8_t* gddram_512) {
         impl_->pmod_oled_bytes = next_bytes;
         impl_->pmod_oled_dirty = true;
     }
+}
+
+void GlRenderer::upload_vga_rgba(const uint8_t* rgba, uint32_t w, uint32_t h, bool linear_filter) {
+    if (!impl_->initialized) {
+        return;
+    }
+    impl_->vga_tex.upload_rgba(rgba, w, h, linear_filter);
+}
+
+void GlRenderer::clear_vga() noexcept {
+    if (!impl_->initialized) {
+        return;
+    }
+    impl_->vga_tex.release();
+}
+
+uint32_t GlRenderer::vga_texture_id() const noexcept {
+    if (!impl_->initialized) {
+        return 0u;
+    }
+    return impl_->vga_tex.id();
 }
 
 void GlRenderer::set_tier_override(std::optional<QualityTier> override_tier) {
