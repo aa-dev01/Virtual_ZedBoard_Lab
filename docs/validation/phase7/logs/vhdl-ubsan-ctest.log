@@ -1,0 +1,489 @@
+Test project /home/abdullah/projects/Virtual_ZedBoard_Lab/build/vhdl-ubsan
+        Start  40: plugin.feedback.devices-first
+        Start  39: plugin.feedback
+        Start 214: user_rtl.verilog-e2e
+  1/242 Test  #40: plugin.feedback.devices-first ..............   Passed    0.02 sec
+  2/242 Test  #39: plugin.feedback ............................   Passed    0.02 sec
+        Start 236: vga.e2e-verilog-640-div4
+  3/242 Test #236: vga.e2e-verilog-640-div4 ...................   Passed   55.90 sec
+        Start 237: vga.e2e-verilog-640-div2
+  4/242 Test #214: user_rtl.verilog-e2e .......................   Passed   63.35 sec
+        Start 241: vga.e2e-vhdl-xdc-fast320
+  5/242 Test #241: vga.e2e-vhdl-xdc-fast320 ...................   Passed   13.19 sec
+        Start 219: user_rtl.pmod-ssd-e2e
+  6/242 Test #219: user_rtl.pmod-ssd-e2e ......................   Passed    9.05 sec
+        Start 215: user_rtl.mixed-e2e
+  7/242 Test #237: vga.e2e-verilog-640-div2 ...................   Passed   30.30 sec
+        Start 216: user_rtl.vhdl08-e2e
+  8/242 Test #215: user_rtl.mixed-e2e .........................   Passed    9.34 sec
+        Start 235: vga.e2e-verilog-fast160
+  9/242 Test #216: user_rtl.vhdl08-e2e ........................   Passed    9.67 sec
+        Start 218: user_rtl.error-diagnostics
+ 10/242 Test #235: vga.e2e-verilog-fast160 ....................   Passed    8.99 sec
+        Start 238: vga.e2e-verilog-custom-raw
+ 11/242 Test #218: user_rtl.error-diagnostics .................   Passed   10.05 sec
+        Start 242: user_fw.validate-errors
+        Start 221: vga.seqlock
+ 12/242 Test #221: vga.seqlock ................................   Passed    2.77 sec
+        Start  87: vhdl.hardening.lifecycle
+ 13/242 Test #238: vga.e2e-verilog-custom-raw .................   Passed    7.25 sec
+        Start 240: vga.e2e-restart-retire
+ 14/242 Test  #87: vhdl.hardening.lifecycle ...................   Passed    4.22 sec
+        Start 229: vga.signal-states
+ 15/242 Test #229: vga.signal-states ..........................   Passed    1.64 sec
+        Start 224: vga.decode-rational
+ 16/242 Test #224: vga.decode-rational ........................   Passed    1.04 sec
+        Start 223: vga.decode-oversample
+ 17/242 Test #242: user_fw.validate-errors ....................   Passed   10.60 sec
+        Start  88: vhdl.hardening.provenance
+ 18/242 Test #223: vga.decode-oversample ......................   Passed    1.00 sec
+        Start 179: bench3d.silkscreen-golden
+ 19/242 Test #240: vga.e2e-restart-retire .....................   Passed    6.06 sec
+        Start 217: user_rtl.vhdl93c-e2e
+ 20/242 Test  #88: vhdl.hardening.provenance ..................   Passed    1.26 sec
+        Start 201: launch.peer-loss
+ 21/242 Test #179: bench3d.silkscreen-golden ..................   Passed    1.68 sec
+        Start 212: launch.report-io
+ 22/242 Test #201: launch.peer-loss ...........................   Passed    1.71 sec
+        Start 231: vga.zero-alloc
+ 23/242 Test #212: launch.report-io ...........................   Passed    1.64 sec
+        Start 227: vga.decode-skew
+ 24/242 Test #231: vga.zero-alloc .............................   Passed    0.60 sec
+        Start 222: vga.decode-standard
+ 25/242 Test #227: vga.decode-skew ............................   Passed    0.54 sec
+        Start 199: launch.lifecycle
+ 26/242 Test #222: vga.decode-standard ........................   Passed    0.51 sec
+        Start  72: vhdl.counter-debounce
+ 27/242 Test #199: launch.lifecycle ...........................   Passed    0.97 sec
+        Start 239: vga.e2e-no-vga-model
+ 28/242 Test  #72: vhdl.counter-debounce ......................   Passed    1.06 sec
+        Start 228: vga.cpp-override
+ 29/242 Test #239: vga.e2e-no-vga-model .......................   Passed    0.37 sec
+        Start  75: vhdl.feedback
+ 30/242 Test #217: user_rtl.vhdl93c-e2e .......................   Passed    4.67 sec
+        Start 202: launch.ownership
+        Start  81: vhdl.detect.debounce
+ 31/242 Test #228: vga.cpp-override ...........................   Passed    0.30 sec
+        Start 186: bench3d.vga-attach-timeout
+ 32/242 Test #186: bench3d.vga-attach-timeout .................   Passed    0.26 sec
+        Start  78: vhdl.detect.combinational
+ 33/242 Test #202: launch.ownership ...........................   Passed    0.70 sec
+        Start 200: launch.supervisor-loss
+ 34/242 Test  #81: vhdl.detect.debounce .......................   Passed    0.74 sec
+        Start  77: vhdl.detect.counter-step
+ 35/242 Test  #75: vhdl.feedback ..............................   Passed    0.89 sec
+        Start 232: vga.throttle
+ 36/242 Test  #78: vhdl.detect.combinational ..................   Passed    0.66 sec
+        Start 204: launch.partial-start
+ 37/242 Test #232: vga.throttle ...............................   Passed    0.27 sec
+        Start 205: launch.parent-death
+ 38/242 Test #200: launch.supervisor-loss .....................   Passed    0.56 sec
+        Start  93: control.asan-disconnect-pause
+ 39/242 Test  #77: vhdl.detect.counter-step ...................   Passed    0.63 sec
+        Start  94: control.asan-disconnect-resume
+ 40/242 Test #204: launch.partial-start .......................   Passed    0.43 sec
+        Start  73: vhdl.initialization
+ 41/242 Test #205: launch.parent-death ........................   Passed    0.41 sec
+        Start  74: vhdl.reset
+ 42/242 Test  #93: control.asan-disconnect-pause ..............   Passed    0.51 sec
+        Start  90: control.disconnect-pause
+ 43/242 Test  #94: control.asan-disconnect-resume .............   Passed    0.51 sec
+        Start  91: control.disconnect-resume
+ 44/242 Test  #73: vhdl.initialization ........................   Passed    0.45 sec
+        Start  76: vhdl.open-drain
+ 45/242 Test  #74: vhdl.reset .................................   Passed    0.44 sec
+        Start 197: launch.preflight
+ 46/242 Test  #90: control.disconnect-pause ...................   Passed    0.50 sec
+        Start  82: vhdl.detect.initialization
+ 47/242 Test #197: launch.preflight ...........................   Passed    0.38 sec
+        Start  80: vhdl.detect.reset
+ 48/242 Test  #76: vhdl.open-drain ............................   Passed    0.43 sec
+        Start  79: vhdl.detect.open-drain
+ 49/242 Test  #91: control.disconnect-resume ..................   Passed    0.50 sec
+        Start  83: vhdl.detect.reference-unknown
+ 50/242 Test  #82: vhdl.detect.initialization .................   Passed    0.46 sec
+        Start 203: launch.cancel
+ 51/242 Test  #80: vhdl.detect.reset ..........................   Passed    0.44 sec
+        Start 109: bench.qualify
+ 52/242 Test  #79: vhdl.detect.open-drain .....................   Passed    0.44 sec
+        Start  84: vhdl.diagnostics
+ 53/242 Test  #83: vhdl.detect.reference-unknown ..............   Passed    0.43 sec
+        Start 208: launch.command-timeout
+ 54/242 Test #203: launch.cancel ..............................   Passed    0.37 sec
+        Start  86: vhdl.contention
+ 55/242 Test #208: launch.command-timeout .....................   Passed    0.34 sec
+        Start 225: vga.decode-fast-presets
+ 56/242 Test  #84: vhdl.diagnostics ...........................   Passed    0.41 sec
+        Start 207: launch.report-identity
+ 57/242 Test #109: bench.qualify ..............................   Passed    0.43 sec
+        Start 190: bench3d.pmod-cards-geometry
+ 58/242 Test #225: vga.decode-fast-presets ....................   Passed    0.11 sec
+        Start 213: user_rtl.xdc-parser
+ 59/242 Test #190: bench3d.pmod-cards-geometry ................   Passed    0.12 sec
+        Start 198: launch.bench-selection
+ 60/242 Test #213: user_rtl.xdc-parser ........................   Passed    0.08 sec
+        Start 226: vga.decode-custom-raw
+ 61/242 Test #198: launch.bench-selection .....................   Passed    0.07 sec
+        Start 174: phase6.source-integrity
+ 62/242 Test #174: phase6.source-integrity ....................   Passed    0.07 sec
+        Start 193: bench3d.pmod-mux-live-worker
+ 63/242 Test #207: launch.report-identity .....................   Passed    0.27 sec
+        Start 206: launch.logs
+ 64/242 Test #226: vga.decode-custom-raw ......................   Passed    0.09 sec
+        Start 230: vga.black-frame
+ 65/242 Test  #86: vhdl.contention ............................   Passed    0.36 sec
+        Start  99: ipc.responsive
+ 66/242 Test #230: vga.black-frame ............................   Passed    0.04 sec
+        Start 106: ipc.cycles
+ 67/242 Test #193: bench3d.pmod-mux-live-worker ...............   Passed    0.09 sec
+        Start 110: bench.detect-broken
+ 68/242 Test #206: launch.logs ................................   Passed    0.12 sec
+        Start 168: pmod_ssd.symbols
+ 69/242 Test #168: pmod_ssd.symbols ...........................   Passed    0.04 sec
+        Start 175: phase6.retained-evidence
+ 70/242 Test  #99: ipc.responsive .............................   Passed    0.13 sec
+        Start 196: ipc.build-provenance
+ 71/242 Test #110: bench.detect-broken ........................   Passed    0.12 sec
+        Start  68: plugin.provenance
+ 72/242 Test #175: phase6.retained-evidence ...................   Passed    0.05 sec
+        Start  67: plugin.external-c11
+ 73/242 Test #106: ipc.cycles .................................   Passed    0.16 sec
+        Start 192: bench3d.ipc-v12-live-worker
+ 74/242 Test #192: bench3d.ipc-v12-live-worker ................   Passed    0.06 sec
+        Start 211: launch.pidfd-cleanup
+ 75/242 Test #196: ipc.build-provenance .......................   Passed    0.10 sec
+        Start  89: vhdl.hardening.timing
+ 76/242 Test  #68: plugin.provenance ..........................   Passed    0.09 sec
+        Start  66: plugin.symbols-and-order
+ 77/242 Test  #67: plugin.external-c11 ........................   Passed    0.09 sec
+        Start 116: analyzer.cold-restart-isolation
+ 78/242 Test  #89: vhdl.hardening.timing ......................   Passed    0.06 sec
+        Start 173: phase4.retained-evidence
+ 79/242 Test #211: launch.pidfd-cleanup .......................   Passed    0.07 sec
+        Start 195: bench3d.pmod-cards-live-worker
+ 80/242 Test  #66: plugin.symbols-and-order ...................   Passed    0.06 sec
+        Start 209: launch.display-diagnostics
+ 81/242 Test #116: analyzer.cold-restart-isolation ............   Passed    0.06 sec
+        Start 210: launch.spawn-rollback
+ 82/242 Test #195: bench3d.pmod-cards-live-worker .............   Passed    0.03 sec
+        Start 172: phase4.source-integrity
+ 83/242 Test #173: phase4.retained-evidence ...................   Passed    0.04 sec
+        Start 166: pmod.acl-fifo-modes
+ 84/242 Test #209: launch.display-diagnostics .................   Passed    0.04 sec
+        Start 183: bench3d.board-visual-ipc
+ 85/242 Test #210: launch.spawn-rollback ......................   Passed    0.04 sec
+        Start 178: bench3d.meshgen-golden
+ 86/242 Test #172: phase4.source-integrity ....................   Passed    0.03 sec
+        Start 188: bench3d.png-writer
+ 87/242 Test #166: pmod.acl-fifo-modes ........................   Passed    0.04 sec
+        Start 158: pmod.oled-gddram-page-mode
+ 88/242 Test #183: bench3d.board-visual-ipc ...................   Passed    0.04 sec
+        Start 107: ipc.disconnect
+ 89/242 Test #188: bench3d.png-writer .........................   Passed    0.03 sec
+        Start 120: decoder.live-spi-i2c-capture-and-cli
+ 90/242 Test #178: bench3d.meshgen-golden .....................   Passed    0.04 sec
+        Start 123: fault.worker-ipc-and-cli
+ 91/242 Test #158: pmod.oled-gddram-page-mode .................   Passed    0.03 sec
+        Start  28: integration.trace-and-construction-order
+ 92/242 Test #120: decoder.live-spi-i2c-capture-and-cli .......   Passed    0.03 sec
+        Start 125: workspace.live-session-restore
+ 93/242 Test #107: ipc.disconnect .............................   Passed    0.04 sec
+        Start 187: bench3d.vga-attach-rejected
+ 94/242 Test #123: fault.worker-ipc-and-cli ...................   Passed    0.03 sec
+        Start 101: ipc.slow-reader
+ 95/242 Test #187: bench3d.vga-attach-rejected ................   Passed    0.01 sec
+        Start  29: integration.model-symbols
+ 96/242 Test  #28: integration.trace-and-construction-order ...   Passed    0.03 sec
+        Start 100: ipc.pressure
+ 97/242 Test #125: workspace.live-session-restore .............   Passed    0.03 sec
+        Start  30: integration.console
+ 98/242 Test  #29: integration.model-symbols ..................   Passed    0.03 sec
+        Start 102: ipc.failure-restart
+ 99/242 Test #101: ipc.slow-reader ............................   Passed    0.03 sec
+        Start 104: ipc.startup-failure
+100/242 Test #100: ipc.pressure ...............................   Passed    0.03 sec
+        Start  24: safety.oscillation
+101/242 Test  #30: integration.console ........................   Passed    0.03 sec
+        Start  98: ipc.ack-pressure
+102/242 Test #104: ipc.startup-failure ........................   Passed    0.03 sec
+        Start 115: analyzer.pl-worker-pause-on-trigger
+103/242 Test #102: ipc.failure-restart ........................   Passed    0.03 sec
+        Start 130: uart.detect-host-corrupt
+104/242 Test  #24: safety.oscillation .........................   Passed    0.03 sec
+        Start   8: semantic.pause-before-reset
+105/242 Test  #98: ipc.ack-pressure ...........................   Passed    0.02 sec
+        Start  25: safety.unknown-x
+106/242 Test #130: uart.detect-host-corrupt ...................   Passed    0.02 sec
+        Start  27: safety.contention
+107/242 Test #115: analyzer.pl-worker-pause-on-trigger ........   Passed    0.02 sec
+        Start   7: semantic.pause
+108/242 Test   #8: semantic.pause-before-reset ................   Passed    0.02 sec
+        Start 103: ipc.fault-cleanup
+109/242 Test  #25: safety.unknown-x ...........................   Passed    0.02 sec
+        Start  64: plugin.detect.bad-rom
+110/242 Test  #27: safety.contention ..........................   Passed    0.02 sec
+        Start  23: sensitivity.missing-async-reset
+111/242 Test   #7: semantic.pause .............................   Passed    0.02 sec
+        Start 105: ipc.supervisor-exit-order
+112/242 Test #103: ipc.fault-cleanup ..........................   Passed    0.02 sec
+        Start  22: sensitivity.pre-edge
+113/242 Test  #64: plugin.detect.bad-rom ......................   Passed    0.02 sec
+        Start  65: plugin.detect.bad-od
+114/242 Test  #23: sensitivity.missing-async-reset ............   Passed    0.03 sec
+        Start  20: sensitivity.one-eval
+115/242 Test #105: ipc.supervisor-exit-order ..................   Passed    0.02 sec
+        Start  26: safety.unknown-z
+116/242 Test  #22: sensitivity.pre-edge .......................   Passed    0.02 sec
+        Start  21: sensitivity.clock-skew
+117/242 Test  #65: plugin.detect.bad-od .......................   Passed    0.03 sec
+        Start 108: ipc.detect-broken-ownership
+118/242 Test  #20: sensitivity.one-eval .......................   Passed    0.02 sec
+        Start  85: vhdl.comparator-rules
+119/242 Test  #26: safety.unknown-z ...........................   Passed    0.02 sec
+        Start 131: uart.detect-stale-control
+120/242 Test  #21: sensitivity.clock-skew .....................   Passed    0.03 sec
+        Start 234: vga.test-pattern
+121/242 Test #234: vga.test-pattern ...........................   Passed    0.01 sec
+        Start   4: semantic.feedback
+122/242 Test #108: ipc.detect-broken-ownership ................   Passed    0.02 sec
+        Start 220: vga.layout
+123/242 Test  #85: vhdl.comparator-rules ......................   Passed    0.02 sec
+        Start  16: semantic.feedback.devices-first
+124/242 Test #220: vga.layout .................................   Passed    0.00 sec
+        Start  92: control.supervisor-status-before-ack
+125/242 Test  #92: control.supervisor-status-before-ack .......   Passed    0.00 sec
+        Start 163: pmod.acl-i2c-access
+126/242 Test #131: uart.detect-stale-control ..................   Passed    0.02 sec
+        Start 189: bench3d.workspace3d
+127/242 Test   #4: semantic.feedback ..........................   Passed    0.01 sec
+        Start  95: ipc.atomic
+128/242 Test  #16: semantic.feedback.devices-first ............   Passed    0.01 sec
+        Start 170: pmod_ssd.pov-mux
+129/242 Test #189: bench3d.workspace3d ........................   Passed    0.00 sec
+        Start 164: pmod.acl-kinematics-scale
+130/242 Test #170: pmod_ssd.pov-mux ...........................   Passed    0.00 sec
+        Start  63: plugin.timer-retirement-full
+131/242 Test #163: pmod.acl-i2c-access ........................   Passed    0.01 sec
+        Start 185: bench3d.vga-caps-gating
+132/242 Test #185: bench3d.vga-caps-gating ....................   Passed    0.00 sec
+        Start  62: plugin.timer-retirement-zero
+133/242 Test  #95: ipc.atomic .................................   Passed    0.01 sec
+        Start 171: pmod_ssd.pov-decay-timer
+134/242 Test #164: pmod.acl-kinematics-scale ..................   Passed    0.01 sec
+        Start  61: plugin.timer-retirement
+135/242 Test #171: pmod_ssd.pov-decay-timer ...................   Passed    0.00 sec
+        Start 233: vga.rgba-convert
+136/242 Test  #63: plugin.timer-retirement-full ...............   Passed    0.01 sec
+        Start 165: pmod.acl-tap-freefall-irq
+137/242 Test #233: vga.rgba-convert ...........................   Passed    0.00 sec
+        Start 169: pmod_ssd.static-digits
+138/242 Test  #62: plugin.timer-retirement-zero ...............   Passed    0.01 sec
+        Start 114: analyzer.ring-wrap-and-freeze
+139/242 Test  #61: plugin.timer-retirement ....................   Passed    0.01 sec
+140/242 Test #169: pmod_ssd.static-digits .....................   Passed    0.00 sec
+        Start 191: bench3d.cli
+        Start 162: pmod.acl-spi-mode3-devid
+141/242 Test #191: bench3d.cli ................................   Passed    0.00 sec
+        Start 159: pmod.oled-gddram-horiz-vert
+142/242 Test #165: pmod.acl-tap-freefall-irq ..................   Passed    0.00 sec
+        Start 157: pmod.oled-spi-commands
+143/242 Test #114: analyzer.ring-wrap-and-freeze ..............   Passed    0.00 sec
+        Start 194: bench3d.pmod-card-runtime
+144/242 Test #162: pmod.acl-spi-mode3-devid ...................   Passed    0.00 sec
+        Start  71: plugin.demo
+145/242 Test #194: bench3d.pmod-card-runtime ..................   Passed    0.00 sec
+146/242 Test #159: pmod.oled-gddram-horiz-vert ................   Passed    0.01 sec
+147/242 Test #157: pmod.oled-spi-commands .....................   Passed    0.01 sec
+        Start 152: gem.platform-mmio-irq
+        Start 148: gem.tap-socketpair-fallback
+        Start 180: bench3d.scene-picking
+148/242 Test  #71: plugin.demo ................................   Passed    0.01 sec
+149/242 Test #152: gem.platform-mmio-irq ......................   Passed    0.01 sec
+        Start 150: gem.tap-virtual-switch
+        Start 147: gem.dma-tx-inflight-abort
+150/242 Test #148: gem.tap-socketpair-fallback ................   Passed    0.01 sec
+151/242 Test #180: bench3d.scene-picking ......................   Passed    0.00 sec
+152/242 Test #150: gem.tap-virtual-switch .....................   Passed    0.00 sec
+        Start 184: bench3d.probe-mask-sync
+        Start  96: ipc.ownership
+        Start  41: plugin.open-drain
+153/242 Test #147: gem.dma-tx-inflight-abort ..................   Passed    0.00 sec
+154/242 Test #184: bench3d.probe-mask-sync ....................   Passed    0.00 sec
+        Start 151: gem.tap-nonblocking-drain
+        Start 134: gem.regs-reset-rw
+155/242 Test  #41: plugin.open-drain ..........................   Passed    0.00 sec
+156/242 Test  #96: ipc.ownership ..............................   Passed    0.00 sec
+157/242 Test #151: gem.tap-nonblocking-drain ..................   Passed    0.00 sec
+        Start  10: semantic.reset-postedge
+        Start 149: gem.tap-tx-rx-loopback
+        Start  42: plugin.pause
+158/242 Test #134: gem.regs-reset-rw ..........................   Passed    0.00 sec
+        Start  97: ipc.malformed
+159/242 Test  #10: semantic.reset-postedge ....................   Passed    0.00 sec
+        Start  53: plugin.reads
+160/242 Test #149: gem.tap-tx-rx-loopback .....................   Passed    0.00 sec
+161/242 Test  #42: plugin.pause ...............................   Passed    0.00 sec
+        Start  59: plugin.dynamic-timer
+        Start  49: plugin.released
+162/242 Test  #97: ipc.malformed ..............................   Passed    0.00 sec
+        Start 143: gem.dma-rx-buffna-drop
+163/242 Test  #53: plugin.reads ...............................   Passed    0.00 sec
+        Start  47: plugin.stop-failure
+164/242 Test  #59: plugin.dynamic-timer .......................   Passed    0.00 sec
+        Start  54: plugin.capacity
+165/242 Test #143: gem.dma-rx-buffna-drop .....................   Passed    0.00 sec
+        Start   5: semantic.coincident
+166/242 Test  #49: plugin.released ............................   Passed    0.00 sec
+        Start  52: plugin.batch
+167/242 Test  #47: plugin.stop-failure ........................   Passed    0.00 sec
+        Start  57: plugin.timers
+168/242 Test  #54: plugin.capacity ............................   Passed    0.00 sec
+        Start 127: uart.transport-capacity
+169/242 Test   #5: semantic.coincident ........................   Passed    0.00 sec
+        Start  38: plugin.cold
+170/242 Test  #52: plugin.batch ...............................   Passed    0.00 sec
+        Start 126: uart.transport-binary
+171/242 Test  #57: plugin.timers ..............................   Passed    0.00 sec
+        Start  50: plugin.contention
+172/242 Test #127: uart.transport-capacity ....................   Passed    0.00 sec
+        Start   9: semantic.reset
+173/242 Test  #38: plugin.cold ................................   Passed    0.00 sec
+        Start 167: bench.pmod-widgets
+174/242 Test #126: uart.transport-binary ......................   Passed    0.00 sec
+175/242 Test  #50: plugin.contention ..........................   Passed    0.00 sec
+        Start 146: gem.dma-rx-multi-bd-split
+        Start  32: plugin.negotiation
+176/242 Test   #9: semantic.reset .............................   Passed    0.00 sec
+        Start  51: plugin.oscillate
+177/242 Test #167: bench.pmod-widgets .........................   Passed    0.00 sec
+        Start  58: plugin.postedge
+178/242 Test  #32: plugin.negotiation .........................   Passed    0.00 sec
+        Start  48: plugin.unknown
+179/242 Test #146: gem.dma-rx-multi-bd-split ..................   Passed    0.00 sec
+180/242 Test  #51: plugin.oscillate ...........................   Passed    0.00 sec
+        Start 142: gem.dma-rx-single-flags
+        Start  44: plugin.dispatch-failure
+181/242 Test  #58: plugin.postedge ............................   Passed    0.00 sec
+        Start  14: semantic.owner-thread
+182/242 Test #142: gem.dma-rx-single-flags ....................   Passed    0.00 sec
+        Start  13: semantic.fault-sticky
+183/242 Test  #48: plugin.unknown .............................   Passed    0.00 sec
+        Start 141: gem.dma-tx-scatter-wrap
+184/242 Test  #14: semantic.owner-thread ......................   Passed    0.00 sec
+185/242 Test  #44: plugin.dispatch-failure ....................   Passed    0.00 sec
+        Start  11: semantic.open-drain
+        Start  45: plugin.fail-reset
+186/242 Test  #13: semantic.fault-sticky ......................   Passed    0.00 sec
+        Start   6: semantic.endpoint
+187/242 Test #141: gem.dma-tx-scatter-wrap ....................   Passed    0.00 sec
+        Start  60: plugin.dynamic-zero
+188/242 Test  #11: semantic.open-drain ........................   Passed    0.00 sec
+        Start  31: plugin.loader
+189/242 Test  #45: plugin.fail-reset ..........................   Passed    0.00 sec
+        Start  17: semantic.coincident.devices-first
+190/242 Test   #6: semantic.endpoint ..........................   Passed    0.00 sec
+        Start  55: plugin.timer-limit
+191/242 Test  #60: plugin.dynamic-zero ........................   Passed    0.00 sec
+        Start  34: plugin.rollback
+192/242 Test  #31: plugin.loader ..............................   Passed    0.00 sec
+        Start  19: semantic.open-drain.devices-first
+193/242 Test  #55: plugin.timer-limit .........................   Passed    0.00 sec
+        Start  37: plugin.owner-thread
+194/242 Test  #17: semantic.coincident.devices-first ..........   Passed    0.00 sec
+        Start  12: semantic.quiet
+195/242 Test  #34: plugin.rollback ............................   Passed    0.00 sec
+        Start  15: semantic.invalid-control
+196/242 Test  #19: semantic.open-drain.devices-first ..........   Passed    0.00 sec
+        Start  18: semantic.reset.devices-first
+197/242 Test  #37: plugin.owner-thread ........................   Passed    0.00 sec
+        Start  33: plugin.create-failure
+198/242 Test  #15: semantic.invalid-control ...................   Passed    0.00 sec
+199/242 Test  #12: semantic.quiet .............................   Passed    0.00 sec
+        Start  56: plugin.publication-limit
+        Start 140: gem.dma-tx-single
+200/242 Test  #18: semantic.reset.devices-first ...............   Passed    0.00 sec
+        Start 144: gem.dma-ddr-oob-hresp
+201/242 Test  #56: plugin.publication-limit ...................   Passed    0.00 sec
+        Start  43: plugin.stale-events
+202/242 Test  #33: plugin.create-failure ......................   Passed    0.00 sec
+        Start 145: gem.irq-assertion-clear
+203/242 Test #140: gem.dma-tx-single ..........................   Passed    0.00 sec
+        Start  35: plugin.handles
+204/242 Test #144: gem.dma-ddr-oob-hresp ......................   Passed    0.00 sec
+        Start  36: plugin.owner
+205/242 Test #145: gem.irq-assertion-clear ....................   Passed    0.00 sec
+        Start 160: pmod.oled-power-sequence
+206/242 Test  #43: plugin.stale-events ........................   Passed    0.00 sec
+        Start  46: plugin.fail-start
+207/242 Test  #35: plugin.handles .............................   Passed    0.00 sec
+        Start 153: pmod.mux-net-mapping
+208/242 Test #160: pmod.oled-power-sequence ...................   Passed    0.00 sec
+        Start 135: gem.regs-ier-idr-imr
+209/242 Test  #36: plugin.owner ...............................   Passed    0.00 sec
+        Start 137: gem.mdio-phy-id
+210/242 Test  #46: plugin.fail-start ..........................   Passed    0.00 sec
+        Start 156: pmod.mux-analyzer-capture
+211/242 Test #153: pmod.mux-net-mapping .......................   Passed    0.00 sec
+        Start 139: gem.regs-invalid-access
+212/242 Test #135: gem.regs-ier-idr-imr .......................   Passed    0.00 sec
+        Start 177: bench3d.board-model
+213/242 Test #137: gem.mdio-phy-id ............................   Passed    0.00 sec
+        Start 138: gem.mdio-autoneg-link
+214/242 Test #156: pmod.mux-analyzer-capture ..................   Passed    0.00 sec
+        Start 136: gem.regs-w1c-status
+215/242 Test #139: gem.regs-invalid-access ....................   Passed    0.00 sec
+        Start 161: pmod.oled-plugin-abi-isolation
+216/242 Test #177: bench3d.board-model ........................   Passed    0.00 sec
+        Start 155: pmod.mux-fault-injection
+217/242 Test #161: pmod.oled-plugin-abi-isolation .............   Passed    0.00 sec
+        Start 124: workspace.json-roundtrip-and-atomic-save
+218/242 Test #138: gem.mdio-autoneg-link ......................   Passed    0.00 sec
+        Start 121: fault.four-state-pin-overrides
+219/242 Test #136: gem.regs-w1c-status ........................   Passed    0.00 sec
+220/242 Test #155: pmod.mux-fault-injection ...................   Passed    0.00 sec
+        Start 154: pmod.mux-four-state-resolution
+        Start 182: bench3d.theme-contrast
+221/242 Test #124: workspace.json-roundtrip-and-atomic-save ...   Passed    0.00 sec
+        Start   1: semantic.logic
+222/242 Test #154: pmod.mux-four-state-resolution .............   Passed    0.00 sec
+223/242 Test #121: fault.four-state-pin-overrides .............   Passed    0.00 sec
+        Start 129: uart.transport-display
+        Start 128: uart.transport-lifecycle
+224/242 Test #182: bench3d.theme-contrast .....................   Passed    0.00 sec
+        Start 118: decoder.i2c-transactions-and-contention
+225/242 Test   #1: semantic.logic .............................   Passed    0.00 sec
+        Start 111: analyzer.canonical-ordering
+226/242 Test #129: uart.transport-display .....................   Passed    0.00 sec
+        Start   3: semantic.handles
+227/242 Test #128: uart.transport-lifecycle ...................   Passed    0.00 sec
+228/242 Test #118: decoder.i2c-transactions-and-contention ....   Passed    0.00 sec
+        Start   2: semantic.resolution
+        Start 122: fault.protocol-decoder-hazards
+229/242 Test #111: analyzer.canonical-ordering ................   Passed    0.00 sec
+        Start 117: decoder.spi-mode0-and-xz-hazards
+230/242 Test   #3: semantic.handles ...........................   Passed    0.00 sec
+231/242 Test   #2: semantic.resolution ........................   Passed    0.00 sec
+        Start 181: bench3d.workbench-layout
+        Start 119: decoder.uart-8n1-and-framing-errors
+232/242 Test #122: fault.protocol-decoder-hazards .............   Passed    0.00 sec
+        Start 112: analyzer.four-state-triggers
+233/242 Test #117: decoder.spi-mode0-and-xz-hazards ...........   Passed    0.00 sec
+        Start 113: analyzer.qualified-protocol
+234/242 Test #181: bench3d.workbench-layout ...................   Passed    0.00 sec
+        Start 132: bench.input-backpressure
+235/242 Test #119: decoder.uart-8n1-and-framing-errors ........   Passed    0.00 sec
+        Start  70: plugin.abi-cxx20
+236/242 Test #112: analyzer.four-state-triggers ...............   Passed    0.00 sec
+        Start  69: plugin.abi-c11
+237/242 Test #113: analyzer.qualified-protocol ................   Passed    0.00 sec
+238/242 Test #132: bench.input-backpressure ...................   Passed    0.00 sec
+239/242 Test  #70: plugin.abi-cxx20 ...........................   Passed    0.00 sec
+        Start 133: bench.waveform-pyramid
+        Start 176: phase7.source-integrity
+240/242 Test  #69: plugin.abi-c11 .............................   Passed    0.00 sec
+241/242 Test #133: bench.waveform-pyramid .....................   Passed    0.00 sec
+242/242 Test #176: phase7.source-integrity ....................   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 242
+
+Total Test time (real) = 126.11 sec
