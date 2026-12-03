@@ -169,6 +169,7 @@ if(TARGET vzlab_pmod_ssd)
 endif()
 include(cmake/Phase4Provenance.cmake)
 include(cmake/Phase6Provenance.cmake)
+include(cmake/Phase7Provenance.cmake)
 include(cmake/Bench3d.cmake)
 include(cmake/Phase1cReceipts.cmake)
 
