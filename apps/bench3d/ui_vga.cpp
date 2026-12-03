@@ -68,7 +68,8 @@ VgaStatusBadge describe_vga_status(
 
 void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) {
     const ThemeTokens& t = *ui_ctx_.theme;
-    const float pad = ui_ctx_.px(12.0f);
+    const float pad = ui_ctx_.px(10.0f);
+    const float cam_bar_clear = ui_ctx_.px(66.0f);
     const Rect bounds = (safe_r.w > ui_ctx_.px(64.0f) && safe_r.h > ui_ctx_.px(64.0f))
         ? safe_r
         : Rect{0.0f, 0.0f, std::max(1.0f, win_w), std::max(1.0f, win_h)};
@@ -77,8 +78,9 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
     const float avail_h = std::max(ui_ctx_.px(140.0f), bounds.h - pad * 2.0f);
     const float min_w = std::min(ui_ctx_.px(320.0f), avail_w);
     const float min_h = std::min(ui_ctx_.px(260.0f), avail_h);
-    const float def_w = std::clamp(ui_ctx_.px(600.0f), min_w, avail_w);
-    const float def_h = std::clamp(ui_ctx_.px(520.0f), min_h, avail_h);
+    const float avail_default_h = std::max(min_h, std::min(avail_h, bounds.h - pad - cam_bar_clear));
+    const float def_w = std::clamp(ui_ctx_.px(536.0f), min_w, avail_w);
+    const float def_h = std::clamp(ui_ctx_.px(484.0f), min_h, avail_default_h);
 
     ImGui::SetNextWindowSizeConstraints(ImVec2(min_w, min_h), ImVec2(avail_w, avail_h));
     ImGui::SetNextWindowSize(ImVec2(def_w, def_h), ImGuiCond_FirstUseEver);
@@ -88,7 +90,7 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_ctx_.px(10.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(12.0f), ui_ctx_.px(10.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(10.0f), ui_ctx_.px(8.0f)));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 0.99f));
     ImGui::PushStyleColor(ImGuiCol_Border, ui::to_imvec4(t.border));
 
@@ -97,7 +99,8 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
     const bool visible = ImGui::Begin(
         "VGA Monitor \xC2\xB7 J10##VgaMonitor",
         &vga_.open,
-        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopFont();
 
     if (was_open && !vga_.open) {
@@ -280,13 +283,69 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
 
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
 
-        // Reserve compact footer height for wrapped monospace telemetry line.
+        const auto src = static_cast<ipc::VgaSource>(vga_.source);
+        const auto sig = static_cast<ipc::VgaSignal>(vga_.signal);
+
+        char footer_buf[224];
+        const char* footer_text = nullptr;
+        if (vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u) {
+            const ipc::VgaModeSpec* mode = ipc::find_vga_mode(vga_.info.timing_id);
+            const char* mode_name = (mode != nullptr) ? mode->name : "Custom Raw";
+            const char hs_pol = ((vga_.info.flags & ipc::kVgaFrameHsyncPositive) != 0u) ? '+' : '-';
+            const char vs_pol = ((vga_.info.flags & ipc::kVgaFrameVsyncPositive) != 0u) ? '+' : '-';
+            const double pclk_mhz = (vga_.info.cpp_q8 > 0u)
+                ? (100.0 * 256.0 / static_cast<double>(vga_.info.cpp_q8))
+                : 0.0;
+            char ln_buf[40] = "";
+            if (vga_.info.rows_valid < vga_.info.height) {
+                std::snprintf(
+                    ln_buf,
+                    sizeof(ln_buf),
+                    " (%u/%u ln)",
+                    static_cast<unsigned>(vga_.info.rows_valid),
+                    static_cast<unsigned>(vga_.info.height));
+            }
+            char fps_buf[32] = "";
+            if (vga_.fps_ema > 0.0 && !opts_.deterministic) {
+                std::snprintf(fps_buf, sizeof(fps_buf), " \xC2\xB7 %.1f fps", vga_.fps_ema);
+            }
+            std::snprintf(
+                footer_buf,
+                sizeof(footer_buf),
+                "%s \xC2\xB7 %ux%u%s \xC2\xB7 HS%c VS%c \xC2\xB7 %.1f MHz \xC2\xB7 f#%llu%s",
+                mode_name,
+                static_cast<unsigned>(vga_.info.width),
+                static_cast<unsigned>(vga_.info.height),
+                ln_buf,
+                hs_pol,
+                vs_pol,
+                pclk_mhz,
+                static_cast<unsigned long long>(vga_.info.frame_seq),
+                fps_buf);
+            footer_text = footer_buf;
+        } else {
+            footer_text = "12-bit RGB444 \xC2\xB7 Waiting for frame";
+            if (!opts_.demo_mode && !client_) {
+                footer_text = "12-bit RGB444 \xC2\xB7 Disconnected";
+            } else if (!opts_.demo_mode && !vga_conn) {
+                footer_text = "12-bit RGB444 \xC2\xB7 Channel unavailable";
+            } else if (src == ipc::VgaSource::NoVgaPorts) {
+                footer_text = "12-bit RGB444 \xC2\xB7 No vga_* ports in model";
+            } else if (src == ipc::VgaSource::Retired) {
+                footer_text = "12-bit RGB444 \xC2\xB7 Session retired";
+            }
+        }
+
+        // Reserve footer height for wrapped monospace telemetry so narrow widths do not clip.
         ImGui::PushFont(fonts_.mono ? fonts_.mono : fonts_.sans, ui_ctx_.font_px(12));
         const float footer_line_h = ImGui::GetTextLineHeight();
+        const float footer_wrapped_h = ImGui::CalcTextSize(footer_text, nullptr, false, content_w).y;
         ImGui::PopFont();
-        const float footer_reserve_h = footer_line_h + ui_ctx_.px(6.0f);
+        const float footer_reserve_h =
+            ui_ctx_.px(4.0f) + ImGui::GetStyle().ItemSpacing.y * 2.0f +
+            std::max(footer_line_h, footer_wrapped_h) + ui_ctx_.px(2.0f);
 
-        const float avail_bezel_h = std::max(ui_ctx_.px(120.0f), ImGui::GetContentRegionAvail().y - footer_reserve_h);
+        const float avail_bezel_h = std::max(ui_ctx_.px(80.0f), ImGui::GetContentRegionAvail().y - footer_reserve_h);
         const ImVec2 bezel_p0 = ImGui::GetCursorScreenPos();
         const ImVec2 bezel_p1(bezel_p0.x + content_w, bezel_p0.y + avail_bezel_h);
 
@@ -295,8 +354,8 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
         dl->AddRectFilled(bezel_p0, bezel_p1, ui::to_imu32(t.surface3), bezel_r);
         dl->AddRect(bezel_p0, bezel_p1, ui::to_imu32(t.border), bezel_r, ImDrawFlags_None, 1.0f);
 
-        const float bezel_pad = ui_ctx_.px(5.0f);
-        const float lip_h = ui_ctx_.px(18.0f);
+        const float bezel_pad = ui_ctx_.px(4.0f);
+        const float lip_h = ui_ctx_.px(16.0f);
         const ImVec2 scr_p0(bezel_p0.x + bezel_pad, bezel_p0.y + bezel_pad);
         const ImVec2 scr_p1(
             std::max(scr_p0.x + 1.0f, bezel_p1.x - bezel_pad),
@@ -316,8 +375,6 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
             silk);
         ImGui::PopFont();
 
-        const auto src = static_cast<ipc::VgaSource>(vga_.source);
-        const auto sig = static_cast<ipc::VgaSignal>(vga_.signal);
         const bool show_active_image = vga_.has_frame &&
             vga_.info.width > 0u &&
             vga_.info.height > 0u &&
@@ -429,39 +486,7 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
         // Wrapped monospace telemetry footer (t.text_secondary on t.surface1)
         ImGui::PushFont(fonts_.mono ? fonts_.mono : fonts_.sans, ui_ctx_.font_px(12));
         ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(t.text_secondary));
-        if (vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u) {
-            const ipc::VgaModeSpec* mode = ipc::find_vga_mode(vga_.info.timing_id);
-            const char* mode_name = (mode != nullptr) ? mode->name : "Custom Raw";
-            const char hs_pol = ((vga_.info.flags & ipc::kVgaFrameHsyncPositive) != 0u) ? '+' : '-';
-            const char vs_pol = ((vga_.info.flags & ipc::kVgaFrameVsyncPositive) != 0u) ? '+' : '-';
-            const double pclk_mhz = (vga_.info.cpp_q8 > 0u)
-                ? (100.0 * 256.0 / static_cast<double>(vga_.info.cpp_q8))
-                : 0.0;
-            if (vga_.fps_ema > 0.0) {
-                ImGui::TextWrapped(
-                    "%s \xC2\xB7 %u/%upx \xC2\xB7 HS%c VS%c \xC2\xB7 %.1f MHz \xC2\xB7 f#%llu \xC2\xB7 %.1f fps",
-                    mode_name,
-                    static_cast<unsigned>(vga_.info.rows_valid),
-                    static_cast<unsigned>(vga_.info.height),
-                    hs_pol,
-                    vs_pol,
-                    pclk_mhz,
-                    static_cast<unsigned long long>(vga_.info.frame_seq),
-                    vga_.fps_ema);
-            } else {
-                ImGui::TextWrapped(
-                    "%s \xC2\xB7 %ux%u \xC2\xB7 HS%c VS%c \xC2\xB7 %.1f MHz \xC2\xB7 f#%llu",
-                    mode_name,
-                    static_cast<unsigned>(vga_.info.width),
-                    static_cast<unsigned>(vga_.info.height),
-                    hs_pol,
-                    vs_pol,
-                    pclk_mhz,
-                    static_cast<unsigned long long>(vga_.info.frame_seq));
-            }
-        } else {
-            ImGui::TextWrapped("J10 DE-15 \xC2\xB7 12-bit RGB444 \xC2\xB7 Waiting for frame");
-        }
+        ImGui::TextWrapped("%s", footer_text);
         ImGui::PopStyleColor();
         ImGui::PopFont();
     }

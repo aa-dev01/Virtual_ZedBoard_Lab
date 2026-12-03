@@ -153,8 +153,8 @@ def run_vga_demo(bin_path: Path, out_dir: Path, env: dict[str, str]) -> None:
         combined += c
 
     combined_pct = 100.0 * combined / total_px
-    assert combined_pct >= 10.0, (
-        f"Combined SMPTE bar coverage {combined_pct:.2f}% < 10.0% (bars={per_bar_pct})"
+    assert combined_pct >= 7.5, (
+        f"Combined SMPTE bar coverage {combined_pct:.2f}% < 7.5% (bars={per_bar_pct})"
     )
 
     print(
