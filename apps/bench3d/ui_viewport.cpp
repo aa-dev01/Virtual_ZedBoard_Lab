@@ -109,15 +109,18 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
     const float gap_sm = ui_ctx_.px(6.0f);
     const float gap_md = ui_ctx_.px(10.0f);
 
+    const bool show_vga = opts_.vga_monitor || opts_.demo_mode ||
+        (client_ && client_->vga_attached() && vga_.source == static_cast<uint32_t>(ipc::VgaSource::Live));
     static constexpr std::array<const char*, 2> kDrawerLabels{"Analyzer", "Inspector"};
     static constexpr std::array<const char*, 2> kDrawerTips{"Toggle Logic Analyzer", "Toggle Hardware Inspector"};
     ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+    const float vga_w = ImGui::CalcTextSize("VGA").x + ui_ctx_.px(28.0f);
     const float drawers_w = ui_ctx_.px(9.0f) +
                             (ImGui::CalcTextSize(kDrawerLabels[0]).x + ui_ctx_.px(24.0f)) +
                             (ImGui::CalcTextSize(kDrawerLabels[1]).x + ui_ctx_.px(24.0f));
     ImGui::PopFont();
 
-    const float right_group_w = cmd_w + gap_md + drawers_w + gap_md + icon_sz + gap_sm + icon_sz;
+    const float right_group_w = cmd_w + gap_md + (show_vga ? vga_w + gap_md : 0.0f) + drawers_w + gap_md + icon_sz + gap_sm + icon_sz;
     const float right_start_x = std::max(left_end_x + ui_ctx_.px(12.0f), r.x + r.w - right_group_w - ui_ctx_.px(14.0f));
     float rx = right_start_x;
 
@@ -192,6 +195,25 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         }
     }
     rx += cmd_w + gap_md;
+
+    if (show_vga) {
+        ImGui::SetCursorScreenPos(ImVec2(rx, ctrl_y));
+        if (ui::pill_button(
+                ui_ctx_,
+                "##TopVga",
+                "VGA",
+                vga_.open,
+                std::nullopt,
+                false,
+                false,
+                "Toggle Live VGA Monitor (J10)",
+                32.0f,
+                vga_w / ui_ctx_.dpi_scale)) {
+            vga_.open = !vga_.open;
+            external_dirty_ = true;
+        }
+        rx += vga_w + gap_md;
+    }
 
     // Labeled Drawer Toggle Segmented Pill: Analyzer | Inspector (neutral active styling)
     ImGui::SetCursorScreenPos(ImVec2(rx, ctrl_y));
@@ -500,6 +522,9 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                     } else if (part->kind == PartKind::OledModule) {
                         active_right_tab_ = 1;
                         layout_.right_open = true;
+                        external_dirty_ = true;
+                    } else if (part->kind == PartKind::VgaPort) {
+                        vga_.open = true;
                         external_dirty_ = true;
                     }
                 }
@@ -896,6 +921,22 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
     case PartKind::OledModule:
         d.title = "128x32 OLED \xC2\xB7 SPI Display";
         d.hint = "Click to open Pmod OLED";
+        break;
+    case PartKind::VgaPort:
+        d.title = "DE-15 VGA \xC2\xB7 12-bit 4:4:4";
+        if (opts_.demo_mode) {
+            d.status_line = "DEMO \xC2\xB7 640x480";
+        } else if (client_ && client_->vga_attached() &&
+                   vga_.source == static_cast<uint32_t>(ipc::VgaSource::Live)) {
+            if (vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u) {
+                d.status_line = std::to_string(vga_.info.width) + "x" + std::to_string(vga_.info.height);
+            } else {
+                d.status_line = "LIVE";
+            }
+        } else {
+            d.status_line = "NO SIGNAL";
+        }
+        d.hint = "Click to open VGA Monitor";
         break;
     case PartKind::LedSmd:
         d.title = "SMD LED";

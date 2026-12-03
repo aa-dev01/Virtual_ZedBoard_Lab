@@ -1,13 +1,18 @@
 #pragma once
 
 #include "ipc/transport.hpp"
+#include "ipc/vga_visual.hpp"
 
+#include <algorithm>
 #include <cerrno>
+#include <chrono>
+#include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <string>
 #include <sys/socket.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -27,14 +32,19 @@ public:
             return;
         }
 
+        uint32_t caps = 0u;
         const auto outcome = ipc::request_board_visual_shared_ex(
             socket_.value,
             visual_gen,
             visual_mapping_,
             250,
-            visual_err);
+            visual_err,
+            &caps);
         if (outcome == ipc::BoardVisualAttachOutcome::Attached) {
             visual_attached_ = true;
+            if ((caps & ipc::kBoardVisualAttachCapVga) != 0u) {
+                try_attach_vga(visual_gen);
+            }
             return;
         }
 
@@ -81,7 +91,17 @@ public:
         return ipc::read_board_visual(*visual_mapping_.region, out);
     }
 
+    bool vga_attached() const noexcept {
+        return vga_attached_ && static_cast<bool>(vga_mapping_);
+    }
+
+    const ipc::VgaVisualRegion* vga_region() const noexcept {
+        return vga_attached() ? vga_mapping_.ro() : nullptr;
+    }
+
     void close() noexcept {
+        vga_mapping_.reset();
+        vga_attached_ = false;
         visual_mapping_.reset();
         visual_attached_ = false;
         socket_ = ipc::Fd{};
@@ -128,7 +148,54 @@ private:
         shared_ = ipc::receive_shared(socket_.value, 2, hello_out);
     }
 
+    void try_attach_vga(uint32_t gen) noexcept {
+        using Clock = std::chrono::steady_clock;
+        const auto deadline = Clock::now() + std::chrono::milliseconds(250);
+        std::string vga_err;
+        for (;;) {
+            const auto now = Clock::now();
+            const int rem_ms = std::clamp<int>(
+                static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(deadline - now).count()),
+                1,
+                250);
+            uint32_t reply_status = 0u;
+            vga_err.clear();
+            const auto vga_outcome = ipc::request_vga_visual_shared_ex(
+                socket_.value,
+                gen,
+                vga_mapping_,
+                rem_ms,
+                vga_err,
+                &reply_status);
+            if (vga_outcome == ipc::BoardVisualAttachOutcome::Attached && static_cast<bool>(vga_mapping_)) {
+                vga_attached_ = true;
+                return;
+            }
+            if (vga_outcome == ipc::BoardVisualAttachOutcome::Rejected &&
+                reply_status == static_cast<uint32_t>(-static_cast<int>(ipc::Status::again))) {
+                const auto after = Clock::now();
+                if (after < deadline) {
+                    const auto rem = deadline - after;
+                    std::this_thread::sleep_for(
+                        std::min<Clock::duration>(std::chrono::milliseconds(5), rem));
+                    if (Clock::now() < deadline) {
+                        continue;
+                    }
+                }
+            }
+            break;
+        }
+        vga_mapping_.reset();
+        vga_attached_ = false;
+        std::cerr << "vzlab-bench-3d: VGA monitor channel unavailable ("
+                  << (vga_err.empty() ? "attach failed" : vga_err)
+                  << "); continuing without VGA\n";
+    }
+
     void drain_late_visual_attach_replies() const noexcept {
+        static_assert(sizeof(ipc::VgaVisualAttachReply) == sizeof(ipc::BoardVisualAttachReply));
+        static_assert(offsetof(ipc::VgaVisualAttachReply, magic_value) == 0u &&
+                      offsetof(ipc::BoardVisualAttachReply, magic_value) == 0u);
         if (!socket_) {
             return;
         }
@@ -143,7 +210,8 @@ private:
                     MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
             } while (peek_n < 0 && errno == EINTR);
             if (peek_n != static_cast<ssize_t>(sizeof(ipc::BoardVisualAttachReply)) ||
-                peek.magic_value != ipc::kBoardVisualAttachMagic) {
+                (peek.magic_value != ipc::kBoardVisualAttachMagic &&
+                 peek.magic_value != ipc::kVgaAttachMagic)) {
                 return;
             }
             ipc::BoardVisualAttachReply discard{};
@@ -184,6 +252,8 @@ private:
     ipc::Shared shared_;
     ipc::VisualMapping visual_mapping_{};
     bool visual_attached_{false};
+    ipc::VgaMapping vga_mapping_{};
+    bool vga_attached_{false};
 };
 
 } // namespace vzlab::bench::d3d

@@ -13,6 +13,7 @@
 #include "bench/3d/workspace3d.hpp"
 #include "ipc/board_visual.hpp"
 #include "ipc/transport.hpp"
+#include "ipc/vga_visual.hpp"
 #include "worker/pmod_card_runtime.hpp"
 #include "worker/pmod_visual_bridge.hpp"
 
@@ -23,6 +24,7 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
+#include <dirent.h>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
@@ -4805,7 +4807,325 @@ void test_cli() {
     require(ssd_dual.initial_pmod_ssd_port == 2 && ssd_dual.initial_pmod_ssd_dual_port == 3,
             "--pmod-ssd JC+jd must select dual JC+JD");
 
+    const auto default_opts = parse_vec({});
+    require(!default_opts.vga_monitor, "vga_monitor must default to false");
+    const auto with_vga = parse_vec({"--vga-monitor"});
+    require(with_vga.vga_monitor, "--vga-monitor must enable vga_monitor");
+
     std::cout << "PASS bench3d.cli\n";
+}
+
+enum class MockVgaMode {
+    NoCap,
+    TimeoutThenLateReply,
+    RejectInvalid,
+    AgainThenAttach,
+};
+
+std::size_t count_open_fds() {
+    DIR* dir = ::opendir("/proc/self/fd");
+    require(dir != nullptr, "opendir(/proc/self/fd) failed");
+    std::size_t count = 0u;
+    while (const dirent* ent = ::readdir(dir)) {
+        if (ent->d_name[0] != '.') {
+            ++count;
+        }
+    }
+    ::closedir(dir);
+    return count;
+}
+
+void run_mock_vga_sup_case(MockVgaMode mode) {
+    using namespace vzlab::ipc;
+
+    std::string tmpl = (std::filesystem::temp_directory_path() /
+        ("vzlab_vga_cli_" + std::to_string(::getpid()) + "_" +
+         std::to_string(static_cast<int>(mode)) + "_XXXXXX")).string();
+    char* created = ::mkdtemp(tmpl.data());
+    require(created != nullptr, "mkdtemp failed for VGA attach test");
+    const std::filesystem::path dir(created);
+    struct DirCleanup {
+        std::filesystem::path p;
+        ~DirCleanup() {
+            std::error_code ec;
+            std::filesystem::remove_all(p, ec);
+        }
+    } cleanup{dir};
+    const auto sock_path = dir / "ctl.sock";
+    Fd listener = vzlab::ipc::listen(sock_path);
+
+    constexpr uint64_t kFullGen = 0x2233445566778899ULL;
+    const uint32_t kVisualGen = visual_generation_tag(kFullGen);
+
+    std::string err;
+    VisualMapping server_client_vm;
+    require(create_board_visual_shared(kVisualGen, kBoardVisualRoleClient, server_client_vm, err),
+            "create_board_visual_shared failed: " + err);
+    BoardVisualState init_vis{};
+    init_vis.epoch = 1u;
+    require(publish_board_visual(*server_client_vm.region, init_vis, true),
+            "publish_board_visual failed");
+
+    VgaMapping vga_vm;
+    Fd vga_ro_fd;
+    if (mode == MockVgaMode::TimeoutThenLateReply || mode == MockVgaMode::AgainThenAttach) {
+        require(create_vga_visual_shared(kVisualGen, vga_vm, err),
+                "create_vga_visual_shared failed: " + err);
+        set_vga_source_state(*vga_vm.rw(), VgaSource::Live);
+        require(seal_vga_visual_future_write(vga_vm.fd, err),
+                "seal_vga_visual_future_write failed: " + err);
+        require(reopen_vga_fd_readonly(vga_vm.fd, vga_ro_fd, err),
+                "reopen_vga_fd_readonly failed: " + err);
+    }
+
+    std::atomic<int> accept_count{0};
+    std::atomic<int> vga_req_count{0};
+    std::atomic<int64_t> vga_req_steady_ns{0};
+    std::atomic<bool> status_handled{false};
+    std::atomic<bool> late_reply_ready{false};
+    std::atomic<bool> client_done{false};
+
+    std::thread mock_sup([&]() {
+        pollfd lp{listener.value, POLLIN, 0};
+        if (::poll(&lp, 1, 3000) <= 0) {
+            return;
+        }
+        Fd peer(::accept4(listener.value, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
+        if (!peer) {
+            return;
+        }
+        accept_count.fetch_add(1, std::memory_order_relaxed);
+
+        Shared peer_shared = create_shared(kFullGen, 2u);
+        Snapshot snap{};
+        snap.generation = kFullGen;
+        snap.serial = 1u;
+        snap.boundary = 1u;
+        snap.state = State::paused;
+        constexpr unsigned kPlWidths[signal_count]{
+            1, 1, 8, 1, 1, 1, 1, 8, 8, 8, 1, 1, 1, 8, 1, 1, 8, 5, 8, 7, 7};
+        for (std::size_t n = 0u; n < signal_count; ++n) {
+            snap.signals[n].width = kPlWidths[n];
+        }
+        publish(peer_shared.region(), snap);
+
+        Message hello{};
+        hello.kind = Kind::hello;
+        hello.generation = kFullGen;
+        if (!vzlab::ipc::send(peer.value, hello, {peer_shared.memory.value, peer_shared.notify.value})) {
+            return;
+        }
+        notify(peer_shared.notify.value);
+
+        for (;;) {
+            pollfd pp{peer.value, POLLIN, 0};
+            const int pr = ::poll(&pp, 1, 3000);
+            if (pr <= 0 || (pp.revents & (POLLERR | POLLHUP)) != 0) {
+                break;
+            }
+
+            BoardVisualAttachRequest bpeek{};
+            const ssize_t peek_n = ::recv(peer.value, &bpeek, sizeof(bpeek), MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
+            if (peek_n == static_cast<ssize_t>(sizeof(BoardVisualAttachRequest)) &&
+                bpeek.magic_value == kBoardVisualAttachMagic) {
+                BoardVisualAttachRequest breq{};
+                (void)::recv(peer.value, &breq, sizeof(breq), MSG_DONTWAIT);
+                BoardVisualAttachReply brep{};
+                brep.magic_value = kBoardVisualAttachMagic;
+                brep.visual_version = kBoardVisualVersion;
+                brep.generation = kVisualGen;
+                brep.status = 0u;
+                brep.reserved = (mode == MockVgaMode::NoCap) ? 0u : kBoardVisualAttachCapVga;
+                std::string serr;
+                (void)send_board_visual_attach_reply(peer.value, brep, server_client_vm.fd, serr);
+                continue;
+            }
+            if (peek_n == static_cast<ssize_t>(sizeof(VgaVisualAttachRequest)) &&
+                bpeek.magic_value == kVgaAttachMagic) {
+                VgaVisualAttachRequest vreq{};
+                (void)::recv(peer.value, &vreq, sizeof(vreq), MSG_DONTWAIT);
+                const int n_req = vga_req_count.fetch_add(1, std::memory_order_relaxed) + 1;
+                if (mode == MockVgaMode::TimeoutThenLateReply) {
+                    const int64_t expected_zero = 0;
+                    const int64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count();
+                    int64_t prev = expected_zero;
+                    (void)vga_req_steady_ns.compare_exchange_strong(prev, now_ns, std::memory_order_release);
+                    // Intentionally ignore so client hits 250 ms timeout.
+                    continue;
+                }
+                VgaVisualAttachReply vrep{};
+                vrep.magic_value = kVgaAttachMagic;
+                vrep.version = kVgaVisualVersion;
+                vrep.generation = kVisualGen;
+                std::string serr;
+                if (mode == MockVgaMode::RejectInvalid) {
+                    vrep.status = static_cast<uint32_t>(-static_cast<int>(Status::invalid));
+                    (void)send_vga_visual_attach_reply(peer.value, vrep, -1, serr);
+                } else if (mode == MockVgaMode::AgainThenAttach) {
+                    if (n_req == 1) {
+                        vrep.status = static_cast<uint32_t>(-static_cast<int>(Status::again));
+                        (void)send_vga_visual_attach_reply(peer.value, vrep, -1, serr);
+                    } else {
+                        vrep.status = 0u;
+                        (void)send_vga_visual_attach_reply(peer.value, vrep, vga_ro_fd.value, serr);
+                    }
+                }
+                continue;
+            }
+
+            Message req{};
+            if (!vzlab::ipc::receive(peer.value, req)) {
+                continue;
+            }
+            if (req.op == Op::status) {
+                if (mode == MockVgaMode::TimeoutThenLateReply) {
+                    VgaVisualAttachReply late_rep{};
+                    late_rep.magic_value = kVgaAttachMagic;
+                    late_rep.version = kVgaVisualVersion;
+                    late_rep.generation = kVisualGen;
+                    late_rep.status = 0u;
+                    std::string serr;
+                    (void)send_vga_visual_attach_reply(peer.value, late_rep, vga_ro_fd.value, serr);
+                    vga_ro_fd = Fd{};
+                }
+                Message rep = req;
+                rep.kind = Kind::completed;
+                rep.status = Status::ok;
+                rep.generation = kFullGen;
+                rep.value = 1u;
+                rep.boundary = 1u;
+                (void)vzlab::ipc::send(peer.value, rep);
+                status_handled.store(true, std::memory_order_release);
+                late_reply_ready.store(true, std::memory_order_release);
+
+                const auto close_deadline =
+                    std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+                while (!client_done.load(std::memory_order_acquire) &&
+                       std::chrono::steady_clock::now() < close_deadline) {
+                    pollfd wp{peer.value, POLLIN, 0};
+                    const int wr = ::poll(&wp, 1, 25);
+                    if (wr > 0) {
+                        if ((wp.revents & (POLLHUP | POLLERR)) != 0) {
+                            break;
+                        }
+                        if ((wp.revents & POLLIN) != 0) {
+                            char tmp = 0;
+                            const ssize_t rn = ::recv(peer.value, &tmp, 1, MSG_PEEK | MSG_DONTWAIT);
+                            if (rn == 0 || (rn < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    });
+
+    struct JoinGuard {
+        std::atomic<bool>& done;
+        std::thread& t;
+        ~JoinGuard() {
+            done.store(true, std::memory_order_release);
+            if (t.joinable()) {
+                t.join();
+            }
+        }
+    } join_guard{client_done, mock_sup};
+
+    const auto t0 = std::chrono::steady_clock::now();
+    VerifiedControlClient client(sock_path);
+    const auto t1 = std::chrono::steady_clock::now();
+    const auto ctor_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+
+    require(client.visual_attached(), "expected visual_attached() == true");
+    if (mode == MockVgaMode::AgainThenAttach) {
+        require(client.vga_attached() && client.vga_region() != nullptr,
+                "expected vga_attached() == true after Status::again retry");
+        require(vga_req_count.load(std::memory_order_relaxed) == 2,
+                "expected exactly 2 VGA attach requests for Status::again retry");
+    } else {
+        require(!client.vga_attached() && client.vga_region() == nullptr,
+                "expected vga_attached() == false");
+        if (mode == MockVgaMode::NoCap) {
+            require(vga_req_count.load(std::memory_order_relaxed) == 0,
+                    "vga-caps-gating must send 0 VGA attach requests");
+        } else if (mode == MockVgaMode::TimeoutThenLateReply) {
+            const int64_t req_ns = vga_req_steady_ns.load(std::memory_order_acquire);
+            require(req_ns != 0, "mock supervisor did not observe VgaVisualAttachRequest");
+            const int64_t t1_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                t1.time_since_epoch()).count();
+            const int64_t vga_ms = (t1_ns - req_ns) / 1'000'000LL;
+            require(vga_ms >= 230 && vga_ms < 350,
+                    "vga-attach-timeout VGA wait out of bounds: " + std::to_string(vga_ms) + " ms");
+            require(ctor_ms < 1500,
+                    "vga-attach-timeout outer ctor deadline exceeded: " + std::to_string(ctor_ms) + " ms");
+        }
+    }
+
+    Message status_req{};
+    status_req.kind = Kind::request;
+    status_req.op = Op::status;
+    status_req.request_id = 88u;
+    require(client.send(status_req), "failed to send Op::status");
+
+    if (mode == MockVgaMode::TimeoutThenLateReply) {
+        const auto wait_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+        while (!late_reply_ready.load(std::memory_order_acquire) &&
+               std::chrono::steady_clock::now() < wait_deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        require(late_reply_ready.load(std::memory_order_acquire),
+                "mock supervisor did not emit late reply in time");
+    }
+
+    const std::size_t fds_before = count_open_fds();
+    bool got_reply = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+    while (std::chrono::steady_clock::now() < deadline && !got_reply) {
+        pollfd cp{client.socket_fd(), POLLIN, 0};
+        if (::poll(&cp, 1, 25) > 0) {
+            for (const auto& msg : client.receive()) {
+                if (msg.request_id == 88u && msg.kind == Kind::completed && msg.status == Status::ok) {
+                    got_reply = true;
+                    break;
+                }
+            }
+        }
+    }
+    const std::size_t fds_after = count_open_fds();
+
+    require(got_reply, "client did not receive Op::status completion");
+    if (mode == MockVgaMode::TimeoutThenLateReply) {
+        require(fds_after == fds_before,
+                "drain_late_visual_attach_replies leaked an fd: before=" +
+                std::to_string(fds_before) + " after=" + std::to_string(fds_after));
+    }
+
+    client_done.store(true, std::memory_order_release);
+    client.close();
+    mock_sup.join();
+
+    require(status_handled.load(std::memory_order_acquire), "mock supervisor did not handle Op::status");
+    require(accept_count.load(std::memory_order_relaxed) == 1,
+            "expected accept_count == 1, got " + std::to_string(accept_count.load(std::memory_order_relaxed)));
+}
+
+void test_vga_caps_gating() {
+    run_mock_vga_sup_case(MockVgaMode::NoCap);
+    std::cout << "PASS bench3d.vga-caps-gating\n";
+}
+
+void test_vga_attach_timeout() {
+    run_mock_vga_sup_case(MockVgaMode::TimeoutThenLateReply);
+    std::cout << "PASS bench3d.vga-attach-timeout\n";
+}
+
+void test_vga_attach_rejected() {
+    run_mock_vga_sup_case(MockVgaMode::RejectInvalid);
+    run_mock_vga_sup_case(MockVgaMode::AgainThenAttach);
+    std::cout << "PASS bench3d.vga-attach-rejected\n";
 }
 
 } // namespace
@@ -4879,6 +5199,15 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "cli") {
             test_cli();
         }
+        if (selected_case.empty() || selected_case == "vga-caps-gating") {
+            test_vga_caps_gating();
+        }
+        if (selected_case.empty() || selected_case == "vga-attach-timeout") {
+            test_vga_attach_timeout();
+        }
+        if (selected_case.empty() || selected_case == "vga-attach-rejected") {
+            test_vga_attach_rejected();
+        }
         if (!selected_case.empty() &&
             selected_case != "board-model" &&
             selected_case != "meshgen-golden" &&
@@ -4895,7 +5224,10 @@ int sc_main(int argc, char** argv) {
             selected_case != "pmod-mux-live-worker" &&
             selected_case != "pmod-card-runtime" &&
             selected_case != "pmod-cards-live-worker" &&
-            selected_case != "cli") {
+            selected_case != "cli" &&
+            selected_case != "vga-caps-gating" &&
+            selected_case != "vga-attach-timeout" &&
+            selected_case != "vga-attach-rejected") {
             std::cerr << "Unknown test case: " << selected_case << "\n";
             return 2;
         }

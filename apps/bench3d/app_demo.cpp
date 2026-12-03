@@ -1,5 +1,7 @@
 #include "app.hpp"
 
+#include "bench/3d/vga_test_pattern.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <map>
@@ -289,6 +291,73 @@ void Bench3dApp::emit_demo_spi_pmod_events() {
     for (std::size_t k = 0u; k < 4u; ++k) {
         (*demo_spi_last_levels_)[k] = pins[8u + k].level;
     }
+}
+
+void Bench3dApp::fill_demo_vga_smpte(uint64_t demo_t_ps) {
+    constexpr uint32_t kDemoW = 640u;
+    constexpr uint32_t kDemoH = 480u;
+    constexpr uint32_t kBoxSize = 32u;
+    const std::size_t total_px = static_cast<std::size_t>(kDemoW) * kDemoH;
+    if (vga_.rgb444.size() < total_px) {
+        vga_.rgb444.assign(ipc::kVgaMaxPixels, 0u);
+    }
+    if (vga_.rgba.size() < total_px * 4u) {
+        vga_.rgba.assign(std::size_t{ipc::kVgaMaxPixels} * 4u, 0u);
+    }
+
+    vzlab::bench::vga::fill_smpte(kDemoW, kDemoH, vga_.rgb444.data());
+
+    uint32_t box_x = 304u;
+    uint32_t box_y = 224u;
+    if (!opts_.deterministic) {
+        auto tri_wave = [](uint64_t pos, uint32_t span) -> uint32_t {
+            const uint64_t period = 2ULL * span;
+            const uint64_t phase = pos % period;
+            return static_cast<uint32_t>(phase <= span ? phase : (period - phase));
+        };
+        const uint32_t max_x = kDemoW - kBoxSize;
+        const uint32_t max_y = kDemoH - kBoxSize;
+        box_x = tri_wave(304ULL + demo_t_ps / 5'000'000ULL, max_x);
+        box_y = tri_wave(224ULL + demo_t_ps / 7'000'000ULL, max_y);
+    }
+    for (uint32_t dy = 0u; dy < kBoxSize; ++dy) {
+        for (uint32_t dx = 0u; dx < kBoxSize; ++dx) {
+            vga_.rgb444[static_cast<std::size_t>(box_y + dy) * kDemoW + (box_x + dx)] = 0xFFFu;
+        }
+    }
+
+    ipc::vga_rgb444_to_rgba8(vga_.rgb444.data(), total_px, vga_.rgba.data());
+
+    ++vga_.demo_frame_seq;
+    ipc::VgaFrameInfo info{};
+    info.epoch = vga_.demo_frame_seq;
+    info.frame_seq = vga_.demo_frame_seq;
+    info.sim_time_ps = demo_t_ps;
+    info.width = kDemoW;
+    info.height = kDemoH;
+    info.rows_valid = kDemoH;
+    info.flags = ipc::kVgaFrameComplete | ipc::kVgaFrameStandardTiming;
+    if (const ipc::VgaModeSpec* mode = ipc::find_vga_mode(1u)) {
+        info.width = mode->h_act;
+        info.height = mode->v_act;
+        info.rows_valid = mode->v_act;
+        info.h_total_px = mode->h_total();
+        info.v_total_lines = mode->v_total();
+        info.h_sync_px = mode->h_sync;
+        info.v_sync_lines = mode->v_sync;
+        info.h_back_px = mode->h_bp;
+        info.v_back_lines = mode->v_bp;
+        info.line_clocks = mode->h_total() * 4u;
+        info.cpp_q8 = 4u << 8u;
+        info.timing_id = mode->id;
+    }
+    info.signal = static_cast<uint32_t>(ipc::VgaSignal::Locked);
+
+    vga_.info = info;
+    vga_.source = static_cast<uint32_t>(ipc::VgaSource::Live);
+    vga_.signal = static_cast<uint32_t>(ipc::VgaSignal::Locked);
+    vga_.has_frame = true;
+    vga_.tex_dirty = true;
 }
 
 } // namespace vzlab::bench3d_app

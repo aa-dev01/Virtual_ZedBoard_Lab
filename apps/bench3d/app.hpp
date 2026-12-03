@@ -17,6 +17,7 @@
 #include "bench/workspace.hpp"
 #include "ipc/board_visual.hpp"
 #include "ipc/protocol.hpp"
+#include "ipc/vga_visual.hpp"
 #include "ui_widgets.hpp"
 
 #include <SDL3/SDL.h>
@@ -179,6 +180,10 @@ private:
     void draw_tab_decoders();
     void draw_tab_faults_ws();
     void draw_command_palette(float win_w, float win_h);
+    void draw_vga_monitor(const bench::d3d::Rect& safe_r, float win_w, float win_h);
+    void poll_vga(uint64_t now_ns);
+    void clear_live_vga() noexcept;
+    void fill_demo_vga_smpte(uint64_t demo_t_ps);
     bool step_oled_phosphor_and_mark_dirty(float dt_s) noexcept;
 
     Options opts_{};
@@ -356,6 +361,24 @@ private:
     std::vector<uint32_t> probed_pmod_nets_{};
     std::optional<uint32_t> hovered_analyzer_net_{};
     std::optional<uint32_t> scroll_to_probed_net_{};
+
+    struct VgaMonitorState {
+        bool open{false};
+        bool integer_scale{true};
+        bool linear{false};
+        bool aspect_4x3{true};
+        uint64_t last_epoch{0u};
+        ipc::VgaFrameInfo info{};
+        uint32_t signal{static_cast<uint32_t>(ipc::VgaSignal::NoSignal)};
+        uint32_t source{static_cast<uint32_t>(ipc::VgaSource::Unbound)};
+        bool has_frame{false};
+        bool tex_dirty{false};
+        std::vector<uint16_t> rgb444{};
+        std::vector<uint8_t> rgba{};
+        double fps_ema{0.0};
+        uint64_t last_frame_ns{0u};
+        uint64_t demo_frame_seq{0u};
+    } vga_{};
 };
 
 } // namespace vzlab::bench3d_app

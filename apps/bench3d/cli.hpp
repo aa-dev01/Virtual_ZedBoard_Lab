@@ -39,6 +39,7 @@ struct Bench3dOptions {
     std::filesystem::path screenshot_out{};
     std::filesystem::path launch_report{};
     bool display_probe{false};
+    bool vga_monitor{false};
     std::string profile_label{};
     std::filesystem::path workspace_preload{};
 };
