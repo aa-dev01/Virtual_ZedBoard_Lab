@@ -28,15 +28,35 @@ public:
     void start() { start_.notify(sc_core::SC_ZERO_TIME); }
     void reset(Logic value) { reset_.drive(reset_driver_, source_id, value); }
     uint64_t next_edge() const { return next_edge_; }
+    void park() {
+        if (!config_.clock_enabled || parked_) return;
+        clock_tick_.cancel();
+        parked_ = true;
+        next_edge_ = UINT64_MAX;
+    }
+    void unpark(uint64_t advance_ps = 0u) {
+        if (!config_.clock_enabled || !parked_) return;
+        parked_ = false;
+        require_time_add(now_ps(), advance_ps);
+        const uint64_t base_ps = now_ps() + advance_ps;
+        require_time_add(base_ps, config_.half_period_ps);
+        const uint64_t delay_ps = advance_ps + config_.half_period_ps;
+        next_edge_ = base_ps + config_.half_period_ps;
+        clock_tick_.notify(ps(delay_ps));
+    }
+    bool parked() const noexcept { return parked_; }
 private:
     void clock_thread() {
         wait(start_);
         if (!config_.clock_enabled) return;
         bool high = false;
         for (;;) {
-            require_time_add(now_ps(), config_.half_period_ps);
-            next_edge_ = now_ps() + config_.half_period_ps;
-            wait(ps(config_.half_period_ps));
+            if (!parked_) {
+                require_time_add(now_ps(), config_.half_period_ps);
+                next_edge_ = now_ps() + config_.half_period_ps;
+                clock_tick_.notify(ps(config_.half_period_ps));
+            }
+            wait(clock_tick_);
             high = !high;
             clock_.drive(clock_driver_, source_id, Logic::known(high));
         }
@@ -46,8 +66,10 @@ private:
     Net& reset_;
     Config config_;
     sc_core::sc_event start_;
+    sc_core::sc_event clock_tick_;
     DriverHandle clock_driver_{}, reset_driver_{};
     uint64_t next_edge_{UINT64_MAX};
+    bool parked_{false};
 };
 
 class Rom final : public sc_core::sc_module {
@@ -128,6 +150,30 @@ public:
     }
     void notify_ext_input_changed() {
         ext_input_event_.notify(sc_core::SC_ZERO_TIME);
+    }
+    vzlab_model_inputs sample_inputs(uint8_t clk_level) const {
+        auto get = [this](NetId id) { return static_cast<uint8_t>(s_.net(id).binary()); };
+        return vzlab_model_inputs{clk_level, get(NetId::reset_n), get(NetId::rom_data), get(NetId::external_ff),
+            get(NetId::stimulus), get(NetId::sda), get(NetId::pull_low), get(NetId::switches), get(NetId::buttons)};
+    }
+    uint32_t sample_pmod_in() const {
+        return read_pmod_in_ ? read_pmod_in_() : 0u;
+    }
+    void sync_after_batch(const vzlab_model_outputs& out, uint64_t cycles_run) {
+        outputs_ = out;
+        evaluations_ += 2ULL * cycles_run;
+        last_time_ = now_ps();
+        previous_clk_ = 0u;
+        previous_reset_ = static_cast<uint8_t>(s_.net(NetId::reset_n).binary());
+        const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
+            out.stim_capture, out.sda_read, out.sync_count, out.leds, out.segments_lo, out.segments_hi};
+        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
+            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
+        for (size_t i = 0; i < std::size(outputs); ++i)
+            s_.net(outputs[i]).drive(drivers_[i], rtl_id,
+                Logic::known(values[i], s_.net(outputs[i]).read().width));
+        s_.net(NetId::sda).drive(sda_driver_, rtl_id,
+            out.sda_oe ? Logic::known(out.sda_o) : Logic::released());
     }
 private:
     NetId clock_id() const { return config_.broken == Broken::skew_clock ? NetId::skew_clk : NetId::clk; }
@@ -357,5 +403,127 @@ void Session::set_ext_io_hooks(std::function<uint32_t()> read_pmod_in,
 }
 void Session::notify_ext_input_changed() {
     adapter_->notify_ext_input_changed();
+}
+bool Session::can_fast_batch() const noexcept {
+    return initialized_ && !faulted_ && model_.has_batch() &&
+           config_.clock_enabled && !config_.trace && !config_.oscillate &&
+           config_.broken == Broken::none &&
+           plugins_->next_deadline() == UINT64_MAX &&
+           commands_.empty();
+}
+bool Session::is_fast_batch_aligned() const noexcept {
+    if (!can_fast_batch()) return false;
+    const uint64_t t = now_ps();
+    if (t <= config_.reset_release_ps) return false;
+    const uint64_t cycle_ps = 2ULL * config_.half_period_ps;
+    if ((t % cycle_ps) != 0u) return false;
+    const Logic clk_lv = net(NetId::clk).read();
+    return clk_lv.x == 0u && clk_lv.z == 0u && (clk_lv.bits & 1ULL) == 0ULL;
+}
+Snapshot Session::align_fast_batch() {
+    check_live();
+    if (!initialized_) throw Error("initialize the session before running");
+    if (!can_fast_batch()) throw Error("fast batch preconditions not met");
+    if (is_fast_batch_aligned()) return snapshot_;
+    const uint64_t cycle_ps = 2ULL * config_.half_period_ps;
+    const uint64_t t = now_ps();
+    const uint64_t rem = cycle_ps - (t % cycle_ps);
+    require_time_add(t, rem);
+    uint64_t target = t + rem;
+    if (target <= config_.reset_release_ps) {
+        require_time_add(target, cycle_ps);
+        target += cycle_ps;
+    }
+    return run_until(target);
+}
+Snapshot Session::step_fast_batch(uint64_t max_cycles,
+                                  uint32_t flags,
+                                  vzlab_vga_bulk_state* vga_bulk,
+                                  vzlab_vga_edge_cb vga_cb,
+                                  void* vga_ctx,
+                                  vzlab_pmod_change_cb pmod_cb,
+                                  void* pmod_ctx,
+                                  vzlab_model_batch_result& result,
+                                  vzlab_model_ext_outputs* ext_out) {
+    check_live();
+    if (!initialized_) throw Error("initialize the session before running");
+    if (!can_fast_batch()) throw Error("fast batch preconditions not met");
+    result = vzlab_model_batch_result{};
+    if (!is_fast_batch_aligned()) {
+        if (vga_bulk != nullptr) {
+            throw Error("session must be aligned before starting VGA bulk fast batch");
+        }
+        align_fast_batch();
+        if (!is_fast_batch_aligned()) {
+            return snapshot_;
+        }
+    }
+    const uint64_t cycle_ps = 2ULL * config_.half_period_ps;
+    const uint64_t t_start = now_ps();
+    // Reserve one half_period_ps for unpark() so next_edge_ never overflows.
+    const uint64_t headroom_ps = (UINT64_MAX - t_start > config_.half_period_ps)
+        ? (UINT64_MAX - t_start - config_.half_period_ps)
+        : 0u;
+    const uint64_t max_safe_cycles = headroom_ps / cycle_ps;
+    const uint64_t capped_cycles = std::min(max_cycles, max_safe_cycles);
+    if (capped_cycles == 0u) {
+        result.stop_reason = VZLAB_BATCH_STOP_LIMIT;
+        return snapshot_;
+    }
+    try {
+        const vzlab_model_inputs in = adapter_->sample_inputs(0u);
+        vzlab_model_ext_inputs ext_in{};
+        if (model_.has_ext()) {
+            ext_in.pmod_in = adapter_->sample_pmod_in();
+        }
+        vzlab_model_outputs out{};
+        struct ParkGuard {
+            ClockReset& clk;
+            bool active{false};
+            void engage() { clk.park(); active = true; }
+            void release(uint64_t advance_ps = 0u) {
+                if (active) {
+                    active = false;
+                    clk.unpark(advance_ps);
+                }
+            }
+            ~ParkGuard() {
+                if (active) {
+                    try { clk.unpark(); } catch (...) {}
+                }
+            }
+        } park_guard{*sources_};
+        park_guard.engage();
+        model_.step_batch(t_start,
+                          config_.half_period_ps,
+                          capped_cycles,
+                          flags,
+                          in,
+                          model_.has_ext() ? &ext_in : nullptr,
+                          out,
+                          ext_out,
+                          vga_bulk,
+                          vga_cb,
+                          vga_ctx,
+                          pmod_cb,
+                          pmod_ctx,
+                          result);
+        const uint64_t advance_ps = result.cycles_run * cycle_ps;
+        // Reschedule clock_tick_ past the batch horizon BEFORE sc_start so the
+        // SystemC timed-event queue is never empty (which would enter async_suspend).
+        park_guard.release(advance_ps);
+        if (advance_ps > 0u) {
+            sc_core::sc_start(ps(advance_ps), sc_core::SC_RUN_TO_TIME);
+        }
+        adapter_->sync_after_batch(out, result.cycles_run);
+        settle();
+        return publish();
+    } catch (const std::exception& e) {
+        fail(e.what());
+        throw;
+    } catch (...) {
+        fail("unknown fast-batch simulation failure");
+        throw;
+    }
 }
 } // namespace vzlab

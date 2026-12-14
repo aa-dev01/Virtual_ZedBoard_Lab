@@ -570,7 +570,20 @@ void Bench3dApp::draw_tab_inspector() {
     if (opts_.demo_mode) {
         std::snprintf(rate_buf, sizeof(rate_buf), "Interactive Demo");
     } else if (has_snapshot_) {
-        std::snprintf(rate_buf, sizeof(rate_buf), "%.0f cyc/s", throughput_);
+        const double rate = (snapshot_.state == State::running && std::isfinite(throughput_) && throughput_ > 0.0)
+            ? throughput_
+            : 0.0;
+        if (rate <= 0.0) {
+            std::snprintf(rate_buf, sizeof(rate_buf), "%.0f cyc/s", 0.0);
+        } else if (rate < 1e3) {
+            std::snprintf(rate_buf, sizeof(rate_buf), "%.0f Hz", rate);
+        } else if (rate < 1e6) {
+            std::snprintf(rate_buf, sizeof(rate_buf), "%.1f kHz", rate * 1e-3);
+        } else if (rate < 1e9) {
+            std::snprintf(rate_buf, sizeof(rate_buf), "%.1f MHz", rate * 1e-6);
+        } else {
+            std::snprintf(rate_buf, sizeof(rate_buf), "%.2f GHz", rate * 1e-9);
+        }
     } else {
         std::snprintf(rate_buf, sizeof(rate_buf), "Disconnected");
     }
@@ -1634,7 +1647,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         const char* shortcut;
         int action_id;
     };
-    static constexpr std::array<CmdItem, 20> kCommands{{
+    static constexpr std::array<CmdItem, 21> kCommands{{
         {"CAMERA",      "Hero 3/4",                           "Ctrl+2", 0},
         {"CAMERA",      "Top-Down",                           "Ctrl+1", 1},
         {"CAMERA",      "OLED & I/O",                         "Ctrl+3", 2},
@@ -1654,6 +1667,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         {"SIMULATION",  "Run / Pause",                        "F6/F8",  14},
         {"SIMULATION",  "Step",                               "F10",    15},
         {"SIMULATION",  "Reset",                              "Ctrl+R", 16},
+        {"SIMULATION",  "Toggle PL Speed (1\xC3\x97 RT / Turbo)", "",   20},
         {"EXPORT",      "Export Viewport Screenshot (.png)",  "",       17},
     }};
 
@@ -1717,6 +1731,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         case 17: export_viewport_screenshot(); break;
         case 18: show_pin_overlays_ = !show_pin_overlays_; external_dirty_ = true; break;
         case 19: vga_.open = !vga_.open; external_dirty_ = true; break;
+        case 20: toggle_pl_pacing(); break;
         default: break;
         }
         palette_open_ = false;

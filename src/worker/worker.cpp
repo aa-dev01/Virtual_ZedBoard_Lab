@@ -5,6 +5,7 @@
 #include "trace/analyzer.hpp"
 #include "ipc/transport.hpp"
 #include "plugin/host.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <charconv>
 #include <cstdlib>
@@ -12,12 +13,162 @@
 #include <iostream>
 #include <memory>
 #include <poll.h>
+#ifdef __linux__
+#include <sched.h>
+#endif
+#include <string_view>
 #include <unistd.h>
+#include <vector>
 
 namespace vzlab {
 namespace {
 constexpr uint16_t kPlStaticLedMask =
     static_cast<uint16_t>((1u << ipc::kBoardLedPower) | (1u << ipc::kBoardLedDone));
+constexpr uint64_t kPublishIntervalNs = 16'666'667ULL;     // ~60 Hz
+constexpr uint64_t kFastVisiblePublishNs = 8'333'333ULL;   // ~120 Hz immediate visible change cap
+constexpr uint64_t kLedCoalesceWindowNs = 1'000'000ULL;    // 1 ms adaptive LED window
+constexpr uint32_t kLedCoalesceEdgeThreshold = 8u;         // >= 8 LED edges in 1 ms -> PWM accumulation
+constexpr uint64_t kFastChunkMinCycles = 16'384ULL;
+constexpr uint64_t kFastChunkMaxCycles = 4'000'000ULL;
+constexpr uint64_t kFastTargetSliceNs = 2'000'000ULL;      // ~2 ms per chunk for responsive poll()
+
+void pin_to_best_pcore() noexcept {
+#ifdef __linux__
+    if (const char* no_aff = std::getenv("VZLAB_NO_AFFINITY");
+        no_aff != nullptr && std::string_view(no_aff) == "1") {
+        return;
+    }
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    if (::sched_getaffinity(0, sizeof(mask), &mask) != 0) {
+        return;
+    }
+    if (CPU_COUNT(&mask) <= 1) {
+        return;
+    }
+    int best_rank = -1;
+    std::vector<int> best_cpus;
+    for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+        if (!CPU_ISSET(cpu, &mask)) {
+            continue;
+        }
+        char online_path[96]{};
+        std::snprintf(online_path, sizeof(online_path), "/sys/devices/system/cpu/cpu%d/online", cpu);
+        if (std::FILE* online_fp = std::fopen(online_path, "r")) {
+            int online = 1;
+            const int ok = std::fscanf(online_fp, "%d", &online);
+            std::fclose(online_fp);
+            if (ok == 1 && online == 0) {
+                continue;
+            }
+        }
+        char rank_path[128]{};
+        std::snprintf(rank_path, sizeof(rank_path),
+                      "/sys/devices/system/cpu/cpu%d/cpufreq/amd_pstate_prefcore_ranking", cpu);
+        std::FILE* fp = std::fopen(rank_path, "r");
+        if (fp == nullptr) {
+            continue;
+        }
+        int rank = -1;
+        const int parsed = std::fscanf(fp, "%d", &rank);
+        std::fclose(fp);
+        if (parsed != 1 || rank < 0) {
+            continue;
+        }
+        if (rank > best_rank) {
+            best_rank = rank;
+            best_cpus.clear();
+            best_cpus.push_back(cpu);
+        } else if (rank == best_rank) {
+            best_cpus.push_back(cpu);
+        }
+    }
+    if (best_cpus.empty()) {
+        return;
+    }
+    const int chosen = best_cpus[static_cast<std::size_t>(::getpid()) % best_cpus.size()];
+    cpu_set_t target;
+    CPU_ZERO(&target);
+    CPU_SET(chosen, &target);
+    (void)::sched_setaffinity(0, sizeof(target), &target);
+#endif
+}
+
+struct PacingConfig {
+    ipc::SimPacingMode mode{ipc::SimPacingMode::MaxSpeed};
+    uint64_t target_hz{100'000'000ULL};
+
+    static PacingConfig from_env() {
+        PacingConfig cfg{};
+        const char* env = std::getenv("VZLAB_PL_PACING");
+        if (env == nullptr || *env == '\0') {
+            return cfg;
+        }
+        const std::string_view v(env);
+        if (v == "max") {
+            cfg.mode = ipc::SimPacingMode::MaxSpeed;
+            return cfg;
+        }
+        if (v == "realtime" || v == "1x") {
+            cfg.mode = ipc::SimPacingMode::RealTime1x;
+            cfg.target_hz = 100'000'000ULL;
+            return cfg;
+        }
+        uint64_t hz = 0u;
+        const auto r = std::from_chars(v.data(), v.data() + v.size(), hz);
+        if (r.ec == std::errc{} && r.ptr == v.data() + v.size() && hz > 0u) {
+            cfg.mode = ipc::SimPacingMode::TargetHz;
+            cfg.target_hz = hz;
+            return cfg;
+        }
+        throw ipc::Error("invalid VZLAB_PL_PACING (expected max, realtime, or positive Hz): " + std::string(v));
+    }
+};
+
+struct FastVgaCtx {
+    worker::VgaCapture* capture{nullptr};
+    vzlab_vga_bulk_state* bulk{nullptr};
+};
+
+int fast_vga_edge_trampoline(void* ctx,
+                             uint64_t rise_time_ps,
+                             uint32_t held_rgb12,
+                             uint8_t held_hs,
+                             uint8_t held_vs) noexcept {
+    auto& v = *static_cast<FastVgaCtx*>(ctx);
+    v.capture->handle_bulk_edge(*v.bulk, rise_time_ps, held_rgb12, held_hs, held_vs);
+    return 0;
+}
+
+struct FastPmodCtx {
+    worker::PmodCardRuntime* cards{nullptr};
+    uint32_t last_out{0u};
+    uint32_t last_oe{0u};
+    uint32_t toggled_mask{0u};
+    bool any_changed{false};
+};
+
+int fast_pmod_change_trampoline(void* ctx,
+                                uint64_t rise_time_ps,
+                                uint32_t pmod_out,
+                                uint32_t pmod_oe,
+                                uint32_t* pmod_in_inout) noexcept {
+    auto& p = *static_cast<FastPmodCtx*>(ctx);
+    const uint32_t changed = (pmod_out ^ p.last_out) | (pmod_oe ^ p.last_oe);
+    p.last_out = pmod_out;
+    p.last_oe = pmod_oe;
+    if (changed != 0u) {
+        p.toggled_mask |= changed;
+        p.any_changed = true;
+        if (p.cards != nullptr) {
+            p.cards->on_pmod_pins_changed_bits(pmod_out, pmod_oe, rise_time_ps, changed);
+        }
+    }
+    if (pmod_in_inout != nullptr) {
+        *pmod_in_inout = (*pmod_in_inout & ~pmod_oe) | (pmod_out & pmod_oe);
+    }
+    return 0;
+}
 
 uint16_t current_pl_led_fault_mask(const trace::Analyzer& analyzer) noexcept {
     return (analyzer.net_fault_kind(static_cast<uint32_t>(NetId::leds)) != ipc::FaultKind::none)
@@ -44,6 +195,43 @@ struct PlLedPwmObserver final : sc_core::sc_module {
         held_mask_ = read_pl_led_mask(leds_net_);
         last_published_mask_ = held_mask_;
         has_last_duty_.fill(false);
+        in_batch_ = false;
+    }
+
+    void begin_batch(uint64_t time_ps) noexcept {
+        if (time_ps > held_since_ps_) {
+            acc_.accumulate(time_ps - held_since_ps_, held_mask_);
+            held_since_ps_ = time_ps;
+        }
+        in_batch_ = true;
+    }
+
+    void commit_batch(uint64_t end_time_ps,
+                      uint64_t cycles_run,
+                      uint64_t cycle_ps,
+                      const uint64_t (&led_high_cycles)[8],
+                      uint16_t final_mask) noexcept {
+        in_batch_ = false;
+        if (cycles_run > 0u && cycle_ps > 0u) {
+            const uint64_t dt_ps = cycles_run * cycle_ps;
+            std::array<uint64_t, ipc::kBoardLedCount> high_ps{};
+            for (uint32_t ch = 0u; ch < 8u; ++ch) {
+                const uint64_t hi = led_high_cycles[ch] > cycles_run ? cycles_run : led_high_cycles[ch];
+                high_ps[ch] = hi * cycle_ps;
+            }
+            for (uint32_t ch = ipc::kBoardLedPower; ch < ipc::kBoardLedCount; ++ch) {
+                if (((kPlStaticLedMask >> ch) & 1u) != 0u) {
+                    high_ps[ch] = dt_ps;
+                }
+            }
+            acc_.accumulate_bulk(dt_ps, high_ps);
+        }
+        held_since_ps_ = end_time_ps;
+        held_mask_ = final_mask;
+    }
+
+    void cancel_batch() noexcept {
+        in_batch_ = false;
     }
 
     void update_after_fault(uint64_t time_ps, uint16_t faulted_led_mask, uint16_t affected_fault_bits = 0u) noexcept {
@@ -94,6 +282,9 @@ struct PlLedPwmObserver final : sc_core::sc_module {
 
 private:
     void on_leds_changed() {
+        if (in_batch_) {
+            return;
+        }
         const uint64_t t_ps = now_ps();
         if (t_ps > held_since_ps_) {
             acc_.accumulate(t_ps - held_since_ps_, held_mask_);
@@ -109,10 +300,13 @@ private:
     uint16_t last_published_mask_{kPlStaticLedMask};
     std::array<uint16_t, ipc::kBoardLedCount> last_duty_q16_{};
     std::array<bool, ipc::kBoardLedCount> has_last_duty_{};
+    bool in_batch_{false};
 };
 } // namespace
 
 int worker_main(int socket,const std::filesystem::path& model,const std::filesystem::path& rom,const std::filesystem::path& od,int visual_fd,int vga_fd) {
+    pin_to_best_pcore();
+    PacingConfig pacing = PacingConfig::from_env();
     ipc::Fd parent(socket); ipc::Fd raw_visual(visual_fd); ipc::Fd raw_vga(vga_fd); ipc::Message hello;
     auto shared=ipc::receive_shared(socket,1,hello); auto& region=shared.region();
     const uint32_t visual_gen=ipc::visual_generation_tag(hello.generation);
@@ -231,7 +425,12 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     ipc::OledVisualFrame disp1_oled{};
     ipc::PmodPinActivityTracker pmod_activity_tracker{};
     worker::PmodCardRuntime pmod_cards{};
+    bool in_batch_pmod_sync = false;
+    uint32_t batch_pmod_toggled_mask = 0u;
     pmod_bridge.set_pin_change_observer([&](uint64_t t_ps, uint32_t changed_mask) {
+        if (in_batch_pmod_sync) {
+            return;
+        }
         pmod_cards.on_pmod_pins_changed(pmod_mux, t_ps, changed_mask);
         if (rtl_pmod_active && changed_mask != 0u) {
             const uint32_t now_in = sample_pmod_in_bits();
@@ -245,11 +444,23 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         ~PmodObserverGuard() { bridge.set_pin_change_observer({}); }
     } pmod_observer_guard{pmod_bridge};
     uint64_t last_visual_time_ps=boundary.stamp.time_ps;
+    uint64_t last_publish_ns = ipc::monotonic_ns();
+    uint8_t last_published_leds = static_cast<uint8_t>(session.net(NetId::leds).read().bits & 0xFFu);
+    uint32_t last_published_pmod_out = rtl_pmod_out;
+    uint32_t last_published_pmod_oe = rtl_pmod_oe;
+    bool pacing_anchor_valid = false;
+    uint64_t pacing_anchor_ns = 0u;
+    uint64_t pacing_anchor_cycles = 0u;
+    uint64_t adaptive_chunk_cycles = 250'000ULL;
+    uint64_t led_window_start_ns = 0u;
+    uint32_t led_edges_in_window = 0u;
+    bool led_pwm_coalesce = false;
     auto publish=[&](bool force_visual=false) {
-        if(vga_capture!=nullptr) vga_capture->poll(ipc::monotonic_ns());
+        const uint64_t pub_now_ns = ipc::monotonic_ns();
+        if(vga_capture!=nullptr) vga_capture->poll(pub_now_ns);
         snapshot.serial=++serial; snapshot.time_ps=boundary.stamp.time_ps; snapshot.delta=boundary.stamp.local_delta;
         snapshot.boundary=boundary.boundary; snapshot.state=session.faulted()?ipc::State::faulted:running?ipc::State::running:ipc::State::paused;
-        snapshot.wall_ns=ipc::monotonic_ns()-start; snapshot.cycles=(snapshot.time_ps+5000)/10000;
+        snapshot.wall_ns=pub_now_ns-start; snapshot.cycles=(snapshot.time_ps+5000)/10000;
         snapshot.telemetry=session.devices().publications().size();
         snapshot.sda_o=boundary.sda_o; snapshot.sda_oe=boundary.sda_oe;
         static_assert(net_count==ipc::signal_count);
@@ -295,11 +506,19 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
             vst.led_duty_q16=duty_q16;
             vst.oled[0]=disp1_oled;
             vst.pmod_pins=pmod_bridge.sample_visual();
-            pmod_activity_tracker.update(vst.pmod_pins,sim_progressed,pmod_bridge.consume_toggled_mask());
+            const uint32_t pmod_toggled = pmod_bridge.consume_toggled_mask() | batch_pmod_toggled_mask;
+            batch_pmod_toggled_mask = 0u;
+            pmod_activity_tracker.update(vst.pmod_pins,sim_progressed,pmod_toggled);
             pmod_cards.step(pmod_mux,snapshot.time_ps);
             pmod_cards.populate_visual(vst);
             ipc::publish_board_visual(*visual_mapping.region,vst,force_visual);
+        } else {
+            batch_pmod_toggled_mask = 0u;
         }
+        last_publish_ns = pub_now_ns;
+        last_published_leds = static_cast<uint8_t>(snapshot.signals[18].bits & 0xFFu);
+        last_published_pmod_out = rtl_pmod_out;
+        last_published_pmod_oe = rtl_pmod_oe;
         ipc::publish(region,snapshot); ipc::notify(shared.response.value);
     };
     publish(true);
@@ -345,6 +564,21 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         }
                     }
                 }
+                else if(command.op==ipc::kOpSimPacingSet) {
+                    ipc::SimPacingCommand cmd{};
+                    if (!ipc::unpack_sim_pacing_set(command, cmd)) {
+                        ack.status = ipc::Status::invalid;
+                        std::snprintf(ack.diagnostic, sizeof(ack.diagnostic), "invalid SimPacingCommand payload");
+                    } else {
+                        pacing.mode = static_cast<ipc::SimPacingMode>(cmd.mode);
+                        if (pacing.mode == ipc::SimPacingMode::RealTime1x) {
+                            pacing.target_hz = 100'000'000ULL;
+                        } else if (pacing.mode == ipc::SimPacingMode::TargetHz) {
+                            pacing.target_hz = cmd.target_hz;
+                        }
+                        pacing_anchor_valid = false;
+                    }
+                }
                 else switch(command.op) {
                     case ipc::Op::inputs:
                         if(command.value>255 || command.extra>31 || now_ps()==UINT64_MAX) { ack.status=ipc::Status::invalid; break; }
@@ -352,17 +586,18 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         session.schedule(now_ps()+1,Input::switches,Logic::known(command.value,8));
                         session.schedule(now_ps()+1,Input::buttons,Logic::known(command.extra,5));
                         boundary=session.run_until(now_ps()+1);
+                        pacing_anchor_valid = false;
                         break;
-                    case ipc::Op::pause: running=false; boundary=session.pause(); break;
+                    case ipc::Op::pause: running=false; boundary=session.pause(); pacing_anchor_valid = false; break;
                     case ipc::Op::sda_drive:
-                        if(command.value>3 || now_ps()==UINT64_MAX) { ack.status=ipc::invalid; break; }
+                        if(command.value>3 || now_ps()==UINT64_MAX) { ack.status=ipc::Status::invalid; break; }
                         session.schedule(now_ps()+1,Input::external_sda,command.value==2?Logic::unknown():command.value==3?Logic::released():Logic::known(command.value));
-                        boundary=session.run_until(now_ps()+1); break;
-                    case ipc::Op::resume: running=true; break;
-                    case ipc::Op::step: running=false; boundary=session.step_edge(); break;
+                        boundary=session.run_until(now_ps()+1); pacing_anchor_valid = false; break;
+                    case ipc::Op::resume: running=true; pacing_anchor_valid = false; break;
+                    case ipc::Op::step: running=false; boundary=session.step_edge(); pacing_anchor_valid = false; break;
                     case ipc::Op::advance:
                         if(!command.value || command.value>256 || now_ps()>UINT64_MAX-command.value*10000) { ack.status=ipc::Status::invalid; break; }
-                        running=false; boundary=session.run_until(now_ps()+command.value*10000); break;
+                        running=false; boundary=session.run_until(now_ps()+command.value*10000); pacing_anchor_valid = false; break;
                     case ipc::Op::analyzer_configure: {
                         const auto cfg = ipc::unpack_analyzer_configure(command);
                         session.seed_analyzer(analyzer);
@@ -380,6 +615,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                         } else {
                             analyzer.control(subop, ch_mask);
                         }
+                        pacing_anchor_valid = false;
                         break;
                     }
                     case ipc::Op::fault_inject: {
@@ -410,6 +646,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                                     affected_fault_bits);
                             }
                         }
+                        pacing_anchor_valid = false;
                         break;
                     }
                     case ipc::Op::fault_clear: {
@@ -443,6 +680,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                                     affected_fault_bits);
                             }
                         }
+                        pacing_anchor_valid = false;
                         break;
                     }
                     default: ack.status=ipc::Status::invalid; break;
@@ -461,7 +699,68 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         }
         pollfd fds[]{{parent.value,POLLIN,0},{shared.notify.value,POLLIN,0}};
         const bool can_run=running && !ipc::full(region.acks);
-        int timeout=can_run?0:-1;
+        const bool fast_path_ok =
+            can_run &&
+            session.can_fast_batch() &&
+            analyzer.status().state == ipc::AnalyzerState::disarmed &&
+            analyzer.active_fault_mask() == 0ULL;
+        const uint64_t cycle_ps = 2ULL * config.half_period_ps;
+        uint64_t cycles_to_run = 0u;
+        int timeout = can_run ? 0 : -1;
+        if (fast_path_ok) {
+            if (pacing.mode == ipc::SimPacingMode::MaxSpeed) {
+                cycles_to_run = adaptive_chunk_cycles;
+                timeout = 0;
+            } else {
+                const uint64_t now_ns = ipc::monotonic_ns();
+                const uint64_t cur_cycles = now_ps() / cycle_ps;
+                const uint64_t target_hz = pacing.target_hz > 0u ? pacing.target_hz : 100'000'000ULL;
+                if (!pacing_anchor_valid) {
+                    pacing_anchor_ns = now_ns;
+                    pacing_anchor_cycles = cur_cycles;
+                    pacing_anchor_valid = true;
+                }
+                const uint64_t elapsed_ns = now_ns >= pacing_anchor_ns ? (now_ns - pacing_anchor_ns) : 0u;
+                const uint64_t elapsed_sec = elapsed_ns / 1'000'000'000ULL;
+                const uint64_t elapsed_rem = elapsed_ns % 1'000'000'000ULL;
+                const uint64_t rem_cycles = static_cast<uint64_t>(
+                    (static_cast<long double>(elapsed_rem) * static_cast<long double>(target_hz)) / 1.0e9L);
+                const uint64_t target_delta = elapsed_sec * target_hz + rem_cycles;
+                const uint64_t done_delta = cur_cycles >= pacing_anchor_cycles ? (cur_cycles - pacing_anchor_cycles) : 0u;
+                const uint64_t quantum = std::max<uint64_t>(1ULL, target_hz / 1000ULL);
+                if (done_delta <= target_delta) {
+                    uint64_t deficit = target_delta - done_delta;
+                    const uint64_t max_lag = std::max<uint64_t>(quantum * 200ULL, 1000ULL);
+                    if (deficit > max_lag) {
+                        pacing_anchor_ns = now_ns;
+                        pacing_anchor_cycles = cur_cycles;
+                        deficit = quantum;
+                    }
+                    cycles_to_run = std::min<uint64_t>(std::max<uint64_t>(deficit, quantum), adaptive_chunk_cycles);
+                    timeout = 0;
+                } else {
+                    const uint64_t ahead = done_delta - target_delta;
+                    const uint64_t sleep_ns = static_cast<uint64_t>(
+                        (static_cast<long double>(ahead) * 1.0e9L) / static_cast<long double>(target_hz));
+                    uint64_t sleep_ms = std::clamp<uint64_t>((sleep_ns + 999'999ULL) / 1'000'000ULL, 1ULL, 5ULL);
+                    if (now_ns >= last_publish_ns && (now_ns - last_publish_ns) < kPublishIntervalNs) {
+                        const uint64_t pub_rem_ms =
+                            (kPublishIntervalNs - (now_ns - last_publish_ns) + 999'999ULL) / 1'000'000ULL;
+                        if (pub_rem_ms < sleep_ms) {
+                            sleep_ms = std::max<uint64_t>(1ULL, pub_rem_ms);
+                        }
+                    }
+                    if (vga_capture != nullptr) {
+                        const int vga_ms = worker::vga_idle_timeout_ms(*vga_capture, now_ns);
+                        if (vga_ms >= 0 && static_cast<uint64_t>(vga_ms) < sleep_ms) {
+                            sleep_ms = static_cast<uint64_t>(vga_ms);
+                        }
+                    }
+                    timeout = static_cast<int>(sleep_ms);
+                    cycles_to_run = 0u;
+                }
+            }
+        }
         if(timeout<0 && vga_capture!=nullptr) timeout=worker::vga_idle_timeout_ms(*vga_capture,ipc::monotonic_ns());
         int result; do { result=poll(fds,2,timeout); } while(result<0 && errno==EINTR);
         if(result<0) throw ipc::Error("worker poll failed");
@@ -469,7 +768,149 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
         if(fds[1].revents) { ipc::drain(shared.notify.value); continue; }
         if(vga_capture!=nullptr) vga_capture->poll(ipc::monotonic_ns()); // flush a throttled frame even while paused or backpressured
         if(can_run) {
-            if(analyzer.pause_on_trigger_armed()) {
+            if (fast_path_ok) {
+                if (cycles_to_run == 0u) {
+                    const uint64_t now_ns = ipc::monotonic_ns();
+                    if (now_ns - last_publish_ns >= kPublishIntervalNs) {
+                        publish();
+                    }
+                } else {
+                    try {
+                        if (!session.is_fast_batch_aligned()) {
+                            boundary = session.align_fast_batch();
+                        }
+                        if (session.is_fast_batch_aligned()) {
+                            const uint64_t slice_start_ns = ipc::monotonic_ns();
+                            if (led_window_start_ns == 0u ||
+                                slice_start_ns - led_window_start_ns >= kLedCoalesceWindowNs) {
+                                led_window_start_ns = slice_start_ns;
+                                led_edges_in_window = 0u;
+                                led_pwm_coalesce = false;
+                            }
+                            const bool ja_mirrors_leds_to_card =
+                                !rtl_pmod_active &&
+                                (pmod_cards.oled_port() == 0u ||
+                                 pmod_cards.ssd_port() == 0u ||
+                                 pmod_cards.ssd_dual_port() == 0u);
+                            uint32_t batch_flags = 0u;
+                            if (!led_pwm_coalesce || ja_mirrors_leds_to_card) {
+                                batch_flags |= VZLAB_BATCH_FLAG_BREAK_ON_LED;
+                            }
+
+                            vzlab_vga_bulk_state vga_bulk{};
+                            FastVgaCtx vga_cb_ctx{vga_capture, &vga_bulk};
+                            if (vga_capture != nullptr) {
+                                vga_capture->begin_bulk(vga_bulk);
+                            }
+
+                            FastPmodCtx fast_pmod_ctx{&pmod_cards, rtl_pmod_out, rtl_pmod_oe, 0u, false};
+
+                            struct LedBatchGuard {
+                                PlLedPwmObserver* obs{nullptr};
+                                bool active{false};
+                                void engage(uint64_t t_ps) noexcept {
+                                    if (obs != nullptr) {
+                                        obs->begin_batch(t_ps);
+                                        active = true;
+                                    }
+                                }
+                                void commit(uint64_t end_ps, uint64_t cyc, uint64_t cyc_ps,
+                                            const uint64_t (&hi)[8], uint16_t mask) noexcept {
+                                    if (active && obs != nullptr) {
+                                        obs->commit_batch(end_ps, cyc, cyc_ps, hi, mask);
+                                        active = false;
+                                    }
+                                }
+                                ~LedBatchGuard() {
+                                    if (active && obs != nullptr) {
+                                        obs->cancel_batch();
+                                    }
+                                }
+                            } led_batch_guard{led_pwm_observer.get()};
+                            led_batch_guard.engage(now_ps());
+
+                            vzlab_model_batch_result batch_res{};
+                            vzlab_model_ext_outputs batch_ext_out{};
+                            const uint64_t t0_ns = ipc::monotonic_ns();
+                            boundary = session.step_fast_batch(
+                                cycles_to_run,
+                                batch_flags,
+                                vga_capture != nullptr ? &vga_bulk : nullptr,
+                                vga_capture != nullptr ? &fast_vga_edge_trampoline : nullptr,
+                                vga_capture != nullptr ? &vga_cb_ctx : nullptr,
+                                rtl_pmod_active ? &fast_pmod_change_trampoline : nullptr,
+                                rtl_pmod_active ? &fast_pmod_ctx : nullptr,
+                                batch_res,
+                                (rtl_pmod_active || vga_capture != nullptr) ? &batch_ext_out : nullptr);
+                            const uint64_t t1_ns = ipc::monotonic_ns();
+
+                            led_batch_guard.commit(boundary.stamp.time_ps,
+                                                   batch_res.cycles_run,
+                                                   cycle_ps,
+                                                   batch_res.led_high_cycles,
+                                                   read_pl_led_mask(session.net(NetId::leds)));
+
+                            if (vga_capture != nullptr) {
+                                vga_capture->commit_bulk(vga_bulk);
+                                vga_capture->poll(t1_ns);
+                            }
+
+                            if (rtl_pmod_active &&
+                                (fast_pmod_ctx.any_changed || !rtl_pmod_have_eval ||
+                                 batch_ext_out.pmod_out != rtl_pmod_out ||
+                                 batch_ext_out.pmod_oe != rtl_pmod_oe)) {
+                                rtl_pmod_out = batch_ext_out.pmod_out;
+                                rtl_pmod_oe = batch_ext_out.pmod_oe;
+                                rtl_pmod_have_eval = true;
+                                batch_pmod_toggled_mask |= fast_pmod_ctx.toggled_mask;
+                                in_batch_pmod_sync = true;
+                                pmod_bridge.sync_now();
+                                while (sc_core::sc_pending_activity_at_current_time()) {
+                                    sc_core::sc_start(sc_core::SC_ZERO_TIME);
+                                }
+                                in_batch_pmod_sync = false;
+                                rtl_pmod_in_cached = sample_pmod_in_bits();
+                            }
+
+                            if (batch_res.stop_reason == VZLAB_BATCH_STOP_LED) {
+                                ++led_edges_in_window;
+                                if (led_edges_in_window >= kLedCoalesceEdgeThreshold) {
+                                    led_pwm_coalesce = true;
+                                }
+                            }
+
+                            if (batch_res.stop_reason == VZLAB_BATCH_STOP_LIMIT &&
+                                batch_res.cycles_run == cycles_to_run &&
+                                pacing.mode == ipc::SimPacingMode::MaxSpeed) {
+                                const uint64_t dt_ns = t1_ns > t0_ns ? (t1_ns - t0_ns) : 1u;
+                                if (dt_ns < kFastTargetSliceNs / 4u && adaptive_chunk_cycles < kFastChunkMaxCycles) {
+                                    adaptive_chunk_cycles = std::min(kFastChunkMaxCycles, adaptive_chunk_cycles * 2u);
+                                } else if (dt_ns > kFastTargetSliceNs * 2u && adaptive_chunk_cycles > kFastChunkMinCycles) {
+                                    adaptive_chunk_cycles = std::max(kFastChunkMinCycles, adaptive_chunk_cycles / 2u);
+                                }
+                            }
+
+                            const uint8_t cur_leds = static_cast<uint8_t>(session.net(NetId::leds).read().bits & 0xFFu);
+                            const bool visible_changed =
+                                (cur_leds != last_published_leds) ||
+                                (rtl_pmod_out != last_published_pmod_out) ||
+                                (rtl_pmod_oe != last_published_pmod_oe) ||
+                                fast_pmod_ctx.any_changed;
+                            if ((t1_ns - last_publish_ns >= kPublishIntervalNs) ||
+                                (visible_changed && (t1_ns - last_publish_ns >= kFastVisiblePublishNs))) {
+                                publish();
+                            }
+                        } else {
+                            publish();
+                        }
+                    } catch (const std::exception& e) {
+                        in_batch_pmod_sync = false;
+                        session.fail(e.what());
+                        running = false;
+                        publish();
+                    }
+                }
+            } else if(analyzer.pause_on_trigger_armed()) {
                 try { boundary=session.step_edge(); }
                 catch(const std::exception& e) { session.fail(e.what()); running=false; }
                 if(analyzer.consume_pause_trigger()) {

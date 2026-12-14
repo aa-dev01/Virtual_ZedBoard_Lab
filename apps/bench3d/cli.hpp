@@ -2,6 +2,7 @@
 
 #include "bench/3d/scene.hpp"
 #include "bench/3d/theme.hpp"
+#include "ipc/board_visual.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -40,6 +41,7 @@ struct Bench3dOptions {
     std::filesystem::path launch_report{};
     bool display_probe{false};
     bool vga_monitor{false};
+    ipc::SimPacingMode pacing{ipc::SimPacingMode::MaxSpeed};
     std::string profile_label{};
     std::filesystem::path workspace_preload{};
 };

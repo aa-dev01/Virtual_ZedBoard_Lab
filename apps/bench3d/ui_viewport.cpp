@@ -109,18 +109,25 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
     const float gap_sm = ui_ctx_.px(6.0f);
     const float gap_md = ui_ctx_.px(10.0f);
 
+    const bool show_pacing = !opts_.demo_mode && live() && has_snapshot_ && snapshot_.mode == 0u;
     const bool show_vga = opts_.vga_monitor || opts_.demo_mode ||
         (client_ && client_->vga_attached() && vga_.source == static_cast<uint32_t>(ipc::VgaSource::Live));
     static constexpr std::array<const char*, 2> kDrawerLabels{"Analyzer", "Inspector"};
     static constexpr std::array<const char*, 2> kDrawerTips{"Toggle Logic Analyzer", "Toggle Hardware Inspector"};
     ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+    const float pacing_w = std::max(
+        ImGui::CalcTextSize("1\xC3\x97 RT").x,
+        ImGui::CalcTextSize("Turbo").x) + ui_ctx_.px(24.0f);
     const float vga_w = ImGui::CalcTextSize("VGA").x + ui_ctx_.px(28.0f);
     const float drawers_w = ui_ctx_.px(9.0f) +
                             (ImGui::CalcTextSize(kDrawerLabels[0]).x + ui_ctx_.px(24.0f)) +
                             (ImGui::CalcTextSize(kDrawerLabels[1]).x + ui_ctx_.px(24.0f));
     ImGui::PopFont();
 
-    const float right_group_w = cmd_w + gap_md + (show_vga ? vga_w + gap_md : 0.0f) + drawers_w + gap_md + icon_sz + gap_sm + icon_sz;
+    const float right_group_w = cmd_w + gap_md +
+        (show_pacing ? pacing_w + gap_md : 0.0f) +
+        (show_vga ? vga_w + gap_md : 0.0f) +
+        drawers_w + gap_md + icon_sz + gap_sm + icon_sz;
     const float right_start_x = std::max(left_end_x + ui_ctx_.px(12.0f), r.x + r.w - right_group_w - ui_ctx_.px(14.0f));
     float rx = right_start_x;
 
@@ -195,6 +202,29 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         }
     }
     rx += cmd_w + gap_md;
+
+    if (show_pacing) {
+        ImGui::SetCursorScreenPos(ImVec2(rx, ctrl_y));
+        const bool is_rt = (pacing_mode_ == ipc::SimPacingMode::RealTime1x);
+        const char* pacing_lbl = is_rt ? "1\xC3\x97 RT" : "Turbo";
+        const char* pacing_tip = is_rt
+            ? "PL Pacing: 1\xC3\x97 Real-Time (100 MHz). Click to switch to Turbo (Max Speed)"
+            : "PL Pacing: Turbo (Max Speed). Click to switch to 1\xC3\x97 Real-Time (100 MHz)";
+        if (ui::pill_button(
+                ui_ctx_,
+                "##TopPacing",
+                pacing_lbl,
+                !is_rt,
+                std::nullopt,
+                false,
+                false,
+                pacing_tip,
+                32.0f,
+                pacing_w / ui_ctx_.dpi_scale)) {
+            toggle_pl_pacing();
+        }
+        rx += pacing_w + gap_md;
+    }
 
     if (show_vga) {
         ImGui::SetCursorScreenPos(ImVec2(rx, ctrl_y));

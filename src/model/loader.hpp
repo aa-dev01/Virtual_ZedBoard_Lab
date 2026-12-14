@@ -20,16 +20,36 @@ public:
     bool has_vga() const noexcept {
         return ext_ != nullptr && (ext_->capabilities & VZLAB_MODEL_CAP_VGA) != 0u;
     }
+    bool has_batch() const noexcept { return batch_ != nullptr; }
+    const vzlab_model_batch_api* batch_api() const noexcept { return batch_; }
+    uint32_t batch_tier() const noexcept {
+        return batch_ != nullptr ? batch_->tier : static_cast<uint32_t>(VZLAB_BATCH_TIER_NONE);
+    }
     void eval_ext(uint64_t time_ps,
                   const vzlab_model_inputs& in,
                   const vzlab_model_ext_inputs& ext_in,
                   vzlab_model_outputs& out,
                   vzlab_model_ext_outputs& ext_out) const;
+    void step_batch(uint64_t t_start_ps,
+                    uint64_t half_period_ps,
+                    uint64_t max_cycles,
+                    uint32_t flags,
+                    const vzlab_model_inputs& in,
+                    const vzlab_model_ext_inputs* ext_in,
+                    vzlab_model_outputs& out,
+                    vzlab_model_ext_outputs* ext_out,
+                    vzlab_vga_bulk_state* vga_bulk,
+                    vzlab_vga_edge_cb vga_cb,
+                    void* vga_ctx,
+                    vzlab_pmod_change_cb pmod_cb,
+                    void* pmod_ctx,
+                    vzlab_model_batch_result& result) const;
     const char* identity() const { return api_->identity; }
 private:
     void* library_{};
     const vzlab_model_api* api_{};
     const vzlab_model_ext_api* ext_{};
+    const vzlab_model_batch_api* batch_{};
     void* instance_{};
 };
 } // namespace vzlab

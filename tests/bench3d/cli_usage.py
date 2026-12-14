@@ -83,6 +83,10 @@ BAD_ARGS = [
     ["--launch-report", "foo.json", "--screenshot", "out.png"],
     ["--display-probe", "foo.json", "--smoke-out", "dir"],
     ["--launch-report", "foo.json", "--window-out", "dir"],
+    ["--pacing"],
+    ["--pacing", ""],
+    ["--pacing", "bogus"],
+    ["--pacing", "1x"],
 ]
 
 
@@ -143,6 +147,34 @@ def main() -> None:
     require(
         "Invalid --size" in vga_ok.stderr and "usage:" not in vga_ok.stderr,
         f"--vga-monitor was not accepted by CLI parser: {vga_ok.stderr!r}",
+    )
+
+    for pacing_mode in ("realtime", "max"):
+        pacing_ok = subprocess.run(
+            [bin_path, "--demo", "--pacing", pacing_mode, "--size", "0x0"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        require(
+            pacing_ok.returncode == 2,
+            f"--pacing {pacing_mode} --size 0x0: expected exit 2, got {pacing_ok.returncode}\n"
+            f"stdout:\n{pacing_ok.stdout}\nstderr:\n{pacing_ok.stderr}",
+        )
+        require(
+            "Invalid --size" in pacing_ok.stderr and "Invalid --pacing" not in pacing_ok.stderr and "usage:" not in pacing_ok.stderr,
+            f"--pacing {pacing_mode} was not accepted by CLI parser: {pacing_ok.stderr!r}",
+        )
+
+    help_res = subprocess.run(
+        [bin_path, "--help"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    require(
+        help_res.returncode == 2 and "--pacing realtime|max" in help_res.stderr,
+        f"--help did not document --pacing realtime|max: rc={help_res.returncode} stderr={help_res.stderr!r}",
     )
 
     # End-to-end `--screenshot ./--software` render verification when a display

@@ -39,6 +39,7 @@ void print_json(const vzlab::ipc::Snapshot& snap,
     std::cout << "{\"generation\":" << snap.generation
               << ",\"state\":" << static_cast<unsigned>(snap.state)
               << ",\"time_ps\":" << snap.time_ps
+              << ",\"cycles\":" << (snap.time_ps / 10000ULL)
               << ",\"boundary\":" << snap.boundary
               << ",\"switches\":" << snap.signals[16].bits
               << ",\"buttons\":" << snap.signals[17].bits
@@ -46,7 +47,12 @@ void print_json(const vzlab::ipc::Snapshot& snap,
               << ",\"visual_attached\":" << (visual_attached ? "true" : "false")
               << ",\"visual_epoch\":" << vst.epoch
               << ",\"visual_time_ps\":" << vst.sim_time_ps
-              << ",\"pmod_pins\":[";
+              << ",\"led_duty_q16\":[";
+    for (std::size_t i = 0; i < vzlab::ipc::kBoardLedCount; ++i) {
+        if (i > 0) std::cout << ',';
+        std::cout << static_cast<unsigned>(vst.led_duty_q16[i]);
+    }
+    std::cout << "],\"pmod_pins\":[";
     for (std::size_t i = 0; i < vzlab::ipc::kPmodPinCount; ++i) {
         if (i > 0) std::cout << ',';
         const auto& p = vst.pmod_pins[i];
@@ -74,7 +80,7 @@ void print_json(const vzlab::ipc::Snapshot& snap,
 int main(int argc, char** argv) {
     try {
         if (argc < 3) {
-            std::cerr << "usage: vzlab-user-rtl-probe <socket> status|inputs <sw> <btn>|step <n>|advance <cycles>|fault_inject <net> <kind> <mask>|fault_clear <net|all>\n";
+            std::cerr << "usage: vzlab-user-rtl-probe <socket> status|resume|pause|inputs <sw> <btn>|step <n>|advance <cycles>|pacing <max|realtime|hz <v>|raw <ver> <mode> <hz>>|analyzer_arm|analyzer_disarm|fault_inject <net> <kind> <mask>|fault_clear <net|all>|pmod_ssd <port> [dual]\n";
             return 2;
         }
         const std::filesystem::path socket_path = argv[1];
@@ -90,6 +96,39 @@ int main(int argc, char** argv) {
         vzlab::ipc::Message ack{};
         if (action == "status") {
             ack = client.command(vzlab::ipc::Op::status);
+        } else if (action == "resume") {
+            ack = client.command(vzlab::ipc::Op::resume);
+        } else if (action == "pause") {
+            ack = client.command(vzlab::ipc::Op::pause);
+        } else if (action == "analyzer_arm") {
+            ack = client.command(vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::arm));
+        } else if (action == "analyzer_disarm") {
+            ack = client.command(vzlab::ipc::pack_analyzer_control(vzlab::ipc::AnalyzerSubop::disarm));
+        } else if (action == "pacing") {
+            if (argc < 4) throw vzlab::ipc::Error("pacing requires <max|realtime|hz <val>|raw <ver> <mode> <hz>>");
+            const std::string mode_str = argv[3];
+            vzlab::ipc::SimPacingCommand cmd{};
+            if (mode_str == "max") {
+                if (argc != 4) throw vzlab::ipc::Error("pacing max takes no extra args");
+                cmd.mode = static_cast<uint8_t>(vzlab::ipc::SimPacingMode::MaxSpeed);
+                cmd.target_hz = 0u;
+            } else if (mode_str == "realtime" || mode_str == "1x") {
+                if (argc != 4) throw vzlab::ipc::Error("pacing realtime takes no extra args");
+                cmd.mode = static_cast<uint8_t>(vzlab::ipc::SimPacingMode::RealTime1x);
+                cmd.target_hz = 100'000'000ULL;
+            } else if (mode_str == "hz") {
+                if (argc != 5) throw vzlab::ipc::Error("pacing hz requires <hz>");
+                cmd.mode = static_cast<uint8_t>(vzlab::ipc::SimPacingMode::TargetHz);
+                cmd.target_hz = parse_u64(argv[4]);
+            } else if (mode_str == "raw") {
+                if (argc != 7) throw vzlab::ipc::Error("pacing raw requires <version> <mode> <target_hz>");
+                cmd.version = static_cast<uint16_t>(parse_u64(argv[4]));
+                cmd.mode = static_cast<uint8_t>(parse_u64(argv[5]));
+                cmd.target_hz = parse_u64(argv[6]);
+            } else {
+                throw vzlab::ipc::Error("unknown pacing mode: " + mode_str);
+            }
+            ack = client.command(vzlab::ipc::pack_sim_pacing_set(cmd));
         } else if (action == "inputs") {
             if (argc != 5) throw vzlab::ipc::Error("inputs requires <sw> <btn>");
             ack = client.command(vzlab::ipc::Op::inputs, parse_u64(argv[3]), parse_u64(argv[4]));

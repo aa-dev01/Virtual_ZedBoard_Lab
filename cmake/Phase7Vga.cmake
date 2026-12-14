@@ -17,6 +17,7 @@ if(BUILD_TESTING)
       signal-states
       black-frame
       zero-alloc
+      bulk-parity
       throttle
       rgba-convert
       test-pattern)

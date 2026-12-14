@@ -33,13 +33,24 @@ def _wait_for_socket(sock: Path, proc: subprocess.Popen[str], timeout: float = 1
 
 
 class LiveSession:
-    def __init__(self, build_dir: Path, so_path: Path, runtime_dir: Path) -> None:
+    def __init__(
+        self,
+        build_dir: Path,
+        so_path: Path,
+        runtime_dir: Path,
+        extra_env: dict[str, str] | None = None,
+    ) -> None:
         self.build_dir = build_dir
         self.so_path = so_path
         self.sock = runtime_dir / "ctl.sock"
+        self.extra_env = extra_env
         self.proc: subprocess.Popen[str] | None = None
 
     def __enter__(self) -> "LiveSession":
+        env = None
+        if self.extra_env:
+            env = dict(os.environ)
+            env.update(self.extra_env)
         self.proc = subprocess.Popen(
             [
                 str(self.build_dir / "vzlabctl"),
@@ -52,6 +63,7 @@ class LiveSession:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            env=env,
         )
         try:
             _wait_for_socket(self.sock, self.proc)
@@ -1196,12 +1208,544 @@ endmodule
     print("PASS user_rtl.pmod-ssd-e2e (single JA & dual JA+JB Verilog mux)")
 
 
+def _is_release_build(build_dir: Path) -> bool:
+    cache = build_dir / "CMakeCache.txt"
+    if not cache.is_file():
+        return False
+    text = cache.read_text(encoding="utf-8", errors="replace")
+    is_rel = "CMAKE_BUILD_TYPE:STRING=Release" in text
+    has_san = "-fsanitize=" in text
+    return is_rel and not has_san
+
+
+def _rising_edges(time_ps: int, half_period_ps: int = 5000) -> int:
+    return (time_ps + half_period_ps) // (2 * half_period_ps)
+
+
+def case_vhdl_unused_lib(build_dir: Path) -> None:
+    """Verify unused Vivado `library <name>;` VHDL drop-in sanitization, line preservation, and live parity."""
+    with tempfile.TemporaryDirectory(prefix="vzlab-vhdl-unused-lib-") as td:
+        d = Path(td)
+        cache_build = d / "cache"
+        cache_build.mkdir()
+
+        # 1. Drop-in VHDL with unused `library tzlib;` and multi-lib `library ieee, unused_foo, unused_bar;`
+        #    plus comment/string mentions that must not confuse the sanitizer.
+        vhd = d / "tz_unused_lib.vhd"
+        orig_text = (
+            "library ieee, unused_foo, unused_bar;\n"
+            "library tzlib;\n"
+            "use ieee.std_logic_1164.all;\n"
+            "use ieee.numeric_std.all;\n"
+            "-- library fake_comment_lib;\n"
+            "entity tz_unused_lib is\n"
+            "  port (\n"
+            "    clk  : in  std_logic;\n"
+            "    btnc : in  std_logic;\n"
+            "    sw   : in  std_logic_vector(7 downto 0);\n"
+            "    led  : out std_logic_vector(7 downto 0)\n"
+            "  );\n"
+            "end entity;\n"
+            "architecture rtl of tz_unused_lib is\n"
+            '  constant tag : string := "library tzlib; tzlib.unused";\n'
+            "  signal cnt : unsigned(5 downto 0) := (others => '0');\n"
+            "begin\n"
+            "  process(clk, btnc)\n"
+            "  begin\n"
+            "    if btnc = '1' then\n"
+            "      cnt <= (others => '0');\n"
+            "    elsif rising_edge(clk) then\n"
+            "      cnt <= cnt + 1;\n"
+            "    end if;\n"
+            "  end process;\n"
+            "  led <= sw(7 downto 6) & std_logic_vector(cnt);\n"
+            "end architecture;\n"
+        )
+        vhd.write_text(orig_text, encoding="utf-8")
+
+        res = build_user_rtl(vhd, cache_build, vhdl_std="08")
+        assert res.language == "vhdl" and res.top_module == "tz_unused_lib", res
+        assert res.batch_tier == "tier3b", f"expected tier3b for pure posedge VHDL counter, got {res.batch_tier}"
+        # Original file on disk must NEVER be mutated!
+        assert vhd.read_text(encoding="utf-8") == orig_text
+
+        with LiveSession(build_dir, res.so_path, d) as sess:
+            st_rst = sess.probe("inputs", "0xC0", "0x01")
+            assert st_rst["leds"] == 0xC0, st_rst
+            st_rel = sess.probe("inputs", "0xC0", "0x00")
+            e0 = _rising_edges(st_rel["time_ps"])
+            st_adv = sess.probe("advance", "13")
+            e1 = _rising_edges(st_adv["time_ps"])
+            expected = 0xC0 | ((e1 - e0) & 0x3F)
+            assert st_adv["leds"] == expected, (st_adv, expected, e0, e1)
+
+        # 2. Line numbers must be preserved after sanitizing unused library declarations.
+        err_vhd = d / "line_preserve.vhd"
+        err_vhd.write_text(
+            "library ieee;\n"
+            "library tzlib;\n"
+            "use ieee.std_logic_1164.all;\n"
+            "entity line_preserve is\n"
+            "  port ( sw : in std_logic_vector(7 downto 0); led : out std_logic_vector(7 downto 0) );\n"
+            "end entity;\n"
+            "architecture rtl of line_preserve is\n"
+            "begin\n"
+            "  -- intentional syntax error on line 10\n"
+            "  led <= sw + ;\n"
+            "end architecture;\n",
+            encoding="utf-8",
+        )
+        try:
+            build_user_rtl(err_vhd, cache_build, vhdl_std="08")
+        except UserRtlError as exc:
+            msg = str(exc)
+            assert "[stage: ghdl-analyze]" in msg and ":10:" in msg, msg
+        else:
+            raise AssertionError("expected UserRtlError on line 10 syntax error")
+
+        # 3. Actually referenced non-standard library must NOT be stripped (genuine missing-library error).
+        used_vhd = d / "used_unknown_lib.vhd"
+        used_vhd.write_text(
+            "library ieee;\n"
+            "library my_missing_lib;\n"
+            "use ieee.std_logic_1164.all;\n"
+            "use my_missing_lib.my_pkg.all;\n"
+            "entity used_unknown_lib is\n"
+            "  port ( sw : in std_logic_vector(7 downto 0); led : out std_logic_vector(7 downto 0) );\n"
+            "end entity;\n"
+            "architecture rtl of used_unknown_lib is begin led <= sw; end architecture;\n",
+            encoding="utf-8",
+        )
+        try:
+            build_user_rtl(used_vhd, cache_build, vhdl_std="08")
+        except UserRtlError as exc:
+            msg = str(exc)
+            assert "[stage: ghdl-analyze]" in msg and "my_missing_lib" in msg, msg
+        else:
+            raise AssertionError("expected UserRtlError when referenced unknown library is missing")
+    print("PASS user_rtl.vhdl-unused-lib")
+
+
+def case_fast_path_perf(build_dir: Path) -> None:
+    """Verify 4-tier codegen selection, 64-state parity + async BTNC reset, adaptive PWM,
+    MaxSpeed >= 100 Mcyc/s (Release), RealTime1x (~100 MHz +/-15%), TargetHz, and $fatal fault."""
+    is_release = _is_release_build(build_dir)
+    with tempfile.TemporaryDirectory(prefix="vzlab-fast-perf-") as td:
+        d = Path(td)
+        cache_build = d / "cache"
+        cache_build.mkdir()
+
+        # 1. Verify all 4 static analysis tiers in UserRtlResult and manifest.json
+        tz_sv = d / "teiler_zaehler_sim.sv"
+        tz_sv.write_text(
+            """
+module teiler_zaehler_sim (
+    input  logic       clk,
+    input  logic [7:0] sw,
+    input  logic [4:0] btn,
+    output logic [7:0] led
+);
+    logic [23:0] div_cnt;
+    logic [5:0]  bin_cnt;
+    logic [23:0] div_lim;
+
+    always_comb begin
+        case (sw)
+            8'h00:   div_lim = 24'd0;          // 1 cycle/step (fast 64-state + high-freq PWM)
+            8'h01:   div_lim = 24'd15;         // 16 cycles/step
+            8'hFF:   div_lim = 24'd9_999_999;  // 10M cycles/step (10 Hz @ 100 MHz)
+            default: div_lim = 24'd999;
+        endcase
+    end
+
+    always_ff @(posedge clk or posedge btn[0]) begin
+        if (btn[0]) begin
+            div_cnt <= 24'd0;
+            bin_cnt <= 6'd0;
+        end else if (div_cnt >= div_lim) begin
+            div_cnt <= 24'd0;
+            bin_cnt <= bin_cnt + 6'd1;
+        end else begin
+            div_cnt <= div_cnt + 24'd1;
+        end
+    end
+
+    assign led = {2'b00, bin_cnt};
+endmodule
+""",
+            encoding="utf-8",
+        )
+        res_t3b = build_user_rtl(tz_sv, cache_build)
+        assert res_t3b.batch_tier == "tier3b", res_t3b
+        m_t3b = json.loads(res_t3b.manifest_path.read_text(encoding="utf-8"))
+        assert m_t3b["schema"] == 1 and m_t3b["batch_tier"] == "tier3b", m_t3b
+
+        bram_sv = d / "bram_t3a.sv"
+        bram_sv.write_text(
+            "module bram_t3a(input logic clk, input logic [7:0] sw, output logic [7:0] led);\n"
+            "  logic [31:0] mem [0:2047];\n"
+            "  logic [10:0] idx;\n"
+            "  always_ff @(posedge clk) begin\n"
+            "    mem[idx] <= {24'd0, sw} + {21'd0, idx};\n"
+            "    idx <= idx + 11'd1;\n"
+            "    led <= mem[idx][7:0];\n"
+            "  end\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        res_t3a = build_user_rtl(bram_sv, cache_build)
+        assert res_t3a.batch_tier == "tier3a", res_t3a
+
+        ddr_sv = d / "ddr_t15.sv"
+        ddr_sv.write_text(
+            "module ddr_t15(input logic clk, input logic [7:0] sw, output logic [7:0] led);\n"
+            "  logic [3:0] p, n;\n"
+            "  always_ff @(posedge clk) p <= p + sw[3:0] + 4'd1;\n"
+            "  always_ff @(negedge clk) n <= n + 4'd1;\n"
+            "  assign led = {n, p};\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        res_t15 = build_user_rtl(ddr_sv, cache_build)
+        assert res_t15.batch_tier == "tier1.5", res_t15
+
+        fatal_clk_sv = d / "fatal_clk_t1.sv"
+        fatal_clk_sv.write_text(
+            "module fatal_clk_t1(input logic clk, input logic [7:0] sw, output logic [7:0] led);\n"
+            "  logic [19:0] cnt;\n"
+            "  always_ff @(posedge clk) begin\n"
+            "    cnt <= cnt + 20'd1;\n"
+            '    if (sw == 8\'hEE && cnt == 20\'d50000) $fatal(1, "fast-path fatal trip");\n'
+            "  end\n"
+            "  assign led = cnt[7:0];\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        res_t1 = build_user_rtl(fatal_clk_sv, cache_build)
+        assert res_t1.batch_tier == "tier1", res_t1
+
+        # 2. Live 64-state parity + async BTNC reset + PWM adaptive breaking + MaxSpeed + RealTime1x
+        with LiveSession(build_dir, res_t3b.so_path, d) as sess:
+            # Release initial reset window first
+            sess.probe("advance", "4")
+
+            # Assert async BTNC reset clears counter immediately while paused (no rising clock needed)
+            sess.probe("inputs", "0x00", "0x00")
+            st_nonzero = sess.probe("advance", "7")
+            assert st_nonzero["leds"] != 0, st_nonzero
+            st_btnc = sess.probe("inputs", "0x00", "0x01")
+            assert st_btnc["leds"] == 0, f"async BTNC reset failed immediately: {st_btnc}"
+
+            # Walk all 64 states sequentially (sw=0x00 -> period=1) and assert exact parity
+            st_rel = sess.probe("inputs", "0x00", "0x00")
+            e_base = _rising_edges(st_rel["time_ps"])
+            seen_states: set[int] = {st_rel["leds"]}
+            for _ in range(64):
+                st_i = sess.probe("advance", "1")
+                e_cur = _rising_edges(st_i["time_ps"])
+                exp_led = (e_cur - e_base) & 0x3F
+                assert st_i["leds"] == exp_led, (st_i, exp_led, e_base, e_cur)
+                seen_states.add(st_i["leds"])
+            assert len(seen_states) == 64, f"expected all 64 states, saw {len(seen_states)}"
+
+            # High-frequency PWM adaptive breaking check (sw=0x00 -> LED0 toggles every 10ns)
+            sess.probe("inputs", "0x00", "0x01")
+            sess.probe("inputs", "0x00", "0x00")
+            sess.probe("resume")
+            time.sleep(0.15)
+            st_pwm = sess.probe("pause")
+            duty = st_pwm["led_duty_q16"]
+            assert 20000 <= duty[0] <= 45536, f"expected ~50% PWM duty on LED0, got {duty}"
+            # Static LD13 POWER (ch 8) and LD12 DONE (ch 9) must stay 65535 (kPlStaticLedMask intact)
+            assert duty[8] == 65535 and duty[9] == 65535, f"static LED mask broken: {duty}"
+
+            # Multi-cycle fast-path exact parity with sw=0x01 (period=16)
+            sess.probe("inputs", "0x01", "0x01")
+            st_rel16 = sess.probe("inputs", "0x01", "0x00")
+            e16_base = _rising_edges(st_rel16["time_ps"])
+            sess.probe("resume")
+            time.sleep(0.10)
+            st_p16 = sess.probe("pause")
+            e16_end = _rising_edges(st_p16["time_ps"])
+            assert e16_end - e16_base > 100_000, f"fast-path did not advance rapidly: {e16_end - e16_base}"
+            exp16 = ((e16_end - e16_base) // 16) & 0x3F
+            assert st_p16["leds"] == exp16, (st_p16, exp16, e16_base, e16_end)
+
+            # MaxSpeed benchmark on teiler_zaehler workload (sw=0xFF -> 10M cycle divider)
+            sess.probe("inputs", "0xFF", "0x01")
+            st_max_rel = sess.probe("inputs", "0xFF", "0x00")
+            e_max_base = _rising_edges(st_max_rel["time_ps"])
+            sess.probe("pacing", "max")
+            t0 = time.monotonic()
+            st_r0 = sess.probe("resume")
+            time.sleep(0.35)
+            st_r1 = sess.probe("pause")
+            dt_max = time.monotonic() - t0
+            d_cyc_max = st_r1["cycles"] - st_r0["cycles"]
+            mcyc_max = d_cyc_max / (dt_max * 1e6)
+            e_max_end = _rising_edges(st_r1["time_ps"])
+            exp_max = ((e_max_end - e_max_base) // 10_000_000) & 0x3F
+            assert st_r1["leds"] == exp_max, (st_r1, exp_max, e_max_base, e_max_end)
+            print(f"BENCH teiler_zaehler MaxSpeed: {mcyc_max:.2f} Mcyc/s ({d_cyc_max} cycles in {dt_max:.3f}s)")
+            if is_release:
+                assert mcyc_max >= 100.0, f"MaxSpeed below 100 Mcyc/s floor: {mcyc_max:.2f} Mcyc/s"
+            else:
+                assert mcyc_max >= 5.0, f"UBSan/Debug MaxSpeed unexpectedly slow: {mcyc_max:.2f} Mcyc/s"
+
+            # RealTime1x pacing via kOpSimPacingSet (~100 MHz +/- 15% in Release)
+            sess.probe("pacing", "realtime")
+            st_rt0 = sess.probe("resume")
+            t_rt0 = time.monotonic()
+            time.sleep(0.50)
+            st_rt1 = sess.probe("pause")
+            dt_rt = time.monotonic() - t_rt0
+            d_cyc_rt = st_rt1["cycles"] - st_rt0["cycles"]
+            mcyc_rt = d_cyc_rt / (dt_rt * 1e6)
+            print(f"BENCH teiler_zaehler RealTime1x: {mcyc_rt:.2f} Mcyc/s ({d_cyc_rt} cycles in {dt_rt:.3f}s)")
+            if is_release:
+                assert 85.0 <= mcyc_rt <= 115.0, f"RealTime1x outside 100 MHz +/-15%: {mcyc_rt:.2f} Mcyc/s"
+            else:
+                assert mcyc_rt <= 115.0 and d_cyc_rt > 100_000, f"UBSan RealTime1x unexpected: {mcyc_rt:.2f} Mcyc/s"
+
+            # TargetHz pacing (20 MHz)
+            sess.probe("pacing", "hz", "20000000")
+            st_hz0 = sess.probe("resume")
+            t_hz0 = time.monotonic()
+            time.sleep(0.30)
+            st_hz1 = sess.probe("pause")
+            dt_hz = time.monotonic() - t_hz0
+            mcyc_hz = (st_hz1["cycles"] - st_hz0["cycles"]) / (dt_hz * 1e6)
+            print(f"BENCH teiler_zaehler TargetHz(20M): {mcyc_hz:.2f} Mcyc/s")
+            if is_release:
+                assert 15.0 <= mcyc_hz <= 25.0, f"TargetHz(20M) out of range: {mcyc_hz:.2f} Mcyc/s"
+            else:
+                assert mcyc_hz <= 25.0, f"UBSan TargetHz(20M) exceeded cap: {mcyc_hz:.2f} Mcyc/s"
+
+            # Invalid SimPacingCommand rejection must fail cleanly without hurting session
+            for bad_args in (("pacing", "raw", "99", "0", "0"), ("pacing", "raw", "1", "2", "0"), ("pacing", "raw", "1", "9", "0")):
+                bad_p = subprocess.run(
+                    [str(build_dir / "vzlab-user-rtl-probe"), str(sess.sock), *bad_args],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                assert bad_p.returncode != 0, f"expected rejection for {bad_args}"
+            st_alive = sess.probe("status")
+            assert st_alive["state"] == 1, st_alive
+
+            # Verify async BTNC reset immediately after fast-path pause
+            st_btnc2 = sess.probe("inputs", "0xFF", "0x01")
+            assert st_btnc2["leds"] == 0, st_btnc2
+
+        # 3. $fatal during fast-path resume must cleanly transition worker to ipc::State::faulted (state == 3)
+        with LiveSession(build_dir, res_t1.so_path, d) as sess:
+            sess.probe("inputs", "0xEE", "0x00")
+            sess.probe("resume")
+            deadline = time.monotonic() + 5.0
+            faulted = False
+            while time.monotonic() < deadline:
+                st = sess.probe("status")
+                if st["state"] == 3:
+                    faulted = True
+                    break
+                time.sleep(0.02)
+            assert faulted, "expected worker to transition cleanly to ipc::State::faulted on $fatal in fast-path"
+    print("PASS user_rtl.fast-path-perf")
+
+
+def case_fast_path_vga_pmod_parity(build_dir: Path) -> None:
+    """Bit-exact VGA + Pmod SSD parity across fast-path -> analyzer arm + fault injection -> fast-path return."""
+    import importlib.util
+
+    vga_spec = importlib.util.spec_from_file_location("vzlab_vga_e2e", ROOT / "tests" / "vga" / "test_vga_e2e.py")
+    assert vga_spec is not None and vga_spec.loader is not None
+    vga_mod = importlib.util.module_from_spec(vga_spec)
+    vga_spec.loader.exec_module(vga_mod)
+
+    combo_sv = """
+module vga_ssd_combo_top (
+    input  logic       clk,
+    input  logic       reset_n,
+    input  logic [7:0] sw,
+    output logic [7:0] led,
+    output logic [3:0] vga_r,
+    output logic [3:0] vga_g,
+    output logic [3:0] vga_b,
+    output logic       vga_hs,
+    output logic       vga_vs,
+    output logic [6:0] seg,
+    output logic       cat
+);
+    vga_bars_core #(
+        .H_ACT(160), .H_FP(4), .H_SYNC(24), .H_BP(12),
+        .V_ACT(120), .V_FP(3), .V_SYNC(2),  .V_BP(7),
+        .DIV(1)
+    ) u_vga (
+        .clk(clk), .reset_n(reset_n),
+        .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b),
+        .vga_hs(vga_hs), .vga_vs(vga_vs)
+    );
+
+    logic [7:0] div_cnt;
+    always_ff @(posedge clk or negedge reset_n) begin
+        if (!reset_n) div_cnt <= 8'd0;
+        else          div_cnt <= div_cnt + 8'd1;
+    end
+    assign cat = div_cnt[7];
+    assign led = sw;
+
+    function automatic logic [6:0] hex7(input logic [3:0] n);
+        case (n)
+            4'h0: hex7 = 7'h3F; 4'h1: hex7 = 7'h06; 4'h2: hex7 = 7'h5B; 4'h3: hex7 = 7'h4F;
+            4'h4: hex7 = 7'h66; 4'h5: hex7 = 7'h6D; 4'h6: hex7 = 7'h7D; 4'h7: hex7 = 7'h07;
+            4'h8: hex7 = 7'h7F; 4'h9: hex7 = 7'h6F; 4'hA: hex7 = 7'h77; 4'hB: hex7 = 7'h7C;
+            4'hC: hex7 = 7'h39; 4'hD: hex7 = 7'h5E; 4'hE: hex7 = 7'h79; default: hex7 = 7'h71;
+        endcase
+    endfunction
+
+    always_comb begin
+        seg = cat ? hex7(sw[7:4]) : hex7(sw[3:0]);
+    end
+endmodule
+"""
+    xdc_text = "\n".join([
+        "set_property PACKAGE_PIN Y9   [get_ports clk]",
+        "set_property PACKAGE_PIN F22  [get_ports {sw[0]}]",
+        "set_property PACKAGE_PIN G22  [get_ports {sw[1]}]",
+        "set_property PACKAGE_PIN H22  [get_ports {sw[2]}]",
+        "set_property PACKAGE_PIN F21  [get_ports {sw[3]}]",
+        "set_property PACKAGE_PIN H19  [get_ports {sw[4]}]",
+        "set_property PACKAGE_PIN H18  [get_ports {sw[5]}]",
+        "set_property PACKAGE_PIN H17  [get_ports {sw[6]}]",
+        "set_property PACKAGE_PIN M15  [get_ports {sw[7]}]",
+        "set_property PACKAGE_PIN T22  [get_ports {led[0]}]",
+        "set_property PACKAGE_PIN T21  [get_ports {led[1]}]",
+        "set_property PACKAGE_PIN U22  [get_ports {led[2]}]",
+        "set_property PACKAGE_PIN U21  [get_ports {led[3]}]",
+        "set_property PACKAGE_PIN V22  [get_ports {led[4]}]",
+        "set_property PACKAGE_PIN W22  [get_ports {led[5]}]",
+        "set_property PACKAGE_PIN U19  [get_ports {led[6]}]",
+        "set_property PACKAGE_PIN U14  [get_ports {led[7]}]",
+        "set_property PACKAGE_PIN V20  [get_ports {vga_r[0]}]",
+        "set_property PACKAGE_PIN U20  [get_ports {vga_r[1]}]",
+        "set_property PACKAGE_PIN V19  [get_ports {vga_r[2]}]",
+        "set_property PACKAGE_PIN V18  [get_ports {vga_r[3]}]",
+        "set_property PACKAGE_PIN AB22 [get_ports {vga_g[0]}]",
+        "set_property PACKAGE_PIN AA22 [get_ports {vga_g[1]}]",
+        "set_property PACKAGE_PIN AB21 [get_ports {vga_g[2]}]",
+        "set_property PACKAGE_PIN AA21 [get_ports {vga_g[3]}]",
+        "set_property PACKAGE_PIN Y21  [get_ports {vga_b[0]}]",
+        "set_property PACKAGE_PIN Y20  [get_ports {vga_b[1]}]",
+        "set_property PACKAGE_PIN AB20 [get_ports {vga_b[2]}]",
+        "set_property PACKAGE_PIN AB19 [get_ports {vga_b[3]}]",
+        "set_property PACKAGE_PIN AA19 [get_ports vga_hs]",
+        "set_property PACKAGE_PIN Y19  [get_ports vga_vs]",
+        "set_property PACKAGE_PIN Y11  [get_ports {seg[0]}]",
+        "set_property PACKAGE_PIN AA11 [get_ports {seg[1]}]",
+        "set_property PACKAGE_PIN Y10  [get_ports {seg[2]}]",
+        "set_property PACKAGE_PIN AA9  [get_ports {seg[3]}]",
+        "set_property PACKAGE_PIN AB11 [get_ports {seg[4]}]",
+        "set_property PACKAGE_PIN AB10 [get_ports {seg[5]}]",
+        "set_property PACKAGE_PIN AB9  [get_ports {seg[6]}]",
+        "set_property PACKAGE_PIN AA8  [get_ports cat]",
+    ]) + "\n"
+
+    def assert_ssd(st: dict, want_d0: int, want_d1: int, *, require_zero_unlit: bool = True) -> None:
+        ssd = st["pmod_ssd"]
+        assert ssd["visual_valid"] is True, ssd
+        assert (ssd["flags"] & 0x03) == 0x03, f"expected VALID|MUX_ACTIVE, got {ssd}"
+        assert ssd["digit_seg_mask"] == [want_d0, want_d1], (ssd, hex(want_d0), hex(want_d1))
+        glow = ssd["seg_glow_q8"]
+        for seg in range(7):
+            if (want_d0 >> seg) & 1:
+                assert glow[seg] >= 240, (seg, glow)
+            elif require_zero_unlit:
+                assert glow[seg] == 0, (seg, glow)
+            if (want_d1 >> seg) & 1:
+                assert glow[7 + seg] >= 240, (seg, glow)
+            elif require_zero_unlit:
+                assert glow[7 + seg] == 0, (seg, glow)
+
+    with tempfile.TemporaryDirectory(prefix="vzlab-vga-pmod-parity-") as td:
+        d = Path(td)
+        rtl = d / "rtl"
+        rtl.mkdir()
+        (rtl / "vga_bars_core.v").write_text(
+            (ROOT / "tests" / "vga" / "fixtures" / "vga_bars_core.v").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        (rtl / "vga_ssd_combo_top.sv").write_text(combo_sv, encoding="utf-8")
+        xdc = d / "combo.xdc"
+        xdc.write_text(xdc_text, encoding="utf-8")
+
+        res = build_user_rtl(rtl, d / "cache", top="vga_ssd_combo_top", xdc_path=xdc)
+        assert res.has_vga and res.has_pmod and res.batch_tier == "tier3b", res
+        expected_bars = vga_mod.bars_image(160, 120)
+
+        with LiveSession(build_dir, res.so_path, d, extra_env={"VZLAB_VGA_COMMIT": "every-frame"}) as sess:
+            sess.probe("pmod_ssd", "JA")
+            sess.probe("inputs", "0x5A", "0")  # '5'=0x6D, 'A'=0x77
+
+            # Phase 1: Pure fast-path (Tier 3b + bulk VGA + Pmod SSD exact-timestamp callback)
+            info1 = vga_mod.run_probe(build_dir, sess.sock, "capture", "--min-frames", "3", "--timeout-ms", "30000")
+            vga_mod.check_frame(info1, w=160, h=120, timing_id=6, cpp_q8=256, raw=False, expected=expected_bars, min_frames=3)
+            st1 = sess.probe("status")
+            assert st1["leds"] == 0x5A, st1
+            assert_ssd(st1, 0x77, 0x6D)
+
+            # Phase 2: Fallback to slow SystemC path (analyzer armed + LED stuck1 fault injected)
+            sess.probe("analyzer_arm")
+            sess.probe("fault_inject", "18", "stuck1", "0x01")
+            sess.probe("inputs", "0x42", "0")  # '4'=0x66, '2'=0x5B; led[0] forced 1 -> 0x43
+            target_f2 = max(info1["frame_seq"], info1["frames_decoded"]) + 2
+            info2 = vga_mod.run_probe(
+                build_dir, sess.sock, "capture", "--min-frames", str(target_f2), "--timeout-ms", "30000"
+            )
+            vga_mod.check_frame(
+                info2, w=160, h=120, timing_id=6, cpp_q8=256, raw=False, expected=expected_bars, min_frames=target_f2
+            )
+            st2 = sess.probe("status")
+            assert st2["leds"] == 0x43, f"expected stuck1 fault on LED0 (0x43), got {st2['leds']:#x}"
+            assert_ssd(st2, 0x5B, 0x66, require_zero_unlit=False)
+            # Segments turned off in 0x42 vs 0x5A must actively decay (< 255) across the slow frames
+            assert st2["pmod_ssd"]["seg_glow_q8"][2] < 255, st2["pmod_ssd"]
+
+            # Phase 3: Clear fault + disarm analyzer -> return seamlessly to fast-path
+            # Run enough frames (~800 = ~211ms > 13*tau) in fast-path so previous POV glow decays to 0.
+            sess.probe("fault_clear", "all")
+            sess.probe("analyzer_disarm")
+            sess.probe("inputs", "0xA5", "0")  # 'A'=0x77, '5'=0x6D
+            target_f3 = max(info2["frame_seq"], info2["frames_decoded"]) + 800
+            info3 = vga_mod.run_probe(
+                build_dir, sess.sock, "capture", "--min-frames", str(target_f3), "--timeout-ms", "60000"
+            )
+            vga_mod.check_frame(
+                info3, w=160, h=120, timing_id=6, cpp_q8=256, raw=False, expected=expected_bars, min_frames=target_f3
+            )
+            st3 = sess.probe("status")
+            assert st3["leds"] == 0xA5, st3
+            assert_ssd(st3, 0x6D, 0x77, require_zero_unlit=True)
+    print("PASS user_rtl.fast-path-vga-pmod-parity")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--case",
         required=True,
-        choices=["xdc-parser", "verilog-e2e", "mixed-e2e", "vhdl08-e2e", "vhdl93c-e2e", "error-diagnostics", "pmod-ssd-e2e"],
+        choices=[
+            "xdc-parser",
+            "verilog-e2e",
+            "mixed-e2e",
+            "vhdl08-e2e",
+            "vhdl93c-e2e",
+            "vhdl-unused-lib",
+            "fast-path-perf",
+            "fast-path-vga-pmod-parity",
+            "error-diagnostics",
+            "pmod-ssd-e2e",
+        ],
     )
     parser.add_argument("--build", type=Path)
     args = parser.parse_args()
@@ -1222,6 +1766,12 @@ def main() -> int:
             case_vhdl08_e2e(b)
         elif args.case == "vhdl93c-e2e":
             case_vhdl93c_e2e(b)
+        elif args.case == "vhdl-unused-lib":
+            case_vhdl_unused_lib(b)
+        elif args.case == "fast-path-perf":
+            case_fast_path_perf(b)
+        elif args.case == "fast-path-vga-pmod-parity":
+            case_fast_path_vga_pmod_parity(b)
         elif args.case == "pmod-ssd-e2e":
             case_pmod_ssd_e2e(b)
     return 0

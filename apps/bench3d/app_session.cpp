@@ -107,9 +107,25 @@ bool Bench3dApp::tick(float dt_s) {
         try {
             Snapshot next{};
             if (client_->snapshot(next)) {
-                if (has_snapshot_ && next.wall_ns > snapshot_.wall_ns && next.cycles >= snapshot_.cycles) {
-                    throughput_ = static_cast<double>(next.cycles - snapshot_.cycles) * 1e9 /
-                                  static_cast<double>(next.wall_ns - snapshot_.wall_ns);
+                if (next.state != State::running) {
+                    throughput_ = 0.0;
+                } else if (has_snapshot_ &&
+                           snapshot_.state == State::running &&
+                           next.generation == snapshot_.generation &&
+                           next.wall_ns > snapshot_.wall_ns &&
+                           next.cycles >= snapshot_.cycles) {
+                    const double dt_wall_s = static_cast<double>(next.wall_ns - snapshot_.wall_ns) * 1e-9;
+                    const double inst_hz = static_cast<double>(next.cycles - snapshot_.cycles) / dt_wall_s;
+                    constexpr double kEmaTauS = 0.25;
+                    const double alpha = 1.0 - std::exp(-dt_wall_s / kEmaTauS);
+                    if (throughput_ <= 0.0) {
+                        throughput_ = inst_hz;
+                    } else {
+                        throughput_ += alpha * (inst_hz - throughput_);
+                    }
+                } else if (has_snapshot_ &&
+                           (next.generation != snapshot_.generation || next.cycles < snapshot_.cycles)) {
+                    throughput_ = 0.0;
                 }
                 snapshot_ = next;
                 has_snapshot_ = true;
@@ -1251,6 +1267,7 @@ void Bench3dApp::reset_session_state() noexcept {
     frozen_trigger_ps_.reset();
     pending_view_range_.reset();
     throughput_ = 0.0;
+    pacing_mode_ = opts_.pacing;
     pending_arm_req_id_.reset();
     pending_arm_retrying_ = false;
     pending_arm_deferred_ = false;
@@ -1422,6 +1439,28 @@ void Bench3dApp::trigger_run_pause() {
         const bool is_running = (snapshot_.state == State::running);
         controls_.command(is_running ? Op::pause : Op::resume);
     }
+}
+
+void Bench3dApp::toggle_pl_pacing() {
+    if (!live() || snapshot_.mode != 0u) {
+        show_toast("PL speed toggle requires a live PL simulation", true);
+        return;
+    }
+    const ipc::SimPacingMode next_mode = (pacing_mode_ == ipc::SimPacingMode::RealTime1x)
+        ? ipc::SimPacingMode::MaxSpeed
+        : ipc::SimPacingMode::RealTime1x;
+    ipc::SimPacingCommand cmd{};
+    cmd.version = ipc::kSimPacingCmdVersion;
+    cmd.mode = static_cast<uint8_t>(next_mode);
+    cmd.target_hz = 0u;
+    if (!controls_.command(ipc::pack_sim_pacing_set(cmd))) {
+        status_message_ = "Command queue full: PL pacing change dropped; retry";
+        status_is_error_ = true;
+        show_toast(status_message_, true);
+        return;
+    }
+    pacing_mode_ = next_mode;
+    external_dirty_ = true;
 }
 
 void Bench3dApp::trigger_arm_or_disarm() {

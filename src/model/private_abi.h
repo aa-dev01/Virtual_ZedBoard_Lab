@@ -63,6 +63,85 @@ typedef struct vzlab_model_ext_api {
                     char* error, size_t capacity);
 } vzlab_model_ext_api;
 typedef const struct vzlab_model_ext_api* (*vzlab_model_ext_entry_fn)(void);
+
+/* Additive optional fast-batch ABI for high-throughput PL simulation.
+ * Built-in DSOs need not define or export vzlab_model_batch_entry_v1. */
+enum {
+    VZLAB_MODEL_BATCH_ABI_MAJOR = 1u,
+    VZLAB_BATCH_FLAG_BREAK_ON_LED = 1u << 0u,
+    VZLAB_BATCH_FLAG_BREAK_ON_PMOD = 1u << 1u
+};
+enum {
+    VZLAB_BATCH_STOP_LIMIT = 0u,
+    VZLAB_BATCH_STOP_LED = 1u,
+    VZLAB_BATCH_STOP_PMOD = 2u,
+    VZLAB_BATCH_STOP_VGA_EDGE = 3u,
+    VZLAB_BATCH_STOP_FATAL = 4u
+};
+enum {
+    VZLAB_BATCH_TIER_NONE = 0u,
+    VZLAB_BATCH_TIER_1 = 10u,
+    VZLAB_BATCH_TIER_1_5 = 15u,
+    VZLAB_BATCH_TIER_3A = 30u,
+    VZLAB_BATCH_TIER_3B = 31u
+};
+typedef struct vzlab_vga_bulk_state {
+    uint16_t* row_buf;
+    const uint16_t* sample_clks;
+    uint32_t sample_count;
+    uint32_t px_idx;
+    uint32_t clk_in_line;
+    uint32_t max_clk_in_line;
+    uint32_t held_rgb12;
+    uint32_t prev_rgb12;
+    uint8_t held_hs;
+    uint8_t held_vs;
+    uint8_t expected_hs;
+    uint8_t expected_vs;
+    uint8_t row_nonblack;
+    uint8_t active;
+    uint16_t reserved;
+} vzlab_vga_bulk_state;
+typedef int (*vzlab_vga_edge_cb)(void* ctx,
+                                 uint64_t rise_time_ps,
+                                 uint32_t held_rgb12,
+                                 uint8_t held_hs,
+                                 uint8_t held_vs);
+typedef int (*vzlab_pmod_change_cb)(void* ctx,
+                                    uint64_t rise_time_ps,
+                                    uint32_t pmod_out,
+                                    uint32_t pmod_oe,
+                                    uint32_t* pmod_in_inout);
+typedef struct vzlab_model_batch_result {
+    uint64_t cycles_run;
+    uint64_t led_high_cycles[8];
+    uint32_t stop_reason;
+    uint32_t reserved;
+} vzlab_model_batch_result;
+typedef struct vzlab_model_batch_api {
+    uint32_t abi_major;    /* VZLAB_MODEL_BATCH_ABI_MAJOR (1) */
+    uint32_t struct_bytes; /* sizeof(struct vzlab_model_batch_api) */
+    uint32_t tier;         /* VZLAB_BATCH_TIER_* */
+    uint32_t reserved;
+    int (*step_batch)(void* instance,
+                      uint64_t t_start_ps,
+                      uint64_t half_period_ps,
+                      uint64_t max_cycles,
+                      uint32_t flags,
+                      const struct vzlab_model_inputs* in,
+                      const struct vzlab_model_ext_inputs* ext_in,
+                      struct vzlab_model_outputs* out,
+                      struct vzlab_model_ext_outputs* ext_out,
+                      struct vzlab_vga_bulk_state* vga_bulk,
+                      vzlab_vga_edge_cb vga_cb,
+                      void* vga_ctx,
+                      vzlab_pmod_change_cb pmod_cb,
+                      void* pmod_ctx,
+                      struct vzlab_model_batch_result* result,
+                      char* error,
+                      size_t capacity);
+} vzlab_model_batch_api;
+typedef const struct vzlab_model_batch_api* (*vzlab_model_batch_entry_fn)(void);
 #ifdef __cplusplus
 }
 #endif
