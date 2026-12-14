@@ -68,6 +68,21 @@ public:
     const char* model_identity() const { return model_.identity(); }
     bool has_pmod() const noexcept { return model_.has_pmod(); }
     bool has_vga() const noexcept { return model_.has_vga(); }
+    bool has_batch() const noexcept { return model_.has_batch(); }
+    uint32_t batch_tier() const noexcept { return model_.batch_tier(); }
+    uint64_t half_period_ps() const noexcept { return config_.half_period_ps; }
+    bool can_fast_batch() const noexcept;
+    bool is_fast_batch_aligned() const noexcept;
+    Snapshot align_fast_batch();
+    Snapshot step_fast_batch(uint64_t max_cycles,
+                             uint32_t flags,
+                             vzlab_vga_bulk_state* vga_bulk,
+                             vzlab_vga_edge_cb vga_cb,
+                             void* vga_ctx,
+                             vzlab_pmod_change_cb pmod_cb,
+                             void* pmod_ctx,
+                             vzlab_model_batch_result& result,
+                             vzlab_model_ext_outputs* ext_out = nullptr);
     void set_ext_io_hooks(std::function<uint32_t()> read_pmod_in,
                           std::function<void(const vzlab_model_ext_outputs&)> on_ext_eval);
     void notify_ext_input_changed();

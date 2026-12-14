@@ -828,6 +828,188 @@ void case_zero_alloc() {
                                           std::to_string(g_alloc_count.load()) + ")");
 }
 
+void case_bulk_parity() {
+    auto run_mode_parity = [](uint32_t mode_id, uint32_t div, uint32_t frames) {
+        const auto s = mode_spec(mode_id, div);
+        const uint64_t total_clks = s.frame_clocks() * frames;
+
+        RegionBox slow_box, bulk_box, handoff_box;
+        worker::VgaCapture cap_slow(*slow_box.r, every_frame());
+        worker::VgaCapture cap_bulk(*bulk_box.r, every_frame());
+        worker::VgaCapture cap_handoff(*handoff_box.r, every_frame());
+
+        Raster r_slow(s), r_bulk(s), r_handoff(s);
+        Driver d_slow{cap_slow, r_slow};
+        Driver d_handoff{cap_handoff, r_handoff};
+
+        d_slow.clocks(total_clks);
+
+        // Mode A: continuous bulk + handle_bulk_edge (matches worker fast-path), zero heap allocs.
+        vzlab_vga_bulk_state bulk{};
+        uint64_t t_bulk = 0u;
+        uint64_t steady_total = 0u;
+        g_alloc_count = 0;
+        g_alloc_armed = true;
+        cap_bulk.begin_bulk(bulk);
+        for (uint64_t c = 0u; c < total_clks; ++c) {
+            if (bulk.active != 0u &&
+                bulk.held_hs == bulk.expected_hs &&
+                bulk.held_vs == bulk.expected_vs &&
+                bulk.clk_in_line < bulk.max_clk_in_line) {
+                const auto o = r_bulk.next();
+                ++bulk.clk_in_line;
+                if (bulk.row_buf != nullptr && bulk.sample_clks != nullptr &&
+                    bulk.px_idx < bulk.sample_count &&
+                    bulk.clk_in_line == static_cast<uint32_t>(bulk.sample_clks[bulk.px_idx])) {
+                    bulk.row_buf[bulk.px_idx] = static_cast<uint16_t>(bulk.held_rgb12);
+                    if (bulk.held_rgb12 != 0u) bulk.row_nonblack = 1u;
+                    ++bulk.px_idx;
+                }
+                bulk.prev_rgb12 = bulk.held_rgb12;
+                bulk.held_rgb12 = o.rgb & 0xFFFu;
+                bulk.held_hs = static_cast<uint8_t>(o.hs & 1u);
+                bulk.held_vs = static_cast<uint8_t>(o.vs & 1u);
+                ++steady_total;
+            } else {
+                const uint32_t edge_rgb = bulk.held_rgb12;
+                const uint8_t edge_hs = bulk.held_hs;
+                const uint8_t edge_vs = bulk.held_vs;
+                const auto o = r_bulk.next();
+                bulk.held_rgb12 = o.rgb & 0xFFFu;
+                bulk.held_hs = static_cast<uint8_t>(o.hs & 1u);
+                bulk.held_vs = static_cast<uint8_t>(o.vs & 1u);
+                cap_bulk.handle_bulk_edge(bulk, t_bulk, edge_rgb, edge_hs, edge_vs);
+            }
+            t_bulk += 10000u;
+            if ((c & 0xFFFFu) == 0xFFFFu) {
+                cap_bulk.commit_bulk(bulk);
+                cap_bulk.begin_bulk(bulk);
+            }
+        }
+        cap_bulk.commit_bulk(bulk);
+        g_alloc_armed = false;
+        check(g_alloc_count.load() == 0u,
+              "bulk-parity: zero heap allocations during bulk capture (got " +
+                  std::to_string(g_alloc_count.load()) + ")");
+        check(steady_total > total_clks / 2u, "bulk-parity: bulk steady loop handled majority of clocks");
+
+        // Mode B: STOP_VGA_EDGE + mid-frame switching between bulk and slow on_eval.
+        uint64_t rem = total_clks;
+        while (rem > 0u) {
+            const uint64_t fast_chunk = std::min<uint64_t>(rem, s.line_clocks() * 7u + 37u);
+            vzlab_vga_bulk_state hb{};
+            cap_handoff.begin_bulk(hb);
+            bool hb_open = true;
+            uint64_t done = 0u;
+            while (done < fast_chunk) {
+                if (hb.active != 0u &&
+                    hb.held_hs == hb.expected_hs &&
+                    hb.held_vs == hb.expected_vs &&
+                    hb.clk_in_line < hb.max_clk_in_line) {
+                    const auto o = r_handoff.next();
+                    ++hb.clk_in_line;
+                    if (hb.row_buf != nullptr && hb.sample_clks != nullptr &&
+                        hb.px_idx < hb.sample_count &&
+                        hb.clk_in_line == static_cast<uint32_t>(hb.sample_clks[hb.px_idx])) {
+                        hb.row_buf[hb.px_idx] = static_cast<uint16_t>(hb.held_rgb12);
+                        if (hb.held_rgb12 != 0u) hb.row_nonblack = 1u;
+                        ++hb.px_idx;
+                    }
+                    hb.prev_rgb12 = hb.held_rgb12;
+                    hb.held_rgb12 = o.rgb & 0xFFFu;
+                    hb.held_hs = static_cast<uint8_t>(o.hs & 1u);
+                    hb.held_vs = static_cast<uint8_t>(o.vs & 1u);
+                    d_handoff.t_ps += 10000u;
+                    ++done;
+                } else {
+                    // STOP_VGA_EDGE handoff: commit bulk and step edge through slow on_eval().
+                    cap_handoff.commit_bulk(hb);
+                    hb_open = false;
+                    d_handoff.clocks(1u);
+                    ++done;
+                    if (done < fast_chunk) {
+                        cap_handoff.begin_bulk(hb);
+                        hb_open = true;
+                    }
+                }
+            }
+            if (hb_open) cap_handoff.commit_bulk(hb);
+            rem -= fast_chunk;
+            // Alternate with slow SystemC-like burst mid-scanline.
+            const uint64_t slow_chunk = std::min<uint64_t>(rem, 19u);
+            if (slow_chunk > 0u) {
+                d_handoff.clocks(slow_chunk);
+                rem -= slow_chunk;
+            }
+        }
+
+        const auto slow_info = read_latest(*slow_box.r);
+        const auto bulk_info = read_latest(*bulk_box.r);
+        const auto handoff_info = read_latest(*handoff_box.r);
+
+        check(cap_bulk.signal() == cap_slow.signal(), "bulk-parity: signal matches slow");
+        check(cap_bulk.frames_decoded() == cap_slow.frames_decoded(), "bulk-parity: frames_decoded matches slow");
+        check(bulk_info.content_fnv1a64 == slow_info.content_fnv1a64, "bulk-parity: FNV-1a64 matches slow");
+        check(bulk_info.width == slow_info.width && bulk_info.height == slow_info.height &&
+                  bulk_info.rows_valid == slow_info.rows_valid && bulk_info.flags == slow_info.flags &&
+                  bulk_info.timing_id == slow_info.timing_id && bulk_info.cpp_q8 == slow_info.cpp_q8,
+              "bulk-parity: frame metadata matches slow");
+
+        check(cap_handoff.signal() == cap_slow.signal(), "bulk-handoff: signal matches slow");
+        check(cap_handoff.frames_decoded() == cap_slow.frames_decoded(), "bulk-handoff: frames_decoded matches slow");
+        check(handoff_info.content_fnv1a64 == slow_info.content_fnv1a64, "bulk-handoff: FNV-1a64 matches slow");
+        check(handoff_info.width == slow_info.width && handoff_info.height == slow_info.height &&
+                  handoff_info.rows_valid == slow_info.rows_valid && handoff_info.flags == slow_info.flags &&
+                  handoff_info.timing_id == slow_info.timing_id && handoff_info.cpp_q8 == slow_info.cpp_q8,
+              "bulk-handoff: frame metadata matches slow");
+    };
+
+    run_mode_parity(6u, 1u, 6u); // 160x120 div1
+    run_mode_parity(1u, 4u, 5u); // 640x480 div4
+
+    // NoSignal timeout boundary parity: holding sync flat mid-bulk must drop to NoSignal at exact kNoSignalClocks.
+    {
+        const auto s = mode_spec(6u, 1u);
+        RegionBox sb, bb;
+        worker::VgaCapture cs(*sb.r, every_frame());
+        worker::VgaCapture cb(*bb.r, every_frame());
+        Raster rs(s), rb(s);
+        Driver ds{cs, rs};
+        Driver db{cb, rb};
+        const uint64_t lock_clks = s.frame_clocks() * 5u + 30u;
+        ds.clocks(lock_clks);
+        db.clocks(lock_clks);
+        check(cs.signal() == ipc::VgaSignal::Locked && cb.signal() == ipc::VgaSignal::Locked,
+              "bulk NoSignal: both locked");
+        vzlab_vga_bulk_state bulk{};
+        cb.begin_bulk(bulk);
+        const uint64_t stall_clks = worker::VgaCapture::kNoSignalClocks + 5u;
+        ds.hold(stall_clks, 0u, 1u, 1u);
+        for (uint64_t c = 0u; c < stall_clks; ++c) {
+            if (bulk.active != 0u && bulk.held_hs == bulk.expected_hs && bulk.held_vs == bulk.expected_vs &&
+                bulk.clk_in_line < bulk.max_clk_in_line) {
+                ++bulk.clk_in_line;
+                bulk.prev_rgb12 = bulk.held_rgb12;
+                bulk.held_rgb12 = 0u;
+                bulk.held_hs = 1u;
+                bulk.held_vs = 1u;
+            } else {
+                const uint32_t ergb = bulk.held_rgb12;
+                const uint8_t ehs = bulk.held_hs;
+                const uint8_t evs = bulk.held_vs;
+                bulk.held_rgb12 = 0u;
+                bulk.held_hs = 1u;
+                bulk.held_vs = 1u;
+                cb.handle_bulk_edge(bulk, db.t_ps, ergb, ehs, evs);
+            }
+            db.t_ps += 10000u;
+        }
+        cb.commit_bulk(bulk);
+        check(cs.signal() == ipc::VgaSignal::NoSignal && cb.signal() == ipc::VgaSignal::NoSignal,
+              "bulk NoSignal: both transitioned to NoSignal");
+    }
+}
+
 void case_throttle() {
     RegionBox box;
     worker::VgaCaptureConfig cfg{};
@@ -943,6 +1125,7 @@ int main(int argc, char** argv) {
         {"signal-states", case_signal_states},
         {"black-frame", case_black_frame},
         {"zero-alloc", case_zero_alloc},
+        {"bulk-parity", case_bulk_parity},
         {"throttle", case_throttle},
         {"rgba-convert", case_rgba_convert},
         {"test-pattern", case_test_pattern},

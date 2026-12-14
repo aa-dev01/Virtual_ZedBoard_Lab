@@ -47,6 +47,39 @@ def main():
     except lab.Failure as e:assert'No display'in str(e)
     else:raise AssertionError('missing display accepted')
    finally:os.environ.clear();os.environ.update(saved)
+   # Pacing, init-zero, and GPU offload policy checks (without requiring physical GPU).
+   assert lab.resolve_pacing(argparse.Namespace(headless=False,profile='pl',legacy_2d=False,pacing='auto'))=='realtime'
+   assert lab.resolve_pacing(argparse.Namespace(headless=True,profile='pl',legacy_2d=False,pacing='auto'))=='max'
+   assert lab.resolve_pacing(argparse.Namespace(headless=False,profile='linux',legacy_2d=False,pacing='auto'))=='max'
+   assert lab.resolve_pacing(argparse.Namespace(headless=False,profile='pl',legacy_2d=True,pacing='auto'))=='max'
+   assert lab.resolve_pacing(argparse.Namespace(headless=True,profile='pl',legacy_2d=False,pacing='realtime'))=='realtime'
+   assert lab.resolve_pacing(argparse.Namespace(headless=False,profile='pl',legacy_2d=False,pacing='max'))=='max'
+   rc,text=lab.capture([sys.executable,ROOT/'scripts/lab.py','--build',b,'--headless','--pacing','bogus']);assert rc==2,(rc,text)
+   rc,text=lab.capture([sys.executable,ROOT/'scripts/lab.py','--build',b,'--headless','--gpu','bogus']);assert rc==2,(rc,text)
+   saved=dict(os.environ)
+   try:
+    for k in('VZLAB_INIT_MODE','VZLAB_PL_PACING','__NV_PRIME_RENDER_OFFLOAD','__GLX_VENDOR_LIBRARY_NAME','LIBGL_ALWAYS_SOFTWARE','GALLIUM_DRIVER'):
+     os.environ.pop(k,None)
+    senv_def=lab.supervisor_env(argparse.Namespace(init_zero=False,headless=True,profile='pl',legacy_2d=False,pacing='auto'))
+    assert 'VZLAB_INIT_MODE' not in senv_def and senv_def['VZLAB_PL_PACING']=='max',senv_def
+    senv_iz=lab.supervisor_env(argparse.Namespace(init_zero=True,headless=True,profile='pl',legacy_2d=False,pacing='realtime'))
+    assert senv_iz['VZLAB_INIT_MODE']=='0' and senv_iz['VZLAB_PL_PACING']=='realtime',senv_iz
+    genv_auto_nv=lab.gui_env(argparse.Namespace(backend='auto',software=False,headless=False,legacy_2d=False,gpu='auto'),nvidia_present=True)
+    assert genv_auto_nv.get('__NV_PRIME_RENDER_OFFLOAD')=='1' and genv_auto_nv.get('__GLX_VENDOR_LIBRARY_NAME')=='nvidia',genv_auto_nv
+    genv_auto_no=lab.gui_env(argparse.Namespace(backend='auto',software=False,headless=False,legacy_2d=False,gpu='auto'),nvidia_present=False)
+    assert '__NV_PRIME_RENDER_OFFLOAD' not in genv_auto_no and '__GLX_VENDOR_LIBRARY_NAME' not in genv_auto_no,genv_auto_no
+    genv_nv=lab.gui_env(argparse.Namespace(backend='auto',software=False,headless=False,legacy_2d=False,gpu='nvidia'),nvidia_present=False)
+    assert genv_nv.get('__NV_PRIME_RENDER_OFFLOAD')=='1' and genv_nv.get('__GLX_VENDOR_LIBRARY_NAME')=='nvidia',genv_nv
+    genv_amd=lab.gui_env(argparse.Namespace(backend='auto',software=False,headless=False,legacy_2d=False,gpu='amd'),nvidia_present=True)
+    assert '__NV_PRIME_RENDER_OFFLOAD' not in genv_amd and '__GLX_VENDOR_LIBRARY_NAME' not in genv_amd,genv_amd
+    genv_sw=lab.gui_env(argparse.Namespace(backend='auto',software=True,headless=False,legacy_2d=False,gpu='nvidia'),nvidia_present=True)
+    assert '__NV_PRIME_RENDER_OFFLOAD' not in genv_sw and genv_sw.get('LIBGL_ALWAYS_SOFTWARE')=='1',genv_sw
+    genv_2d=lab.gui_env(argparse.Namespace(backend='auto',software=False,headless=False,legacy_2d=True,gpu='nvidia'),nvidia_present=True)
+    assert '__NV_PRIME_RENDER_OFFLOAD' not in genv_2d,genv_2d
+    os.environ['__NV_PRIME_RENDER_OFFLOAD']='0'
+    genv_usr=lab.gui_env(argparse.Namespace(backend='auto',software=False,headless=False,legacy_2d=False,gpu='nvidia'),nvidia_present=True)
+    assert genv_usr.get('__NV_PRIME_RENDER_OFFLOAD')=='0' and '__GLX_VENDOR_LIBRARY_NAME' not in genv_usr,genv_usr
+   finally:os.environ.clear();os.environ.update(saved)
   elif a.case=='bench-selection':
    rc,text=lab.capture([b/'vzlabctl','--launch-info']);assert rc==0,text
    info=json.loads(text);assert 'bench3d'in info,info
@@ -70,7 +103,8 @@ def main():
      assert info_2d['selected_bench']==info['bench'] and info_2d['selected_bench_target']=='vzlab-bench',info_2d
     finally:os.environ.clear();os.environ.update(saved)
   elif a.case=='lifecycle':
-   j=Job(b,out/'run',['--duration','.4']);jobs.append(j);d=j.active();assert d['snapshot']['generation']and d['snapshot']['state']in(1,2);assert oct(Path(d['runtime']).stat().st_mode&0o777)=='0o700';assert Path(d['socket']).is_socket();j.finish()
+   j=Job(b,out/'run',['--duration','.4']);jobs.append(j);d=j.active();assert d['snapshot']['generation']and d['snapshot']['state']in(1,2);assert oct(Path(d['runtime']).stat().st_mode&0o777)=='0o700';assert Path(d['socket']).is_socket();d=j.finish();assert d.get('pl_pacing')=='max'
+   j2=Job(b,out/'init-zero-rt',['--init-zero','--pacing','realtime','--duration','.3']);jobs.append(j2);d2=j2.active();assert d2['snapshot']['generation']and d2['snapshot']['state']in(1,2);d2=j2.finish();assert d2.get('pl_pacing')=='realtime'and d2.get('init_zero')is True
   elif a.case=='supervisor-loss':
    sentinel=subprocess.Popen(['sleep','30']);j=Job(b,out/'run');jobs.append(j);d=j.active();worker=d['snapshot']['worker_pid'];os.kill(worker,signal.SIGSTOP);os.kill(d['children']['supervisor']['pid'],signal.SIGKILL);j.finish(1);assert sentinel.poll()is None
   elif a.case=='peer-loss':

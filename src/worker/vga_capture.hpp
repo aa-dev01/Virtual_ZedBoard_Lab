@@ -11,6 +11,7 @@
 
 #include "ipc/protocol.hpp"
 #include "ipc/vga_visual.hpp"
+#include "model/private_abi.h"
 
 #include <array>
 #include <charconv>
@@ -90,6 +91,80 @@ public:
         held_rgb_ = rgb12 & 0xFFFu;
         held_hs_ = static_cast<uint8_t>(hs & 1u);
         held_vs_ = static_cast<uint8_t>(vs & 1u);
+    }
+
+    // Export locked bulk-counter capture state into the C11 fast-batch ABI.
+    // Allocation-free and bit-exact with per-cycle on_eval().
+    void begin_bulk(vzlab_vga_bulk_state& bulk) noexcept {
+        bulk = vzlab_vga_bulk_state{};
+        bulk.held_rgb12 = held_rgb_;
+        bulk.prev_rgb12 = prev_rgb_;
+        bulk.held_hs = held_hs_;
+        bulk.held_vs = held_vs_;
+        bulk.expected_hs = prev_hs_raw_ ? 1u : 0u;
+        bulk.expected_vs = prev_vs_raw_ ? 1u : 0u;
+        bulk.clk_in_line = clk_in_line_;
+        bulk.px_idx = px_;
+        bulk.row_nonblack = row_nonblack_ ? 1u : 0u;
+        if (locked_ && is_bulk_eligible_ &&
+            clks_since_hs_toggle_ < kNoSignalClocks &&
+            clks_since_vs_toggle_ < kHsyncOnlyClocks &&
+            clk_in_line_ != UINT32_MAX) {
+            const uint32_t lim_hs = kNoSignalClocks - clks_since_hs_toggle_;
+            const uint32_t lim_vs = kHsyncOnlyClocks - clks_since_vs_toggle_;
+            const uint32_t lim = lim_hs < lim_vs ? lim_hs : lim_vs;
+            bulk.max_clk_in_line = (UINT32_MAX - clk_in_line_ < lim) ? UINT32_MAX : (clk_in_line_ + lim);
+            bulk.row_buf = in_active_ ? (back_.get() + row_base_) : nullptr;
+            bulk.sample_clks = sample_clk_u16_.data();
+            bulk.sample_count = width_;
+            bulk.active = 1u;
+            bulk_start_clk_in_line_ = clk_in_line_;
+            bulk_armed_ = true;
+        } else {
+            bulk.max_clk_in_line = clk_in_line_;
+            bulk.active = 0u;
+            bulk_start_clk_in_line_ = clk_in_line_;
+            bulk_armed_ = false;
+        }
+    }
+
+    // Commit steady bulk counters and post-cycle held values back from step_batch().
+    void commit_bulk(const vzlab_vga_bulk_state& bulk) noexcept {
+        if (bulk_armed_ && bulk.clk_in_line >= bulk_start_clk_in_line_) {
+            const uint32_t steady = bulk.clk_in_line - bulk_start_clk_in_line_;
+            if (steady > 0u) {
+                hs_run_ = (UINT32_MAX - hs_run_ < steady) ? UINT32_MAX : (hs_run_ + steady);
+                vs_run_ = (UINT32_MAX - vs_run_ < steady) ? UINT32_MAX : (vs_run_ + steady);
+                clks_since_hs_toggle_ += steady;
+                clks_since_vs_toggle_ += steady;
+                clk_in_line_ = bulk.clk_in_line;
+                px_ = bulk.px_idx;
+                next_sample_ = (in_active_ && px_ < width_) ? sample_clk_[px_] : UINT32_MAX;
+                row_nonblack_ = (bulk.row_nonblack != 0u);
+                prev_rgb_ = bulk.prev_rgb12 & 0xFFFu;
+            }
+        }
+        bulk_armed_ = false;
+        bulk_start_clk_in_line_ = clk_in_line_;
+        held_rgb_ = bulk.held_rgb12 & 0xFFFu;
+        held_hs_ = static_cast<uint8_t>(bulk.held_hs & 1u);
+        held_vs_ = static_cast<uint8_t>(bulk.held_vs & 1u);
+        prev_clk_ = false;
+    }
+
+    // Handle a sync edge (or locking/raw-raster cycle) seamlessly inside step_batch().
+    void handle_bulk_edge(vzlab_vga_bulk_state& bulk,
+                          uint64_t rise_time_ps,
+                          uint32_t edge_rgb12,
+                          uint8_t edge_hs,
+                          uint8_t edge_vs) noexcept {
+        commit_bulk(bulk);
+        tick(edge_rgb12 & 0xFFFu, edge_hs != 0u, edge_vs != 0u, rise_time_ps);
+        held_rgb_ = bulk.held_rgb12 & 0xFFFu;
+        held_hs_ = static_cast<uint8_t>(bulk.held_hs & 1u);
+        held_vs_ = static_cast<uint8_t>(bulk.held_vs & 1u);
+        prev_clk_ = false;
+        begin_bulk(bulk);
     }
 
     // Called from the worker publish path; O(1) unless a commit is due.
@@ -174,6 +249,7 @@ private:
             region_.control.frames_dropped.store(frames_dropped_, std::memory_order_relaxed);
         }
         locked_ = false;
+        is_bulk_eligible_ = false;
         s_mismatch_ = 0u;
         frame_bad_ = false;
         have_hs_lead_ = false;
@@ -531,9 +607,12 @@ private:
             const int64_t c = static_cast<int64_t>((static_cast<uint64_t>(active_start_q8) +
                                                     static_cast<uint64_t>(p) * cpp_q8 + cpp_q8 / 2u) >> 8u) + r;
             // Keep raw-raster samples inside [t.s, L_safe - 1] even with a phase residue.
-            sample_clk_[p] = static_cast<uint32_t>(c < first ? first : (c > last ? last : c));
+            const uint32_t sc = static_cast<uint32_t>(c < first ? first : (c > last ? last : c));
+            sample_clk_[p] = sc;
+            sample_clk_u16_[p] = static_cast<uint16_t>(sc);
         }
         locked_ = true;
+        is_bulk_eligible_ = ((flags & ipc::kVgaFrameRawRaster) == 0u || cfg_.cpp_override != 0u || cpp_q8 <= 256u);
         width_ = width;
         height_ = height;
         cpp_q8_ = cpp_q8;
@@ -623,6 +702,7 @@ private:
     VgaCaptureConfig cfg_;
     std::unique_ptr<uint16_t[]> back_, ready_;
     std::array<uint32_t, ipc::kVgaMaxWidth> sample_clk_{};
+    std::array<uint16_t, ipc::kVgaMaxWidth> sample_clk_u16_{};
 
     // Edge sampler.
     bool prev_clk_{false};
@@ -651,6 +731,9 @@ private:
 
     // Lock.
     bool locked_{false};
+    bool is_bulk_eligible_{false};
+    bool bulk_armed_{false};
+    uint32_t bulk_start_clk_in_line_{0};
     uint32_t mismatch_{0}, s_mismatch_{0};
     bool frame_bad_{false};
     uint32_t width_{0}, height_{0}, cpp_q8_{0}, y_offset_{0}, timing_id_{0}, lock_flags_{0};

@@ -220,6 +220,60 @@ inline bool unpack_pmod_ssd_set(const Message& msg, PmodSsdCommand& out) noexcep
     return true;
 }
 
+inline constexpr Op kOpSimPacingSet = static_cast<Op>(16u);
+inline constexpr uint16_t kSimPacingCmdVersion = 1u;
+
+enum class SimPacingMode : uint8_t {
+    MaxSpeed = 0u,
+    RealTime1x = 1u,
+    TargetHz = 2u,
+};
+
+struct SimPacingCommand {
+    uint16_t version{kSimPacingCmdVersion};
+    uint8_t mode{static_cast<uint8_t>(SimPacingMode::MaxSpeed)};
+    uint8_t reserved0{0u};
+    uint32_t reserved1{0u};
+    uint64_t target_hz{0u};
+};
+
+inline constexpr bool is_valid_sim_pacing_mode(uint8_t mode) noexcept {
+    return mode <= static_cast<uint8_t>(SimPacingMode::TargetHz);
+}
+
+inline void pack_sim_pacing_set(Message& msg, const SimPacingCommand& cmd) noexcept {
+    msg.op = kOpSimPacingSet;
+    msg.value = 0u;
+    msg.extra = 0u;
+    std::memset(msg.diagnostic, 0, sizeof(msg.diagnostic));
+    std::memcpy(msg.diagnostic, &cmd, sizeof(SimPacingCommand));
+}
+
+inline Message pack_sim_pacing_set(const SimPacingCommand& cmd) noexcept {
+    Message msg{};
+    pack_sim_pacing_set(msg, cmd);
+    return msg;
+}
+
+inline bool unpack_sim_pacing_set(const Message& msg, SimPacingCommand& out) noexcept {
+    if (msg.op != kOpSimPacingSet) {
+        return false;
+    }
+    SimPacingCommand tmp{};
+    std::memcpy(&tmp, msg.diagnostic, sizeof(SimPacingCommand));
+    if (tmp.version != kSimPacingCmdVersion || tmp.reserved0 != 0u || tmp.reserved1 != 0u) {
+        return false;
+    }
+    if (!is_valid_sim_pacing_mode(tmp.mode)) {
+        return false;
+    }
+    if (tmp.mode == static_cast<uint8_t>(SimPacingMode::TargetHz) && tmp.target_hz == 0u) {
+        return false;
+    }
+    out = tmp;
+    return true;
+}
+
 // Canonical 12-LED channel order verified against src/bench/3d/board_model.hpp (EmissiveIdx)
 // and src/bench/3d/scene.hpp:
 //   0..7 = LD0..LD7 (user PL LEDs, net 18 bits 0..7)
@@ -377,6 +431,8 @@ static_assert(sizeof(PmodSsdVisualState) == 24u);
 static_assert(std::is_standard_layout_v<PmodSsdVisualState> && std::is_trivially_copyable_v<PmodSsdVisualState>);
 static_assert(sizeof(PmodSsdCommand) == 16u && sizeof(PmodSsdCommand) <= sizeof(Message::diagnostic));
 static_assert(std::is_standard_layout_v<PmodSsdCommand> && std::is_trivially_copyable_v<PmodSsdCommand>);
+static_assert(sizeof(SimPacingCommand) == 16u && sizeof(SimPacingCommand) <= sizeof(Message::diagnostic));
+static_assert(std::is_standard_layout_v<SimPacingCommand> && std::is_trivially_copyable_v<SimPacingCommand>);
 static_assert(sizeof(BoardVisualState) == 1304u && alignof(BoardVisualState) == 8u);
 static_assert(sizeof(BoardVisualState) % sizeof(uint64_t) == 0u && kBoardVisualStateWords == 163u);
 static_assert(offsetof(BoardVisualState, generation) == 24u);
@@ -596,6 +652,20 @@ public:
 
     void sample(uint64_t dt_ps, uint16_t on_mask) noexcept {
         accumulate(dt_ps, on_mask);
+    }
+
+    void accumulate_bulk(uint64_t total_dt_ps,
+                         const std::array<uint64_t, kBoardLedCount>& high_dt_ps) noexcept {
+        if (total_dt_ps == 0u) {
+            return;
+        }
+        total_ps_.add(total_dt_ps);
+        for (uint32_t ch = 0u; ch < kBoardLedCount; ++ch) {
+            if (high_dt_ps[ch] != 0u) {
+                const uint64_t clamped = high_dt_ps[ch] > total_dt_ps ? total_dt_ps : high_dt_ps[ch];
+                high_ps_[ch].add(clamped);
+            }
+        }
     }
 
     static uint16_t ratio_q16_u128(U128 high_ps, U128 total_ps) noexcept {

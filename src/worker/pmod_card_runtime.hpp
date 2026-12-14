@@ -671,6 +671,37 @@ public:
         }
     }
 
+    // Fast-path exact-timestamp pin forwarding directly from RTL (pmod_out, pmod_oe) bitmasks
+    // when no Pmod faults are active and RTL owns the Pmod pins with Pull::none.
+    void on_pmod_pins_changed_bits(
+        uint32_t pmod_out,
+        uint32_t pmod_oe,
+        uint64_t sim_time_ps,
+        uint32_t changed_mask) noexcept {
+        auto read_bit = [pmod_out, pmod_oe](std::size_t pin_idx) noexcept -> vzlab_logic64 {
+            const bool is_out = ((pmod_oe >> pin_idx) & 1u) != 0u;
+            if (!is_out) {
+                return detail_pmod_cards::make_logic_released();
+            }
+            return detail_pmod_cards::make_logic_known((pmod_out >> pin_idx) & 1u);
+        };
+        if (oled_port_ <= 3u && oled_.started && oled_.instance != nullptr && oled_ext_ != nullptr) {
+            const uint32_t port_mask = 0xFFu << (static_cast<uint32_t>(oled_port_) * 8u);
+            if (!oled_pins_initialized_ || (changed_mask & port_mask) != 0u) {
+                step_oled_pins_with(read_bit, sim_time_ps);
+            }
+        }
+        if (ssd_port_ <= 3u && ssd_.started && ssd_.instance != nullptr && ssd_ext_ != nullptr) {
+            uint32_t ssd_mask = 0xFFu << (static_cast<uint32_t>(ssd_port_) * 8u);
+            if (ssd_dual_port_ <= 3u) {
+                ssd_mask |= 0xFFu << (static_cast<uint32_t>(ssd_dual_port_) * 8u);
+            }
+            if (!ssd_pins_initialized_ || (changed_mask & ssd_mask) != 0u) {
+                step_ssd_pins_with(read_bit, sim_time_ps);
+            }
+        }
+    }
+
     void step(const sim::PmodMux& mux, uint64_t sim_time_ps) noexcept {
         if (acl_port_ == ipc::kPmodPortDetached &&
             oled_port_ == ipc::kPmodPortDetached &&
@@ -1137,6 +1168,15 @@ private:
     }
 
     void step_oled_pins(const sim::PmodMux& mux, uint64_t sim_time_ps) noexcept {
+        step_oled_pins_with(
+            [&mux](std::size_t pin_idx) noexcept -> vzlab_logic64 {
+                return detail_pmod_cards::logic_to_vzlab(mux.net_by_index(pin_idx).read());
+            },
+            sim_time_ps);
+    }
+
+    template <typename PinReader>
+    void step_oled_pins_with(PinReader&& read_pin, uint64_t sim_time_ps) noexcept {
         if (!oled_.started || oled_.instance == nullptr || oled_.api == nullptr || oled_port_ > 3u) {
             return;
         }
@@ -1169,7 +1209,7 @@ private:
         };
 
         auto read_mux = [&](std::size_t slot) noexcept -> vzlab_logic64 {
-            return detail_pmod_cards::logic_to_vzlab(mux.net_by_index(port_base + slot).read());
+            return read_pin(port_base + slot);
         };
 
         const vzlab_logic64 next_reset = detail_pmod_cards::make_logic_known(1u);
@@ -1331,6 +1371,15 @@ private:
     }
 
     void step_ssd_pins(const sim::PmodMux& mux, uint64_t sim_time_ps) noexcept {
+        step_ssd_pins_with(
+            [&mux](std::size_t pin_idx) noexcept -> vzlab_logic64 {
+                return detail_pmod_cards::logic_to_vzlab(mux.net_by_index(pin_idx).read());
+            },
+            sim_time_ps);
+    }
+
+    template <typename PinReader>
+    void step_ssd_pins_with(PinReader&& read_pin, uint64_t sim_time_ps) noexcept {
         if (!ssd_.started || ssd_.instance == nullptr || ssd_.api == nullptr || ssd_port_ > 3u) {
             return;
         }
@@ -1367,10 +1416,10 @@ private:
         };
 
         for (std::size_t i = 0u; i < 4u; ++i) {
-            push_if_changed(i, detail_pmod_cards::logic_to_vzlab(mux.net_by_index(prim_base + i).read()));
+            push_if_changed(i, read_pin(prim_base + i));
         }
         for (std::size_t i = 0u; i < 4u; ++i) {
-            push_if_changed(4u + i, detail_pmod_cards::logic_to_vzlab(mux.net_by_index(sec_base + i).read()));
+            push_if_changed(4u + i, read_pin(sec_base + i));
         }
 
         ssd_pins_initialized_ = true;

@@ -107,10 +107,28 @@ def display_environment():
  info['shared_allocation_failure_observed']=any('Failed'in x and'shared_memory'in x for x in info['weston_relevant_lines'])
  info['note']='Warning-title enabled is not evidence of an allocation failure. COPY MODE concerns WSLg transport; changing the GL renderer is not a guaranteed fix. No global changes made.'
  return info
-def gui_env(args):
+def gui_env(args,nvidia_present=None):
  env=os.environ.copy()
  if args.backend!='auto':env['SDL_VIDEO_DRIVER']=args.backend
- if args.software:env.update(LIBGL_ALWAYS_SOFTWARE='1',GALLIUM_DRIVER='llvmpipe')
+ if args.software:
+  env.update(LIBGL_ALWAYS_SOFTWARE='1',GALLIUM_DRIVER='llvmpipe')
+  return env
+ gpu=getattr(args,'gpu','auto')
+ if not getattr(args,'headless',False)and not getattr(args,'legacy_2d',False):
+  if nvidia_present is None:nvidia_present=Path('/dev/nvidia0').exists()
+  if(gpu=='nvidia')or(gpu=='auto'and nvidia_present):
+   if'__NV_PRIME_RENDER_OFFLOAD'not in env and'__GLX_VENDOR_LIBRARY_NAME'not in env:
+    env['__NV_PRIME_RENDER_OFFLOAD']='1';env['__GLX_VENDOR_LIBRARY_NAME']='nvidia'
+ return env
+def resolve_pacing(args):
+ pacing=getattr(args,'pacing','auto')
+ if pacing in('realtime','max'):return pacing
+ if not getattr(args,'headless',False)and getattr(args,'profile','pl')=='pl'and not getattr(args,'legacy_2d',False):return'realtime'
+ return'max'
+def supervisor_env(args):
+ env=os.environ.copy()
+ if getattr(args,'init_zero',False):env['VZLAB_INIT_MODE']='0'
+ env['VZLAB_PL_PACING']=resolve_pacing(args)
  return env
 def check_display(args):
  env=gui_env(args);driver=env.get('SDL_VIDEO_DRIVER','auto')
@@ -259,10 +277,14 @@ class Run:
     self.data['user_linux_boot']=str(linux_boot_elf)
     self.emit(f"Linux custom-PL boot shim ready: {linux_boot_elf.name}")
     self.save();self.check()
+   pacing=resolve_pacing(self.args)
+   self.data['pl_pacing']=pacing
+   if getattr(self.args,'init_zero',False):self.data['init_zero']=True
    gui=None
    if not self.args.headless:
     self.data['phase']='gui-starting';self.save()
     gui_cmd=[self.info['selected_bench'],'--socket',self.socket,'--launch-report',self.report,'--profile-label',self.args.profile+' / '+self.data['run_id']]
+    if not getattr(self.args,'legacy_2d',False):gui_cmd+=['--pacing',pacing]
     if not getattr(self.args,'legacy_2d',False) and user_rtl_res is not None and user_rtl_res.pmod_ssd_hint:
      ssd_arg=user_rtl_res.pmod_ssd_hint.split(':',1)[1]if':'in user_rtl_res.pmod_ssd_hint else user_rtl_res.pmod_ssd_hint
      gui_cmd+=['--pmod-ssd',ssd_arg]
@@ -283,7 +305,7 @@ class Run:
     if linux_app_res.boot_elf_path is not None:args+=['--firmware',str(linux_app_res.boot_elf_path)]
    elif linux_boot_elf is not None:
     args+=['--firmware',str(linux_boot_elf)]
-   args+=['serve'];self.data['phase']='supervisor-starting';self.save();sup=self.spawn('supervisor',args);end=time.monotonic()+self.args.startup_timeout
+   args+=['serve'];self.data['phase']='supervisor-starting';self.save();sup=self.spawn('supervisor',args,supervisor_env(self.args));end=time.monotonic()+self.args.startup_timeout
    while True:
     self.check();self.pump()
     if sup.exited():raise Failure('Supervisor exited during startup; '+self.logs['supervisor'].last.decode(errors='backslashreplace'))
@@ -416,7 +438,7 @@ def main():
   rc,text=capture([Path(d['build'])/'vzlabctl','--socket',d['socket'],'status']);print(text);return rc
  doctor=len(sys.argv)>1 and sys.argv[1]=='doctor'
  if doctor:sys.argv.pop(1)
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--profile',choices=PROFILES,default='pl');p.add_argument('--headless',action='store_true');p.add_argument('--legacy-2d',action='store_true',help='launch legacy 2D bench (vzlab-bench) instead of default 3D Studio bench (vzlab-bench-3d)');p.add_argument('--paused',action='store_true');p.add_argument('--output',type=Path);p.add_argument('--backend',choices=['auto','x11','wayland'],default='auto');p.add_argument('--software',action='store_true');p.add_argument('--capture',action='store_true');p.add_argument('--duration',type=float,default=0);p.add_argument('--startup-timeout',type=float,default=12);p.add_argument('--frame-timeout',type=float,default=10);p.add_argument('--control-timeout',type=float,default=3);p.add_argument('--probe',action='store_true',help='doctor only: render a brief owned bench window, without simulation');p.add_argument('--rtl',type=Path,help='custom Verilog/SystemVerilog/VHDL file or directory');p.add_argument('--top',help='top module or entity name for --rtl');p.add_argument('--xdc',type=Path,help='Digilent ZedBoard Rev D.2 .xdc constraint file for --rtl');p.add_argument('--vhdl-std',choices=('08','93','93c'),default='08',help='VHDL standard for --rtl (08|93|93c)');p.add_argument('--firmware',type=Path,help='custom bare-metal ARM ELF, C/ASM source, or directory for --profile bare');p.add_argument('--linux-app',type=Path,help='custom Linux user-space self-contained C file or non-PIE static ARM32 ET_EXEC ELF for --profile linux');p.add_argument('--rebuild',action='store_true',help='bypass user RTL/firmware/Linux overlay caches and recompile');a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--profile',choices=PROFILES,default='pl');p.add_argument('--headless',action='store_true');p.add_argument('--legacy-2d',action='store_true',help='launch legacy 2D bench (vzlab-bench) instead of default 3D Studio bench (vzlab-bench-3d)');p.add_argument('--paused',action='store_true');p.add_argument('--output',type=Path);p.add_argument('--backend',choices=['auto','x11','wayland'],default='auto');p.add_argument('--software',action='store_true');p.add_argument('--init-zero',action='store_true',help='initialize PL registers/memories to deterministic 0 instead of hostile-init 1');p.add_argument('--pacing',choices=['auto','realtime','max'],default='auto',help='PL simulation pacing (auto=realtime in interactive PL GUI, max otherwise)');p.add_argument('--gpu',choices=['auto','nvidia','amd'],default='auto',help='GPU offload preference for interactive 3D bench (auto|nvidia|amd)');p.add_argument('--capture',action='store_true');p.add_argument('--duration',type=float,default=0);p.add_argument('--startup-timeout',type=float,default=12);p.add_argument('--frame-timeout',type=float,default=10);p.add_argument('--control-timeout',type=float,default=3);p.add_argument('--probe',action='store_true',help='doctor only: render a brief owned bench window, without simulation');p.add_argument('--rtl',type=Path,help='custom Verilog/SystemVerilog/VHDL file or directory');p.add_argument('--top',help='top module or entity name for --rtl');p.add_argument('--xdc',type=Path,help='Digilent ZedBoard Rev D.2 .xdc constraint file for --rtl');p.add_argument('--vhdl-std',choices=('08','93','93c'),default='08',help='VHDL standard for --rtl (08|93|93c)');p.add_argument('--firmware',type=Path,help='custom bare-metal ARM ELF, C/ASM source, or directory for --profile bare');p.add_argument('--linux-app',type=Path,help='custom Linux user-space self-contained C file or non-PIE static ARM32 ET_EXEC ELF for --profile linux');p.add_argument('--rebuild',action='store_true',help='bypass user RTL/firmware/Linux overlay caches and recompile');a=p.parse_args()
  if a.firmware and a.linux_app:p.error('--firmware cannot be combined with --linux-app')
  if a.firmware and a.profile!='bare':p.error('--firmware requires --profile bare')
  if a.linux_app and a.profile!='linux':p.error('--linux-app requires --profile linux')

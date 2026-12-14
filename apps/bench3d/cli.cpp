@@ -341,6 +341,19 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             opts.deterministic = true;
         } else if (arg == "--vga-monitor") {
             opts.vga_monitor = true;
+        } else if (arg == "--pacing") {
+            constexpr const char* kPacingUsage = "Invalid --pacing (expected realtime|max)";
+            if (i + 1 >= argc) {
+                throw CliUsageError(kPacingUsage);
+            }
+            const std::string_view pv = argv[++i];
+            if (pv == "realtime") {
+                opts.pacing = ipc::SimPacingMode::RealTime1x;
+            } else if (pv == "max") {
+                opts.pacing = ipc::SimPacingMode::MaxSpeed;
+            } else {
+                throw CliUsageError(kPacingUsage);
+            }
         } else if (arg == "--builtin-font") {
             opts.builtin_font = true;
         } else if (arg == "--smoke-out" && i + 1 < argc) {
@@ -353,7 +366,7 @@ Bench3dOptions parse_cli(int argc, char** argv) {
                 "[--preset 0..4|hero|top|io|pmod|ports|ortho] [--probe-net 27..58] "
                 "[--pmod-oled JA|JB|JC|JD] [--pmod-acl JA|JB|JC|JD] [--pmod-ssd JA|JB|JC|JD|JA+JB|JC+JD] [--acl-tilt P,R] "
                 "[--theme obsidian|light] [--light|--dark] [--rig studio|keyshot|darklab] [--hover-part ID] "
-                "[--vga-monitor] [--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png] "
+                "[--vga-monitor] [--pacing realtime|max] [--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png] "
                 "[--launch-report PATH | --display-probe PATH] [--profile-label STR] [--workspace PATH]");
         }
     }

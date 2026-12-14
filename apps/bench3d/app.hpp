@@ -129,6 +129,7 @@ private:
     void trigger_step();
     void trigger_run_pause();
     void trigger_arm_or_disarm();
+    void toggle_pl_pacing();
     bool apply_workspace_file(const std::filesystem::path& path, bool from_preload = false);
 
     static void apply_pmod_fault_overlay(ipc::PmodPinVisual& pv, uint8_t fault) noexcept;
@@ -228,6 +229,7 @@ private:
     uint64_t retry_send_ns_{0u};
     uint64_t next_req_id_{1u};
     double throughput_{0.0};
+    ipc::SimPacingMode pacing_mode_{opts_.pacing};
     std::string status_message_{"Disconnected"};
     bool status_is_error_{false};
 

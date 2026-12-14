@@ -28,6 +28,19 @@ CompiledModel::CompiledModel(const std::filesystem::path& path, std::optional<Mo
             }
             ext_ = ext_api;
         }
+        dlerror();
+        void* batch_sym = dlsym(library_, "vzlab_model_batch_entry_v1");
+        dlerror();
+        if (batch_sym != nullptr) {
+            vzlab_model_batch_entry_fn batch_entry = nullptr;
+            std::memcpy(&batch_entry, &batch_sym, sizeof(batch_entry));
+            const vzlab_model_batch_api* batch_api = batch_entry ? batch_entry() : nullptr;
+            if (!batch_api || batch_api->abi_major != VZLAB_MODEL_BATCH_ABI_MAJOR ||
+                batch_api->struct_bytes < sizeof(vzlab_model_batch_api) || !batch_api->step_batch) {
+                throw Error("incompatible private model batch ABI");
+            }
+            batch_ = batch_api;
+        }
         char error[512]{};
         if (initialization) {
             if (api_->struct_bytes < sizeof(vzlab_model_api) || !api_->create_seeded)
@@ -60,6 +73,31 @@ void CompiledModel::eval_ext(uint64_t time_ps,
         char error[512]{};
         if (ext_->eval_ext(instance_, time_ps, &in, &ext_in, &out, &ext_out, error, sizeof(error)) != 0)
             throw Error("compiled model evaluation failed: " + std::string(error));
+    }
+}
+void CompiledModel::step_batch(uint64_t t_start_ps,
+                               uint64_t half_period_ps,
+                               uint64_t max_cycles,
+                               uint32_t flags,
+                               const vzlab_model_inputs& in,
+                               const vzlab_model_ext_inputs* ext_in,
+                               vzlab_model_outputs& out,
+                               vzlab_model_ext_outputs* ext_out,
+                               vzlab_vga_bulk_state* vga_bulk,
+                               vzlab_vga_edge_cb vga_cb,
+                               void* vga_ctx,
+                               vzlab_pmod_change_cb pmod_cb,
+                               void* pmod_ctx,
+                               vzlab_model_batch_result& result) const {
+    if (!batch_ || !batch_->step_batch) {
+        throw Error("compiled model does not support batch evaluation");
+    }
+    char error[512]{};
+    const int rc = batch_->step_batch(instance_, t_start_ps, half_period_ps, max_cycles, flags,
+                                      &in, ext_in, &out, ext_out, vga_bulk, vga_cb, vga_ctx,
+                                      pmod_cb, pmod_ctx, &result, error, sizeof(error));
+    if (rc != 0) {
+        throw Error("compiled model batch evaluation failed: " + std::string(error));
     }
 }
 } // namespace vzlab
