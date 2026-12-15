@@ -12,6 +12,6 @@ struct StudioFonts {
     const char* backend{"builtin"};
 };
 
-StudioFonts load_studio_fonts(float dpi_scale, bool builtin_font);
+StudioFonts load_studio_fonts(float ui_scale, bool builtin_font);
 
 } // namespace vzlab::bench3d_app

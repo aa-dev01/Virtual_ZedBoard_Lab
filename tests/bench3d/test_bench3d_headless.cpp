@@ -1,6 +1,7 @@
 #include "cli.hpp"
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/control_client.hpp"
+#include "bench/3d/display_metrics.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/pmod_cards.hpp"
@@ -811,6 +812,32 @@ void test_theme_contrast() {
         require(contrast_ratio(t.text_on_accent, t.accent_primary) >= 4.5f, "text_on_accent failed WCAG 4.5:1");
         require(contrast_ratio(t.text_on_live, t.accent_live) >= 4.5f, "text_on_live failed WCAG 4.5:1");
         require(contrast_ratio(t.text_on_danger, t.accent_danger) >= 4.5f, "text_on_danger failed WCAG 4.5:1");
+
+        // WCAG 2.1 SC 1.4.11 non-text contrast (>= 3.0:1) for control boundaries & states
+        require(contrast_ratio(t.border_control, t.surface1) >= 3.0f, "border_control failed WCAG 1.4.11 3.0:1 on surface1");
+        require(contrast_ratio(t.border_control, t.surface2) >= 3.0f, "border_control failed WCAG 1.4.11 3.0:1 on surface2");
+        require(contrast_ratio(t.border_control, t.surface_well) >= 3.0f, "border_control failed WCAG 1.4.11 3.0:1 on surface_well");
+        require(contrast_ratio(t.led_off_ring, t.surface2) >= 3.0f, "led_off_ring failed WCAG 1.4.11 3.0:1 on surface2");
+        require(contrast_ratio(t.text_disabled, t.surface3) >= 3.0f, "text_disabled failed 3.0:1 on surface3");
+
+        // Readout wells & signal/focus accents
+        require(contrast_ratio(t.text_primary, t.surface_well) >= 7.0f, "text_primary failed WCAG AAA 7.0:1 on surface_well");
+        require(contrast_ratio(t.text_muted, t.surface_well) >= 4.5f, "text_muted failed WCAG 4.5:1 on surface_well");
+        require(contrast_ratio(t.accent_live, t.surface_well) >= 4.5f, "accent_live (LD readout) failed WCAG 4.5:1 on surface_well");
+        require(contrast_ratio(t.accent_signal, t.surface1) >= 4.5f, "accent_signal failed WCAG 4.5:1 on surface1");
+        require(contrast_ratio(t.focus_ring, t.surface1) >= 4.5f, "focus_ring failed WCAG 4.5:1 on surface1");
+
+        // Readout wells must read as recessed (darker than cards / drawers) in both themes.
+        require(relative_luminance(t.surface_well) < relative_luminance(t.surface2), "surface_well must be recessed below surface2");
+        require(relative_luminance(t.surface_well) < relative_luminance(t.surface1), "surface_well must be recessed below surface1");
+        // Cards (surface2) must be distinguishable from drawers (surface1).
+        require(contrast_ratio(t.surface1, t.surface2) >= 1.05f, "surface2 card indistinguishable from surface1 drawer");
+    }
+
+    // gl_smoke dark-desk heuristic depends on a genuinely dark Obsidian cyclorama.
+    const ThemeTokens& obs = theme_tokens(ThemeId::ObsidianStudio);
+    for (const ColorRgba& c : {obs.cyclorama_edge, obs.cyclorama_center}) {
+        require(c.r8() < 60u && c.g8() < 65u && c.b8() < 75u, "Obsidian cyclorama must stay dark for gl-smoke dark_desk_pixels");
     }
 
     require(lighting_rig_name(LightingRig::Studio) == "Studio", "Studio rig name mismatch");
@@ -818,6 +845,70 @@ void test_theme_contrast() {
     require(lighting_rig_name(LightingRig::DarkLab) == "Low-Key", "DarkLab rig name must be Low-Key");
 
     std::cout << "PASS bench3d.theme-contrast\n";
+}
+
+void test_display_metrics() {
+    auto near = [](float a, float b) { return std::abs(a - b) <= 1e-5f; };
+
+    // Compile-time evaluation proves the policy stays constexpr / SDL-free.
+    static_assert(derive_display_metrics(2.0f, 2.0f, 1.0f, false).ui_scale == 1.0f,
+                  "Wayland 200% HPD must not double-scale");
+    static_assert(derive_display_metrics(1.5f, 1.0f, 1.0f, false).ui_scale == 1.5f,
+                  "X11 150% must scale logical UI by 1.5");
+    static_assert(derive_display_metrics(2.0f, 2.0f, 1.0f, true) == DisplayMetrics{1.0f, 1.0f, 1.0f},
+                  "deterministic capture must be 1x");
+
+    // Wayland 200% with HIGH_PIXEL_DENSITY: framebuffer already 2x, UI must stay 1x.
+    {
+        const DisplayMetrics m = derive_display_metrics(2.0f, 2.0f, 1.0f, false);
+        require(near(m.pixel_density, 2.0f) && near(m.display_scale, 2.0f), "Wayland 200%: pd/ds passthrough");
+        require(near(m.ui_scale, 1.0f), "Wayland 200%: ui_scale must be 1.0 (no double scaling)");
+    }
+    // Wayland 150% fractional HPD.
+    require(near(derive_display_metrics(1.5f, 1.5f, 1.0f, false).ui_scale, 1.0f), "Wayland 150%: ui_scale must be 1.0");
+    // X11 150%: no pixel density, logical UI scales up.
+    require(near(derive_display_metrics(1.5f, 1.0f, 1.0f, false).ui_scale, 1.5f), "X11 150%: ui_scale must be 1.5");
+    // Plain 100% desktop.
+    require(near(derive_display_metrics(1.0f, 1.0f, 1.0f, false).ui_scale, 1.0f), "100%: ui_scale must be 1.0");
+
+    // User zoom multiplies the content scale and is clamped to [0.75, 2.0].
+    require(near(derive_display_metrics(1.0f, 1.0f, 1.25f, false).ui_scale, 1.25f), "zoom 1.25 must apply");
+    require(near(derive_display_metrics(1.0f, 1.0f, 5.0f, false).ui_scale, 2.0f), "user zoom must clamp to 2.0");
+    require(near(derive_display_metrics(1.0f, 1.0f, 0.10f, false).ui_scale, 0.75f), "user zoom must clamp to 0.75");
+    // Final ui_scale is clamped to [0.75, 3.0].
+    require(near(derive_display_metrics(2.0f, 1.0f, 2.0f, false).ui_scale, 3.0f), "ui_scale must clamp to 3.0");
+    require(near(derive_display_metrics(4.0f, 1.0f, 1.0f, false).ui_scale, 3.0f), "ui_scale must clamp to 3.0 (ds=4)");
+    require(near(derive_display_metrics(0.5f, 1.0f, 1.0f, false).ui_scale, 0.75f), "ui_scale must clamp to 0.75");
+
+    // Invalid inputs fall back safely (<= 0, NaN, inf).
+    {
+        const DisplayMetrics m = derive_display_metrics(0.0f, 0.0f, 0.0f, false);
+        require(near(m.pixel_density, 1.0f) && near(m.display_scale, 1.0f) && near(m.ui_scale, 1.0f),
+                "zero inputs must fall back to 1x");
+    }
+    {
+        // Missing display scale inherits pixel density -> ui_scale 1.0 (never double-scale).
+        const DisplayMetrics m = derive_display_metrics(-1.0f, 2.0f, -3.0f, false);
+        require(near(m.pixel_density, 2.0f) && near(m.display_scale, 2.0f) && near(m.ui_scale, 1.0f),
+                "invalid display scale must inherit pixel density");
+    }
+    {
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+        const float inf = std::numeric_limits<float>::infinity();
+        const DisplayMetrics m = derive_display_metrics(nan, inf, nan, false);
+        require(std::isfinite(m.ui_scale) && near(m.ui_scale, 1.0f) && near(m.pixel_density, 1.0f),
+                "NaN/inf inputs must fall back to 1x");
+    }
+
+    // Deterministic captures are always 1x regardless of host display.
+    for (float ds : {0.0f, 1.0f, 1.5f, 2.0f, 3.0f}) {
+        for (float pd : {0.0f, 1.0f, 2.0f}) {
+            require(derive_display_metrics(ds, pd, 1.75f, true) == DisplayMetrics{1.0f, 1.0f, 1.0f},
+                    "deterministic must return {1,1,1}");
+        }
+    }
+
+    std::cout << "PASS bench3d.display-metrics\n";
 }
 
 void test_board_visual_ipc() {
@@ -5169,6 +5260,9 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "theme-contrast") {
             test_theme_contrast();
         }
+        if (selected_case.empty() || selected_case == "display-metrics") {
+            test_display_metrics();
+        }
         if (selected_case.empty() || selected_case == "board-visual-ipc") {
             test_board_visual_ipc();
         }
@@ -5215,6 +5309,7 @@ int sc_main(int argc, char** argv) {
             selected_case != "scene-picking" &&
             selected_case != "workbench-layout" &&
             selected_case != "theme-contrast" &&
+            selected_case != "display-metrics" &&
             selected_case != "board-visual-ipc" &&
             selected_case != "probe-mask-sync" &&
             selected_case != "png-writer" &&

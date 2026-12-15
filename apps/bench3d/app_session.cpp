@@ -19,6 +19,14 @@ bool Bench3dApp::tick(float dt_s) {
     const auto now = monotonic_ns();
     bool changed = false;
 
+    // Once the loop has gone idle, repaint once so a numeric fps readout never lingers
+    // stale on screen; that frame follows an idle gap and reads "on demand".
+    if (render_rate_shows_fps_ && last_render_ns_ != 0u && now - last_render_ns_ >= 250'000'000ULL) {
+        render_rate_shows_fps_ = false;
+        external_dirty_ = true;
+        changed = true;
+    }
+
     if (!layout_.right_open || active_right_tab_ != 0) {
         release_ui_held_buttons();
     }

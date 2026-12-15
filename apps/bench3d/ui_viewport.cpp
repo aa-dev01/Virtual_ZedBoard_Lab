@@ -44,8 +44,13 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float mid_y = r.y + r.h * 0.5f;
-    // Crisp bottom hairline border
-    dl->AddLine(ImVec2(r.x, r.y + r.h - 1.0f), ImVec2(r.x + r.w, r.y + r.h - 1.0f), ui::to_imu32(t.border), 1.0f);
+    // Crisp bottom border: 1 pt rounded to whole physical pixels (same weight as the drawer
+    // edges and window borders), snapped to the physical pixel grid.
+    {
+        const float hl = ui_ctx_.stroke(1.0f);
+        const float y1 = ui_ctx_.snap(r.y + r.h);
+        dl->AddRectFilled(ImVec2(r.x, y1 - hl), ImVec2(r.x + r.w, y1), ui::to_imu32(t.border));
+    }
 
     // ---- Left Zone: 22px Z Emblem + 16px Semibold Title + 22px Status Chip ----
     float lx = r.x + ui_ctx_.px(14.0f);
@@ -61,10 +66,11 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
     ImGui::PopFont();
     lx += title_sz.x + ui_ctx_.px(12.0f);
 
-    const char* status_lbl = "DEMO";
-    ColorRgba status_dot = t.accent_live;
+    // Truthful mode + run-state chip: always agrees with the Run/Pause button and clock.
+    const char* status_lbl = "DEMO \xC2\xB7 PAUSED";
+    ColorRgba status_dot = t.accent_primary;
     if (opts_.demo_mode) {
-        status_lbl = "DEMO";
+        status_lbl = demo_running_ ? "DEMO \xC2\xB7 RUNNING" : "DEMO \xC2\xB7 PAUSED";
         status_dot = demo_running_ ? t.accent_live : t.accent_primary;
     } else if (!client_) {
         status_lbl = "OFFLINE";
@@ -73,10 +79,16 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         status_lbl = "SYNCING";
         status_dot = t.accent_primary;
     } else if (snapshot_.state == State::paused) {
-        status_lbl = "PAUSED";
+        status_lbl = "LIVE \xC2\xB7 PAUSED";
         status_dot = t.accent_primary;
+    } else if (snapshot_.state == State::faulted) {
+        status_lbl = "LIVE \xC2\xB7 FAULTED";
+        status_dot = t.accent_danger;
+    } else if (snapshot_.state == State::exited) {
+        status_lbl = "LIVE \xC2\xB7 EXITED";
+        status_dot = t.text_muted;
     } else {
-        status_lbl = "LIVE";
+        status_lbl = "LIVE \xC2\xB7 RUNNING";
         status_dot = t.accent_live;
     }
     ImGui::SetCursorScreenPos(ImVec2(lx, std::round(mid_y - ui_ctx_.px(11.0f))));
@@ -143,9 +155,12 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
         const float ht = ui_ctx_.animate_id(ImGui::GetID("##TopCmdTrigger"), hovered || focus_ring, 0.14f);
-        const ColorRgba fbg = ui::lerp_rgba(t.surface2, t.surface3, ht);
-        dl->AddRectFilled(fp0, fp1, ui::to_imu32(fbg), ui_ctx_.px(7.0f));
-        dl->AddRect(fp0, fp1, ui::to_imu32(hovered ? t.text_muted : t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+        // Search field = recessed input well with an interactive control boundary.
+        const ColorRgba fbg = ui::lerp_rgba(t.surface_well, t.surface2, ht);
+        ui::crisp_frame(
+            dl, ui_ctx_, fp0, fp1, ui::to_imu32(fbg),
+            ui::to_imu32(hovered ? t.text_muted : t.border_control), ui_ctx_.px(7.0f));
+        ui::top_bevel(dl, ui_ctx_, fp0, fp1, ui::recessed_lip_col(t), ui_ctx_.px(7.0f));
         if (focus_ring) {
             ui::draw_focus_ring(ui_ctx_, dl, fp0, fp1, ui_ctx_.px(7.0f));
         }
@@ -174,10 +189,9 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         const float kh = ui_ctx_.px(20.0f);
         const ImVec2 kp0(fp1.x - kw - ui_ctx_.px(6.0f), std::round(mid_y - kh * 0.5f));
         const ImVec2 kp1(kp0.x + kw, kp0.y + kh);
-        dl->AddRectFilled(kp0, kp1, ui::to_imu32(t.surface3), ui_ctx_.px(4.5f));
-        dl->AddRect(kp0, kp1, ui::to_imu32(t.border), ui_ctx_.px(4.5f), ImDrawFlags_None, 1.0f);
+        ui::crisp_frame(dl, ui_ctx_, kp0, kp1, ui::to_imu32(t.surface3), ui::to_imu32(t.border), ui_ctx_.px(4.5f));
         dl->AddText(
-            ImVec2(std::round(kp0.x + (kw - ksz.x) * 0.5f), std::round(kp0.y + (kh - ksz.y) * 0.5f)),
+            ImVec2(ui_ctx_.snap(kp0.x + (kw - ksz.x) * 0.5f), ui_ctx_.snap(kp0.y + (kh - ksz.y) * 0.5f)),
             ui::to_imu32(t.text_secondary),
             kcap);
         ImGui::PopFont();
@@ -303,18 +317,19 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
 
     if (cx + run_w <= right_start_x - ui_ctx_.px(6.0f)) {
         ImGui::SetCursorScreenPos(ImVec2(cx, t_y));
+        // Run (paused) = vivid live green; Pause (running) = warm amber. Never both green.
         if (ui::pill_button(
                 ui_ctx_,
                 "##TopRunPause",
                 is_running ? "Pause" : "Run",
-                is_running,
-                is_running ? ui::IconId::Pause : ui::IconId::Play,
                 false,
+                is_running ? ui::IconId::Pause : ui::IconId::Play,
+                is_running,
                 !can_run,
                 is_running ? "Pause Simulation (F8)" : "Run Simulation (F6)",
                 34.0f,
                 90.0f,
-                true,
+                !is_running,
                 false)) {
             trigger_run_pause();
         }
@@ -335,10 +350,10 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             cx += icon_t_sz + c_gap;
         }
         if (cx + clk_pill_w <= right_start_x - ui_ctx_.px(6.0f)) {
+            // Read-only sim clock: recessed display well, never styled like a button.
             const ImVec2 cp0(cx, t_y);
             const ImVec2 cp1(cx + clk_pill_w, t_y + ui_ctx_.px(34.0f));
-            dl->AddRectFilled(cp0, cp1, ui::to_imu32(t.surface2), ui_ctx_.px(7.0f));
-            dl->AddRect(cp0, cp1, ui::to_imu32(t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+            ui::readout_well(dl, ui_ctx_, cp0, cp1, ui_ctx_.px(7.0f));
 
             const float dot_r = ui_ctx_.px(3.0f); // 6 px diameter live dot
             const ImVec2 dot_c(cp0.x + ui_ctx_.px(12.0f) + dot_r, mid_y);
@@ -348,7 +363,7 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
 
             ImGui::PushFont(clk_font, ui_ctx_.font_px(15));
             dl->AddText(
-                ImVec2(std::round(cp1.x - clk_sz.x - ui_ctx_.px(11.0f)), std::round(mid_y - clk_sz.y * 0.5f)),
+                ImVec2(ui_ctx_.snap(cp1.x - clk_sz.x - ui_ctx_.px(11.0f)), ui_ctx_.snap(mid_y - clk_sz.y * 0.5f)),
                 ui::to_imu32(t.text_primary),
                 clk_str.c_str());
             ImGui::PopFont();
@@ -1146,8 +1161,7 @@ void Bench3dApp::draw_hover_leader_callout(
 
     const float rounding = ui_ctx_.px(9.0f);
     ui::draw_soft_shadow(fg, cp0, cp1, rounding, t.shadow_color, ui_ctx_.px(12.0f), ui_ctx_.px(3.0f));
-    fg->AddRectFilled(cp0, cp1, ui::to_imu32(t.hud_glass.with_alpha(t.is_dark ? 0.95f : 0.97f)), rounding);
-    fg->AddRect(cp0, cp1, ui::to_imu32(t.border), rounding, ImDrawFlags_None, 1.0f);
+    ui::crisp_frame(fg, ui_ctx_, cp0, cp1, ui::to_imu32(t.hud_glass.with_alpha(t.is_dark ? 0.95f : 0.97f)), ui::to_imu32(t.border), rounding);
 
     const ImVec2 chip_p0(cp0.x + pad_x, std::round(cp0.y + pad_y + (top_row_h - chip_h) * 0.5f));
     const ImVec2 chip_p1(chip_p0.x + chip_w, chip_p0.y + chip_h);
@@ -1193,12 +1207,13 @@ void Bench3dApp::draw_hover_leader_callout(
             const float ph = probed_sz.y + ui_ctx_.px(3.0f);
             const ImVec2 pp0(std::round(mx), std::round(row_y + (mid_row_h - ph) * 0.5f));
             const ImVec2 pp1(pp0.x + pw, pp0.y + ph);
-            const ColorRgba cyan = ColorRgba::from_hex_string("#38BDF8");
-            fg->AddRectFilled(pp0, pp1, ui::to_imu32(cyan.with_alpha(t.is_dark ? 0.22f : 0.16f)), ui_ctx_.px(4.0f));
-            fg->AddRect(pp0, pp1, ui::to_imu32(cyan.with_alpha(0.80f)), ui_ctx_.px(4.0f), ImDrawFlags_None, 1.0f);
+            const ColorRgba cyan = t.accent_signal;
+            ui::crisp_frame(
+                fg, ui_ctx_, pp0, pp1, ui::to_imu32(cyan.with_alpha(t.is_dark ? 0.22f : 0.16f)),
+                ui::to_imu32(cyan.with_alpha(0.80f)), ui_ctx_.px(4.0f));
             fg->AddText(
-                ImVec2(std::round(pp0.x + tag_px), std::round(pp0.y + (ph - probed_sz.y) * 0.5f)),
-                ui::to_imu32(t.is_dark ? cyan : ColorRgba::from_hex_string("#0284C7")),
+                ImVec2(ui_ctx_.snap(pp0.x + tag_px), ui_ctx_.snap(pp0.y + (ph - probed_sz.y) * 0.5f)),
+                ui::to_imu32(cyan),
                 "PROBED");
             mx += pw + tag_gap;
         }
@@ -1208,8 +1223,9 @@ void Bench3dApp::draw_hover_leader_callout(
             const ImVec2 fp0(std::round(mx), std::round(row_y + (mid_row_h - fh) * 0.5f));
             const ImVec2 fp1(fp0.x + fw, fp0.y + fh);
             const ColorRgba crimson = ColorRgba::from_hex_string("#EF4444");
-            fg->AddRectFilled(fp0, fp1, ui::to_imu32(crimson.with_alpha(t.is_dark ? 0.26f : 0.18f)), ui_ctx_.px(4.0f));
-            fg->AddRect(fp0, fp1, ui::to_imu32(crimson.with_alpha(0.88f)), ui_ctx_.px(4.0f), ImDrawFlags_None, 1.0f);
+            ui::crisp_frame(
+                fg, ui_ctx_, fp0, fp1, ui::to_imu32(crimson.with_alpha(t.is_dark ? 0.26f : 0.18f)),
+                ui::to_imu32(crimson.with_alpha(0.88f)), ui_ctx_.px(4.0f));
             fg->AddText(
                 ImVec2(std::round(fp0.x + tag_px), std::round(fp0.y + (fh - fault_sz.y) * 0.5f)),
                 ui::to_imu32(t.is_dark ? ColorRgba::from_hex_string("#FCA5A5") : ColorRgba::from_hex_string("#B91C1C")),
@@ -1325,8 +1341,7 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
         t.shadow_color.with_alpha(t.shadow_color.a * shadow_mul),
         ui_ctx_.px(12.0f),
         ui_ctx_.px(3.0f));
-    pdl->AddRectFilled(p0, p1, ui::to_imu32(t.hud_glass.with_alpha(bg_alpha)), pill_r);
-    pdl->AddRect(p0, p1, ui::to_imu32(t.border), pill_r, ImDrawFlags_None, 1.0f);
+    ui::crisp_frame(pdl, ui_ctx_, p0, p1, ui::to_imu32(t.hud_glass.with_alpha(bg_alpha)), ui::to_imu32(t.border), pill_r);
 
     int active_pill_idx = 0;
     for (int i = 0; i < 5; ++i) {
@@ -1354,11 +1369,10 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
     cx += cam_w + div_gap * 0.5f;
 
     // 1x20 px vertical hairline divider
-    pdl->AddLine(
-        ImVec2(std::round(cx), std::round(pill_mid_y - ui_ctx_.px(10.0f))),
-        ImVec2(std::round(cx), std::round(pill_mid_y + ui_ctx_.px(10.0f))),
-        ui::to_imu32(t.border),
-        div_w);
+    pdl->AddRectFilled(
+        ImVec2(ui_ctx_.snap(cx), ui_ctx_.snap(pill_mid_y - ui_ctx_.px(10.0f))),
+        ImVec2(ui_ctx_.snap(cx) + ui_ctx_.stroke(1.0f), ui_ctx_.snap(pill_mid_y + ui_ctx_.px(10.0f))),
+        ui::to_imu32(t.border_control, 0.55f));
     cx += div_w + div_gap * 0.5f;
 
     ImGui::SetCursorScreenPos(ImVec2(cx, cy));
@@ -1381,11 +1395,10 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
     cx += ortho_w + div_gap * 0.5f;
 
     if (show_rig_in_pill) {
-        pdl->AddLine(
-            ImVec2(std::round(cx), std::round(pill_mid_y - ui_ctx_.px(10.0f))),
-            ImVec2(std::round(cx), std::round(pill_mid_y + ui_ctx_.px(10.0f))),
-            ui::to_imu32(t.border),
-            div_w);
+        pdl->AddRectFilled(
+            ImVec2(ui_ctx_.snap(cx), ui_ctx_.snap(pill_mid_y - ui_ctx_.px(10.0f))),
+            ImVec2(ui_ctx_.snap(cx) + ui_ctx_.stroke(1.0f), ui_ctx_.snap(pill_mid_y + ui_ctx_.px(10.0f))),
+            ui::to_imu32(t.border_control, 0.55f));
         cx += div_w + div_gap * 0.5f;
 
         // Sun icon before lighting rigs
@@ -1422,8 +1435,7 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
         if (bp1.x + ui_ctx_.px(10.0f) < pill_x) {
             ImDrawList* fg = ImGui::GetForegroundDrawList();
             ui::draw_soft_shadow(fg, bp0, bp1, ui_ctx_.px(8.0f), t.shadow_color, ui_ctx_.px(8.0f), ui_ctx_.px(2.0f));
-            fg->AddRectFilled(bp0, bp1, ui::to_imu32(t.hud_glass), ui_ctx_.px(8.0f));
-            fg->AddRect(bp0, bp1, ui::to_imu32(t.border), ui_ctx_.px(8.0f), ImDrawFlags_None, 1.0f);
+            ui::crisp_frame(fg, ui_ctx_, bp0, bp1, ui::to_imu32(t.hud_glass), ui::to_imu32(t.border), ui_ctx_.px(8.0f));
             fg->AddCircleFilled(
                 ImVec2(bp0.x + ui_ctx_.px(10.0f), bp0.y + bh * 0.5f),
                 ui_ctx_.px(3.0f),
@@ -1443,6 +1455,7 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
         const auto& st = renderer_.stats();
         char stats_buf[256];
         char aa_buf[32];
+        char rate_lbl[24];
         if (st.msaa_samples > 1u) {
             std::snprintf(aa_buf, sizeof(aa_buf), "GPU %uxMSAA", st.msaa_samples);
         } else if (st.tier == QualityTier::Gpu) {
@@ -1452,13 +1465,13 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
         }
         std::snprintf(
             stats_buf, sizeof(stats_buf),
-            "%ux%u \xC2\xB7 %u tris \xC2\xB7 PCB %upx%s \xC2\xB7 Sh %u \xC2\xB7 %s \xC2\xB7 %s \xC2\xB7 %.0f fps",
+            "%ux%u \xC2\xB7 %u tris \xC2\xB7 PCB %upx%s \xC2\xB7 Sh %u \xC2\xB7 %s \xC2\xB7 %s \xC2\xB7 %s",
             st.fbo_w, st.fbo_h, st.triangles, st.pcb_tex_res,
             st.pcb_baked ? "" : " (bake)",
             st.shadow_map_res,
             aa_buf,
             fonts_.backend ? fonts_.backend : "builtin",
-            opts_.deterministic ? 60.0f : io.Framerate);
+            format_render_rate(rate_lbl, sizeof(rate_lbl)));
 
         ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
         const ImVec2 st_sz = ImGui::CalcTextSize(stats_buf);
@@ -1467,8 +1480,7 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
         if (tp0.x > safe_r.x + ui_ctx_.px(10.0f)) {
             ImDrawList* fg = ImGui::GetForegroundDrawList();
             ui::draw_soft_shadow(fg, tp0, tp1, ui_ctx_.px(7.0f), t.shadow_color, ui_ctx_.px(8.0f), ui_ctx_.px(2.0f));
-            fg->AddRectFilled(tp0, tp1, ui::to_imu32(t.hud_glass), ui_ctx_.px(7.0f));
-            fg->AddRect(tp0, tp1, ui::to_imu32(t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+            ui::crisp_frame(fg, ui_ctx_, tp0, tp1, ui::to_imu32(t.hud_glass), ui::to_imu32(t.border), ui_ctx_.px(7.0f));
             fg->AddText(
                 ImVec2(std::round(tp0.x + ui_ctx_.px(9.0f)), std::round(tp0.y + ui_ctx_.px(5.0f))),
                 ui::to_imu32(t.text_secondary),
@@ -1496,9 +1508,10 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
 
         ImDrawList* fg = ImGui::GetForegroundDrawList();
         ui::draw_soft_shadow(fg, tp0, tp1, ui_ctx_.px(8.0f), t.shadow_color.with_alpha(t.shadow_color.a * alpha), ui_ctx_.px(10.0f), ui_ctx_.px(2.0f));
-        fg->AddRectFilled(tp0, tp1, ui::to_imu32(t.hud_glass.with_alpha(0.96f * alpha)), ui_ctx_.px(8.0f));
         const ColorRgba border_col = toast_is_error_ ? t.accent_danger : t.border;
-        fg->AddRect(tp0, tp1, ui::to_imu32(border_col, alpha), ui_ctx_.px(8.0f), ImDrawFlags_None, toast_is_error_ ? 1.5f : 1.0f);
+        ui::crisp_frame(
+            fg, ui_ctx_, tp0, tp1, ui::to_imu32(t.hud_glass.with_alpha(0.96f * alpha)),
+            ui::to_imu32(border_col, alpha), ui_ctx_.px(8.0f), toast_is_error_ ? 1.5f : 1.0f);
 
         const ImVec2 icon_c(tp0.x + t_pad_x + t_icon_sz * 0.5f, tp0.y + th * 0.5f);
         if (toast_is_error_) {

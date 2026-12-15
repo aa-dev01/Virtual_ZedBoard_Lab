@@ -188,9 +188,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
 
     ImDrawList* win_dl = ImGui::GetWindowDrawList();
     // Crisp structural top & right hairlines flush to viewport and right sidebar
-    win_dl->AddLine(ImVec2(r.x, r.y + 0.5f), ImVec2(r.x + r.w, r.y + 0.5f), ui::to_imu32(t.border), 1.0f);
+    ui::crisp_hline(win_dl, ui_ctx_, r.x, r.x + r.w, r.y, ui::to_imu32(t.border));
     if (layout_.right_open) {
-        win_dl->AddLine(ImVec2(r.x + r.w - 0.5f, r.y), ImVec2(r.x + r.w - 0.5f, r.y + r.h), ui::to_imu32(t.border), 1.0f);
+        ui::crisp_vline(win_dl, ui_ctx_, r.x + r.w - ui_ctx_.stroke(1.0f), r.y, r.y + r.h, ui::to_imu32(t.border));
     }
 
     const auto& events = opts_.demo_mode ? demo_events_ : analyzer_events_;
@@ -375,8 +375,12 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         const ImVec2 zp0 = flow_next(zoom_grp_w, r_gap);
         const ImVec2 zp1(zp0.x + zoom_grp_w, zp0.y + ctrl_h);
         const float zr = ui_ctx_.px(7.0f);
-        win_dl->AddRectFilled(zp0, zp1, ui::to_imu32(t.surface3), zr);
-        win_dl->AddRect(zp0, zp1, ui::to_imu32(t.border), zr, ImDrawFlags_None, 1.0f);
+        // Raised button group: same grammar as pill_button (surface3 + control boundary + bevel).
+        ui::crisp_frame(win_dl, ui_ctx_, zp0, zp1, ui::to_imu32(t.surface3), ui::to_imu32(t.border_control), zr);
+        ui::top_bevel(win_dl, ui_ctx_, zp0, zp1, ui::raised_bevel_col(t), zr);
+        const float zbs = ui_ctx_.stroke(1.0f);
+        const ImVec2 zi0(ui_ctx_.snap(zp0.x) + zbs, ui_ctx_.snap(zp0.y) + zbs);
+        const ImVec2 zi1(ui_ctx_.snap(zp1.x) - zbs, ui_ctx_.snap(zp1.y) - zbs);
 
         // Minus button (min width 32 px)
         ImGui::SetCursorScreenPos(zp0);
@@ -385,7 +389,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         const bool zout_focus = ui::show_keyboard_focus_ring();
         if (zout_hov) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            win_dl->AddRectFilled(zp0, ImVec2(zp0.x + zoom_btn_w, zp1.y), ui::to_imu32(t.surface_hover), zr, ImDrawFlags_RoundCornersLeft);
+            win_dl->AddRectFilled(
+                zi0, ImVec2(ui_ctx_.snap(zp0.x + zoom_btn_w), zi1.y),
+                ui::to_imu32(t.surface_hover), std::max(0.0f, zr - zbs), ImDrawFlags_RoundCornersLeft);
             ui::studio_tooltip(ui_ctx_, "Zoom out (-)");
         }
         if (zout_focus) {
@@ -406,8 +412,8 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         }
 
         // Dividers + Live Zoom % readout
-        win_dl->AddLine(ImVec2(zp0.x + zoom_btn_w, zp0.y + ui_ctx_.px(5.0f)), ImVec2(zp0.x + zoom_btn_w, zp1.y - ui_ctx_.px(5.0f)), ui::to_imu32(t.border), 1.0f);
-        win_dl->AddLine(ImVec2(zp1.x - zoom_btn_w, zp0.y + ui_ctx_.px(5.0f)), ImVec2(zp1.x - zoom_btn_w, zp1.y - ui_ctx_.px(5.0f)), ui::to_imu32(t.border), 1.0f);
+        ui::crisp_vline(win_dl, ui_ctx_, zp0.x + zoom_btn_w, zp0.y + ui_ctx_.px(5.0f), zp1.y - ui_ctx_.px(5.0f), ui::to_imu32(t.border_control, 0.55f));
+        ui::crisp_vline(win_dl, ui_ctx_, zp1.x - zoom_btn_w, zp0.y + ui_ctx_.px(5.0f), zp1.y - ui_ctx_.px(5.0f), ui::to_imu32(t.border_control, 0.55f));
 
         ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
         const ImVec2 pct_sz = ImGui::CalcTextSize(zoom_buf);
@@ -425,7 +431,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         const bool zin_focus = ui::show_keyboard_focus_ring();
         if (zin_hov) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            win_dl->AddRectFilled(pp0, zp1, ui::to_imu32(t.surface_hover), zr, ImDrawFlags_RoundCornersRight);
+            win_dl->AddRectFilled(
+                ImVec2(ui_ctx_.snap(pp0.x) + zbs, zi0.y), zi1,
+                ui::to_imu32(t.surface_hover), std::max(0.0f, zr - zbs), ImDrawFlags_RoundCornersRight);
             ui::studio_tooltip(ui_ctx_, "Zoom in (+)");
         }
         if (zin_focus) {
@@ -546,7 +554,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         ui::to_imu32(ruler_bg),
         ui_ctx_.px(7.0f),
         ImDrawFlags_RoundCornersTop);
-    win_dl->AddRect(p0, ImVec2(p0.x + canvas_w, p0.y + canvas_h), ui::to_imu32(t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+    ui::crisp_frame(
+        win_dl, ui_ctx_, p0, ImVec2(p0.x + canvas_w, p0.y + canvas_h),
+        IM_COL32(0, 0, 0, 0), ui::to_imu32(t.border), ui_ctx_.px(7.0f));
 
     span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 100'000ULL;
 
@@ -596,8 +606,8 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         }
     }
     ImGui::PopFont();
-    win_dl->AddLine(ImVec2(x_start, p0.y), ImVec2(x_start, y_lanes), ui::to_imu32(t.border), 1.0f);
-    win_dl->AddLine(ImVec2(p0.x, y_lanes), ImVec2(p0.x + canvas_w, y_lanes), ui::to_imu32(t.border), 1.0f);
+    ui::crisp_vline(win_dl, ui_ctx_, x_start, p0.y, y_lanes, ui::to_imu32(t.border));
+    ui::crisp_hline(win_dl, ui_ctx_, p0.x, p0.x + canvas_w, y_lanes, ui::to_imu32(t.border));
 
     // Compute total lanes height (exact 23 px for 1-bit, 26 px for 8-bit buses)
     float total_lanes_h = 0.0f;
@@ -739,7 +749,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         }
 
         // Gutter divider line
-        dl->AddLine(ImVec2(lx_start, l0.y), ImVec2(lx_start, l0.y + total_lanes_h), ui::to_imu32(t.border), 1.0f);
+        ui::crisp_vline(dl, ui_ctx_, lx_start, l0.y, l0.y + total_lanes_h, ui::to_imu32(t.border));
 
         const uint32_t cols = static_cast<uint32_t>(std::clamp(l_wave_w, 16.0f, 1024.0f));
         const std::optional<uint64_t> trig_ps = analyzer_paused_
