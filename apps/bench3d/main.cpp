@@ -2,6 +2,7 @@
 #include "cli.hpp"
 #include "fonts.hpp"
 
+#include "bench/3d/display_metrics.hpp"
 #include "bench/3d/gl_renderer.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/launch_report.hpp"
@@ -71,9 +72,16 @@ int main(int argc, char** argv) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-        const SDL_WindowFlags win_flags = is_capture
+        // Native HiDPI framebuffer for interactive windows and --display-probe only.
+        // Captures (--screenshot/--window-out/--smoke-out) and --deterministic keep a
+        // 1x framebuffer so golden 1440x900 capture contracts stay byte-stable.
+        const bool high_pixel_density = !is_capture && !opts.deterministic;
+        SDL_WindowFlags win_flags = is_capture
             ? (SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN)
             : (SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+        if (high_pixel_density) {
+            win_flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        }
 
         const std::string title = !opts.profile_label.empty()
             ? ("Virtual ZedBoard Lab / " + opts.profile_label)
@@ -106,11 +114,11 @@ int main(int argc, char** argv) {
         }
         SDL_GL_SetSwapInterval(is_capture ? 0 : 1);
 
-        float dpi_scale = opts.deterministic ? 1.0f : SDL_GetWindowDisplayScale(window);
-        if (dpi_scale <= 0.0f) {
-            dpi_scale = 1.0f;
-        }
-        dpi_scale = std::clamp(dpi_scale, 0.75f, 3.0f);
+        const DisplayMetrics dm = derive_display_metrics(
+            SDL_GetWindowDisplayScale(window),
+            SDL_GetWindowPixelDensity(window),
+            1.0f,
+            opts.deterministic);
 
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -118,8 +126,8 @@ int main(int argc, char** argv) {
         ImGuiIO& imgui_io = ImGui::GetIO();
         imgui_io.IniFilename = nullptr;
         imgui_io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-        const StudioFonts fonts = load_studio_fonts(dpi_scale, opts.builtin_font);
-        ui::apply_studio_theme(theme_tokens(opts.initial_theme), dpi_scale);
+        const StudioFonts fonts = load_studio_fonts(dm.ui_scale, opts.builtin_font);
+        ui::apply_studio_theme(theme_tokens(opts.initial_theme), dm.ui_scale);
 
         if (!ImGui_ImplSDL3_InitForOpenGL(window, gl_ctx)) {
             throw std::runtime_error("ImGui SDL3 initialization failed");

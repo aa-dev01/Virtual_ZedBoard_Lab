@@ -152,6 +152,10 @@ private:
 
     bench::d3d::SceneInput build_scene_input() const noexcept;
     void update_debounced_fbo_size(uint32_t target_w, uint32_t target_h) noexcept;
+    void update_render_rate(float frame_dt_s, uint64_t now_ns) noexcept;
+    // "60 fps" while rendering continuously, "on demand" after an idle wake, and
+    // "fixed step" for deterministic captures (never a stale or hardcoded number).
+    const char* format_render_rate(char* buf, std::size_t len) const noexcept;
 
     void seed_demo_waveform();
     void trim_demo_history(std::size_t drop_count);
@@ -339,6 +343,13 @@ private:
     float toast_remaining_s_{0.0f};
     bool external_dirty_{true};
     bool last_scene_wants_redraw_{true};
+
+    // Render-on-demand rate telemetry
+    float render_fps_ema_{0.0f};
+    bool render_continuous_{false};
+    bool render_rate_shows_fps_{false};
+    bool prev_frame_requested_redraw_{false};
+    uint64_t last_render_ns_{0u};
 
     // Debounced FBO sizing
     uint32_t fbo_w_{0u};

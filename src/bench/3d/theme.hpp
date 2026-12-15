@@ -106,7 +106,14 @@ struct ThemeTokens {
     ColorRgba surface2{};
     ColorRgba surface3{};
     ColorRgba surface_hover{};
+    // Recessed inset well for read-only live readouts (sim clock, SW/LD hex).
+    // Darker than surface1/surface2 so displays never read as raised buttons.
+    ColorRgba surface_well{};
+    // Passive structural hairline (cards, drawers, dividers). Intentionally soft.
     ColorRgba border{};
+    // Interactive control boundary: >= 3.0:1 (WCAG 2.1 SC 1.4.11) against
+    // surface1, surface2 and surface_well.
+    ColorRgba border_control{};
 
     ColorRgba text_primary{};
     ColorRgba text_secondary{};
@@ -119,6 +126,10 @@ struct ThemeTokens {
     ColorRgba accent_primary{};
     ColorRgba accent_live{};
     ColorRgba accent_danger{};
+    // Live probe / signal highlight, distinct from amber selection.
+    ColorRgba accent_signal{};
+    // Keyboard / component focus indicator.
+    ColorRgba focus_ring{};
     ColorRgba amber_tint{};
     ColorRgba amber_tint_text{};
 
@@ -136,69 +147,79 @@ struct ThemeTokens {
 
 inline const ThemeTokens& theme_tokens(ThemeId id) noexcept {
     static constexpr ThemeTokens kObsidian{
-        ThemeId::ObsidianStudio,
-        "Obsidian Studio",
-        true,
-        ColorRgba::from_hex_string("#0E1013"), // surface0
-        ColorRgba::from_hex_string("#15181C"), // surface1
-        ColorRgba::from_hex_string("#1C2025"), // surface2
-        ColorRgba::from_hex_string("#272C33"), // surface3
-        ColorRgba::from_hex_string("#313740"), // surface_hover
-        ColorRgba::from_hex_string("#2E343C"), // border
-        ColorRgba::from_hex_string("#E6E9ED"), // text_primary
-        ColorRgba::from_hex_string("#B6BCC5"), // text_secondary
-        ColorRgba::from_hex_string("#8C949F"), // text_muted
-        ColorRgba::from_hex_string("#5C636C"), // text_disabled
-        ColorRgba::from_hex_string("#121417"), // text_on_accent
-        ColorRgba::from_hex_string("#0B120E"), // text_on_live
-        ColorRgba::from_hex_string("#121417"), // text_on_danger
-        ColorRgba::from_hex_string("#F5A524"), // accent_primary
-        ColorRgba::from_hex_string("#3DDC97"), // accent_live
-        ColorRgba::from_hex_string("#F25F5C"), // accent_danger
-        ColorRgba::from_hex_string("#3A2E14"), // amber_tint
-        ColorRgba::from_hex_string("#F5A524"), // amber_tint_text
-        ColorRgba::from_hex_string("#252A31"), // led_off_fill
-        ColorRgba::from_hex_string("#4C545E"), // led_off_ring
-        ColorRgba::from_hex_string("#4ADE9A"), // wave_accent
-        ColorRgba::from_hex_string("#22272E"), // wave_grid
-        ColorRgba::from_hex_string("#171A1E"), // wave_stripe
-        ColorRgba::from_hex_string("#0E1013"), // cyclorama_edge
-        ColorRgba::from_hex_string("#1A1E24"), // cyclorama_center
-        ColorRgba::from_rgba(21u, 24u, 28u, 0.90f), // hud_glass
-        ColorRgba::from_rgba(0u, 0u, 0u, 0.50f),    // shadow_color
+        .id = ThemeId::ObsidianStudio,
+        .name = "Obsidian Studio",
+        .is_dark = true,
+        .surface0 = ColorRgba::from_hex_string("#0E1013"),
+        .surface1 = ColorRgba::from_hex_string("#15181C"),
+        .surface2 = ColorRgba::from_hex_string("#1E2228"),
+        .surface3 = ColorRgba::from_hex_string("#292E36"),
+        .surface_hover = ColorRgba::from_hex_string("#343B44"),
+        .surface_well = ColorRgba::from_hex_string("#0B0D10"),
+        .border = ColorRgba::from_hex_string("#363D47"),
+        .border_control = ColorRgba::from_hex_string("#727B88"),
+        .text_primary = ColorRgba::from_hex_string("#E8EBEF"),
+        .text_secondary = ColorRgba::from_hex_string("#B9BFC8"),
+        .text_muted = ColorRgba::from_hex_string("#969EA9"),
+        .text_disabled = ColorRgba::from_hex_string("#79818C"),
+        .text_on_accent = ColorRgba::from_hex_string("#121417"),
+        .text_on_live = ColorRgba::from_hex_string("#0B120E"),
+        .text_on_danger = ColorRgba::from_hex_string("#121417"),
+        .accent_primary = ColorRgba::from_hex_string("#F5A524"),
+        .accent_live = ColorRgba::from_hex_string("#3DDC97"),
+        .accent_danger = ColorRgba::from_hex_string("#F25F5C"),
+        .accent_signal = ColorRgba::from_hex_string("#5CC8FF"),
+        .focus_ring = ColorRgba::from_hex_string("#7CC4FF"),
+        .amber_tint = ColorRgba::from_hex_string("#3A2E14"),
+        .amber_tint_text = ColorRgba::from_hex_string("#F5A524"),
+        .led_off_fill = ColorRgba::from_hex_string("#22262D"),
+        .led_off_ring = ColorRgba::from_hex_string("#727B88"),
+        .wave_accent = ColorRgba::from_hex_string("#4ADE9A"),
+        .wave_grid = ColorRgba::from_hex_string("#22272E"),
+        .wave_stripe = ColorRgba::from_hex_string("#171A1E"),
+        .cyclorama_edge = ColorRgba::from_hex_string("#0E1013"),
+        .cyclorama_center = ColorRgba::from_hex_string("#1A1E24"),
+        .hud_glass = ColorRgba::from_rgba(21u, 24u, 28u, 0.90f),
+        .shadow_color = ColorRgba::from_rgba(0u, 0u, 0u, 0.50f),
     };
 
     static constexpr ThemeTokens kPrecision{
-        ThemeId::PrecisionLab,
-        "Precision Lab",
-        false,
-        ColorRgba::from_hex_string("#ECE9E3"), // surface0
-        ColorRgba::from_hex_string("#F8F6F2"), // surface1
-        ColorRgba::from_hex_string("#FFFFFF"), // surface2
-        ColorRgba::from_hex_string("#EEEAE3"), // surface3
-        ColorRgba::from_hex_string("#E3DED4"), // surface_hover
-        ColorRgba::from_hex_string("#D9D3C8"), // border
-        ColorRgba::from_hex_string("#1B1E23"), // text_primary
-        ColorRgba::from_hex_string("#3E4550"), // text_secondary
-        ColorRgba::from_hex_string("#5C646E"), // text_muted
-        ColorRgba::from_hex_string("#A3A8B0"), // text_disabled
-        ColorRgba::from_hex_string("#FFFFFF"), // text_on_accent
-        ColorRgba::from_hex_string("#FFFFFF"), // text_on_live
-        ColorRgba::from_hex_string("#FFFFFF"), // text_on_danger
-        ColorRgba::from_hex_string("#9E5600"), // accent_primary
-        ColorRgba::from_hex_string("#0A764A"), // accent_live (WCAG >= 4.6:1 on surface0 & >= 5.6:1 w/ #FFFFFF)
-        ColorRgba::from_hex_string("#C52222"), // accent_danger (WCAG >= 4.7:1 on surface0 & >= 5.7:1 w/ #FFFFFF)
-        ColorRgba::from_hex_string("#FBEBCF"), // amber_tint
-        ColorRgba::from_hex_string("#8A4C00"), // amber_tint_text
-        ColorRgba::from_hex_string("#E2DDD4"), // led_off_fill
-        ColorRgba::from_hex_string("#9A9387"), // led_off_ring
-        ColorRgba::from_hex_string("#0B7A4D"), // wave_accent
-        ColorRgba::from_hex_string("#E4DFD6"), // wave_grid
-        ColorRgba::from_hex_string("#F3F0EA"), // wave_stripe
-        ColorRgba::from_hex_string("#ECE9E3"), // cyclorama_edge
-        ColorRgba::from_hex_string("#F7F5F1"), // cyclorama_center
-        ColorRgba::from_rgba(248u, 246u, 242u, 0.92f), // hud_glass
-        ColorRgba::from_rgba(24u, 26u, 31u, 0.16f),    // shadow_color
+        .id = ThemeId::PrecisionLab,
+        .name = "Precision Lab",
+        .is_dark = false,
+        .surface0 = ColorRgba::from_hex_string("#ECE9E3"),
+        .surface1 = ColorRgba::from_hex_string("#F8F6F2"),
+        .surface2 = ColorRgba::from_hex_string("#FFFFFF"),
+        .surface3 = ColorRgba::from_hex_string("#EEEAE3"),
+        .surface_hover = ColorRgba::from_hex_string("#E3DED4"),
+        .surface_well = ColorRgba::from_hex_string("#E5E1D9"),
+        .border = ColorRgba::from_hex_string("#D2CBBE"),
+        .border_control = ColorRgba::from_hex_string("#7C7569"),
+        .text_primary = ColorRgba::from_hex_string("#1B1E23"),
+        .text_secondary = ColorRgba::from_hex_string("#3E4550"),
+        .text_muted = ColorRgba::from_hex_string("#555D68"),
+        .text_disabled = ColorRgba::from_hex_string("#7B818A"),
+        .text_on_accent = ColorRgba::from_hex_string("#FFFFFF"),
+        .text_on_live = ColorRgba::from_hex_string("#FFFFFF"),
+        .text_on_danger = ColorRgba::from_hex_string("#FFFFFF"),
+        .accent_primary = ColorRgba::from_hex_string("#9E5600"),
+        // WCAG >= 5.0:1 on surface0, >= 4.6:1 on surface_well (LD readout) & >= 6.0:1 with #FFFFFF
+        .accent_live = ColorRgba::from_hex_string("#097147"),
+        // WCAG >= 4.7:1 on surface0 & >= 5.7:1 with #FFFFFF
+        .accent_danger = ColorRgba::from_hex_string("#C52222"),
+        .accent_signal = ColorRgba::from_hex_string("#0B6E99"),
+        .focus_ring = ColorRgba::from_hex_string("#1A63D6"),
+        .amber_tint = ColorRgba::from_hex_string("#FBEBCF"),
+        .amber_tint_text = ColorRgba::from_hex_string("#8A4C00"),
+        .led_off_fill = ColorRgba::from_hex_string("#E2DDD4"),
+        .led_off_ring = ColorRgba::from_hex_string("#857E72"),
+        .wave_accent = ColorRgba::from_hex_string("#0B7A4D"),
+        .wave_grid = ColorRgba::from_hex_string("#E4DFD6"),
+        .wave_stripe = ColorRgba::from_hex_string("#F3F0EA"),
+        .cyclorama_edge = ColorRgba::from_hex_string("#ECE9E3"),
+        .cyclorama_center = ColorRgba::from_hex_string("#F7F5F1"),
+        .hud_glass = ColorRgba::from_rgba(248u, 246u, 242u, 0.92f),
+        .shadow_color = ColorRgba::from_rgba(24u, 26u, 31u, 0.16f),
     };
 
     return (id == ThemeId::PrecisionLab) ? kPrecision : kObsidian;

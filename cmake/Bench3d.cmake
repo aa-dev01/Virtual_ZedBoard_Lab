@@ -19,6 +19,7 @@ if(BUILD_TESTING)
       scene-picking
       workbench-layout
       theme-contrast
+      display-metrics
       board-visual-ipc
       probe-mask-sync
       vga-caps-gating

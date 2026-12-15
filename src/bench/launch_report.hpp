@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <cerrno>
@@ -13,6 +14,8 @@
 namespace vzlab::bench {
 inline void quoted_json(std::ostream& out,std::string_view s){out<<'"';constexpr char hex[]="0123456789abcdef";for(unsigned char c:s){if(c=='"'||c=='\\')out<<'\\'<<c;else if(c<32)out<<"\\u00"<<hex[c>>4]<<hex[c&15];else out<<c;}out<<'"';}
 inline void quoted_json(std::ostream& out,const char* s){quoted_json(out,s?std::string_view{s}:std::string_view{"unavailable"});}
+// JSON has no NaN/Inf; SDL reports 0.0 on failure, so non-finite collapses to 0 too.
+inline void json_number(std::ostream& out,float v){out<<(std::isfinite(v)?v:0.0f);}
 class ReportFd {
 public:
  explicit ReportFd(int fd) noexcept:fd_(fd){}
@@ -34,7 +37,13 @@ inline void window_report(const std::filesystem::path& path,SDL_Window* window,u
  const auto renderer=glGetString(GL_RENDERER),version=glGetString(GL_VERSION);
  out<<",\"renderer\":";quoted_json(out,renderer?reinterpret_cast<const char*>(renderer):"unavailable");out<<",\"opengl\":";quoted_json(out,version?reinterpret_cast<const char*>(version):"unavailable");
  out<<",\"close_reason\":";quoted_json(out,reason);
- out<<",\"width\":"<<width<<",\"height\":"<<height<<",\"x\":"<<x<<",\"y\":"<<y<<",\"window_flags\":"<<SDL_GetWindowFlags(window)<<"}\n";out.close();if(!out)throw std::runtime_error("launch report write failed");
+ const SDL_WindowFlags flags=SDL_GetWindowFlags(window);
+ out<<",\"width\":"<<width<<",\"height\":"<<height<<",\"x\":"<<x<<",\"y\":"<<y<<",\"window_flags\":"<<flags;
+ // Additive HiDPI telemetry (schema 1 stays backward compatible).
+ int logical_width{},logical_height{};SDL_GetWindowSize(window,&logical_width,&logical_height);
+ out<<",\"logical_width\":"<<logical_width<<",\"logical_height\":"<<logical_height<<",\"pixel_density\":";json_number(out,SDL_GetWindowPixelDensity(window));
+ out<<",\"display_scale\":";json_number(out,SDL_GetWindowDisplayScale(window));
+ out<<",\"hpd\":"<<((flags&SDL_WINDOW_HIGH_PIXEL_DENSITY)!=0?"true":"false")<<"}\n";out.close();if(!out)throw std::runtime_error("launch report write failed");
  ReportFd fd(open(temp.c_str(),O_RDONLY|O_CLOEXEC));if(fd.get()<0)throw std::system_error(errno,std::generic_category(),"launch report sync open failed");
  int rc;do{rc=fsync(fd.get());}while(rc<0&&errno==EINTR);
  if(rc<0){const int error=errno;throw std::system_error(error,std::generic_category(),"launch report sync failed");}

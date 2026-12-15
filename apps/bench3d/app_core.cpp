@@ -3,12 +3,15 @@
 #include "net_meta.hpp"
 
 #include "bench/3d/board_model.hpp"
+#include "bench/3d/display_metrics.hpp"
 #include "bench/3d/png_writer.hpp"
 
 #include "imgui.h"
+#include "imgui_internal.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <set>
 #include <sstream>
@@ -309,6 +312,18 @@ bool Bench3dApp::needs_active_poll() const noexcept {
 }
 
 void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
+    if (ev.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED ||
+        ev.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+        // Monitor / scale change: re-derive DisplayMetrics + style next frame. Fonts are
+        // NOT reloaded: ImGui 1.92 (RendererHasTextures) re-rasterises glyphs at the new
+        // FontRasterizerDensity (== framebuffer scale) on demand; just drop stale bakes.
+        theme_dirty_ = true;
+        external_dirty_ = true;
+        if (ImGui::GetCurrentContext() != nullptr) {
+            ImGui::GetIO().Fonts->CompactCache();
+        }
+        return;
+    }
     if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         release_ui_held_buttons();
         keyboard_mask_ = 0u;
@@ -504,19 +519,29 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     }
 
     const ImGuiIO& io = ImGui::GetIO();
+    update_render_rate(io.DeltaTime, monotonic_ns());
+    render_rate_shows_fps_ = !opts_.deterministic && render_continuous_;
     const float logical_w = (io.DisplaySize.x > 1.0f) ? io.DisplaySize.x : static_cast<float>(win_w_px);
     const float logical_h = (io.DisplaySize.y > 1.0f) ? io.DisplaySize.y : static_cast<float>(win_h_px);
-    const float px_scale_x = static_cast<float>(win_w_px) / logical_w;
-    const float px_scale_y = static_cast<float>(win_h_px) / logical_h;
-    float dpi_scale = opts_.deterministic ? 1.0f : SDL_GetWindowDisplayScale(window);
-    if (dpi_scale <= 0.0f) {
-        dpi_scale = 1.0f;
-    }
-    dpi_scale = std::clamp(dpi_scale, 0.75f, 3.0f);
+    auto sanitize_px_scale = [](float v) noexcept {
+        return (std::isfinite(v) && v > 0.0f) ? v : 1.0f;
+    };
+    const float px_scale_x = sanitize_px_scale(static_cast<float>(win_w_px) / logical_w);
+    const float px_scale_y = sanitize_px_scale(static_cast<float>(win_h_px) / logical_h);
+    const DisplayMetrics dm = derive_display_metrics(
+        SDL_GetWindowDisplayScale(window),
+        SDL_GetWindowPixelDensity(window),
+        1.0f,
+        opts_.deterministic);
+    const float dpi_scale = dm.ui_scale;
     if (std::abs(dpi_scale - last_dpi_scale_) > 1e-3f) {
         theme_dirty_ = true;
         last_dpi_scale_ = dpi_scale;
     }
+    const float fb_scale = opts_.deterministic ? 1.0f : std::max(1.0f, px_scale_x);
+    // Keep anti-aliased fringes at one *physical* pixel on HiDPI framebuffers
+    // (ImGui defaults to one logical pixel, i.e. a 2-px smear at 200 %).
+    ImGui::GetDrawListSharedData()->InitialFringeScale = 1.0f / fb_scale;
 
     if (theme_dirty_) {
         ui::apply_studio_theme(theme_tokens(active_theme_), dpi_scale);
@@ -527,6 +552,7 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
 
     ui_ctx_.theme = &theme_tokens(active_theme_);
     ui_ctx_.dpi_scale = dpi_scale;
+    ui_ctx_.fb_scale = fb_scale;
     ui_ctx_.dt_s = dt_s;
     ui_ctx_.deterministic = opts_.deterministic;
     ui_ctx_.any_animating = false;
@@ -546,8 +572,13 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
         release_ui_held_buttons();
     }
 
-    const uint32_t target_fbo_w = static_cast<uint32_t>(std::max(64L, std::lround(rects.viewport.w * px_scale_x)));
-    const uint32_t target_fbo_h = static_cast<uint32_t>(std::max(64L, std::lround(rects.viewport.h * px_scale_y)));
+    // Native-resolution 3D FBO on GPU (sharp board at HiDPI); the software rasterizer
+    // stays at 1 sample per logical pixel so llvmpipe remains interactive.
+    const bool software_fbo = opts_.force_software || renderer_.stats().tier == QualityTier::Software;
+    const float fbo_scale_x = software_fbo ? std::min(1.0f, px_scale_x) : px_scale_x;
+    const float fbo_scale_y = software_fbo ? std::min(1.0f, px_scale_y) : px_scale_y;
+    const uint32_t target_fbo_w = static_cast<uint32_t>(std::max(64L, std::lround(rects.viewport.w * fbo_scale_x)));
+    const uint32_t target_fbo_h = static_cast<uint32_t>(std::max(64L, std::lround(rects.viewport.h * fbo_scale_y)));
     update_debounced_fbo_size(target_fbo_w, target_fbo_h);
 
     if (force_sync_bake) {
@@ -619,6 +650,9 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     if (palette_open_) {
         draw_command_palette(logical_w, logical_h);
     }
+
+    // Same predicate the main loop uses to schedule the next frame back-to-back.
+    prev_frame_requested_redraw_ = wants_redraw();
 }
 
 bool Bench3dApp::write_smoke_artifacts(const std::filesystem::path& out_dir) const {
@@ -889,6 +923,37 @@ SceneInput Bench3dApp::build_scene_input() const noexcept {
         in.eth_act = (snapshot_.mode >= 2u) && ((snapshot_.cycles & 0x10u) != 0u);
     }
     return in;
+}
+
+void Bench3dApp::update_render_rate(float frame_dt_s, uint64_t now_ns) noexcept {
+    last_render_ns_ = now_ns;
+    // Explicit idle transition: a frame is part of a continuous run only when the previous
+    // frame asked for an immediate redraw (animation, demo clock, live polling). A frame woken
+    // from render-on-demand idle (input event / wait timeout) breaks the chain -> "on demand".
+    // Slow continuous rendering (<= 10 fps) is still measured truthfully.
+    if (!prev_frame_requested_redraw_ || !(std::isfinite(frame_dt_s) && frame_dt_s > 0.0f)) {
+        render_continuous_ = false;
+        return;
+    }
+    const float inst_fps = 1.0f / frame_dt_s;
+    render_fps_ema_ = (!render_continuous_ || render_fps_ema_ <= 0.0f)
+        ? inst_fps
+        : render_fps_ema_ + (inst_fps - render_fps_ema_) * 0.1f;
+    render_continuous_ = true;
+}
+
+const char* Bench3dApp::format_render_rate(char* buf, std::size_t len) const noexcept {
+    if (buf == nullptr || len == 0u) {
+        return "";
+    }
+    if (opts_.deterministic) {
+        std::snprintf(buf, len, "fixed step");
+    } else if (render_continuous_) {
+        std::snprintf(buf, len, "%.0f fps", static_cast<double>(render_fps_ema_));
+    } else {
+        std::snprintf(buf, len, "on demand");
+    }
+    return buf;
 }
 
 void Bench3dApp::update_debounced_fbo_size(uint32_t target_w, uint32_t target_h) noexcept {

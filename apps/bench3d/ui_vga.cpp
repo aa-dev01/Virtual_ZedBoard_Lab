@@ -348,8 +348,7 @@ void Bench3dApp::draw_vga_monitor(const Rect& safe_r, float win_w, float win_h) 
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float bezel_r = ui_ctx_.px(8.0f);
-        dl->AddRectFilled(bezel_p0, bezel_p1, ui::to_imu32(t.surface3), bezel_r);
-        dl->AddRect(bezel_p0, bezel_p1, ui::to_imu32(t.border), bezel_r, ImDrawFlags_None, 1.0f);
+        ui::crisp_frame(dl, ui_ctx_, bezel_p0, bezel_p1, ui::to_imu32(t.surface3), ui::to_imu32(t.border), bezel_r);
 
         const float bezel_pad = ui_ctx_.px(4.0f);
         const float lip_h = ui_ctx_.px(16.0f);

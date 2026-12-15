@@ -44,7 +44,7 @@ void Bench3dApp::draw_right_drawer(const Rect& r) {
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
 
     ImDrawList* rdl = ImGui::GetWindowDrawList();
-    rdl->AddLine(ImVec2(r.x + 0.5f, r.y), ImVec2(r.x + 0.5f, r.y + r.h), ui::to_imu32(t.border), 1.0f);
+    ui::crisp_vline(rdl, ui_ctx_, r.x, r.y, r.y + r.h, ui::to_imu32(t.border));
 
     static constexpr std::array<const char*, 4> kTabLabels{"Board", "Pmod", "Decoders", "Faults"};
     static constexpr std::array<const char*, 4> kTabTips{
@@ -295,7 +295,7 @@ void Bench3dApp::draw_tab_inspector() {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (two_rows) {
         const float div_y = std::round(io_org.y + row_h + row_gap * 0.5f);
-        dl->AddLine(ImVec2(io_org.x, div_y), ImVec2(io_org.x + grid_w, div_y), ui::to_imu32(t.border, 0.75f), 1.0f);
+        ui::crisp_hline(dl, ui_ctx_, io_org.x, io_org.x + grid_w, div_y, ui::to_imu32(t.border));
     }
     for (int idx = 0; idx < 8; ++idx) {
         const int b = 7 - idx; // Left-to-right 7..0 matching physical ZedBoard (row 1: 7..4, row 2: 3..0)
@@ -412,11 +412,12 @@ void Bench3dApp::draw_tab_inspector() {
     const float aux_btn_w_logical = std::max(56.0f, (aux_w - ui_ctx_.px(56.0f)) / ui_ctx_.dpi_scale);
 
     // Vertical hairline separating D-pad from PB1/PB2
-    dl->AddLine(
-        ImVec2(pb_org.x + dpad_total_w + ui_ctx_.px(8.0f), pb_org.y + ui_ctx_.px(4.0f)),
-        ImVec2(pb_org.x + dpad_total_w + ui_ctx_.px(8.0f), pb_org.y + dpad_total_h - ui_ctx_.px(4.0f)),
-        ui::to_imu32(t.border),
-        1.0f);
+    ui::crisp_vline(
+        dl, ui_ctx_,
+        pb_org.x + dpad_total_w + ui_ctx_.px(8.0f),
+        pb_org.y + ui_ctx_.px(4.0f),
+        pb_org.y + dpad_total_h - ui_ctx_.px(4.0f),
+        ui::to_imu32(t.border));
 
     const float pb1_y = pb_org.y + ui_ctx_.px(14.0f);
     const float pb2_y = pb1_y + d_sz + ui_ctx_.px(14.0f);
@@ -506,8 +507,7 @@ void Bench3dApp::draw_tab_inspector() {
 
         const ImVec2 bp0(std::round(hdr_p.x + hdr_avail_w - bdg_w), std::round(hdr_p.y + (row_h_hdr - bdg_h) * 0.5f));
         const ImVec2 bp1(bp0.x + bdg_w, bp0.y + bdg_h);
-        dl->AddRectFilled(bp0, bp1, ui::to_imu32(ipc_bg), bdg_h * 0.5f);
-        dl->AddRect(bp0, bp1, ui::to_imu32(t.border), bdg_h * 0.5f, ImDrawFlags_None, 1.0f);
+        ui::crisp_frame(dl, ui_ctx_, bp0, bp1, ui::to_imu32(ipc_bg), ui::to_imu32(t.border), bdg_h * 0.5f);
         const ImVec2 dc(bp0.x + bdg_pad_x + bdg_dot_r, bp0.y + bdg_h * 0.5f);
         dl->AddCircleFilled(dc, bdg_dot_r, ui::to_imu32(ipc_dot), 12);
         dl->AddText(
@@ -525,18 +525,17 @@ void Bench3dApp::draw_tab_inspector() {
     const ImVec2 kpi_org = ImGui::GetCursorScreenPos();
 
     auto draw_kpi_tile = [&](ImVec2 p, const char* title, const char* hex_val, ColorRgba val_col) {
+        // Read-only live readout: recessed display well (never mistaken for a button).
         const ImVec2 p1(p.x + kpi_w, p.y + kpi_h);
-        const ColorRgba tile_bg = t.is_dark ? t.surface1 : t.surface3;
-        dl->AddRectFilled(p, p1, ui::to_imu32(tile_bg), ui_ctx_.px(7.0f));
-        dl->AddRect(p, p1, ui::to_imu32(t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+        ui::readout_well(dl, ui_ctx_, p, p1, ui_ctx_.px(7.0f));
 
         ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(12));
-        dl->AddText(ImVec2(std::round(p.x + ui_ctx_.px(10.0f)), std::round(p.y + ui_ctx_.px(7.0f))), ui::to_imu32(t.text_secondary), title);
+        dl->AddText(ImVec2(ui_ctx_.snap(p.x + ui_ctx_.px(10.0f)), ui_ctx_.snap(p.y + ui_ctx_.px(7.0f))), ui::to_imu32(t.text_muted), title);
         ImGui::PopFont();
 
         ImFont* mb = fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono;
         ImGui::PushFont(mb, ui_ctx_.font_px(18));
-        dl->AddText(ImVec2(std::round(p.x + ui_ctx_.px(10.0f)), std::round(p.y + ui_ctx_.px(25.0f))), ui::to_imu32(val_col), hex_val);
+        dl->AddText(ImVec2(ui_ctx_.snap(p.x + ui_ctx_.px(10.0f)), ui_ctx_.snap(p.y + ui_ctx_.px(25.0f))), ui::to_imu32(val_col), hex_val);
         ImGui::PopFont();
     };
 
@@ -634,21 +633,22 @@ void Bench3dApp::draw_tab_inspector() {
     draw_metric_row("Ethernet PHY", phy_buf);
 
     const auto& rst = renderer_.stats();
-    char tier_buf[48];
-    const float fps = opts_.deterministic ? 60.0f : ImGui::GetIO().Framerate;
+    char tier_buf[64];
+    char rate_lbl[24];
+    const char* rate = format_render_rate(rate_lbl, sizeof(rate_lbl));
     if (rst.msaa_samples > 1u) {
-        std::snprintf(tier_buf, sizeof(tier_buf), "GPU %ux MSAA \xC2\xB7 %.0f fps", rst.msaa_samples, fps);
+        std::snprintf(tier_buf, sizeof(tier_buf), "GPU %ux MSAA \xC2\xB7 %s", rst.msaa_samples, rate);
     } else if (rst.tier == QualityTier::Gpu) {
-        std::snprintf(tier_buf, sizeof(tier_buf), "GPU FXAA \xC2\xB7 %.0f fps", fps);
+        std::snprintf(tier_buf, sizeof(tier_buf), "GPU FXAA \xC2\xB7 %s", rate);
     } else {
-        std::snprintf(tier_buf, sizeof(tier_buf), "SW FXAA \xC2\xB7 %.0f fps", fps);
+        std::snprintf(tier_buf, sizeof(tier_buf), "SW FXAA \xC2\xB7 %s", rate);
     }
     draw_metric_row("Render Tier", tier_buf);
 
     if ((!opts_.demo_mode || status_is_error_) && !status_message_.empty()) {
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
         const ImVec2 sp = ImGui::GetCursorScreenPos();
-        dl->AddLine(sp, ImVec2(sp.x + tel_w, sp.y), ui::to_imu32(t.border, 0.75f), 1.0f);
+        ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + tel_w, sp.y, ui::to_imu32(t.border));
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
         ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
@@ -805,7 +805,7 @@ void Bench3dApp::draw_tab_inspector() {
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
         {
             const ImVec2 sp = ImGui::GetCursorScreenPos();
-            dl->AddLine(sp, ImVec2(sp.x + cw, sp.y), ui::to_imu32(t.border, 0.75f), 1.0f);
+            ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + cw, sp.y, ui::to_imu32(t.border));
         }
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
@@ -909,8 +909,7 @@ void Bench3dApp::draw_tab_inspector() {
                 const ImVec2 tb0 = ImGui::GetCursorScreenPos();
                 const float tb_h = ui_ctx_.px(72.0f);
                 const ImVec2 tb1(tb0.x + cw, tb0.y + tb_h);
-                dl->AddRectFilled(tb0, tb1, ui::to_imu32(t.is_dark ? t.surface1 : t.surface3), ui_ctx_.px(6.0f));
-                dl->AddRect(tb0, tb1, ui::to_imu32(t.border), ui_ctx_.px(6.0f), ImDrawFlags_None, 1.0f);
+                ui::readout_well(dl, ui_ctx_, tb0, tb1, ui_ctx_.px(6.0f));
 
                 ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
                 const float lx = std::round(tb0.x + ui_ctx_.px(8.0f));
@@ -974,7 +973,7 @@ void Bench3dApp::draw_tab_inspector() {
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
         {
             const ImVec2 sp = ImGui::GetCursorScreenPos();
-            dl->AddLine(sp, ImVec2(sp.x + cw, sp.y), ui::to_imu32(t.border, 0.75f), 1.0f);
+            ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + cw, sp.y, ui::to_imu32(t.border));
         }
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
@@ -1091,8 +1090,7 @@ void Bench3dApp::draw_tab_inspector() {
                 const ImVec2 tb0 = ImGui::GetCursorScreenPos();
                 const float tb_h = ui_ctx_.px(56.0f);
                 const ImVec2 tb1(tb0.x + cw, tb0.y + tb_h);
-                dl->AddRectFilled(tb0, tb1, ui::to_imu32(t.is_dark ? t.surface1 : t.surface3), ui_ctx_.px(6.0f));
-                dl->AddRect(tb0, tb1, ui::to_imu32(t.border), ui_ctx_.px(6.0f), ImDrawFlags_None, 1.0f);
+                ui::readout_well(dl, ui_ctx_, tb0, tb1, ui_ctx_.px(6.0f));
 
                 ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
                 const float lx = std::round(tb0.x + ui_ctx_.px(8.0f));
@@ -1145,7 +1143,8 @@ void Bench3dApp::draw_tab_pmod() {
     const bool oled_on = oled_.vdd_on && oled_.vbat_on && oled_.display_on;
     const float inner_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
     ImGui::BeginGroup();
-    ImGui::BeginDisabled(live_oled_active);
+    // pill_button(disabled=true) renders its own single-dim state; only the native
+    // ImGui slider below needs BeginDisabled (no double-dimming of the pills).
     if (ui::pill_button(ui_ctx_, "##OledPwr", "Power", oled_on, std::nullopt, false, live_oled_active, "Toggle OLED VDD/VBAT power", 30.0f)) {
         oled_.vdd_on = !oled_on;
         oled_.vbat_on = !oled_on;
@@ -1174,6 +1173,7 @@ void Bench3dApp::draw_tab_pmod() {
     }
 
     int contrast_i = static_cast<int>(oled_.contrast);
+    ImGui::BeginDisabled(live_oled_active);
     ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
     ImGui::SetNextItemWidth(inner_w);
     if (ImGui::SliderInt("##OledContrast", &contrast_i, 0, 255, "Contrast %d")) {
@@ -1270,8 +1270,7 @@ void Bench3dApp::draw_tab_pmod() {
     const float read_w = std::max(ui_ctx_.px(80.0f), acl_w - sbox - ui_ctx_.px(12.0f));
     const ImVec2 r_box0(rx, sc.y + ui_ctx_.px(4.0f));
     const ImVec2 r_box1(rx + read_w, sc.y + sbox - ui_ctx_.px(4.0f));
-    dl->AddRectFilled(r_box0, r_box1, ui::to_imu32(t.is_dark ? t.surface1 : t.surface3), ui_ctx_.px(7.0f));
-    dl->AddRect(r_box0, r_box1, ui::to_imu32(t.border), ui_ctx_.px(7.0f), ImDrawFlags_None, 1.0f);
+    ui::readout_well(dl, ui_ctx_, r_box0, r_box1, ui_ctx_.px(7.0f));
 
     ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
     char gbuf[32];
@@ -1634,11 +1633,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
 
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
     const ImVec2 div_p = ImGui::GetCursorScreenPos();
-    dl->AddLine(
-        ImVec2(mpos.x + ui_ctx_.px(12.0f), div_p.y),
-        ImVec2(mpos.x + mw - ui_ctx_.px(12.0f), div_p.y),
-        ui::to_imu32(t.border),
-        1.0f);
+    ui::crisp_hline(dl, ui_ctx_, mpos.x + ui_ctx_.px(12.0f), mpos.x + mw - ui_ctx_.px(12.0f), div_p.y, ui::to_imu32(t.border));
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
     struct CmdItem {
@@ -1820,8 +1815,9 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
                 const float kw = ksz.x + ui_ctx_.px(10.0f);
                 const float kh = ksz.y + ui_ctx_.px(4.0f);
                 const ImVec2 kp0(rp1.x - kw - ui_ctx_.px(8.0f), rp0.y + (row_h - kh) * 0.5f);
-                ldl->AddRectFilled(kp0, ImVec2(kp0.x + kw, kp0.y + kh), ui::to_imu32(t.surface2), ui_ctx_.px(4.0f));
-                ldl->AddRect(kp0, ImVec2(kp0.x + kw, kp0.y + kh), ui::to_imu32(t.border), ui_ctx_.px(4.0f), ImDrawFlags_None, 1.0f);
+                ui::crisp_frame(
+                    ldl, ui_ctx_, kp0, ImVec2(kp0.x + kw, kp0.y + kh),
+                    ui::to_imu32(t.surface2), ui::to_imu32(t.border), ui_ctx_.px(4.0f));
                 ldl->AddText(
                     ImVec2(std::round(kp0.x + ui_ctx_.px(5.0f)), std::round(kp0.y + (kh - ksz.y) * 0.5f)),
                     ui::to_imu32(t.text_secondary),
