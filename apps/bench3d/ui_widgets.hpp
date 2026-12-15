@@ -137,6 +137,8 @@ enum class IconId : uint8_t {
     Check,
     ChevronDown,
     Clear,
+    Close,
+    PopOut,
 };
 
 inline void draw_soft_shadow(
@@ -386,6 +388,30 @@ inline void draw_vector_icon(ImDrawList* dl, IconId icon, ImVec2 c, float size, 
         dl->AddPolyline(body, 4, col, ImDrawFlags_None, stroke);
         dl->AddLine(ImVec2(c.x - r * 0.16f, c.y - r * 0.16f), ImVec2(c.x - r * 0.16f, c.y + r * 0.44f), col, stroke * 0.9f);
         dl->AddLine(ImVec2(c.x + r * 0.16f, c.y - r * 0.16f), ImVec2(c.x + r * 0.16f, c.y + r * 0.44f), col, stroke * 0.9f);
+        break;
+    }
+    case IconId::Close: {
+        const float k = r * 0.50f;
+        dl->AddLine(ImVec2(c.x - k, c.y - k), ImVec2(c.x + k, c.y + k), col, stroke * 1.1f);
+        dl->AddLine(ImVec2(c.x - k, c.y + k), ImVec2(c.x + k, c.y - k), col, stroke * 1.1f);
+        break;
+    }
+    case IconId::PopOut: {
+        // Window frame with an arrow leaving through the top-right corner.
+        const ImVec2 b0(c.x - r * 0.72f, c.y - r * 0.40f);
+        const ImVec2 b1(c.x + r * 0.40f, c.y + r * 0.72f);
+        const ImVec2 frame[5]{
+            {c.x - r * 0.05f, b0.y},
+            {b0.x, b0.y},
+            {b0.x, b1.y},
+            {b1.x, b1.y},
+            {b1.x, c.y + r * 0.05f},
+        };
+        dl->AddPolyline(frame, 5, col, ImDrawFlags_None, stroke);
+        const ImVec2 tip(c.x + r * 0.74f, c.y - r * 0.74f);
+        dl->AddLine(ImVec2(c.x - r * 0.12f, c.y + r * 0.12f), tip, col, stroke);
+        dl->AddLine(ImVec2(tip.x - r * 0.48f, tip.y), tip, col, stroke);
+        dl->AddLine(ImVec2(tip.x, tip.y + r * 0.48f), tip, col, stroke);
         break;
     }
     }
@@ -864,6 +890,176 @@ inline bool pill_button(
     return clicked;
 }
 
+// Inline keyboard keycap ("Space", "S", "Ctrl+R"): mono 11 px in a hairline-bordered cap.
+inline float keycap_width(StudioUiContext& ctx, const char* text) {
+    if (text == nullptr || text[0] == '\0') {
+        return 0.0f;
+    }
+    ImGui::PushFont(ctx.font_mono ? ctx.font_mono : ctx.font_sans, ctx.font_mono_px(11));
+    const float w = ImGui::CalcTextSize(text).x + ctx.px(10.0f);
+    ImGui::PopFont();
+    return std::max(w, ctx.px(18.0f));
+}
+
+inline void draw_keycap(
+    ImDrawList* dl,
+    StudioUiContext& ctx,
+    ImVec2 p0,
+    const char* text,
+    float height,
+    ImU32 bg,
+    ImU32 border,
+    ImU32 fg) {
+    if (dl == nullptr || text == nullptr || text[0] == '\0') {
+        return;
+    }
+    const float w = keycap_width(ctx, text);
+    const ImVec2 a = ctx.snap(p0);
+    const ImVec2 b = ctx.snap(ImVec2(p0.x + w, p0.y + height));
+    crisp_frame(dl, ctx, a, b, bg, border, ctx.px(4.0f));
+    ImGui::PushFont(ctx.font_mono ? ctx.font_mono : ctx.font_sans, ctx.font_mono_px(11));
+    const ImVec2 ts = ImGui::CalcTextSize(text);
+    dl->AddText(ImVec2(ctx.snap(a.x + (w - ts.x) * 0.5f), ctx.snap(a.y + (height - ts.y) * 0.5f)), fg, text);
+    ImGui::PopFont();
+}
+
+enum class ActionFill : uint8_t {
+    Raised = 0, // neutral contained button (surface3 + border_control + bevel)
+    Live = 1,   // vivid green primary (Run)
+    Accent = 2, // warm amber primary (Pause)
+};
+
+// Transport button: icon + optional label + optional inline keycap, always contained
+// (visible border at rest) so compact icon-only variants stay discoverable.
+inline float action_pill_width(StudioUiContext& ctx, std::optional<IconId> icon, const char* label, const char* keycap, float min_w_logical) {
+    const bool has_label = label != nullptr && label[0] != '\0';
+    ImGui::PushFont(ctx.font_semibold ? ctx.font_semibold : ctx.font_sans, ctx.font_px(13));
+    const float text_w = has_label ? ImGui::CalcTextSize(label).x : 0.0f;
+    ImGui::PopFont();
+    const float icon_w = icon.has_value() ? ctx.px(15.0f) : 0.0f;
+    const float kc_w = keycap_width(ctx, keycap);
+    float content = icon_w;
+    if (has_label) {
+        content += (icon_w > 0.0f ? ctx.px(6.0f) : 0.0f) + text_w;
+    }
+    if (kc_w > 0.0f) {
+        content += ctx.px(8.0f) + kc_w;
+    }
+    const bool icon_only = !has_label && kc_w <= 0.0f;
+    const float pad = icon_only ? 0.0f : ctx.px(has_label ? 12.0f : 9.0f);
+    return std::max(ctx.px(min_w_logical), content + pad * 2.0f);
+}
+
+inline bool action_pill(
+    StudioUiContext& ctx,
+    const char* id_str,
+    std::optional<IconId> icon,
+    const char* label,
+    const char* keycap,
+    const char* tooltip,
+    float height_logical,
+    float min_w_logical,
+    ActionFill fill,
+    bool disabled) {
+    const ThemeTokens& t = *ctx.theme;
+    const bool has_label = label != nullptr && label[0] != '\0';
+    const float h = ctx.px(height_logical);
+    const float w = action_pill_width(ctx, icon, label, keycap, min_w_logical);
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const ImVec2 p1(p0.x + w, p0.y + h);
+    bool clicked = false;
+    if (!disabled) {
+        clicked = ImGui::InvisibleButton(id_str, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+    } else {
+        ImGui::Dummy(ImVec2(w, h));
+    }
+    const ImGuiID id = ImGui::GetID(id_str);
+    const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+    const bool held = !disabled && ImGui::IsItemActive();
+    const bool focus_ring = !disabled && show_keyboard_focus_ring();
+    if (hovered && !disabled) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+    const float hover_t = ctx.animate_id(id, (hovered && !disabled) || held || focus_ring, 0.14f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float radius = ctx.px(7.0f);
+
+    ColorRgba fg = t.text_primary;
+    ImU32 kc_bg = to_imu32(t.surface_well);
+    ImU32 kc_border = to_imu32(t.border_control);
+    ImU32 kc_fg = to_imu32(t.text_secondary);
+    if (disabled) {
+        crisp_frame(dl, ctx, p0, p1, to_imu32(t.surface2), to_imu32(t.border_control, 0.55f), radius);
+        fg = t.text_disabled;
+        kc_fg = to_imu32(t.text_disabled);
+        kc_border = to_imu32(t.border_control, 0.45f);
+    } else if (fill == ActionFill::Live || fill == ActionFill::Accent) {
+        const ColorRgba base = (fill == ActionFill::Live) ? t.accent_live : t.accent_primary;
+        ColorRgba bg = base;
+        if (t.is_dark) {
+            bg = lerp_rgba(base, ColorRgba(1.0f, 1.0f, 1.0f, 1.0f), hover_t * 0.11f);
+        } else if (hover_t > 0.01f) {
+            bg = lerp_rgba(base, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), hover_t * 0.12f);
+        }
+        if (held) {
+            bg = lerp_rgba(base, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), 0.14f);
+        }
+        const ColorRgba edge = lerp_rgba(base, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), t.is_dark ? 0.30f : 0.22f);
+        crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(edge), radius);
+        if (!held) {
+            top_bevel(dl, ctx, p0, p1, to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, t.is_dark ? 0.32f : 0.22f)), radius);
+        }
+        fg = (fill == ActionFill::Live) ? t.text_on_live : t.text_on_accent;
+        kc_bg = IM_COL32(0, 0, 0, 34);
+        kc_border = to_imu32(fg, 0.42f);
+        kc_fg = to_imu32(fg, 0.92f);
+    } else {
+        const ColorRgba bg = held ? t.surface2 : lerp_rgba(t.surface3, t.surface_hover, hover_t);
+        crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(t.border_control), radius);
+        if (!held) {
+            top_bevel(dl, ctx, p0, p1, raised_bevel_col(t), radius);
+        }
+        fg = lerp_rgba(t.text_secondary, t.text_primary, std::max(hover_t, 0.7f));
+    }
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, p0, p1, radius);
+    }
+
+    const float icon_w = icon.has_value() ? ctx.px(15.0f) : 0.0f;
+    const float kc_w = keycap_width(ctx, keycap);
+    ImGui::PushFont(ctx.font_semibold ? ctx.font_semibold : ctx.font_sans, ctx.font_px(13));
+    const ImVec2 ts = has_label ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
+    float content = icon_w;
+    if (has_label) {
+        content += (icon_w > 0.0f ? ctx.px(6.0f) : 0.0f) + ts.x;
+    }
+    if (kc_w > 0.0f) {
+        content += ctx.px(8.0f) + kc_w;
+    }
+    float cx = p0.x + (w - content) * 0.5f;
+    const float mid_y = p0.y + h * 0.5f;
+    if (icon.has_value()) {
+        draw_vector_icon(dl, *icon, ctx.snap(ImVec2(cx + icon_w * 0.5f, mid_y)), icon_w, to_imu32(fg));
+        cx += icon_w;
+    }
+    if (has_label) {
+        cx += (icon_w > 0.0f ? ctx.px(6.0f) : 0.0f);
+        dl->AddText(ImVec2(ctx.snap(cx), ctx.snap(mid_y - ts.y * 0.5f)), to_imu32(fg), label);
+        cx += ts.x;
+    }
+    ImGui::PopFont();
+    if (kc_w > 0.0f) {
+        cx += ctx.px(8.0f);
+        const float kh = ctx.px(18.0f);
+        draw_keycap(dl, ctx, ImVec2(cx, mid_y - kh * 0.5f), keycap, kh, kc_bg, kc_border, kc_fg);
+    }
+
+    if (hovered && tooltip != nullptr && tooltip[0] != '\0') {
+        studio_tooltip(ctx, tooltip);
+    }
+    return clicked;
+}
+
 // Shared segmented-control track: recessed well + crisp control boundary.
 inline void segmented_track(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 p0, ImVec2 p1, float r) {
     const ThemeTokens& t = *ctx.theme;
@@ -901,7 +1097,10 @@ inline int segmented_pills(
     bool fill_width = false,
     bool amber_active = false,
     const char* const* tooltips = nullptr,
-    bool draw_track = true) {
+    bool draw_track = true,
+    bool disabled = false,
+    const char* disabled_tooltip = nullptr,
+    float item_pad_logical = 12.0f) {
     if (count <= 0 || labels == nullptr) {
         return -1;
     }
@@ -914,7 +1113,7 @@ inline int segmented_pills(
     // HUD groups keep their measured widths); the visual track is always drawn.
     const float pad = draw_track ? ctx.px(3.0f) : 0.0f;
     const float face_inset = draw_track ? 0.0f : ctx.px_snap(2.0f);
-    const float item_pad_x = ctx.px(12.0f);
+    const float item_pad_x = ctx.px(item_pad_logical);
 
     std::array<float, 12> seg_ws{};
     const int n = std::min(count, 12);
@@ -942,6 +1141,30 @@ inline int segmented_pills(
     const ImVec2 p1(p0.x + total_w, p0.y + h);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float track_r = draw_track ? ctx.px(8.0f) : ctx.px(7.0f);
+    if (disabled) {
+        // Same footprint as the live control (never reflows); flat face + dimmed boundary.
+        crisp_frame(dl, ctx, p0, p1, to_imu32(t.surface2), to_imu32(t.border_control, 0.55f), track_r);
+        float dx = p0.x + pad;
+        ImGui::PushFont(f_norm, font_sz);
+        for (int i = 0; i < n; ++i) {
+            const char* lbl = (labels[i] != nullptr) ? labels[i] : "";
+            const float sw = std::max(1.0f, seg_ws[static_cast<std::size_t>(i)]);
+            const ImVec2 ts = ImGui::CalcTextSize(lbl);
+            dl->AddText(
+                ImVec2(ctx.snap(dx + (sw - ts.x) * 0.5f), ctx.snap(p0.y + (h - ts.y) * 0.5f)),
+                to_imu32(t.text_disabled),
+                lbl);
+            dx += sw;
+        }
+        ImGui::PopFont();
+        ImGui::SetCursorScreenPos(p0);
+        ImGui::Dummy(ImVec2(total_w, h));
+        if (disabled_tooltip != nullptr && disabled_tooltip[0] != '\0' &&
+            ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            studio_tooltip(ctx, disabled_tooltip);
+        }
+        return -1;
+    }
     segmented_track(dl, ctx, p0, p1, track_r);
 
     int clicked_idx = -1;

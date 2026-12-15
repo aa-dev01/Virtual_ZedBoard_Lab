@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <set>
 #include <sstream>
 #include <system_error>
@@ -21,6 +22,49 @@ namespace vzlab::bench3d_app {
 
 using namespace vzlab::ipc;
 using namespace vzlab::bench::d3d;
+
+// keymap.hpp mirrors SDL3 key codes so it stays SDL-free; keep the two in lock-step.
+static_assert(keycode::kReturn == static_cast<int>(SDLK_RETURN));
+static_assert(keycode::kSpace == static_cast<int>(SDLK_SPACE));
+static_assert(keycode::kSlash == static_cast<int>(SDLK_SLASH));
+static_assert(keycode::k1 == static_cast<int>(SDLK_1) && keycode::k8 == static_cast<int>(SDLK_8));
+static_assert(keycode::kA == static_cast<int>(SDLK_A) && keycode::kF == static_cast<int>(SDLK_F));
+static_assert(keycode::kI == static_cast<int>(SDLK_I) && keycode::kK == static_cast<int>(SDLK_K));
+static_assert(keycode::kO == static_cast<int>(SDLK_O) && keycode::kR == static_cast<int>(SDLK_R));
+static_assert(keycode::kS == static_cast<int>(SDLK_S));
+static_assert(keycode::kF1 == static_cast<int>(SDLK_F1) && keycode::kF2 == static_cast<int>(SDLK_F2));
+static_assert(keycode::kF3 == static_cast<int>(SDLK_F3) && keycode::kF9 == static_cast<int>(SDLK_F9));
+static_assert(keycode::kHome == static_cast<int>(SDLK_HOME));
+static_assert(keycode::kUp == static_cast<int>(SDLK_UP) && keycode::kDown == static_cast<int>(SDLK_DOWN));
+static_assert(keycode::kLeft == static_cast<int>(SDLK_LEFT) && keycode::kRight == static_cast<int>(SDLK_RIGHT));
+
+namespace {
+
+constexpr const char* kViewportWindowName = "##Viewport3D";
+
+bool is_viewport_window(const ImGuiWindow* w) noexcept {
+    return w != nullptr && std::strcmp(w->Name, kViewportWindowName) == 0;
+}
+
+// True when a UI widget (not the 3D viewport) visibly owns keyboard navigation, so Space /
+// Enter / arrows must activate or move between widgets instead of driving the board.
+bool ui_item_owns_nav_keys() noexcept {
+    const ImGuiContext* g = ImGui::GetCurrentContext();
+    if (g == nullptr) {
+        return false;
+    }
+    if (g->ActiveId != 0 && !is_viewport_window(g->ActiveIdWindow)) {
+        return true;
+    }
+    return g->NavId != 0 && g->NavCursorVisible && !is_viewport_window(g->NavWindow);
+}
+
+bool is_whole_board_preset(int preset) noexcept {
+    return preset == static_cast<int>(CameraPreset::IsometricDesk) ||
+           preset == static_cast<int>(CameraPreset::TopDown);
+}
+
+} // namespace
 
 Bench3dApp::Bench3dApp(Options opts)
     : opts_(std::move(opts))
@@ -42,7 +86,22 @@ Bench3dApp::Bench3dApp(Options opts)
     pmod_oled_demo_.load_demo_pattern();
     vga_.rgb444.assign(ipc::kVgaMaxPixels, 0u);
     vga_.rgba.assign(std::size_t{ipc::kVgaMaxPixels} * 4u, 0u);
-    vga_.open = opts_.vga_monitor;
+    vga_.open = false;
+    {
+        // --vga-monitor docks into the Video split unless a workspace was chosen explicitly,
+        // in which case the monitor floats (popped out) over the requested workspace.
+        WorkspaceMode initial_mode = opts_.initial_workspace;
+        if (opts_.vga_monitor && !opts_.workspace_explicit) {
+            initial_mode = WorkspaceMode::Video;
+        }
+        if (opts_.vga_monitor && initial_mode != WorkspaceMode::Video) {
+            layout_.vga_popped_out = true;
+        }
+        set_workspace_mode(initial_mode);
+        if (opts_.vga_monitor) {
+            vga_.open = true;
+        }
+    }
     pmod_cards_.oled_port = opts_.initial_pmod_oled_port;
     pmod_cards_.acl_port = opts_.initial_pmod_acl_port;
     pmod_cards_.ssd_port = opts_.initial_pmod_ssd_port;
@@ -94,6 +153,277 @@ Bench3dApp::Bench3dApp(Options opts)
             scene_.set_hovered(PickHit{PickHit::Kind::Part, p->id, 0.0f, p->center_mm});
         }
     }
+    // Board-first frame 1: whole-board presets are fitted (with any --pmod-* cards) to the
+    // first safe viewport; close-up presets keep their authored framing.
+    fit_requested_ = is_whole_board_preset(active_preset_);
+    fit_instant_ = true;
+    auto_frame_ = fit_requested_;
+}
+
+void Bench3dApp::set_workspace_mode(WorkspaceMode m) noexcept {
+    const WorkspaceMode prev = layout_.mode;
+    layout_.mode = m;
+    switch (m) {
+    case WorkspaceMode::Bench:
+        layout_.bottom_open = false;
+        if (!layout_.vga_popped_out) {
+            vga_.open = false;
+        }
+        break;
+    case WorkspaceMode::Scope:
+        layout_.bottom_open = true;
+        if (!layout_.vga_popped_out) {
+            vga_.open = false;
+        }
+        break;
+    case WorkspaceMode::Video:
+        layout_.bottom_open = false;
+        layout_.vga_popped_out = false; // Video always docks the monitor in the side stage
+        vga_.open = true;
+        break;
+    }
+    if (prev != m) {
+        external_dirty_ = true;
+    }
+    // Reframe the whole board for the new safe viewport; authored close-ups keep their shot.
+    if (auto_frame_ || is_whole_board_preset(active_preset_)) {
+        request_board_fit(false);
+    }
+}
+
+void Bench3dApp::sync_workspace_mode_from_layout() noexcept {
+    // Keep the Bench|Scope|Video switcher truthful when drawers / the monitor are toggled
+    // from elsewhere (palette, context menu, 3D VGA port, window close buttons).
+    if (layout_.mode == WorkspaceMode::Video && !vga_.open) {
+        layout_.mode = layout_.bottom_open ? WorkspaceMode::Scope : WorkspaceMode::Bench;
+        layout_.vga_popped_out = false;
+        external_dirty_ = true;
+    } else if (layout_.mode == WorkspaceMode::Bench && layout_.bottom_open) {
+        layout_.mode = WorkspaceMode::Scope;
+        external_dirty_ = true;
+    } else if (layout_.mode == WorkspaceMode::Scope && !layout_.bottom_open) {
+        layout_.mode = WorkspaceMode::Bench;
+        external_dirty_ = true;
+    }
+}
+
+void Bench3dApp::fit_board_to_view() noexcept {
+    if (is_whole_board_preset(active_preset_)) {
+        request_board_fit(false);
+    } else {
+        select_preset(static_cast<int>(CameraPreset::IsometricDesk));
+    }
+}
+
+void Bench3dApp::request_board_fit(bool instant) noexcept {
+    fit_requested_ = true;
+    fit_instant_ = fit_instant_ || instant || opts_.deterministic;
+    external_dirty_ = true;
+}
+
+FramingInsets Bench3dApp::board_fit_insets() const noexcept {
+    // Keep the bottom-left Camera Dock (40 pt tall, 12 pt off the edge) clear of the board.
+    FramingInsets in{};
+    in.bottom = ui_ctx_.px(40.0f + 12.0f + 8.0f);
+    return in;
+}
+
+void Bench3dApp::apply_pending_board_fit(const WorkbenchRects& rects, float win_w, float win_h) noexcept {
+    const bool win_changed = std::abs(win_w - last_layout_win_w_) > 0.5f || std::abs(win_h - last_layout_win_h_) > 0.5f;
+    const bool safe_changed = !same_rect(rects.safe_viewport, last_framed_safe_vp_);
+    const bool cards_changed = pmod_cards_.oled_port != last_framed_oled_port_ ||
+                               pmod_cards_.acl_port != last_framed_acl_port_ ||
+                               pmod_cards_.ssd_port != last_framed_ssd_port_;
+    last_layout_win_w_ = win_w;
+    last_layout_win_h_ = win_h;
+
+    bool do_fit = fit_requested_;
+    bool instant = fit_instant_ || !first_frame_framed_ || opts_.deterministic;
+    if (!do_fit && auto_frame_ && (safe_changed || cards_changed)) {
+        do_fit = true;
+        instant = instant || win_changed;
+    }
+    if (!do_fit) {
+        last_framed_safe_vp_ = rects.safe_viewport;
+        return;
+    }
+    if (rects.safe_viewport.w < 64.0f || rects.safe_viewport.h < 64.0f) {
+        return; // keep the request pending until the layout has a usable viewport
+    }
+    PmodCardsRenderState cards{};
+    cards.oled_port = pmod_cards_.oled_port;
+    cards.acl_port = pmod_cards_.acl_port;
+    cards.acl_pitch_deg = pmod_cards_.acl_pitch_deg;
+    cards.acl_roll_deg = pmod_cards_.acl_roll_deg;
+    cards.ssd_port = pmod_cards_.ssd_port;
+    cards.ssd_dual_port = pmod_cards_.ssd_dual_port;
+    FramingInsets insets = board_fit_insets();
+    // The solver already keeps a 6 % margin; only reserve what the dock needs beyond it.
+    insets.bottom = std::max(0.0f, insets.bottom - 0.06f * rects.safe_viewport.h);
+    if (scene_.frame_board_to_viewport(rects.safe_viewport, rects.viewport, cards, instant, insets)) {
+        first_frame_framed_ = true;
+        auto_frame_ = true;
+        external_dirty_ = true;
+    }
+    fit_requested_ = false;
+    fit_instant_ = false;
+    last_framed_safe_vp_ = rects.safe_viewport;
+    last_framed_oled_port_ = pmod_cards_.oled_port;
+    last_framed_acl_port_ = pmod_cards_.acl_port;
+    last_framed_ssd_port_ = pmod_cards_.ssd_port;
+}
+
+void Bench3dApp::note_viewport_interaction() noexcept {
+    if (viewport_interactions_ < 1000u) {
+        ++viewport_interactions_;
+    }
+}
+
+void Bench3dApp::open_vga_monitor() noexcept {
+    if (vga_.open) {
+        return;
+    }
+    if (layout_.vga_popped_out) {
+        vga_.open = true;
+        external_dirty_ = true;
+        return;
+    }
+    set_workspace_mode(WorkspaceMode::Video);
+}
+
+void Bench3dApp::close_vga_monitor() noexcept {
+    vga_.open = false;
+    if (layout_.mode == WorkspaceMode::Video) {
+        layout_.mode = layout_.bottom_open ? WorkspaceMode::Scope : WorkspaceMode::Bench;
+    }
+    layout_.vga_popped_out = false;
+    external_dirty_ = true;
+}
+
+void Bench3dApp::toggle_vga_monitor() noexcept {
+    if (vga_.open) {
+        close_vga_monitor();
+    } else {
+        open_vga_monitor();
+    }
+}
+
+void Bench3dApp::toggle_help_overlay() noexcept {
+    help_open_ = !help_open_;
+    if (help_open_) {
+        palette_open_ = false;
+    }
+    external_dirty_ = true;
+}
+
+void Bench3dApp::open_command_palette() noexcept {
+    palette_open_ = true;
+    palette_focus_input_ = true;
+    palette_query_[0] = '\0';
+    palette_sel_ = 0;
+    help_open_ = false;
+    external_dirty_ = true;
+}
+
+bool Bench3dApp::pacing_available() const noexcept {
+    return !opts_.demo_mode && live() && has_snapshot_ && snapshot_.mode == 0u;
+}
+
+bool Bench3dApp::dispatch_shortcut(const KeymapEntry& entry, bool nav_keys_owned_by_ui) {
+    const ShortcutAction a = entry.action;
+    if (const int sw = switch_bit_for_action(a); sw >= 0) {
+        toggle_switch(static_cast<unsigned>(sw));
+        return true;
+    }
+    if (const int bit = dpad_bit_for_action(a); bit >= 0) {
+        if (nav_keys_owned_by_ui) {
+            return false;
+        }
+        accepted_key_buttons_[static_cast<std::size_t>(bit)] = true;
+        press_button(static_cast<unsigned>(bit), true, true);
+        return true;
+    }
+    switch (a) {
+    case ShortcutAction::Help:
+        toggle_help_overlay();
+        break;
+    case ShortcutAction::RunPause:
+        if (nav_keys_owned_by_ui) {
+            return false;
+        }
+        trigger_run_pause();
+        break;
+    case ShortcutAction::FreezeAnalyzer:
+        set_analyzer_paused(!analyzer_paused_);
+        break;
+    case ShortcutAction::Step:
+        trigger_step();
+        break;
+    case ShortcutAction::Reset:
+        trigger_reset();
+        break;
+    case ShortcutAction::RestartSession:
+        if (client_) {
+            controls_.command(Op::restart);
+        }
+        break;
+    case ShortcutAction::WorkspaceBench:
+        set_workspace_mode(WorkspaceMode::Bench);
+        break;
+    case ShortcutAction::WorkspaceScope:
+        set_workspace_mode(WorkspaceMode::Scope);
+        break;
+    case ShortcutAction::WorkspaceVideo:
+        set_workspace_mode(WorkspaceMode::Video);
+        break;
+    case ShortcutAction::CameraHero:
+        select_preset(static_cast<int>(CameraPreset::IsometricDesk));
+        break;
+    case ShortcutAction::CameraTop:
+        select_preset(static_cast<int>(CameraPreset::TopDown));
+        break;
+    case ShortcutAction::CameraIo:
+        select_preset(static_cast<int>(CameraPreset::OledIoCloseUp));
+        break;
+    case ShortcutAction::CameraPmod:
+        select_preset(static_cast<int>(CameraPreset::PmodEdge));
+        break;
+    case ShortcutAction::CameraPorts:
+        select_preset(static_cast<int>(CameraPreset::EthernetPorts));
+        break;
+    case ShortcutAction::FitBoard:
+        fit_board_to_view();
+        break;
+    case ShortcutAction::ToggleOrtho:
+        scene_.camera().ortho_mode = !scene_.camera().ortho_mode;
+        if (auto_frame_) {
+            request_board_fit(false);
+        }
+        break;
+    case ShortcutAction::ToggleInspector:
+        layout_.right_open = !layout_.right_open;
+        break;
+    case ShortcutAction::CommandPalette:
+        if (palette_open_) {
+            palette_open_ = false;
+        } else {
+            open_command_palette();
+        }
+        break;
+    case ShortcutAction::TelemetryHud:
+        show_telemetry_ = !show_telemetry_;
+        break;
+    case ShortcutAction::ArmTrigger:
+        trigger_arm_or_disarm();
+        break;
+    case ShortcutAction::FitWaveform:
+        fit_waveform_requested_ = true;
+        break;
+    default:
+        return false;
+    }
+    external_dirty_ = true;
+    return true;
 }
 
 void Bench3dApp::init_gl() {
@@ -378,115 +708,65 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
     const SDL_Keycode key = ev.key.key;
     const bool down = (ev.type == SDL_EVENT_KEY_DOWN);
     const bool ctrl = (ev.key.mod & SDL_KMOD_CTRL) != 0;
+    const bool shift = (ev.key.mod & SDL_KMOD_SHIFT) != 0;
+    const bool alt = (ev.key.mod & SDL_KMOD_ALT) != 0;
+    const uint8_t mods = normalize_key_mods(ctrl, shift, alt);
 
-    if (down && key == SDLK_F2 && !opts_.launch_report.empty() && !opts_.display_probe) {
-        set_visibility_confirmed(true);
-    }
-
-    if (down && ctrl && key == SDLK_K) {
-        palette_open_ = !palette_open_;
-        palette_focus_input_ = palette_open_;
-        palette_query_[0] = '\0';
-        palette_sel_ = 0;
-        external_dirty_ = true;
+    // F2 is the launch-report visibility confirmation and nothing else (never a camera hijack).
+    if (key == SDLK_F2) {
+        if (down && !opts_.launch_report.empty() && !opts_.display_probe && !visibility_confirmed_) {
+            set_visibility_confirmed(true);
+            show_toast("Window visibility confirmed");
+        }
         return;
     }
-    if (down && key == SDLK_ESCAPE && palette_open_) {
+
+    // Momentary D-pad: always honour the release, whatever owns the keyboard now.
+    if (!down) {
+        const int bit = dpad_bit_for_key(static_cast<int>(key));
+        if (bit >= 0 && accepted_key_buttons_[static_cast<std::size_t>(bit)]) {
+            accepted_key_buttons_[static_cast<std::size_t>(bit)] = false;
+            press_button(static_cast<unsigned>(bit), false, true);
+        }
+        return;
+    }
+
+    const KeymapEntry* entry = find_shortcut(static_cast<int>(key), mods);
+    const bool is_help_key = (entry != nullptr && entry->action == ShortcutAction::Help) ||
+                             key == SDLK_QUESTION;
+    if (help_open_) {
+        if (is_help_key || key == SDLK_ESCAPE) {
+            help_open_ = false;
+            external_dirty_ = true;
+        }
+        return;
+    }
+    if (entry != nullptr && entry->action == ShortcutAction::CommandPalette) {
+        dispatch_shortcut(*entry, false);
+        return;
+    }
+    if (key == SDLK_ESCAPE && palette_open_) {
         palette_open_ = false;
         return;
     }
 
-    constexpr std::array<SDL_Keycode, 5> kBtnKeys{SDLK_Q, SDLK_W, SDLK_E, SDLK_R, SDLK_T};
-
     const ImGuiIO& io = ImGui::GetIO();
     const bool popup_open = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
-    const bool item_owns_kb = io.WantTextInput || palette_open_ || popup_open;
-    if (item_owns_kb) {
-        if (!down) {
-            for (unsigned n = 0u; n < 5u; ++n) {
-                if (key == kBtnKeys[n] && accepted_key_buttons_[n]) {
-                    accepted_key_buttons_[n] = false;
-                    press_button(n, false, true);
-                    return;
-                }
-            }
-        }
+    if (io.WantTextInput || palette_open_ || popup_open) {
         return;
     }
 
-    const bool nav_focused_item = io.NavVisible || ImGui::IsAnyItemActive() || ImGui::IsAnyItemFocused();
-
-    if (down && key == SDLK_F3) {
-        show_telemetry_ = !show_telemetry_;
+    if (is_help_key) {
+        toggle_help_overlay();
         return;
     }
-    if (down && ctrl && key >= SDLK_1 && key <= SDLK_5) {
-        select_preset(static_cast<int>(key - SDLK_1));
-        return;
-    }
-    if (down && key == SDLK_F1) {
-        select_preset(0);
-        return;
-    }
-    if (down && key == SDLK_F2) {
-        select_preset(1);
-        return;
-    }
-    if (down && key == SDLK_F4) {
-        select_preset(3);
-        return;
-    }
-    if (down && key == SDLK_F5) {
-        select_preset(4);
-        return;
-    }
-    if (down && key == SDLK_O) {
-        scene_.camera().ortho_mode = !scene_.camera().ortho_mode;
-        external_dirty_ = true;
-        return;
-    }
-    if (down && key == SDLK_SPACE) {
-        if (!nav_focused_item) {
-            set_analyzer_paused(!analyzer_paused_);
-        }
-        return;
-    }
-    if (down && ctrl && key == SDLK_R) {
-        trigger_reset();
-        return;
-    }
-    if (down && !ctrl && key == SDLK_F) {
-        fit_waveform_requested_ = true;
-        external_dirty_ = true;
-        return;
-    }
-    if (down && !ctrl && key == SDLK_A) {
-        trigger_arm_or_disarm();
+    if (entry != nullptr) {
+        dispatch_shortcut(*entry, ui_item_owns_nav_keys());
         return;
     }
 
-    if (!ctrl && key >= SDLK_1 && key <= SDLK_8 && down) {
-        toggle_switch(static_cast<unsigned>(key - SDLK_1));
-        return;
-    }
-
-    for (unsigned n = 0u; n < 5u; ++n) {
-        if (key == kBtnKeys[n]) {
-            if (down) {
-                if (!ctrl) {
-                    accepted_key_buttons_[n] = true;
-                    press_button(n, true, true);
-                    return;
-                }
-            } else if (accepted_key_buttons_[n]) {
-                accepted_key_buttons_[n] = false;
-                press_button(n, false, true);
-                return;
-            }
-        }
-    }
-
-    if (!down) {
+    // Legacy aliases kept outside the canonical keymap.
+    if (mods != ModNone) {
         return;
     }
     if (key == SDLK_F10) {
@@ -500,11 +780,6 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
             controls_.command(Op::step);
         } else if (key == SDLK_F8) {
             controls_.command(Op::pause);
-        }
-    }
-    if (client_) {
-        if (key == SDLK_F9) {
-            controls_.command(Op::restart);
         }
     }
 }
@@ -538,6 +813,20 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
         theme_dirty_ = true;
         last_dpi_scale_ = dpi_scale;
     }
+    // Keep interactive windows large enough at this UI scale for every Tier 0 top-bar control
+    // and for the Scope analyzer drawer (e.g. X11 at 200-300 % reports ui_scale > 1.55, where
+    // 960x620 units would overlap the bar and collapse the analyzer).
+    if ((SDL_GetWindowFlags(window) & SDL_WINDOW_RESIZABLE) != 0 && top_bar_min_pt_ > 0.0f) {
+        const float want_w = std::max(960.0f, std::ceil(top_bar_min_pt_ * dpi_scale));
+        const float want_h = std::max(620.0f, std::ceil(workbench_min_scope_height_pt() * dpi_scale));
+        if (std::abs(want_w - min_window_w_units_) >= 1.0f || std::abs(want_h - min_window_h_units_) >= 1.0f) {
+            // Recorded only once SDL accepts it, so a transient failure is retried next frame.
+            if (SDL_SetWindowMinimumSize(window, static_cast<int>(want_w), static_cast<int>(want_h))) {
+                min_window_w_units_ = want_w;
+                min_window_h_units_ = want_h;
+            }
+        }
+    }
     const float fb_scale = opts_.deterministic ? 1.0f : std::max(1.0f, px_scale_x);
     // Keep anti-aliased fringes at one *physical* pixel on HiDPI framebuffers
     // (ImGui defaults to one logical pixel, i.e. a 2-px smear at 200 %).
@@ -561,10 +850,22 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     ui_ctx_.font_mono = fonts_.mono;
     ui_ctx_.font_mono_bold = fonts_.mono_bold;
 
+    sync_workspace_mode_from_layout();
     const WorkbenchRects rects = compute_workbench_rects(layout_, logical_w, logical_h, dpi_scale);
     if (!same_rect(rects.safe_viewport, last_safe_viewport_)) {
         last_safe_viewport_ = rects.safe_viewport;
         external_dirty_ = true;
+    }
+    apply_pending_board_fit(rects, logical_w, logical_h);
+
+    // While no widget visibly owns keyboard navigation, the board owns Space / Enter / arrows
+    // (Run/Pause and the momentary D-pad) so ImGui nav never double-handles them.
+    if (!help_open_ && !palette_open_ && !io.WantTextInput && !ui_item_owns_nav_keys()) {
+        const ImGuiID board_keys = ImGui::GetID("##BoardKeys");
+        for (const ImGuiKey k : {ImGuiKey_Space, ImGuiKey_Enter, ImGuiKey_KeypadEnter,
+                                 ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow}) {
+            ImGui::SetKeyOwner(k, board_keys);
+        }
     }
 
     const bool inspector_visible = layout_.right_open && (rects.right_drawer.w > 0.0f) && (active_right_tab_ == 0);
@@ -638,9 +939,9 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
         draw_right_drawer(rects.right_drawer);
     }
 
-    // 3b. Floating Live VGA Monitor (J10)
+    // 3b. Live VGA Monitor (J10): docked side stage in Video, floating when popped out
     if (vga_.open) {
-        draw_vga_monitor(rects.safe_viewport, logical_w, logical_h);
+        draw_vga_monitor(rects, logical_w, logical_h);
     }
 
     // 4. Floating Studio Top Bar
@@ -649,6 +950,11 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     // 5. Command Palette modal (Ctrl+K)
     if (palette_open_) {
         draw_command_palette(logical_w, logical_h);
+    }
+
+    // 6. Help & keyboard shortcuts overlay (F1 / ?)
+    if (help_open_) {
+        draw_help_overlay(logical_w, logical_h);
     }
 
     // Same predicate the main loop uses to schedule the next frame back-to-back.

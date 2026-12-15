@@ -294,7 +294,7 @@ class Run:
      self.data['vga_monitor']=True
      self.emit('Custom RTL drives VGA (J10): Live VGA Monitor opened')
     gui=self.spawn('gui',gui_cmd,gui_env(self.args));self.wait_gui(gui)
-    self.emit('First frame rendered; desktop visibility UNCONFIRMED. If visible, click Window visible / F2. COPY MODE is a WSLg transport diagnostic, not a GPU success check.')
+    self.emit('First frame rendered; desktop visibility UNCONFIRMED. If visible, press F2 (3D bench: the Verify window visibility: F2 chip; legacy 2D bench: Window visible / F2). COPY MODE is a WSLg transport diagnostic, not a GPU success check.')
    args=[self.build/'vzlabctl','--socket',self.socket,*self.info['profiles'][self.args.profile]['args']]
    if self.args.profile!='pl':args+=['--uart-pty']
    if self.args.capture:args+=['--arm-evidence',self.out/'capture']

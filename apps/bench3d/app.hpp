@@ -5,11 +5,13 @@
 
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/gl_renderer.hpp"
+#include "bench/3d/keymap.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/theme.hpp"
+#include "bench/3d/top_bar_plan.hpp"
 #include "bench/3d/workbench_layout.hpp"
 #include "bench/3d/workspace3d.hpp"
 #include "bench/controls.hpp"
@@ -123,6 +125,22 @@ private:
     void reset_session_state() noexcept;
     bool live() const noexcept;
     void select_preset(int idx) noexcept;
+    // Workspace modes (Bench | Scope | Video) + Pmod-aware board framing.
+    void set_workspace_mode(bench::d3d::WorkspaceMode m) noexcept;
+    void sync_workspace_mode_from_layout() noexcept;
+    void request_board_fit(bool instant = false) noexcept;
+    // "Fit" (Home): whole-board framing; from a close-up preset it first returns to Hero.
+    void fit_board_to_view() noexcept;
+    void apply_pending_board_fit(const bench::d3d::WorkbenchRects& rects, float win_w, float win_h) noexcept;
+    bench::d3d::FramingInsets board_fit_insets() const noexcept;
+    void note_viewport_interaction() noexcept;
+    void open_vga_monitor() noexcept;
+    void close_vga_monitor() noexcept;
+    void toggle_vga_monitor() noexcept;
+    void toggle_help_overlay() noexcept;
+    void open_command_palette() noexcept;
+    bool dispatch_shortcut(const bench::d3d::KeymapEntry& entry, bool nav_focused_item);
+    bool pacing_available() const noexcept;
     void toggle_switch(unsigned bit);
     void press_button(unsigned bit, bool down, bool keyboard);
     void trigger_reset();
@@ -185,7 +203,17 @@ private:
     void draw_tab_decoders();
     void draw_tab_faults_ws();
     void draw_command_palette(float win_w, float win_h);
-    void draw_vga_monitor(const bench::d3d::Rect& safe_r, float win_w, float win_h);
+    void draw_help_overlay(float win_w, float win_h);
+    void draw_launch_visibility_chip(const bench::d3d::Rect& safe_r);
+    float draw_camera_dock(const bench::d3d::Rect& safe_r, const ImGuiIO& io, float& dock_right_x);
+    void draw_vga_monitor(const bench::d3d::WorkbenchRects& rects, float win_w, float win_h);
+    void draw_vga_docked(const bench::d3d::Rect& stage);
+    void draw_vga_floating(const bench::d3d::Rect& safe_r, float win_w, float win_h);
+    void draw_vga_controls_row(float content_w, bool raw_raster, bool can_save);
+    void draw_vga_screen(const ImVec2& bezel_p0, const ImVec2& bezel_p1, bool raw_raster);
+    void save_vga_png();
+    std::string vga_footer_text(bool vga_conn) const;
+    void draw_vga_telemetry_card(const ImVec2& p0, float w, float max_h, bool vga_conn);
     void poll_vga(uint64_t now_ns);
     void clear_live_vga() noexcept;
     void fill_demo_vga_smpte(uint64_t demo_t_ps);
@@ -202,6 +230,9 @@ private:
     bench::d3d::LightingRig active_rig_{bench::d3d::LightingRig::Studio};
     bool theme_dirty_{true};
     float last_dpi_scale_{1.0f};
+    float top_bar_min_pt_{0.0f};     // narrowest top bar (logical pt) measured by draw_top_bar
+    float min_window_w_units_{0.0f}; // last SDL minimum window size applied by render_frame
+    float min_window_h_units_{0.0f};
     bench::d3d::Rect last_safe_viewport_{};
 
     std::unique_ptr<bench::d3d::VerifiedControlClient> client_{};
@@ -239,6 +270,7 @@ private:
 
     uint32_t keyboard_mask_{0u};
     uint32_t mouse_mask_{0u};
+    // Momentary D-pad keys accepted on key-down (indexed by button bit 0=C,1=D,2=L,3=R,4=U).
     std::array<bool, 5> accepted_key_buttons_{};
     std::optional<uint64_t> pending_arm_req_id_{};
     uint64_t pending_arm_channel_mask_{0xFFFFFFFFFFFFFFFFULL};
@@ -334,6 +366,20 @@ private:
     int tier_choice_{0};
     int active_right_tab_{0};
     bool show_telemetry_{false};
+    bool help_open_{false};
+    // Board framing: pending explicit fit (Home / Fit / workspace switch / preset) and the
+    // "camera follows layout" latch that is cleared as soon as the user orbits/pans/zooms.
+    bool fit_requested_{false};
+    bool fit_instant_{false};
+    bool auto_frame_{false};
+    bool first_frame_framed_{false};
+    float last_layout_win_w_{0.0f};
+    float last_layout_win_h_{0.0f};
+    bench::d3d::Rect last_framed_safe_vp_{};
+    int last_framed_oled_port_{-1};
+    int last_framed_acl_port_{-1};
+    int last_framed_ssd_port_{-1};
+    uint32_t viewport_interactions_{0u};
     bool palette_open_{false};
     bool palette_focus_input_{false};
     char palette_query_[128]{};

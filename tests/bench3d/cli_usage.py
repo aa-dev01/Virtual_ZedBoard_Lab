@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI operand validation for vzlab-bench-3d (--preset / --probe-net / --pmod-* / --acl-tilt / --screenshot / --size).
+"""CLI operand validation for vzlab-bench-3d (--preset / --probe-net / --pmod-* / --acl-tilt / --screenshot / --size / --workspace).
 
 Note: Negative CLI parsing checks and the display-free `--screenshot ./--software`
 parser acceptance check always run without a display. End-to-end `--screenshot`
@@ -79,6 +79,8 @@ BAD_ARGS = [
     ["--workspace"],
     ["--workspace", ""],
     ["--workspace", "-x"],
+    ["--workspace", "foo"],
+    ["--workspace", "vidoe"],
     ["--launch-report", "foo.json", "--display-probe", "bar.json"],
     ["--launch-report", "foo.json", "--screenshot", "out.png"],
     ["--display-probe", "foo.json", "--smoke-out", "dir"],
@@ -166,6 +168,23 @@ def main() -> None:
             f"--pacing {pacing_mode} was not accepted by CLI parser: {pacing_ok.stderr!r}",
         )
 
+    for ws_mode in ("bench", "scope", "video", "Video"):
+        ws_ok = subprocess.run(
+            [bin_path, "--demo", "--workspace", ws_mode, "--size", "0x0"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        require(
+            ws_ok.returncode == 2,
+            f"--workspace {ws_mode} --size 0x0: expected exit 2, got {ws_ok.returncode}\n"
+            f"stdout:\n{ws_ok.stdout}\nstderr:\n{ws_ok.stderr}",
+        )
+        require(
+            "Invalid --size" in ws_ok.stderr and "Invalid --workspace" not in ws_ok.stderr and "usage:" not in ws_ok.stderr,
+            f"--workspace {ws_mode} was not accepted by CLI parser: {ws_ok.stderr!r}",
+        )
+
     help_res = subprocess.run(
         [bin_path, "--help"],
         capture_output=True,
@@ -175,6 +194,10 @@ def main() -> None:
     require(
         help_res.returncode == 2 and "--pacing realtime|max" in help_res.stderr,
         f"--help did not document --pacing realtime|max: rc={help_res.returncode} stderr={help_res.stderr!r}",
+    )
+    require(
+        "--workspace bench|scope|video" in help_res.stderr,
+        f"--help did not document --workspace bench|scope|video: stderr={help_res.stderr!r}",
     )
 
     # End-to-end `--screenshot ./--software` render verification when a display

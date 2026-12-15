@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace vzlab::bench::d3d {
@@ -68,13 +69,72 @@ struct Rect {
     }
 };
 
+// One-click workspace arrangements. Bench = board-first (all drawers closed),
+// Scope = board + Logic Analyzer drawer, Video = board + docked 4:3 VGA side stage.
+enum class WorkspaceMode : int {
+    Bench = 0,
+    Scope = 1,
+    Video = 2,
+};
+
+inline constexpr std::string_view workspace_mode_name(WorkspaceMode m) noexcept {
+    switch (m) {
+    case WorkspaceMode::Bench:
+        return "bench";
+    case WorkspaceMode::Scope:
+        return "scope";
+    case WorkspaceMode::Video:
+        return "video";
+    }
+    return "bench";
+}
+
+inline constexpr WorkspaceMode workspace_mode_from_int(int v) noexcept {
+    switch (v) {
+    case 1:
+        return WorkspaceMode::Scope;
+    case 2:
+        return WorkspaceMode::Video;
+    default:
+        return WorkspaceMode::Bench;
+    }
+}
+
+// Case-insensitive "bench" | "scope" | "video"; nullopt for anything else.
+inline std::optional<WorkspaceMode> parse_workspace_mode(std::string_view s) noexcept {
+    auto ieq = [](std::string_view a, std::string_view b) noexcept {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) {
+                return false;
+            }
+        }
+        return true;
+    };
+    for (const WorkspaceMode m : {WorkspaceMode::Bench, WorkspaceMode::Scope, WorkspaceMode::Video}) {
+        if (ieq(s, workspace_mode_name(m))) {
+            return m;
+        }
+    }
+    return std::nullopt;
+}
+
 struct WorkbenchLayoutState {
-    bool bottom_open{true};
-    bool right_open{true};
+    WorkspaceMode mode{WorkspaceMode::Bench};
+    // Board-first default: every drawer closed so the 3D board owns the frame.
+    bool bottom_open{false};
+    bool right_open{false};
+    // Hardware Deck strip (rendered in a later slice; reserved geometry only).
+    bool deck_open{false};
     bool full_bleed{true};
+    bool vga_popped_out{false};
     float bottom_px{286.0f};
     float right_px{360.0f};
-    float top_bar_px{48.0f};
+    float top_bar_px{44.0f};
+    float deck_px{124.0f};
+    float side_stage_px{560.0f};
 };
 
 struct WorkbenchRects {
@@ -85,7 +145,28 @@ struct WorkbenchRects {
     Rect right_drawer{};
     Rect bottom_splitter{};
     Rect right_splitter{};
+    Rect side_stage{};
+    Rect deck{};
 };
+
+// Below this logical width the drawers become proportional so small windows keep the board.
+inline constexpr float kProportionalBreakpointPt = 1440.0f;
+inline constexpr float kRightDrawerMaxFrac = 0.30f;
+inline constexpr float kBottomDrawerMaxFrac = 0.42f;
+inline constexpr float kVideoMinSafeFrac = 0.40f;
+
+// Shortest window (logical pt) where Scope still shows the analyzer at its 100 pt minimum:
+// default 44 pt top bar + 220 pt board + 5 pt splitter + 100 pt drawer. The app keeps
+// resizable windows at least this tall (x UI scale).
+inline constexpr float workbench_min_scope_height_pt() noexcept {
+    return 44.0f + 220.0f + 5.0f + 100.0f;
+}
+
+inline constexpr bool rects_overlap(const Rect& a, const Rect& b) noexcept {
+    return a.w > 0.0f && a.h > 0.0f && b.w > 0.0f && b.h > 0.0f &&
+           a.x < b.x + b.w && b.x < a.x + a.w &&
+           a.y < b.y + b.h && b.y < a.y + a.h;
+}
 
 inline WorkbenchRects compute_workbench_rects(
     const WorkbenchLayoutState& state,
@@ -98,12 +179,17 @@ inline WorkbenchRects compute_workbench_rects(
     const float kMinViewportH = 220.0f * scale;
     const float kSplitterPx = 5.0f * scale;
     const float kMinDrawerW = 300.0f * scale;
+    const float kMinPropDrawerW = 260.0f * scale;
     const float kMinDrawerH = 100.0f * scale;
     const float kCollapseBottomThreshold = 60.0f * scale;
     const float kMinTopBarH = 24.0f * scale;
+    const float kMinSideStageW = 240.0f * scale;
+    const float kMinDeckH = 48.0f * scale;
 
     const float safe_w = std::isfinite(win_w) ? std::max(0.0f, win_w) : 0.0f;
     const float safe_h = std::isfinite(win_h) ? std::max(0.0f, win_h) : 0.0f;
+    const float logical_w = safe_w / scale;
+    const bool proportional = logical_w < kProportionalBreakpointPt - 0.5f;
 
     const float desired_top_h = state.top_bar_px * scale;
     float top_h = 0.0f;
@@ -116,42 +202,89 @@ inline WorkbenchRects compute_workbench_rects(
     const float avail_y = top_h;
     const float avail_h = std::max(0.0f, safe_h - top_h);
 
+    // Right Inspector drawer: fixed preference on wide windows, <= 30 % of the window below
+    // the 1440 pt breakpoint (floor 260 pt while there is room), collapsed when cramped.
     float right_w = 0.0f;
     float right_split_w = 0.0f;
     if (state.right_open) {
+        const float min_drawer = proportional ? kMinPropDrawerW : kMinDrawerW;
+        float desired = std::isfinite(state.right_px) ? state.right_px * scale : 360.0f * scale;
+        if (proportional) {
+            desired = std::min(desired, kRightDrawerMaxFrac * safe_w);
+        }
         const float max_right = std::max(0.0f, safe_w - kMinViewportW - kSplitterPx);
-        if (max_right >= kMinDrawerW) {
-            right_w = std::clamp(state.right_px * scale, kMinDrawerW, max_right);
+        if (max_right >= min_drawer) {
+            right_w = std::clamp(desired, min_drawer, max_right);
             right_split_w = kSplitterPx;
         }
     }
 
-    const float left_col_w = std::max(0.0f, safe_w - right_w - right_split_w);
+    // Video split: docked VGA side stage to the right of the board, never under it.
+    float side_w = 0.0f;
+    if (state.mode == WorkspaceMode::Video && !state.vga_popped_out) {
+        const float fit = std::min(1.0f, logical_w / kProportionalBreakpointPt);
+        const float side_pref = std::isfinite(state.side_stage_px) ? state.side_stage_px : 560.0f;
+        const float desired = std::max(0.0f, side_pref) * scale * fit;
+        const float min_safe_w = std::max(kMinViewportW, kVideoMinSafeFrac * safe_w);
+        float room = safe_w - right_w - right_split_w - min_safe_w;
+        if (room < kMinSideStageW && right_w > 0.0f) {
+            // Cramped: the explicit Video split wins over the optional Inspector drawer.
+            right_w = 0.0f;
+            right_split_w = 0.0f;
+            room = safe_w - min_safe_w;
+        }
+        if (room >= kMinSideStageW) {
+            side_w = std::clamp(desired, kMinSideStageW, room);
+        }
+    }
+
+    const float left_col_w = std::max(0.0f, safe_w - side_w - right_w - right_split_w);
+
+    float deck_h = 0.0f;
+    if (state.deck_open) {
+        const float max_deck = std::max(0.0f, avail_h - kMinViewportH);
+        if (max_deck >= kMinDeckH) {
+            const float desired = std::isfinite(state.deck_px) ? state.deck_px * scale : 124.0f * scale;
+            deck_h = std::clamp(desired, kMinDeckH, max_deck);
+        }
+    }
 
     float bottom_h = 0.0f;
     float bottom_split_h = 0.0f;
     if (state.bottom_open) {
-        const float max_bottom = std::max(0.0f, avail_h - kMinViewportH - kSplitterPx);
+        const float max_bottom = std::max(0.0f, avail_h - deck_h - kMinViewportH - kSplitterPx);
         if (max_bottom >= kCollapseBottomThreshold) {
-            bottom_h = std::clamp(state.bottom_px * scale, std::min(kMinDrawerH, max_bottom), max_bottom);
+            // Analyzer never takes more than 42 % of the area below the top bar.
+            const float upper = std::min(
+                max_bottom,
+                std::max(kBottomDrawerMaxFrac * avail_h, std::min(kMinDrawerH, max_bottom)));
+            const float lower = std::min(kMinDrawerH, upper);
+            const float desired = std::isfinite(state.bottom_px) ? state.bottom_px * scale : 286.0f * scale;
+            bottom_h = std::clamp(desired, lower, upper);
             bottom_split_h = kSplitterPx;
         }
     }
 
-    const float vp_h = std::max(0.0f, avail_h - bottom_h - bottom_split_h);
+    const float vp_h = std::max(0.0f, avail_h - deck_h - bottom_h - bottom_split_h);
+    const float col_w = (right_w > 0.0f && side_w <= 0.0f) ? (left_col_w + right_split_w) : left_col_w;
 
     WorkbenchRects r{};
     r.top_bar = {0.0f, 0.0f, safe_w, top_h};
     r.safe_viewport = {0.0f, avail_y, left_col_w, vp_h};
     r.viewport = state.full_bleed ? Rect{0.0f, 0.0f, safe_w, safe_h} : r.safe_viewport;
     if (bottom_h > 0.0f) {
-        const float bottom_w = (right_w > 0.0f) ? (left_col_w + right_split_w) : left_col_w;
-        r.bottom_splitter = {0.0f, avail_y + vp_h, bottom_w, bottom_split_h};
-        r.bottom_drawer = {0.0f, avail_y + vp_h + bottom_split_h, bottom_w, bottom_h};
+        r.bottom_splitter = {0.0f, avail_y + vp_h, col_w, bottom_split_h};
+        r.bottom_drawer = {0.0f, avail_y + vp_h + bottom_split_h, col_w, bottom_h};
+    }
+    if (deck_h > 0.0f) {
+        r.deck = {0.0f, avail_y + avail_h - deck_h, col_w, deck_h};
+    }
+    if (side_w > 0.0f) {
+        r.side_stage = {left_col_w, avail_y, side_w, avail_h};
     }
     if (right_w > 0.0f) {
-        r.right_splitter = {left_col_w, avail_y, right_split_w, avail_h};
-        r.right_drawer = {left_col_w + right_split_w, avail_y, right_w, avail_h};
+        r.right_splitter = {left_col_w + side_w, avail_y, right_split_w, avail_h};
+        r.right_drawer = {left_col_w + side_w + right_split_w, avail_y, right_w, avail_h};
     }
     return r;
 }

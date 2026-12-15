@@ -364,7 +364,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 ui::IconId::Pause,
                 false,
                 false,
-                analyzer_paused_ ? "Resume live waveform capture (Space)" : "Freeze waveform capture (Space)",
+                analyzer_paused_ ? "Resume live waveform capture (Shift+Space)" : "Freeze waveform capture (Shift+Space)",
                 30.0f)) {
             set_analyzer_paused(!analyzer_paused_);
         }

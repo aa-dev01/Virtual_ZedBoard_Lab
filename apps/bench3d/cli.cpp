@@ -256,12 +256,24 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             }
             opts.profile_label = std::string(label);
         } else if (arg == "--workspace") {
+            // One flag, two operand kinds: a workspace mode (bench|scope|video) or a workspace
+            // JSON path to preload. Paths must look like paths (contain '/' or '.'), so a typo
+            // such as "--workspace vidoe" is rejected instead of silently treated as a file.
             constexpr const char* kWsUsage =
-                "Invalid --workspace (expected non-empty workspace JSON path; prefix '-' filenames with ./)";
+                "Invalid --workspace (expected bench|scope|video, or a workspace JSON path such as "
+                "./lab.json; prefix '-' filenames with ./)";
             if (i + 1 >= argc || argv[i + 1][0] == '\0' || argv[i + 1][0] == '-') {
                 throw CliUsageError(kWsUsage);
             }
-            opts.workspace_preload = argv[++i];
+            const std::string_view wv = argv[++i];
+            if (const auto mode = bench::d3d::parse_workspace_mode(wv)) {
+                opts.initial_workspace = *mode;
+                opts.workspace_explicit = true;
+            } else if (wv.find('/') != std::string_view::npos || wv.find('.') != std::string_view::npos) {
+                opts.workspace_preload = std::filesystem::path(std::string(wv));
+            } else {
+                throw CliUsageError(kWsUsage);
+            }
         } else if (arg == "--preset") {
             if (i + 1 >= argc) {
                 throw CliUsageError("Invalid --preset (expected 0..4 or hero|top|io|pmod|ports|ortho)");
@@ -367,7 +379,8 @@ Bench3dOptions parse_cli(int argc, char** argv) {
                 "[--pmod-oled JA|JB|JC|JD] [--pmod-acl JA|JB|JC|JD] [--pmod-ssd JA|JB|JC|JD|JA+JB|JC+JD] [--acl-tilt P,R] "
                 "[--theme obsidian|light] [--light|--dark] [--rig studio|keyshot|darklab] [--hover-part ID] "
                 "[--vga-monitor] [--pacing realtime|max] [--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png] "
-                "[--launch-report PATH | --display-probe PATH] [--profile-label STR] [--workspace PATH]");
+                "[--launch-report PATH | --display-probe PATH] [--profile-label STR] "
+                "[--workspace bench|scope|video] [--workspace PATH.json]");
         }
     }
 

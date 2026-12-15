@@ -1309,6 +1309,16 @@ void Bench3dApp::select_preset(int idx) noexcept {
     const int clamped = std::clamp(idx, 0, 4);
     active_preset_ = clamped;
     scene_.camera().apply_preset(static_cast<CameraPreset>(clamped), opts_.deterministic);
+    // Whole-board views (Hero / Top) are re-fitted to the live safe viewport so the board +
+    // attached Pmods always fill the frame; close-ups keep their authored framing.
+    const bool whole_board = clamped == static_cast<int>(CameraPreset::IsometricDesk) ||
+                             clamped == static_cast<int>(CameraPreset::TopDown);
+    if (whole_board) {
+        request_board_fit(opts_.deterministic);
+    } else {
+        auto_frame_ = false;
+        fit_requested_ = false;
+    }
     external_dirty_ = true;
 }
 
@@ -1563,11 +1573,31 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         cam.target_dirty = true;
         active_preset_ = std::clamp(ws3d.camera.preset, kCamPresetMin, kCamPresetMax);
 
-        layout_.bottom_open = ws3d.layout.bottom_open;
+        // A restored camera is authoritative: stop following the layout until the next Fit.
+        auto_frame_ = false;
+        fit_requested_ = false;
+
         layout_.right_open = ws3d.layout.right_open;
         layout_.full_bleed = ws3d.layout.full_bleed;
         layout_.bottom_px = std::clamp(ws3d.layout.bottom_px, 100.0f, 2000.0f);
         layout_.right_px = std::clamp(ws3d.layout.right_px, 300.0f, 2000.0f);
+        layout_.vga_popped_out = ws3d.layout.vga_popped_out;
+        layout_.mode = workspace_mode_from_int(ws3d.layout.workspace_mode);
+        layout_.bottom_open = ws3d.layout.bottom_open;
+        if (from_preload && opts_.workspace_explicit) {
+            // An explicit --workspace mode on the command line wins over the file's saved mode.
+            layout_.mode = opts_.initial_workspace;
+            layout_.bottom_open = (layout_.mode == WorkspaceMode::Scope);
+        }
+        if (layout_.mode == WorkspaceMode::Video) {
+            layout_.vga_popped_out = false; // Video always docks; normalise hand-edited files
+        }
+        if (from_preload && opts_.vga_monitor && layout_.mode != WorkspaceMode::Video) {
+            layout_.vga_popped_out = true; // --vga-monitor keeps the monitor visible over Bench/Scope
+        }
+        // Visibility follows the restored state only (Video docks it, a popped-out monitor floats
+        // over Bench/Scope), never whatever was on screen before the load.
+        vga_.open = (layout_.mode == WorkspaceMode::Video) || layout_.vga_popped_out;
         show_pin_overlays_ = ws3d.layout.show_pin_overlays;
         set_theme(static_cast<ThemeId>(std::clamp(ws3d.layout.theme_id, 0, 1)));
         set_lighting_rig(static_cast<LightingRig>(std::clamp(ws3d.layout.lighting_rig, 0, 2)));
