@@ -2,6 +2,7 @@
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/display_metrics.hpp"
+#include "bench/3d/keymap.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/pmod_cards.hpp"
@@ -10,6 +11,7 @@
 #include "bench/3d/scene.hpp"
 #include "bench/3d/silkscreen.hpp"
 #include "bench/3d/theme.hpp"
+#include "bench/3d/top_bar_plan.hpp"
 #include "bench/3d/workbench_layout.hpp"
 #include "bench/3d/workspace3d.hpp"
 #include "ipc/board_visual.hpp"
@@ -43,6 +45,7 @@
 #include <sys/wait.h>
 #include <systemc>
 #include <thread>
+#include <utility>
 #include <unistd.h>
 #include <vector>
 
@@ -662,6 +665,10 @@ void test_scene_picking() {
     std::cout << "PASS bench3d.scene-picking\n";
 }
 
+float safe_area_frac(const WorkbenchRects& r, float w, float h) noexcept {
+    return (r.safe_viewport.w * r.safe_viewport.h) / (w * h);
+}
+
 void test_workbench_layout() {
     require(select_tier("llvmpipe (LLVM 19.1.0, 256 bits)", false) == QualityTier::Software, "llvmpipe must select Software");
     require(select_tier("Gallium 0.4 on softpipe", false) == QualityTier::Software, "softpipe must select Software");
@@ -670,31 +677,142 @@ void test_workbench_layout() {
     require(select_tier("Mesa Intel(R) Iris(R) Xe Graphics", false) == QualityTier::Gpu, "Iris Xe must select Gpu");
     require(select_tier("NVIDIA GeForce RTX 4080", true) == QualityTier::Software, "force_software must override to Software");
 
-    // Desktop 1920x1080 (full_bleed = true default)
+    // Workspace modes: names, case-insensitive parsing, int round-trip.
+    require(workspace_mode_name(WorkspaceMode::Bench) == "bench" &&
+            workspace_mode_name(WorkspaceMode::Scope) == "scope" &&
+            workspace_mode_name(WorkspaceMode::Video) == "video", "workspace_mode_name mismatch");
+    require(parse_workspace_mode("video") == WorkspaceMode::Video, "parse video");
+    require(parse_workspace_mode("SCOPE") == WorkspaceMode::Scope, "parse SCOPE (case-insensitive)");
+    require(parse_workspace_mode("Bench") == WorkspaceMode::Bench, "parse Bench");
+    require(!parse_workspace_mode("foo").has_value() && !parse_workspace_mode("").has_value(), "invalid mode must not parse");
+    require(workspace_mode_from_int(2) == WorkspaceMode::Video && workspace_mode_from_int(9) == WorkspaceMode::Bench,
+            "workspace_mode_from_int must clamp unknown values to Bench");
+
+    // Board-first defaults: Bench, every drawer closed, 44 pt top bar, docked VGA.
+    {
+        const WorkbenchLayoutState st{};
+        require(st.mode == WorkspaceMode::Bench && !st.bottom_open && !st.right_open && !st.deck_open &&
+                !st.vga_popped_out, "board-first defaults: Bench with all drawers closed");
+        require(approx(st.top_bar_px, 44.0f) && approx(st.deck_px, 124.0f) && approx(st.side_stage_px, 560.0f),
+                "default top_bar/deck/side_stage preferences");
+    }
+
+    // Desktop 1920x1080 Bench: full-bleed board under a 44 pt bar
     {
         WorkbenchLayoutState st{};
         const WorkbenchRects r = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
-        require(approx(r.top_bar.h, 48.0f), "default top_bar height should be 48px at 1.0x");
+        require(approx(r.top_bar.h, 44.0f), "default top_bar height should be 44px at 1.0x");
         require(approx(r.viewport.x, 0.0f) && approx(r.viewport.y, 0.0f) &&
                 approx(r.viewport.w, 1920.0f) && approx(r.viewport.h, 1080.0f),
                 "full_bleed viewport must span entire window");
-        require(r.safe_viewport.w >= 320.0f && r.safe_viewport.h >= 220.0f, "1080p safe_viewport too small");
+        require(approx(r.safe_viewport.w, 1920.0f) && approx(r.safe_viewport.h, 1036.0f),
+                "Bench safe_viewport must take everything below the top bar");
         require(r.top_bar.contains(100.0f, 10.0f) && !r.safe_viewport.contains(100.0f, 10.0f),
                 "top_bar/safe_viewport overlap");
-        require(approx(r.right_drawer.w, 360.0f, 0.5f), "default right_drawer width should be 360px");
-        require(approx(r.bottom_drawer.h, 286.0f, 0.5f), "default bottom_drawer height should be 286px");
+        require(r.bottom_drawer.h == 0.0f && r.right_drawer.w == 0.0f && r.side_stage.w == 0.0f && r.deck.h == 0.0f,
+                "Bench must not reserve drawers, side stage or deck");
+    }
+
+    // Explicitly opened drawers on a wide window keep their preferred sizes
+    {
+        WorkbenchLayoutState st{};
+        st.bottom_open = true;
+        st.right_open = true;
+        const WorkbenchRects r = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
+        require(approx(r.right_drawer.w, 360.0f, 0.5f), "right_drawer width should be 360px on wide windows");
+        require(approx(r.bottom_drawer.h, 286.0f, 0.5f), "bottom_drawer height should be 286px");
         require(approx(r.bottom_drawer.x + r.bottom_drawer.w, r.right_drawer.x, 0.5f),
                 "bottom_drawer must sit flush against right_drawer edge");
         require(approx(r.bottom_drawer.y + r.bottom_drawer.h, 1080.0f, 0.5f),
                 "bottom_drawer must sit flush against bottom window edge");
     }
 
-    // Minimum right drawer floor (300px) protects 8-column Board I/O and tabs from clipping
+    // Drawer floors: 300 pt on wide windows, 260 pt below the 1440 pt breakpoint
     {
         WorkbenchLayoutState st{};
+        st.right_open = true;
         st.right_px = 180.0f;
+        const WorkbenchRects wide = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
+        require(wide.right_drawer.w >= 300.0f - 0.5f, "right_drawer violated 300px minimum width floor");
+        const WorkbenchRects narrow = compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f);
+        require(approx(narrow.right_drawer.w, 260.0f, 0.5f), "proportional right_drawer floor should be 260px");
+    }
+
+    // Proportional drawers below 1440 pt: right <= 30 % width, bottom <= 42 % of the area below the bar
+    for (const auto& [w, h] : {std::pair{1366.0f, 768.0f}, std::pair{1280.0f, 720.0f}, std::pair{1100.0f, 700.0f}}) {
+        WorkbenchLayoutState st{};
+        st.right_open = true;
+        st.bottom_open = true;
+        st.bottom_px = 600.0f;
+        const WorkbenchRects r = compute_workbench_rects(st, w, h, 1.0f);
+        require(r.right_drawer.w > 0.0f && r.right_drawer.w <= 0.30f * w + 0.5f,
+                "proportional right_drawer must stay <= 30% of the window width");
+        require(r.bottom_drawer.h > 0.0f && r.bottom_drawer.h <= 0.42f * (h - r.top_bar.h) + 0.5f,
+                "proportional bottom_drawer must stay <= 42% of the height below the top bar");
+    }
+
+    // Viewport-area budget: Bench ~95 %; >= 78 % @1440x900 and >= 72 % @1280x720 even with a 124 pt deck
+    {
+        WorkbenchLayoutState st{};
+        require(safe_area_frac(compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f), 1440.0f, 900.0f) >= 0.94f,
+                "Bench safe viewport should be ~95% at 1440x900");
+        require(safe_area_frac(compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f), 1280.0f, 720.0f) >= 0.93f,
+                "Bench safe viewport should be ~94% at 1280x720");
+        st.deck_open = true;
+        st.deck_px = 124.0f;
+        const WorkbenchRects r1440 = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
+        const WorkbenchRects r1280 = compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f);
+        require(approx(r1440.deck.h, 124.0f, 0.5f) && approx(r1440.deck.y + r1440.deck.h, 900.0f, 0.5f),
+                "deck must sit at the bottom edge with its preferred height");
+        require(!rects_overlap(r1440.deck, r1440.safe_viewport), "deck must not overlap the safe viewport");
+        require(safe_area_frac(r1440, 1440.0f, 900.0f) >= 0.78f, "Bench+deck must keep >= 78% at 1440x900");
+        require(safe_area_frac(r1280, 1280.0f, 720.0f) >= 0.72f, "Bench+deck must keep >= 72% at 1280x720");
+    }
+
+    // Scope: analyzer drawer opens below the board
+    {
+        WorkbenchLayoutState st{};
+        st.mode = WorkspaceMode::Scope;
+        st.bottom_open = true;
         const WorkbenchRects r = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
-        require(r.right_drawer.w >= 300.0f - 0.5f, "right_drawer violated 300px minimum width floor");
+        require(approx(r.bottom_drawer.h, 286.0f, 0.5f), "Scope analyzer should keep 286px at 1440x900");
+        require(safe_area_frac(r, 1440.0f, 900.0f) >= 0.60f, "Scope safe viewport should stay >= 60% at 1440x900");
+        require(!rects_overlap(r.bottom_drawer, r.safe_viewport), "analyzer must not overlap the safe viewport");
+    }
+
+    // Video split: 560 pt side stage at 1440, scaled down on narrower windows, safe >= 40 % width, no overlap
+    {
+        WorkbenchLayoutState st{};
+        st.mode = WorkspaceMode::Video;
+        const WorkbenchRects r1440 = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
+        require(approx(r1440.side_stage.w, 560.0f, 0.5f), "Video side stage should be 560px at 1440");
+        require(approx(r1440.side_stage.x, r1440.safe_viewport.x + r1440.safe_viewport.w, 0.5f) &&
+                approx(r1440.side_stage.x + r1440.side_stage.w, 1440.0f, 0.5f),
+                "side stage must sit flush right of the safe viewport");
+        require(approx(r1440.side_stage.y, r1440.top_bar.h) && approx(r1440.side_stage.h, 900.0f - r1440.top_bar.h),
+                "side stage must span the full height below the top bar");
+        const WorkbenchRects r1280 = compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f);
+        require(r1280.side_stage.w < 560.0f - 1.0f && r1280.side_stage.w >= 240.0f,
+                "side stage must scale down below 1440");
+        for (const auto& [w, h] : {std::pair{1920.0f, 1080.0f}, std::pair{1440.0f, 900.0f},
+                                   std::pair{1280.0f, 720.0f}, std::pair{1024.0f, 700.0f}, std::pair{960.0f, 620.0f}}) {
+            for (const bool right : {false, true}) {
+                WorkbenchLayoutState vs{};
+                vs.mode = WorkspaceMode::Video;
+                vs.right_open = right;
+                const WorkbenchRects r = compute_workbench_rects(vs, w, h, 1.0f);
+                require(r.side_stage.w > 0.0f, "Video must dock the side stage");
+                require(r.safe_viewport.w >= 0.40f * w - 0.5f, "Video safe viewport must keep >= 40% of the width");
+                require(!rects_overlap(r.side_stage, r.safe_viewport), "side stage must never overlap the safe viewport");
+                require(!rects_overlap(r.side_stage, r.right_drawer), "side stage must not overlap the Inspector");
+                require(r.safe_viewport.x + r.safe_viewport.w + r.side_stage.w + r.right_splitter.w + r.right_drawer.w <= w + 0.5f,
+                        "Video split exceeds the window width");
+            }
+        }
+        st.vga_popped_out = true;
+        const WorkbenchRects popped = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
+        require(popped.side_stage.w == 0.0f && approx(popped.safe_viewport.w, 1440.0f),
+                "a popped-out monitor must give the side stage back to the board");
     }
 
     // Classic split mode (full_bleed = false)
@@ -712,21 +830,29 @@ void test_workbench_layout() {
     // DPI scaling verification at 1.0x, 1.5x, 2.0x
     for (float scale : {1.0f, 1.5f, 2.0f}) {
         WorkbenchLayoutState st{};
+        st.bottom_open = true;
+        st.right_open = true;
         const float w = 1920.0f * scale;
         const float h = 1080.0f * scale;
         const WorkbenchRects r = compute_workbench_rects(st, w, h, scale);
-        require(approx(r.top_bar.h, 48.0f * scale, 0.5f), "top_bar did not scale with dpi_scale");
+        require(approx(r.top_bar.h, 44.0f * scale, 0.5f), "top_bar did not scale with dpi_scale");
         require(approx(r.right_splitter.w, 5.0f * scale, 0.5f), "right_splitter did not scale with dpi_scale");
         require(approx(r.bottom_splitter.h, 5.0f * scale, 0.5f), "bottom_splitter did not scale with dpi_scale");
         require(approx(r.right_drawer.w, 360.0f * scale, 1.0f), "right_drawer did not scale with dpi_scale");
         require(approx(r.bottom_drawer.h, 286.0f * scale, 1.0f), "bottom_drawer did not scale with dpi_scale");
         require(r.safe_viewport.w >= 320.0f * scale && r.safe_viewport.h >= 220.0f * scale,
                 "safe_viewport violated scaled minimum floor");
+        WorkbenchLayoutState vs{};
+        vs.mode = WorkspaceMode::Video;
+        const WorkbenchRects v = compute_workbench_rects(vs, w, h, scale);
+        require(approx(v.side_stage.w, 560.0f * scale, 1.0f), "side stage did not scale with dpi_scale");
     }
 
     // Temporary clamping under high DPI / small window must not clobber requested drawer preferences
     {
         WorkbenchLayoutState st{};
+        st.bottom_open = true;
+        st.right_open = true;
         const WorkbenchRects clamped = compute_workbench_rects(st, 1440.0f, 900.0f, 2.0f);
         require(clamped.bottom_drawer.h < 286.0f * 2.0f, "expected bottom drawer to clamp at 1440x900 @ 2x");
         require(approx(st.bottom_px, 286.0f, 1e-3f), "clamping must not overwrite requested bottom_px");
@@ -736,46 +862,292 @@ void test_workbench_layout() {
         require(approx(restored.right_drawer.w, 360.0f, 0.5f), "restored 1x right_drawer width should recover 360px");
     }
 
-    // Small 640x480 must still preserve >= 320x220 logical safe_viewport
-    {
-        WorkbenchLayoutState st{};
-        const WorkbenchRects r = compute_workbench_rects(st, 640.0f, 480.0f, 1.0f);
-        require(r.safe_viewport.w >= 320.0f && r.safe_viewport.h >= 220.0f, "640x480 safe_viewport violated 320x220 floor");
+    // Small windows keep the >= 320x220 safe viewport (drawers shrink or collapse first)
+    for (const auto& [w, h] : {std::pair{640.0f, 480.0f}, std::pair{400.0f, 300.0f}}) {
+        for (const WorkspaceMode mode : {WorkspaceMode::Bench, WorkspaceMode::Scope, WorkspaceMode::Video}) {
+            WorkbenchLayoutState st{};
+            st.mode = mode;
+            st.bottom_open = (mode == WorkspaceMode::Scope);
+            st.right_open = true;
+            const WorkbenchRects r = compute_workbench_rects(st, w, h, 1.0f);
+            require(r.safe_viewport.w >= 320.0f && r.safe_viewport.h >= 220.0f, "small window violated 320x220 safe floor");
+        }
     }
 
-    // Very small 400x300 collapses drawers cleanly to protect 320x220 safe_viewport
+    // 960x620 @ 2.0x DPI: max_right (310px) < proportional floor (520px), so the right drawer collapses
     {
         WorkbenchLayoutState st{};
-        const WorkbenchRects r = compute_workbench_rects(st, 400.0f, 300.0f, 1.0f);
-        require(r.safe_viewport.w >= 320.0f && r.safe_viewport.h >= 220.0f, "400x300 safe_viewport violated 320x220 floor");
-    }
-
-    // 960x620 @ 2.0x DPI has max_right (310px) < kMinDrawerW (600px), so right drawer collapses cleanly
-    {
-        WorkbenchLayoutState st{};
+        st.right_open = true;
         const WorkbenchRects r = compute_workbench_rects(st, 960.0f, 620.0f, 2.0f);
         require(r.right_drawer.w == 0.0f && r.right_splitter.w == 0.0f,
-                "960x620 @ 2.0x DPI must collapse right_drawer when max_right < kMinDrawerW");
+                "960x620 @ 2.0x DPI must collapse right_drawer when max_right < floor");
         require(approx(r.safe_viewport.w, 960.0f, 0.5f),
                 "collapsed right_drawer must give full width back to safe_viewport");
         require(approx(st.right_px, 360.0f, 1e-3f),
                 "collapsing right_drawer must not overwrite requested right_px");
     }
 
+    // Scale-aware minimum window height (enforced by the app on resizable windows): Scope always
+    // shows the analyzer at its 100 pt minimum there, while 620 units at 2x would collapse it.
+    {
+        WorkbenchLayoutState st{};
+        st.mode = WorkspaceMode::Scope;
+        st.bottom_open = true;
+        for (const float scale : {1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f}) {
+            const float min_h = std::max(620.0f, std::ceil(workbench_min_scope_height_pt() * scale));
+            const float min_w = std::max(960.0f, std::ceil(top_bar_min_width() * scale));
+            const WorkbenchRects r = compute_workbench_rects(st, min_w, min_h, scale);
+            require(r.bottom_drawer.h >= 100.0f * scale - 0.5f && r.safe_viewport.h >= 220.0f * scale - 0.5f,
+                    "Scope analyzer must stay visible at the scale-aware minimum window height");
+        }
+        const WorkbenchRects cramped = compute_workbench_rects(st, 960.0f, 620.0f, 2.0f);
+        require(cramped.bottom_drawer.h == 0.0f, "960x620 @ 2x is below the Scope minimum (window must grow)");
+    }
+
     // Closed drawers give full safe area below top_bar
     {
         WorkbenchLayoutState st{};
-        st.bottom_open = false;
-        st.right_open = false;
         const WorkbenchRects r = compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f);
         require(approx(r.safe_viewport.w, 1280.0f) && approx(r.safe_viewport.h, 720.0f - r.top_bar.h),
                 "closed drawers did not expand safe_viewport");
         require(approx(r.viewport.w, 1280.0f) && approx(r.viewport.h, 720.0f),
                 "full_bleed viewport should remain full window when drawers closed");
-        require(r.bottom_drawer.h == 0.0f && r.right_drawer.w == 0.0f, "closed drawers must be zero-sized");
     }
 
     std::cout << "PASS bench3d.workbench-layout\n";
+}
+
+void test_top_bar_plan() {
+    auto tier0 = [](const TopBarPlan& p) {
+        return p.show_logo && p.show_run_pause && p.show_step && p.show_reset && p.show_clock &&
+               p.show_workspace_switcher && p.show_help && p.show_overflow;
+    };
+
+    // Tier selection + expected compaction at the reference widths (1.0x).
+    {
+        const TopBarPlan p = plan_top_bar(1920.0f, 1.0f, true);
+        require(p.tier == TopBarTier::Full && p.search_field && p.inline_keycaps && p.show_wordmark && p.pacing_inline &&
+                p.clock_dual_unit && p.inspector_label, "1920: full bar with search field + keycaps");
+    }
+    {
+        const TopBarPlan p = plan_top_bar(1440.0f, 1.0f, false);
+        require(p.tier == TopBarTier::Full && p.inline_keycaps && p.show_wordmark && !p.search_field &&
+                p.show_search_button && p.pacing_inline && p.clock_dual_unit, "1440: keycaps inline, compact search");
+    }
+    {
+        const TopBarPlan p = plan_top_bar(1360.0f, 1.0f, false);
+        require(p.tier == TopBarTier::Full && !p.inline_keycaps && p.show_wordmark && p.pacing_inline,
+                "1360: keycaps are the first thing to go");
+    }
+    {
+        const TopBarPlan p = plan_top_bar(1200.0f, 1.0f, false);
+        require(p.tier == TopBarTier::Medium && !p.show_wordmark && p.show_status_chip && !p.status_compact &&
+                p.pacing_inline && p.workspace_full_labels && p.inspector_label, "1200: Medium tier");
+    }
+    {
+        const TopBarPlan p = plan_top_bar(1000.0f, 1.0f, false);
+        require(p.tier == TopBarTier::Compact && p.status_compact && !p.pacing_inline && p.clock_dual_unit &&
+                !p.workspace_full_labels && p.show_inspector, "1000: Compact tier");
+    }
+    {
+        const TopBarPlan p = plan_top_bar(1120.0f, 1.0f, false);
+        require(p.tier == TopBarTier::Compact && p.pacing_inline && p.inspector_label &&
+                p.est_total_w + 24.0f <= p.effective_w, "1120: Compact tier spends spare room on pacing + Inspector");
+    }
+    {
+        const TopBarPlan p = plan_top_bar(768.0f, 1.0f, false);
+        require(p.tier == TopBarTier::Ultra && !p.show_status_chip && !p.clock_dual_unit && !p.show_theme_button,
+                "768: Ultra tier");
+    }
+    // HiDPI: tiers follow the effective (logical / scale) width.
+    require(plan_top_bar(2880.0f, 2.0f, false).tier == TopBarTier::Full, "2880 @ 2x is Full");
+    require(plan_top_bar(2400.0f, 2.0f, false).tier == TopBarTier::Medium, "2400 @ 2x is Medium");
+    require(plan_top_bar(1440.0f, 1.5f, false).tier == TopBarTier::Compact, "1440 @ 1.5x is Compact");
+    require(plan_top_bar(1400.0f, 1.5f, false).tier == TopBarTier::Ultra, "1400 @ 1.5x is Ultra");
+
+    // Overflow badge only when non-default pacing hides inside •••.
+    require(plan_top_bar(1000.0f, 1.0f, true, true).overflow_badge, "hidden 1x RT pacing must badge •••");
+    require(!plan_top_bar(1000.0f, 1.0f, true, false).overflow_badge, "default Turbo must not badge •••");
+    require(!plan_top_bar(1440.0f, 1.0f, true, true).overflow_badge, "inline pacing must not badge •••");
+
+    // Sweep: Tier 0 never dropped, the plan fits whenever it can, tiers are monotonic and the
+    // bar never reflows between Demo (no pacing) and Live (pacing).
+    for (const float scale : {1.0f, 1.25f, 1.5f, 2.0f}) {
+        TopBarTier prev = TopBarTier::Ultra;
+        for (float eff = 560.0f; eff <= 2560.0f; eff += 8.0f) {
+            const float w = eff * scale;
+            const TopBarPlan demo = plan_top_bar(w, scale, false);
+            const TopBarPlan live = plan_top_bar(w, scale, true);
+            require(tier0(demo) && tier0(live), "Tier 0 control dropped");
+            require(demo.tier >= prev, "tier must be monotonic in width");
+            prev = demo.tier;
+            if (eff >= 640.0f) {
+                require(demo.est_total_w <= demo.effective_w + 0.01f, "top bar plan overflows the window");
+            }
+            require(demo.fits == (demo.est_total_w <= demo.effective_w + 0.01f), "plan.fits must match the estimate");
+            require(demo.est_total_w == live.est_total_w && demo.pacing_inline == live.pacing_inline &&
+                    demo.inline_keycaps == live.inline_keycaps && demo.search_field == live.search_field,
+                    "top bar must not reflow between Demo and Live sessions");
+        }
+    }
+
+    // The minimum width the app enforces on resizable windows (x ui scale): the fully degraded
+    // plan fits exactly there and every Tier 0 control stays laid out. 960 window units at a
+    // UI scale of 2-3 (320-480 pt) is below it, so the window minimum must grow with the scale.
+    {
+        const float min_pt = top_bar_min_width();
+        require(min_pt > 480.0f && min_pt < 700.0f, "top bar minimum width out of the calibrated range");
+        const TopBarPlan at_min = plan_top_bar(min_pt, 1.0f, true);
+        require(at_min.fits && tier0(at_min), "fully degraded plan must fit at top_bar_min_width()");
+        const TopBarPlan below = plan_top_bar(min_pt - 8.0f, 1.0f, true);
+        require(!below.fits && tier0(below), "plan below the minimum must report !fits and keep Tier 0");
+        require(!plan_top_bar(960.0f, 3.0f, true).fits, "960 units at 3x is below the minimum (window must grow)");
+        require(std::ceil(min_pt * 3.0f) > 960.0f && std::ceil(min_pt * 1.5f) <= 960.0f,
+                "scale-aware window minimum must only exceed 960 units above ~1.5x");
+    }
+    std::cout << "PASS bench3d.top-bar-plan\n";
+}
+
+void test_keymap_uniqueness() {
+    require(!keymap_has_duplicates(), "kStudioKeymap has duplicate (key, mods) bindings");
+    for (const KeymapEntry& e : kStudioKeymap) {
+        require(e.keycap != nullptr && e.keycap[0] != '\0', "keymap entry without keycap");
+        require(e.label != nullptr && e.label[0] != '\0', "keymap entry without label");
+        bool known_cat = false;
+        for (const char* cat : kStudioKeymapCategories) {
+            known_cat = known_cat || (std::string_view(cat) == e.category);
+        }
+        require(known_cat, "keymap entry with unknown category");
+        require(e.sdl_key != keycode::kF2, "F2 is reserved for launch visibility confirmation");
+        require((e.group == nullptr) == (e.group_keycap == nullptr), "group and group_keycap must be set together");
+    }
+    for (int a = 0; a <= static_cast<int>(ShortcutAction::FitWaveform); ++a) {
+        const auto act = static_cast<ShortcutAction>(a);
+        require(shortcut_keycap(act)[0] != '\0', "every ShortcutAction needs at least one binding");
+    }
+
+    auto action_of = [](int key, uint8_t mods) {
+        const KeymapEntry* e = find_shortcut(key, mods);
+        require(e != nullptr, "expected binding missing");
+        return e->action;
+    };
+    require(action_of(keycode::kSpace, ModNone) == ShortcutAction::RunPause, "Space = Run/Pause");
+    require(action_of(keycode::kSpace, ModShift) == ShortcutAction::FreezeAnalyzer, "Shift+Space = freeze analyzer");
+    require(action_of(keycode::kS, ModNone) == ShortcutAction::Step, "S = Step");
+    require(action_of(keycode::kR, ModCtrl) == ShortcutAction::Reset, "Ctrl+R = Reset");
+    require(action_of(keycode::kF1, ModNone) == ShortcutAction::Help, "F1 = Help");
+    require(action_of(keycode::kSlash, ModShift) == ShortcutAction::Help, "? = Help");
+    require(action_of(keycode::kK, ModCtrl) == ShortcutAction::CommandPalette, "Ctrl+K = palette");
+    require(action_of(keycode::kHome, ModNone) == ShortcutAction::FitBoard, "Home = Fit");
+    require(action_of(keycode::kO, ModNone) == ShortcutAction::ToggleOrtho, "O = Ortho");
+    require(action_of(keycode::kI, ModNone) == ShortcutAction::ToggleInspector, "I = Inspector");
+    require(action_of(keycode::kA, ModNone) == ShortcutAction::ArmTrigger, "A = Arm");
+    require(action_of(keycode::kF, ModNone) == ShortcutAction::FitWaveform, "F = Fit waveform");
+    require(action_of(keycode::kF3, ModNone) == ShortcutAction::TelemetryHud, "F3 = telemetry");
+    require(action_of(keycode::kF9, ModNone) == ShortcutAction::RestartSession, "F9 = restart");
+    require(action_of(keycode::k1, ModCtrl) == ShortcutAction::WorkspaceBench, "Ctrl+1 = Bench");
+    require(action_of(keycode::k2, ModCtrl) == ShortcutAction::WorkspaceScope, "Ctrl+2 = Scope");
+    require(action_of(keycode::k3, ModCtrl) == ShortcutAction::WorkspaceVideo, "Ctrl+3 = Video");
+    require(action_of(keycode::k1, ModAlt) == ShortcutAction::CameraHero, "Alt+1 = Hero");
+    require(action_of(keycode::k5, ModAlt) == ShortcutAction::CameraPorts, "Alt+5 = Ports");
+    require(find_shortcut(keycode::kF2, ModNone) == nullptr, "F2 must stay out of the table");
+
+    // 1..8 map to SW7..SW0 (left-to-right on the board).
+    const std::array<int, 8> digit_keys{keycode::k1, keycode::k2, keycode::k3, keycode::k4,
+                                        keycode::k5, keycode::k6, keycode::k7, keycode::k8};
+    for (std::size_t i = 0; i < digit_keys.size(); ++i) {
+        const KeymapEntry* e = find_shortcut(digit_keys[i], ModNone);
+        require(e != nullptr && switch_bit_for_action(e->action) == static_cast<int>(7u - i),
+                "digit keys must map 1->SW7 ... 8->SW0");
+    }
+    // Arrows / Enter drive the D-pad (bits: C=0, D=1, L=2, R=3, U=4).
+    require(dpad_bit_for_key(keycode::kReturn) == 0 && dpad_bit_for_key(keycode::kDown) == 1 &&
+            dpad_bit_for_key(keycode::kLeft) == 2 && dpad_bit_for_key(keycode::kRight) == 3 &&
+            dpad_bit_for_key(keycode::kUp) == 4 && dpad_bit_for_key(keycode::kS) == -1, "D-pad key mapping");
+    require(normalize_key_mods(true, false, false) == ModCtrl &&
+            normalize_key_mods(false, true, true) == (ModShift | ModAlt), "normalize_key_mods");
+    std::cout << "PASS bench3d.keymap-uniqueness\n";
+}
+
+void test_board_framing() {
+    // Preset authoring is untouched by framing (scene-picking relies on these values).
+    {
+        Vec3 tgt{};
+        float yaw{}, pitch{}, dist{}, fov{};
+        OrbitCamera::preset_params(CameraPreset::IsometricDesk, tgt, yaw, pitch, dist, fov);
+        require(approx(tgt.z, 4.0f) && approx(dist, 474.0f) && approx(pitch, 35.0f) && approx(fov, 27.0f),
+                "Hero preset_params must stay authored");
+    }
+
+    struct Case {
+        const char* name;
+        Rect full;
+        Rect safe;
+    };
+    const std::array<Case, 5> cases{{
+        {"bench 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 1440.0f, 856.0f}},
+        {"scope 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 1440.0f, 565.0f}},
+        {"video 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 880.0f, 856.0f}},
+        {"bench 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 44.0f, 1280.0f, 676.0f}},
+        {"video 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 44.0f, 782.0f, 676.0f}},
+    }};
+    for (const bool with_cards : {false, true}) {
+        PmodCardsRenderState cards{};
+        if (with_cards) {
+            cards.oled_port = 0; // JA
+            cards.ssd_port = 1;  // JB
+        }
+        for (const Case& c : cases) {
+            for (const CameraPreset preset : {CameraPreset::IsometricDesk, CameraPreset::TopDown}) {
+                BenchScene scene;
+                scene.camera().apply_preset(preset, true);
+                require(scene.frame_board_to_viewport(c.safe, c.full, cards, true), "framing solve failed");
+                SceneInput in{};
+                const SceneFrame f = scene.step(in, c.full, 0.016f, true, c.safe);
+                std::array<Vec3, kBoardFramingMaxPoints> pts{};
+                const std::size_t n = collect_board_framing_points(cards, pts);
+                float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+                for (std::size_t i = 0; i < n; ++i) {
+                    const Vec2 sp = project_to_screen(pts[i], f.view_proj, c.full);
+                    x0 = std::min(x0, sp.x);
+                    y0 = std::min(y0, sp.y);
+                    x1 = std::max(x1, sp.x);
+                    y1 = std::max(y1, sp.y);
+                }
+                const std::string ctx = std::string(c.name) + (with_cards ? " +cards" : "");
+                require(x0 >= c.safe.x - 1.0f && x1 <= c.safe.x + c.safe.w + 1.0f &&
+                        y0 >= c.safe.y - 1.0f && y1 <= c.safe.y + c.safe.h + 1.0f,
+                        "framed board escapes the safe viewport: " + ctx);
+                const float fill = std::max((x1 - x0) / c.safe.w, (y1 - y0) / c.safe.h);
+                require(fill >= 0.82f && fill <= 0.90f, "framed board should fill ~88% (6% margins): " + ctx);
+            }
+        }
+    }
+
+    // No in-range distance fits (narrow FOV in a tall, thin viewport needs > 1800 mm): the solve
+    // must fail and frame_points must leave the camera untouched rather than clip the board.
+    {
+        PmodCardsRenderState cards{};
+        std::array<Vec3, kBoardFramingMaxPoints> pts{};
+        const std::size_t n = collect_board_framing_points(cards, pts);
+        const Rect full{0.0f, 0.0f, 400.0f, 900.0f};
+        const FramingSolution sol =
+            OrbitCamera::solve_framing(pts.data(), n, 0.0f, 89.5f, 10.0f, false, full, full, 0.06f, {});
+        require(!sol.ok, "framing must fail when the fit needs a distance beyond 1800 mm");
+        OrbitCamera cam{};
+        cam.fov_deg = 10.0f;
+        const OrbitCamera before = cam;
+        require(!cam.frame_points(pts.data(), n, full, full, true), "frame_points must report the unbounded fit");
+        require(approx(cam.distance_mm, before.distance_mm) && approx(cam.target.x, before.target.x) &&
+                    approx(cam.target.z, before.target.z) && !cam.transitioning,
+                "failed framing must not change the camera");
+        // Every successful solve lands inside the distance bounds.
+        const FramingSolution ok_sol =
+            OrbitCamera::solve_framing(pts.data(), n, 0.0f, 89.5f, 27.0f, false, full, full, 0.06f, {});
+        require(ok_sol.ok && ok_sol.distance_mm >= 40.0f && ok_sol.distance_mm <= 1800.0f,
+                "bounded framing solve should succeed at a normal FOV");
+    }
+    std::cout << "PASS bench3d.board-framing\n";
 }
 
 void test_theme_contrast() {
@@ -2957,7 +3329,7 @@ void test_workspace3d() {
     cfg.base = legacy;
     cfg.has_3d_state = true;
     cfg.camera = {12.5f, 3.25f, -8.75f, 32.5f, 41.25f, 385.5f, 28.5f, true, 2};
-    cfg.layout = {false, true, false, 240.0f, 340.0f, 1, 2, false, true};
+    cfg.layout = {false, true, false, 240.0f, 340.0f, 1, 2, false, true, 2, true};
     cfg.probed_pmod_nets = {27u, 35u, 43u, 58u, 35u}; // includes duplicate 35 to test dedupe
     cfg.pmod_cards = {1, 3, 22.5f, -18.75f, 45.0f, true, true, 0.75f, 24.5f, 0, -1};
 
@@ -2991,6 +3363,37 @@ void test_workspace3d() {
             rt.layout.theme_id == 1 && rt.layout.lighting_rig == 2 &&
             !rt.layout.show_pin_overlays && rt.layout.show_labels,
             "layout round-trip mismatch");
+    require(rt.layout.workspace_mode == 2 && rt.layout.vga_popped_out,
+            "workspace_mode / vga_popped_out round-trip mismatch");
+    {
+        // New layout keys are ints/bools only (the sealed parser rejects decimal floats) and
+        // older 3D workspaces without them keep the Bench / docked defaults.
+        require(json_3d.find("\"workspace_mode\": 2,") != std::string::npos &&
+                json_3d.find("\"vga_popped_out\": true") != std::string::npos,
+                "workspace_mode / vga_popped_out must serialize as int / bool");
+        std::string older = json_3d;
+        const std::string drop_mode = "      \"workspace_mode\": 2,\n";
+        const std::string drop_pop = ",\n      \"vga_popped_out\": true";
+        const std::size_t pm = older.find(drop_mode);
+        require(pm != std::string::npos, "workspace_mode line not found");
+        older.erase(pm, drop_mode.size());
+        const std::size_t pp = older.find(drop_pop);
+        require(pp != std::string::npos, "vga_popped_out line not found");
+        older.erase(pp, drop_pop.size());
+        Workspace3dConfig older_rt{};
+        require(parse_workspace3d_json(older, older_rt, err), "pre-workspace-mode 3D JSON must still parse: " + err);
+        require(older_rt.layout.workspace_mode == 0 && !older_rt.layout.vga_popped_out && older_rt.layout.show_labels,
+                "missing workspace keys must keep Bench / docked defaults");
+        cfg.layout.workspace_mode = 7;
+        const std::string clamped_json = serialize_workspace3d_json(cfg);
+        require(clamped_json.find("\"workspace_mode\": 2,") != std::string::npos &&
+                    clamped_json.find("\"workspace_mode\": 7") == std::string::npos,
+                "serializer must write the clamped workspace_mode (7 -> 2)");
+        Workspace3dConfig clamped_rt{};
+        require(parse_workspace3d_json(clamped_json, clamped_rt, err) && clamped_rt.layout.workspace_mode == 2,
+                "out-of-range workspace_mode must clamp on save");
+        cfg.layout.workspace_mode = 2;
+    }
     require(rt.probed_pmod_nets == std::vector<uint32_t>({27u, 35u, 43u, 58u}),
             "probed_pmod_nets dedupe/round-trip mismatch");
     require(rt.pmod_cards.oled_port == 1 && rt.pmod_cards.acl_port == 3 &&
@@ -4902,6 +5305,49 @@ void test_cli() {
     require(!default_opts.vga_monitor, "vga_monitor must default to false");
     const auto with_vga = parse_vec({"--vga-monitor"});
     require(with_vga.vga_monitor, "--vga-monitor must enable vga_monitor");
+    require(with_vga.initial_workspace == WorkspaceMode::Bench && !with_vga.workspace_explicit,
+            "--vga-monitor alone must leave the workspace implicit (the app then selects Video)");
+
+    // --workspace bench|scope|video (case-insensitive) vs. --workspace PATH.json
+    require(default_opts.initial_workspace == WorkspaceMode::Bench && !default_opts.workspace_explicit &&
+                default_opts.workspace_preload.empty(),
+            "workspace must default to implicit Bench");
+    const auto ws_video = parse_vec({"--workspace", "video"});
+    require(ws_video.initial_workspace == WorkspaceMode::Video && ws_video.workspace_explicit &&
+                ws_video.workspace_preload.empty(),
+            "--workspace video must select Video explicitly");
+    const auto ws_scope = parse_vec({"--workspace", "Scope"});
+    require(ws_scope.initial_workspace == WorkspaceMode::Scope && ws_scope.workspace_explicit,
+            "--workspace Scope must select Scope");
+    const auto ws_bench_vga = parse_vec({"--vga-monitor", "--workspace", "bench"});
+    require(ws_bench_vga.vga_monitor && ws_bench_vga.initial_workspace == WorkspaceMode::Bench &&
+                ws_bench_vga.workspace_explicit,
+            "--vga-monitor --workspace bench must keep an explicit Bench (floating monitor)");
+    const auto ws_path = parse_vec({"--workspace", "./lab.json"});
+    require(ws_path.workspace_preload == std::filesystem::path("./lab.json") && !ws_path.workspace_explicit,
+            "--workspace ./lab.json must preload a workspace file");
+    const auto ws_both = parse_vec({"--workspace", "scope", "--workspace", "saved/lab.json"});
+    require(ws_both.initial_workspace == WorkspaceMode::Scope && ws_both.workspace_explicit &&
+                ws_both.workspace_preload == std::filesystem::path("saved/lab.json"),
+            "--workspace mode and --workspace path must combine");
+    for (const char* bad : {"foo", "vidoe", "-x", ""}) {
+        bool threw = false;
+        try {
+            (void)parse_vec({"--workspace", bad});
+        } catch (const vzlab::bench3d_app::CliUsageError&) {
+            threw = true;
+        }
+        require(threw, std::string("--workspace '") + bad + "' must be rejected");
+    }
+    {
+        bool threw = false;
+        try {
+            (void)parse_vec({"--workspace"});
+        } catch (const vzlab::bench3d_app::CliUsageError&) {
+            threw = true;
+        }
+        require(threw, "--workspace without an operand must be rejected");
+    }
 
     std::cout << "PASS bench3d.cli\n";
 }
@@ -5293,6 +5739,15 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "cli") {
             test_cli();
         }
+        if (selected_case.empty() || selected_case == "top-bar-plan") {
+            test_top_bar_plan();
+        }
+        if (selected_case.empty() || selected_case == "keymap-uniqueness") {
+            test_keymap_uniqueness();
+        }
+        if (selected_case.empty() || selected_case == "board-framing") {
+            test_board_framing();
+        }
         if (selected_case.empty() || selected_case == "vga-caps-gating") {
             test_vga_caps_gating();
         }
@@ -5320,6 +5775,9 @@ int sc_main(int argc, char** argv) {
             selected_case != "pmod-card-runtime" &&
             selected_case != "pmod-cards-live-worker" &&
             selected_case != "cli" &&
+            selected_case != "top-bar-plan" &&
+            selected_case != "keymap-uniqueness" &&
+            selected_case != "board-framing" &&
             selected_case != "vga-caps-gating" &&
             selected_case != "vga-attach-timeout" &&
             selected_case != "vga-attach-rejected") {

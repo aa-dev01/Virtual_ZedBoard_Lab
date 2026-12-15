@@ -32,7 +32,9 @@ seconds or longer with UBSan. `running` is not a claim that guest checks passed:
 watch the UART verdict and the separate diagnostic/status text. Throughput is
 simulation progress; rendering frame rate is separate.
 
-If you can actually see the window and its controls, click **Window visible / F2**.
+If you can actually see the window and its controls, press **F2** (3D bench: the
+**Verify window visibility: F2** chip at the top-left of the board view; legacy 2D
+bench: **Window visible / F2**).
 This records your explicit acknowledgement. Rendering, window flags or a process
 in the taskbar are not visibility proof. If the window is invisible, keep this
 state unconfirmed and follow [desktop diagnostics](DESKTOP_DIAGNOSTICS.md).

@@ -61,6 +61,9 @@ struct Layout3dState {
     int lighting_rig{0};
     bool show_pin_overlays{true};
     bool show_labels{false};
+    // Appended last so positional aggregate initialisers stay valid.
+    int workspace_mode{0};
+    bool vga_popped_out{false};
 };
 
 struct PmodCards3dState {
@@ -692,7 +695,9 @@ inline std::string serialize_workspace3d_json(const Workspace3dConfig& cfg) {
     ext << "      \"theme_id\": " << std::clamp(cfg.layout.theme_id, 0, 1) << ",\n";
     ext << "      \"lighting_rig\": " << std::clamp(cfg.layout.lighting_rig, 0, 2) << ",\n";
     ext << "      \"show_pin_overlays\": " << (cfg.layout.show_pin_overlays ? "true" : "false") << ",\n";
-    ext << "      \"show_labels\": " << (cfg.layout.show_labels ? "true" : "false") << "\n";
+    ext << "      \"show_labels\": " << (cfg.layout.show_labels ? "true" : "false") << ",\n";
+    ext << "      \"workspace_mode\": " << std::clamp(cfg.layout.workspace_mode, 0, 2) << ",\n";
+    ext << "      \"vga_popped_out\": " << (cfg.layout.vga_popped_out ? "true" : "false") << "\n";
     ext << "    },\n";
     ext << "    \"probed_pmod_nets\": [";
     for (std::size_t i = 0u; i < clean_nets.size(); ++i) {
@@ -812,7 +817,9 @@ inline bool parse_workspace3d_json(
             !detail_ws3d::read_int_field(*lay, "theme_id", 0, 1, tmp.layout.theme_id, err) ||
             !detail_ws3d::read_int_field(*lay, "lighting_rig", 0, 2, tmp.layout.lighting_rig, err) ||
             !detail_ws3d::read_bool_field(*lay, "show_pin_overlays", tmp.layout.show_pin_overlays, err) ||
-            !detail_ws3d::read_bool_field(*lay, "show_labels", tmp.layout.show_labels, err)) {
+            !detail_ws3d::read_bool_field(*lay, "show_labels", tmp.layout.show_labels, err) ||
+            !detail_ws3d::read_int_field(*lay, "workspace_mode", 0, 2, tmp.layout.workspace_mode, err) ||
+            !detail_ws3d::read_bool_field(*lay, "vga_popped_out", tmp.layout.vga_popped_out, err)) {
             return false;
         }
     }

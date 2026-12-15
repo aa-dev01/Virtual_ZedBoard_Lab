@@ -17,7 +17,8 @@ only bench for three frames and exits, without connecting any simulation session
 A successful probe proves only that this process initialized and rendered/swapped
 frames. It does not prove the Windows desktop displayed them or that manual input
 works. An ordinary launch separately reports the first frame, the worker session
-and an explicit **Window visible / F2** acknowledgement. Do not claim visibility
+and an explicit **F2** acknowledgement (3D bench: **Verify window visibility: F2**
+chip; legacy 2D bench: **Window visible / F2**). Do not claim visibility
 from a screenshot read out of OpenGL, SDL focus/visibility flags or a taskbar icon.
 
 The launcher never changes global environment, mounts, Windows/WSL settings or

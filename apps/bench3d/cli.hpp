@@ -2,6 +2,7 @@
 
 #include "bench/3d/scene.hpp"
 #include "bench/3d/theme.hpp"
+#include "bench/3d/workbench_layout.hpp"
 #include "ipc/board_visual.hpp"
 
 #include <cstdint>
@@ -44,6 +45,8 @@ struct Bench3dOptions {
     ipc::SimPacingMode pacing{ipc::SimPacingMode::MaxSpeed};
     std::string profile_label{};
     std::filesystem::path workspace_preload{};
+    bench::d3d::WorkspaceMode initial_workspace{bench::d3d::WorkspaceMode::Bench};
+    bool workspace_explicit{false};
 };
 
 struct CliUsageError : std::runtime_error {

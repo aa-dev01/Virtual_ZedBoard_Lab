@@ -23,6 +23,20 @@ enum class CameraPreset : uint8_t {
     EthernetPorts = 4,
 };
 
+// Extra pixel keep-outs inside the safe viewport (e.g. the bottom-left Camera Dock).
+struct FramingInsets {
+    float left{0.0f};
+    float top{0.0f};
+    float right{0.0f};
+    float bottom{0.0f};
+};
+
+struct FramingSolution {
+    Vec3 target{};
+    float distance_mm{0.0f};
+    bool ok{false};
+};
+
 struct OrbitCamera {
     Vec3 target{0.0f, 2.0f, 0.0f};
     float yaw_deg{0.0f};
@@ -186,6 +200,185 @@ struct OrbitCamera {
         }
     }
 
+    // Solve camera target + distance (keeping yaw/pitch/fov) so every world point projects
+    // inside `safe_vp` shrunk by `margin_frac` of its size plus `insets`. The projection uses
+    // the full-bleed `vp` aspect re-centred on `safe_vp` (see apply_safe_viewport_offset), so
+    // the result is exact for what BenchScene::step renders. Pure: no camera state changes.
+    static FramingSolution solve_framing(
+        const Vec3* pts,
+        std::size_t count,
+        float yaw,
+        float pitch,
+        float fov,
+        bool ortho,
+        const Rect& vp,
+        const Rect& safe_vp,
+        float margin_frac = 0.06f,
+        const FramingInsets& insets = {}) noexcept {
+        FramingSolution out{};
+        if (pts == nullptr || count == 0u || !(vp.w > 1.0f) || !(vp.h > 1.0f) ||
+            !(safe_vp.w > 1.0f) || !(safe_vp.h > 1.0f) || !std::isfinite(fov) || fov <= 1.0f) {
+            return out;
+        }
+        const float m = std::clamp(std::isfinite(margin_frac) ? margin_frac : 0.06f, 0.0f, 0.3f);
+        const float cx = safe_vp.x + safe_vp.w * 0.5f;
+        const float cy = safe_vp.y + safe_vp.h * 0.5f;
+        const float lim_l = safe_vp.x + std::max(0.0f, insets.left) + m * safe_vp.w - cx;
+        const float lim_r = safe_vp.x + safe_vp.w - std::max(0.0f, insets.right) - m * safe_vp.w - cx;
+        const float lim_t = safe_vp.y + std::max(0.0f, insets.top) + m * safe_vp.h - cy;
+        const float lim_b = safe_vp.y + safe_vp.h - std::max(0.0f, insets.bottom) - m * safe_vp.h - cy;
+        const float avail_w = lim_r - lim_l;
+        const float avail_h = lim_b - lim_t;
+        if (avail_w < 8.0f || avail_h < 8.0f) {
+            return out;
+        }
+
+        const float yr = yaw * kDegToRad;
+        const float pr = std::clamp(pitch, -89.9f, 89.9f) * kDegToRad;
+        const Vec3 back{std::cos(pr) * std::sin(yr), std::sin(pr), std::cos(pr) * std::cos(yr)};
+        const Vec3 fwd = back * -1.0f;
+        const Vec3 right = normalized(Vec3{std::cos(yr), 0.0f, -std::sin(yr)});
+        const Vec3 up = cross(right, fwd);
+        const float tan_half = std::tan(fov * 0.5f * kDegToRad);
+        const float aspect = vp.w / vp.h;
+        const float half_w_px = vp.w * 0.5f;
+        const float half_h_px = vp.h * 0.5f;
+
+        Vec3 lo = pts[0];
+        Vec3 hi = pts[0];
+        for (std::size_t i = 1; i < count; ++i) {
+            lo = {std::min(lo.x, pts[i].x), std::min(lo.y, pts[i].y), std::min(lo.z, pts[i].z)};
+            hi = {std::max(hi.x, pts[i].x), std::max(hi.y, pts[i].y), std::max(hi.z, pts[i].z)};
+        }
+        Vec3 tgt = (lo + hi) * 0.5f;
+
+        // Screen-space extents (px, y down) relative to the target's projection (= safe centre).
+        auto extents = [&](const Vec3& t, float dist, float& x0, float& x1, float& y0, float& y1) noexcept {
+            x0 = 1e30f;
+            x1 = -1e30f;
+            y0 = 1e30f;
+            y1 = -1e30f;
+            for (std::size_t i = 0; i < count; ++i) {
+                const Vec3 q = pts[i] - t;
+                const float vx = dot(q, right);
+                const float vy = dot(q, up);
+                float denom = dist * tan_half;
+                if (!ortho) {
+                    const float depth = dist + dot(q, fwd);
+                    if (depth < 6.0f) {
+                        return false;
+                    }
+                    denom = depth * tan_half;
+                }
+                const float sx = (vx / (denom * aspect)) * half_w_px;
+                const float sy = -(vy / denom) * half_h_px;
+                x0 = std::min(x0, sx);
+                x1 = std::max(x1, sx);
+                y0 = std::min(y0, sy);
+                y1 = std::max(y1, sy);
+            }
+            return true;
+        };
+
+        // Distance bounds are enforced during the solve (not clamped afterwards), so a returned
+        // solution is always one that was verified to fit.
+        constexpr float kMinDist = 40.0f;
+        constexpr float kMaxDist = 1800.0f;
+        float dist = 400.0f;
+        for (int outer = 0; outer < 8; ++outer) {
+            float d_lo = kMinDist;
+            float d_hi = kMaxDist;
+            for (int it = 0; it < 48; ++it) {
+                const float mid = 0.5f * (d_lo + d_hi);
+                float x0 = 0.0f, x1 = 0.0f, y0 = 0.0f, y1 = 0.0f;
+                const bool fits = extents(tgt, mid, x0, x1, y0, y1) &&
+                                  (x1 - x0) <= avail_w && (y1 - y0) <= avail_h;
+                if (fits) {
+                    d_hi = mid;
+                } else {
+                    d_lo = mid;
+                }
+            }
+            dist = d_hi;
+            float x0 = 0.0f, x1 = 0.0f, y0 = 0.0f, y1 = 0.0f;
+            if (!extents(tgt, dist, x0, x1, y0, y1)) {
+                return out;
+            }
+            const float dx = 0.5f * (lim_l + lim_r) - 0.5f * (x0 + x1);
+            const float dy = 0.5f * (lim_t + lim_b) - 0.5f * (y0 + y1);
+            if (std::abs(dx) < 0.25f && std::abs(dy) < 0.25f) {
+                break;
+            }
+            const float wpp_x = (dist * tan_half * aspect) / half_w_px;
+            const float wpp_y = (dist * tan_half) / half_h_px;
+            tgt = tgt - right * (dx * wpp_x) + up * (dy * wpp_y);
+        }
+        if (!std::isfinite(dist) || !std::isfinite(tgt.x) || !std::isfinite(tgt.y) || !std::isfinite(tgt.z) ||
+            dist < kMinDist || dist > kMaxDist) {
+            return out;
+        }
+        // Validate the final projected bounds against the limits (half-pixel tolerance). Fails when
+        // no in-range distance fits (e.g. a very narrow FOV in a tall, thin viewport).
+        {
+            constexpr float kTol = 0.5f;
+            float x0 = 0.0f, x1 = 0.0f, y0 = 0.0f, y1 = 0.0f;
+            if (!extents(tgt, dist, x0, x1, y0, y1) || x0 < lim_l - kTol || x1 > lim_r + kTol || y0 < lim_t - kTol ||
+                y1 > lim_b + kTol) {
+                return out;
+            }
+        }
+        out.target = tgt;
+        out.distance_mm = dist;
+        out.ok = true;
+        return out;
+    }
+
+    // Re-frame the given points at the current (or in-flight goal) orientation. Smoothly
+    // animates unless `instant`. Preset math (preset_params / apply_preset) is untouched.
+    bool frame_points(
+        const Vec3* pts,
+        std::size_t count,
+        const Rect& vp,
+        const Rect& safe_vp,
+        bool instant,
+        float margin_frac = 0.06f,
+        const FramingInsets& insets = {}) noexcept {
+        const float yaw = transitioning ? goal_yaw_deg : yaw_deg;
+        const float pitch = transitioning ? goal_pitch_deg : pitch_deg;
+        const float fov = transitioning ? goal_fov_deg : fov_deg;
+        const FramingSolution sol = solve_framing(pts, count, yaw, pitch, fov, ortho_mode, vp, safe_vp, margin_frac, insets);
+        if (!sol.ok) {
+            return false;
+        }
+        yaw_vel_deg_s = 0.0f;
+        pitch_vel_deg_s = 0.0f;
+        zoom_vel = 0.0f;
+        if (instant) {
+            target = sol.target;
+            yaw_deg = yaw;
+            pitch_deg = pitch;
+            fov_deg = fov;
+            distance_mm = sol.distance_mm;
+            transitioning = false;
+            transition_elapsed = 0.0f;
+            target_dirty = true;
+            return true;
+        }
+        start_target = target;
+        start_yaw_deg = yaw_deg;
+        start_pitch_deg = pitch_deg;
+        start_distance_mm = distance_mm;
+        start_fov_deg = fov_deg;
+        goal_target = sol.target;
+        goal_yaw_deg = yaw;
+        goal_pitch_deg = pitch;
+        goal_distance_mm = sol.distance_mm;
+        goal_fov_deg = fov;
+        transitioning = true;
+        transition_elapsed = 0.0f;
+        return true;
+    }
+
     bool step(float dt_s) noexcept {
         const bool was_target_dirty = target_dirty;
         target_dirty = false;
@@ -274,6 +467,44 @@ struct PmodCardsRenderState {
 
     bool operator==(const PmodCardsRenderState&) const noexcept = default;
 };
+
+// World-space corner cloud of the ZedBoard (every PartSpec OBB, so connectors and tall
+// jacks overhanging the PCB edge count) plus every attached snap-on Pmod card.
+inline constexpr std::size_t kBoardFramingMaxPoints = kBoardParts.size() * 8u + 3u * 8u;
+
+inline std::size_t collect_board_framing_points(
+    const PmodCardsRenderState& cards,
+    std::array<Vec3, kBoardFramingMaxPoints>& out) noexcept {
+    std::size_t n = 0u;
+    auto add_obb = [&](const OBB& o) noexcept {
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sy = -1; sy <= 1; sy += 2) {
+                for (int sz = -1; sz <= 1; sz += 2) {
+                    if (n >= out.size()) {
+                        return;
+                    }
+                    out[n++] = o.center +
+                               o.axis_x * (static_cast<float>(sx) * o.half_extents.x) +
+                               o.axis_y * (static_cast<float>(sy) * o.half_extents.y) +
+                               o.axis_z * (static_cast<float>(sz) * o.half_extents.z);
+                }
+            }
+        }
+    };
+    for (const auto& part : kBoardParts) {
+        add_obb(OBB::from_center_size_yaw(part.center_mm, part.size_mm, part.yaw_deg));
+    }
+    if (const auto tf = pmod_oled_card_transform(cards.oled_port)) {
+        add_obb(tf->obb);
+    }
+    if (const auto tf = pmod_acl_card_transform(cards.acl_port, cards.acl_pitch_deg, cards.acl_roll_deg)) {
+        add_obb(tf->obb);
+    }
+    if (const auto tf = pmod_ssd_card_transform(cards.ssd_port)) {
+        add_obb(tf->obb);
+    }
+    return n;
+}
 
 struct DynamicPartTransform {
     uint32_t part_id{0u};
@@ -373,6 +604,24 @@ public:
 
     const std::optional<PickHit>& hovered() const noexcept { return hovered_; }
     const std::optional<PickHit>& selected() const noexcept { return selected_; }
+
+    // Pmod-aware "Fit": frame the board + attached Pmod cards inside `safe_vp` (~6 % breathing
+    // margin plus optional keep-out insets) at the current yaw/pitch/fov.
+    bool frame_board_to_viewport(
+        const Rect& safe_vp,
+        const Rect& full_vp,
+        const PmodCardsRenderState& cards,
+        bool instant = false,
+        const FramingInsets& insets = {},
+        float margin_frac = 0.06f) noexcept {
+        std::array<Vec3, kBoardFramingMaxPoints> pts{};
+        const std::size_t n = collect_board_framing_points(cards, pts);
+        const bool ok = camera_.frame_points(pts.data(), n, full_vp, safe_vp, instant, margin_frac, insets);
+        if (ok) {
+            dirty_ = true;
+        }
+        return ok;
+    }
 
     std::optional<PickHit> pick(
         float mouse_x,

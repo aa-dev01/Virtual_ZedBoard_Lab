@@ -18,6 +18,9 @@ if(BUILD_TESTING)
       silkscreen-golden
       scene-picking
       workbench-layout
+      top-bar-plan
+      keymap-uniqueness
+      board-framing
       theme-contrast
       display-metrics
       board-visual-ipc

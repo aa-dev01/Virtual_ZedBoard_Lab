@@ -398,11 +398,11 @@ void Bench3dApp::draw_tab_inspector() {
     };
 
     // 5-Way D-Pad cross (bits: 0=BTNC, 1=BTND, 2=BTNL, 3=BTNR, 4=BTNU)
-    draw_hold_btn(4u, "##DpU", "U", "BTNU \xC2\xB7 pin T18 \xC2\xB7 Hold to press (T)", ImVec2(pb_org.x + d_step, pb_org.y));
-    draw_hold_btn(2u, "##DpL", "L", "BTNL \xC2\xB7 pin N15 \xC2\xB7 Hold to press (E)", ImVec2(pb_org.x, pb_org.y + d_step));
-    draw_hold_btn(0u, "##DpC", "C", "BTNC \xC2\xB7 pin P16 \xC2\xB7 Hold to press (Q)", ImVec2(pb_org.x + d_step, pb_org.y + d_step));
-    draw_hold_btn(3u, "##DpR", "R", "BTNR \xC2\xB7 pin R18 \xC2\xB7 Hold to press (R)", ImVec2(pb_org.x + d_step * 2.0f, pb_org.y + d_step));
-    draw_hold_btn(1u, "##DpD", "D", "BTND \xC2\xB7 pin R16 \xC2\xB7 Hold to press (W)", ImVec2(pb_org.x + d_step, pb_org.y + d_step * 2.0f));
+    draw_hold_btn(4u, "##DpU", "U", "BTNU \xC2\xB7 pin T18 \xC2\xB7 Hold to press (\xE2\x86\x91)", ImVec2(pb_org.x + d_step, pb_org.y));
+    draw_hold_btn(2u, "##DpL", "L", "BTNL \xC2\xB7 pin N15 \xC2\xB7 Hold to press (\xE2\x86\x90)", ImVec2(pb_org.x, pb_org.y + d_step));
+    draw_hold_btn(0u, "##DpC", "C", "BTNC \xC2\xB7 pin P16 \xC2\xB7 Hold to press (Enter)", ImVec2(pb_org.x + d_step, pb_org.y + d_step));
+    draw_hold_btn(3u, "##DpR", "R", "BTNR \xC2\xB7 pin R18 \xC2\xB7 Hold to press (\xE2\x86\x92)", ImVec2(pb_org.x + d_step * 2.0f, pb_org.y + d_step));
+    draw_hold_btn(1u, "##DpD", "D", "BTND \xC2\xB7 pin R16 \xC2\xB7 Hold to press (\xE2\x86\x93)", ImVec2(pb_org.x + d_step, pb_org.y + d_step * 2.0f));
 
     // Subtle D-pad legend + PB1 (MIO50) & PB2 (MIO51) stack on right
     const float dpad_total_w = d_sz * 3.0f + d_gap * 2.0f;
@@ -1525,6 +1525,8 @@ void Bench3dApp::draw_tab_faults_ws() {
             static_cast<int>(active_rig_),
             show_pin_overlays_,
             false,
+            static_cast<int>(layout_.mode),
+            layout_.vga_popped_out,
         };
         ws3d.probed_pmod_nets = probed_pmod_nets_;
         ws3d.pmod_cards = pmod_cards_;
@@ -1642,28 +1644,38 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         const char* shortcut;
         int action_id;
     };
-    static constexpr std::array<CmdItem, 21> kCommands{{
-        {"CAMERA",      "Hero 3/4",                           "Ctrl+2", 0},
-        {"CAMERA",      "Top-Down",                           "Ctrl+1", 1},
-        {"CAMERA",      "OLED & I/O",                         "Ctrl+3", 2},
-        {"CAMERA",      "Pmod Edge",                          "Ctrl+4", 3},
-        {"CAMERA",      "Top Ports",                          "Ctrl+5", 4},
-        {"CAMERA",      "Toggle Orthographic",                "O",      5},
-        {"LIGHTING",    "Studio Rig",                         "",       6},
-        {"LIGHTING",    "KeyShot Rig",                        "",       7},
-        {"LIGHTING",    "Low-Key Rig",                        "",       8},
-        {"THEME",       "Obsidian Studio (Dark)",             "",       9},
-        {"THEME",       "Precision Lab (Light)",              "",       10},
-        {"DRAWERS",     "Toggle Logic Analyzer",              "",       11},
-        {"DRAWERS",     "Toggle Inspector",                   "",       12},
-        {"TOOLS",       "Toggle VGA Monitor",                 "",       19},
-        {"DIAGNOSTICS", "Toggle Telemetry HUD",               "F3",     13},
-        {"OVERLAYS",    "Toggle Pin Overlays",                "",       18},
-        {"SIMULATION",  "Run / Pause",                        "F6/F8",  14},
-        {"SIMULATION",  "Step",                               "F10",    15},
-        {"SIMULATION",  "Reset",                              "Ctrl+R", 16},
-        {"SIMULATION",  "Toggle PL Speed (1\xC3\x97 RT / Turbo)", "",   20},
-        {"EXPORT",      "Export Viewport Screenshot (.png)",  "",       17},
+    // Keycaps come straight from the canonical keymap so the palette can never drift from it.
+    static const std::array<CmdItem, 30> kCommands{{
+        {"WORKSPACE",   "Bench \xC2\xB7 board only",                   shortcut_keycap(ShortcutAction::WorkspaceBench), 21},
+        {"WORKSPACE",   "Scope \xC2\xB7 board + logic analyzer",       shortcut_keycap(ShortcutAction::WorkspaceScope), 22},
+        {"WORKSPACE",   "Video \xC2\xB7 board + VGA monitor",          shortcut_keycap(ShortcutAction::WorkspaceVideo), 23},
+        {"SIMULATION",  "Run / Pause",                                  shortcut_keycap(ShortcutAction::RunPause),       14},
+        {"SIMULATION",  "Step",                                         shortcut_keycap(ShortcutAction::Step),           15},
+        {"SIMULATION",  "Reset",                                        shortcut_keycap(ShortcutAction::Reset),          16},
+        {"SIMULATION",  "Toggle PL Speed (1\xC3\x97 RT / Turbo)",        "",                                              20},
+        {"CAMERA",      "Fit Board in View",                            shortcut_keycap(ShortcutAction::FitBoard),       24},
+        {"CAMERA",      "Hero 3/4",                                     shortcut_keycap(ShortcutAction::CameraHero),     0},
+        {"CAMERA",      "Top-Down",                                     shortcut_keycap(ShortcutAction::CameraTop),      1},
+        {"CAMERA",      "OLED & I/O",                                   shortcut_keycap(ShortcutAction::CameraIo),       2},
+        {"CAMERA",      "Pmod Edge",                                    shortcut_keycap(ShortcutAction::CameraPmod),     3},
+        {"CAMERA",      "Top Ports",                                    shortcut_keycap(ShortcutAction::CameraPorts),    4},
+        {"CAMERA",      "Toggle Orthographic",                          shortcut_keycap(ShortcutAction::ToggleOrtho),    5},
+        {"LIGHTING",    "Studio Lighting",                              "",                                              6},
+        {"LIGHTING",    "Bright Lighting",                              "",                                              7},
+        {"LIGHTING",    "Dramatic Lighting",                            "",                                              8},
+        {"THEME",       "Obsidian Studio (Dark)",                       "",                                              9},
+        {"THEME",       "Precision Lab (Light)",                        "",                                              10},
+        {"PANELS",      "Toggle Logic Analyzer",                        "",                                              11},
+        {"PANELS",      "Toggle Inspector",                             shortcut_keycap(ShortcutAction::ToggleInspector), 12},
+        {"PANELS",      "Toggle VGA Monitor",                           "",                                              19},
+        {"PANELS",      "Help & Keyboard Shortcuts",                    shortcut_keycap(ShortcutAction::Help),           25},
+        {"ANALYZER",    "Freeze / Resume Capture",                      shortcut_keycap(ShortcutAction::FreezeAnalyzer), 26},
+        {"ANALYZER",    "Arm / Disarm Trigger",                         shortcut_keycap(ShortcutAction::ArmTrigger),     27},
+        {"ANALYZER",    "Fit Waveform",                                 shortcut_keycap(ShortcutAction::FitWaveform),    28},
+        {"DIAGNOSTICS", "Toggle Telemetry HUD",                         shortcut_keycap(ShortcutAction::TelemetryHud),   13},
+        {"OVERLAYS",    "Toggle Pin Overlays",                          "",                                              18},
+        {"EXPORT",      "Export Viewport Screenshot (.png)",            "",                                              17},
+        {"PANELS",      "Pop Out / Dock VGA Monitor",                   "",                                              29},
     }};
 
     struct MatchedCmd {
@@ -1711,7 +1723,13 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         case 2: select_preset(static_cast<int>(CameraPreset::OledIoCloseUp)); break;
         case 3: select_preset(static_cast<int>(CameraPreset::PmodEdge)); break;
         case 4: select_preset(static_cast<int>(CameraPreset::EthernetPorts)); break;
-        case 5: scene_.camera().ortho_mode = !scene_.camera().ortho_mode; external_dirty_ = true; break;
+        case 5:
+            scene_.camera().ortho_mode = !scene_.camera().ortho_mode;
+            if (auto_frame_) {
+                request_board_fit(false);
+            }
+            external_dirty_ = true;
+            break;
         case 6: set_lighting_rig(LightingRig::Studio); break;
         case 7: set_lighting_rig(LightingRig::KeyShot); break;
         case 8: set_lighting_rig(LightingRig::DarkLab); break;
@@ -1725,8 +1743,28 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         case 16: trigger_reset(); break;
         case 17: export_viewport_screenshot(); break;
         case 18: show_pin_overlays_ = !show_pin_overlays_; external_dirty_ = true; break;
-        case 19: vga_.open = !vga_.open; external_dirty_ = true; break;
+        case 19: toggle_vga_monitor(); break;
         case 20: toggle_pl_pacing(); break;
+        case 21: set_workspace_mode(WorkspaceMode::Bench); break;
+        case 22: set_workspace_mode(WorkspaceMode::Scope); break;
+        case 23: set_workspace_mode(WorkspaceMode::Video); break;
+        case 24: fit_board_to_view(); break;
+        case 25: palette_open_ = false; toggle_help_overlay(); return;
+        case 26: set_analyzer_paused(!analyzer_paused_); external_dirty_ = true; break;
+        case 27: trigger_arm_or_disarm(); break;
+        case 28: fit_waveform_requested_ = true; external_dirty_ = true; break;
+        case 29:
+            if (layout_.vga_popped_out) {
+                layout_.vga_popped_out = false;
+                set_workspace_mode(WorkspaceMode::Video);
+            } else {
+                // Float the monitor and leave the Video split (same as the docked "Pop out").
+                layout_.vga_popped_out = true;
+                set_workspace_mode(layout_.bottom_open ? WorkspaceMode::Scope : WorkspaceMode::Bench);
+                vga_.open = true;
+                external_dirty_ = true;
+            }
+            break;
         default: break;
         }
         palette_open_ = false;
