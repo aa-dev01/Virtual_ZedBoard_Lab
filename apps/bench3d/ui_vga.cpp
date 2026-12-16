@@ -207,10 +207,23 @@ void Bench3dApp::draw_vga_controls_row(float content_w, bool raw_raster, bool ca
         x += w + gap;
     };
 
+    // Honest scale toggle: when the screen is smaller than the native frame, integer 1:1
+    // cannot apply, so the control shows Fit (what is actually on screen) and disables 1:1.
+    const bool have_frame = vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u;
+    const bool screen_known = vga_last_screen_w_ > 0.0f && vga_last_screen_h_ > 0.0f;
+    const bool integer_fits = !have_frame || !screen_known ||
+        (vga_last_screen_w_ + 0.5f >= static_cast<float>(vga_.info.width) &&
+         vga_last_screen_h_ + 0.5f >= static_cast<float>(vga_.info.height));
+    static constexpr std::array<const char*, 2> kScaleTipsTooSmall{
+        "Scale the frame to fit the screen",
+        "Display pane smaller than native frame \xE2\x80\x94 scaling to Fit",
+    };
+    const int scale_shown = (vga_.integer_scale && integer_fits) ? 1 : 0;
     place(seg_w(kScaleLabels.data()));
     if (const int sel = ui::segmented_pills(
-            ui_ctx_, "##VgaScaleMode", kScaleLabels.data(), 2, vga_.integer_scale ? 1 : 0, kCtrlH, false, false,
-            kScaleTips.data(), true, false, nullptr, kItemPad);
+            ui_ctx_, "##VgaScaleMode", kScaleLabels.data(), 2, scale_shown, kCtrlH, false, false,
+            integer_fits ? kScaleTips.data() : kScaleTipsTooSmall.data(), true, false, nullptr, kItemPad,
+            integer_fits ? 0u : 0x2u);
         sel >= 0 && (sel == 1) != vga_.integer_scale) {
         vga_.integer_scale = (sel == 1);
         external_dirty_ = true;
@@ -283,6 +296,8 @@ void Bench3dApp::draw_vga_screen(const ImVec2& bezel_p0, const ImVec2& bezel_p1,
          (vga_conn && src == ipc::VgaSource::Live &&
           (sig == ipc::VgaSignal::Locked || sig == ipc::VgaSignal::Locking)));
 
+    vga_last_screen_w_ = scr_p1.x - scr_p0.x;
+    vga_last_screen_h_ = scr_p1.y - scr_p0.y;
     if (show_active_image) {
         const float scr_w = scr_p1.x - scr_p0.x;
         const float scr_h = scr_p1.y - scr_p0.y;

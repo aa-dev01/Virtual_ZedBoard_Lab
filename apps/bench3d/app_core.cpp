@@ -158,6 +158,82 @@ Bench3dApp::Bench3dApp(Options opts)
     fit_requested_ = is_whole_board_preset(active_preset_);
     fit_instant_ = true;
     auto_frame_ = fit_requested_;
+
+    // Onboarding is interactive-only: deterministic / capture runs never read or write the
+    // state file and never show the Quick-Start strip or the launch rim pulse.
+    if (onboarding_interactive()) {
+        load_onboarding_state();
+        launch_pulse_t_ = 1.2f;
+    } else {
+        quick_start_dismissed_ = true;
+        launch_pulse_t_ = 0.0f;
+    }
+}
+
+bool Bench3dApp::onboarding_interactive() const noexcept {
+    return !opts_.deterministic && !opts_.display_probe && opts_.screenshot_out.empty() &&
+           opts_.window_out.empty() && opts_.smoke_out.empty();
+}
+
+void Bench3dApp::load_onboarding_state() {
+    onboarding_loaded_ = true;
+    quick_start_dismissed_ = false;
+    quick_start_done_.fill(false);
+    if (!onboarding_interactive()) {
+        quick_start_dismissed_ = true;
+        return;
+    }
+    const std::filesystem::path path = onboarding_state_path();
+    if (path.empty()) {
+        return; // no private state location: show the strip, never persist
+    }
+    const std::optional<std::string> text = read_private_state_file(path);
+    if (!text.has_value()) {
+        return;
+    }
+    std::istringstream in(*text);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line == "dismissed=1") {
+            quick_start_dismissed_ = true;
+        } else if (line.rfind("steps=", 0) == 0 && line.size() == 7u && line[6] >= '0' && line[6] <= '7') {
+            const unsigned mask = static_cast<unsigned>(line[6] - '0');
+            for (std::size_t i = 0u; i < quick_start_done_.size(); ++i) {
+                quick_start_done_[i] = ((mask >> i) & 1u) != 0u;
+            }
+        }
+    }
+}
+
+void Bench3dApp::save_onboarding_state() {
+    if (!onboarding_interactive() || !onboarding_loaded_) {
+        return;
+    }
+    const std::filesystem::path path = onboarding_state_path();
+    if (path.empty()) {
+        return;
+    }
+    unsigned mask = 0u;
+    for (std::size_t i = 0u; i < quick_start_done_.size(); ++i) {
+        mask |= (quick_start_done_[i] ? 1u : 0u) << i;
+    }
+    std::string body = "version=1\n";
+    body += quick_start_dismissed_ ? "dismissed=1\n" : "dismissed=0\n";
+    body += "steps=" + std::to_string(mask) + "\n";
+    (void)write_private_state_file(path, body);
+}
+
+void Bench3dApp::note_onboarding_step(int step) {
+    if (quick_start_dismissed_ || step < 0 || step >= static_cast<int>(quick_start_done_.size())) {
+        return;
+    }
+    bool& done = quick_start_done_[static_cast<std::size_t>(step)];
+    if (done) {
+        return;
+    }
+    done = true;
+    external_dirty_ = true;
+    save_onboarding_state();
 }
 
 void Bench3dApp::set_workspace_mode(WorkspaceMode m) noexcept {
@@ -166,18 +242,22 @@ void Bench3dApp::set_workspace_mode(WorkspaceMode m) noexcept {
     switch (m) {
     case WorkspaceMode::Bench:
         layout_.bottom_open = false;
+        layout_.deck_open = true;
         if (!layout_.vga_popped_out) {
             vga_.open = false;
         }
         break;
     case WorkspaceMode::Scope:
+        // Scope trades the Hardware Deck for viewport + analyzer balance.
         layout_.bottom_open = true;
+        layout_.deck_open = false;
         if (!layout_.vga_popped_out) {
             vga_.open = false;
         }
         break;
     case WorkspaceMode::Video:
         layout_.bottom_open = false;
+        layout_.deck_open = true;
         layout_.vga_popped_out = false; // Video always docks the monitor in the side stage
         vga_.open = true;
         break;
@@ -340,7 +420,7 @@ bool Bench3dApp::dispatch_shortcut(const KeymapEntry& entry, bool nav_keys_owned
             return false;
         }
         accepted_key_buttons_[static_cast<std::size_t>(bit)] = true;
-        press_button(static_cast<unsigned>(bit), true, true);
+        press_button(static_cast<unsigned>(bit), true, ButtonSource::Keyboard);
         return true;
     }
     switch (a) {
@@ -632,6 +712,7 @@ bool Bench3dApp::wants_redraw() const noexcept {
            external_dirty_ ||
            scroll_to_probed_net_.has_value() ||
            (!palette_open_ && toast_remaining_s_ > 0.0f) ||
+           launch_pulse_t_ > 0.0f ||
            !renderer_.stats().pcb_bake_done ||
            (fbo_w_ != pending_fbo_w_ || fbo_h_ != pending_fbo_h_) ||
            (opts_.demo_mode && demo_running_ && !opts_.deterministic);
@@ -655,11 +736,16 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
         return;
     }
     if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        // Momentary holds end with focus; Shift+Click latches are hands-free and survive.
         release_ui_held_buttons();
         keyboard_mask_ = 0u;
         mouse_mask_ = 0u;
         accepted_key_buttons_.fill(false);
-        controls_.release();
+        for (unsigned n = 0u; n < 5u; ++n) {
+            if (((panel_mask_ >> n) & 1u) == 0u) {
+                controls_.button(n, false);
+            }
+        }
         rmb_tracking_ = false;
         rmb_dragged_ = false;
         rmb_press_hit_.reset();
@@ -667,13 +753,11 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
             dragging_acl_card_ = false;
             send_pmod_cards_command();
         }
-        if (held_3d_button_.has_value()) {
-            press_button(*held_3d_button_, false, false);
-            held_3d_button_.reset();
-        }
-        if (opts_.demo_mode && demo_buttons_ != 0u) {
-            const uint16_t prev_buttons = demo_buttons_;
-            demo_buttons_ = 0u;
+        held_3d_button_.reset();
+        const uint16_t kept_buttons = static_cast<uint16_t>(panel_mask_ & 0x7Fu);
+        if (opts_.demo_mode && demo_buttons_ != kept_buttons) {
+            const uint16_t prev_buttons = static_cast<uint16_t>(demo_buttons_ & ~kept_buttons);
+            demo_buttons_ = kept_buttons;
             if (!analyzer_paused_) {
                 const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
                 demo_time_ps_ += 500'000ULL;
@@ -689,8 +773,8 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
                 }
             }
             external_dirty_ = true;
-        } else {
-            demo_buttons_ = 0u;
+        } else if (opts_.demo_mode) {
+            demo_buttons_ = kept_buttons;
         }
         return;
     }
@@ -726,7 +810,7 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
         const int bit = dpad_bit_for_key(static_cast<int>(key));
         if (bit >= 0 && accepted_key_buttons_[static_cast<std::size_t>(bit)]) {
             accepted_key_buttons_[static_cast<std::size_t>(bit)] = false;
-            press_button(static_cast<unsigned>(bit), false, true);
+            press_button(static_cast<unsigned>(bit), false, ButtonSource::Keyboard);
         }
         return;
     }
@@ -868,9 +952,27 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
         }
     }
 
+    // Momentary panel holds stay alive while the Hardware Deck or the Inspector Board tab is
+    // on screen (latched buttons are never released here).
     const bool inspector_visible = layout_.right_open && (rects.right_drawer.w > 0.0f) && (active_right_tab_ == 0);
-    if (!inspector_visible || !ImGui::IsAnyItemActive()) {
+    const bool deck_visible = layout_.deck_open && (rects.deck.h > 0.0f);
+    last_deck_h_ = deck_visible ? rects.deck.h : 0.0f;
+    if ((!inspector_visible && !deck_visible) || !ImGui::IsAnyItemActive()) {
         release_ui_held_buttons();
+    }
+
+    // Onboarding: the 1.2 s launch rim pulse and the "watch the LEDs" Quick-Start step.
+    if (launch_pulse_t_ > 0.0f) {
+        launch_pulse_t_ = std::max(0.0f, launch_pulse_t_ - std::max(0.0f, dt_s));
+        external_dirty_ = true;
+    }
+    if (!quick_start_dismissed_ && !quick_start_done_[1]) {
+        const uint8_t leds_now = static_cast<uint8_t>(build_scene_input().leds_val & 0xFFu);
+        if (has_last_seen_leds_ && leds_now != last_seen_leds_) {
+            note_onboarding_step(1);
+        }
+        last_seen_leds_ = leds_now;
+        has_last_seen_leds_ = true;
     }
 
     // Native-resolution 3D FBO on GPU (sharp board at HiDPI); the software rasterizer
@@ -939,6 +1041,13 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
         draw_right_drawer(rects.right_drawer);
     }
 
+    // 3a. Tactile Hardware Deck directly beneath the board
+    if (deck_visible) {
+        draw_hardware_deck(rects.deck);
+    } else {
+        deck_bay_popup_ = -1;
+    }
+
     // 3b. Live VGA Monitor (J10): docked side stage in Video, floating when popped out
     if (vga_.open) {
         draw_vga_monitor(rects, logical_w, logical_h);
@@ -954,8 +1063,12 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
 
     // 6. Help & keyboard shortcuts overlay (F1 / ?)
     if (help_open_) {
-        draw_help_overlay(logical_w, logical_h);
+        draw_help_overlay(rects.viewport, rects.safe_viewport, frame, logical_w, logical_h);
     }
+
+    // Commit this frame's momentary panel holds (OR of Deck + Inspector) in one place so two
+    // panels showing the same button never fight over it.
+    apply_panel_button_holds();
 
     // Same predicate the main loop uses to schedule the next frame back-to-back.
     prev_frame_requested_redraw_ = wants_redraw();

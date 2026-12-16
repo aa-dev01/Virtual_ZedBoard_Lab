@@ -4,6 +4,8 @@
 #include "bench/3d/board_model.hpp"
 #include "trace/analyzer.hpp"
 
+#include "imgui_internal.h"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -27,7 +29,11 @@ bool Bench3dApp::tick(float dt_s) {
         changed = true;
     }
 
-    if (!layout_.right_open || active_right_tab_ != 0) {
+    // Momentary panel holds survive while the Hardware Deck or the Inspector Board tab is
+    // visible; Shift+Click latches are never released here.
+    const bool deck_visible = layout_.deck_open && last_deck_h_ > 0.0f;
+    const bool inspector_board_visible = layout_.right_open && active_right_tab_ == 0;
+    if (!deck_visible && !inspector_board_visible) {
         release_ui_held_buttons();
     }
 
@@ -699,10 +705,52 @@ void Bench3dApp::set_lighting_rig(LightingRig next) noexcept {
 
 void Bench3dApp::release_ui_held_buttons() {
     for (unsigned bit = 0u; bit < ui_btn_held_.size(); ++bit) {
-        if (ui_btn_held_[bit]) {
-            ui_btn_held_[bit] = false;
-            press_button(bit, false, false);
-        }
+        set_ui_button_hold(bit, false);
+    }
+}
+
+bool Bench3dApp::ui_button_engaged(unsigned bit) const noexcept {
+    return bit < ui_btn_held_.size() && (ui_btn_held_[bit] || ui_btn_latched_[bit]);
+}
+
+void Bench3dApp::set_ui_button_hold(unsigned bit, bool held) {
+    if (bit >= ui_btn_held_.size() || ui_btn_held_[bit] == held) {
+        return;
+    }
+    const bool before = ui_button_engaged(bit);
+    ui_btn_held_[bit] = held;
+    const bool after = ui_button_engaged(bit);
+    if (before != after) {
+        press_button(bit, after, ButtonSource::Panel);
+    }
+}
+
+void Bench3dApp::set_ui_button_latch(unsigned bit, bool latched) {
+    if (bit >= ui_btn_latched_.size() || ui_btn_latched_[bit] == latched) {
+        return;
+    }
+    const bool before = ui_button_engaged(bit);
+    ui_btn_latched_[bit] = latched;
+    const bool after = ui_button_engaged(bit);
+    if (before != after) {
+        press_button(bit, after, ButtonSource::Panel);
+    }
+    external_dirty_ = true;
+}
+
+void Bench3dApp::unlatch_all_buttons() {
+    for (unsigned bit = 0u; bit < ui_btn_latched_.size(); ++bit) {
+        set_ui_button_latch(bit, false);
+    }
+}
+
+void Bench3dApp::apply_panel_button_holds() {
+    for (unsigned bit = 0u; bit < panel_hold_req_.size(); ++bit) {
+        set_ui_button_hold(bit, panel_hold_req_[bit]);
+        panel_hold_req_[bit] = false;
+    }
+    if (latch_consumed_item_ != 0u && ImGui::GetActiveID() != latch_consumed_item_) {
+        latch_consumed_item_ = 0u;
     }
 }
 
@@ -1224,6 +1272,130 @@ void Bench3dApp::request_pmod_acl_shock(uint16_t amp_mg, uint16_t dur_ms) {
     show_toast("Command queue busy \xE2\x80\x94 Shock Impulse queued to send once", false);
 }
 
+bool Bench3dApp::set_pmod_oled_port(int port) {
+    const int desired = (port >= 0 && port <= 3) ? port : -1;
+    if (desired >= 0 && desired == pmod_cards_.acl_port) {
+        show_toast(std::string("Port ") + pmod_port_name(desired) + " is occupied by Pmod ACL", true);
+        return false;
+    }
+    if (desired >= 0 && (desired == pmod_cards_.ssd_port || desired == pmod_cards_.ssd_dual_port)) {
+        show_toast(std::string("Port ") + pmod_port_name(desired) + " is occupied by Pmod SSD", true);
+        return false;
+    }
+    if (desired == pmod_cards_.oled_port) {
+        return true;
+    }
+    pmod_cards_.oled_port = desired;
+    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
+    if (pmod_cards_.oled_port < 0 && pmod_cards_.acl_port < 0) {
+        acl_oled_explicit_detach_intent_ = true;
+        acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
+        acl_oled_explicit_detach_history_ = true;
+    } else {
+        acl_oled_explicit_detach_intent_ = false;
+        acl_oled_explicit_detach_rev_ = 0u;
+        acl_oled_explicit_detach_history_ = false;
+    }
+    send_pmod_cards_command();
+    external_dirty_ = true;
+    return true;
+}
+
+bool Bench3dApp::set_pmod_acl_port(int port) {
+    const int desired = (port >= 0 && port <= 3) ? port : -1;
+    if (desired >= 0 && desired == pmod_cards_.oled_port) {
+        show_toast(std::string("Port ") + pmod_port_name(desired) + " is occupied by Pmod OLED", true);
+        return false;
+    }
+    if (desired >= 0 && (desired == pmod_cards_.ssd_port || desired == pmod_cards_.ssd_dual_port)) {
+        show_toast(std::string("Port ") + pmod_port_name(desired) + " is occupied by Pmod SSD", true);
+        return false;
+    }
+    if (desired == pmod_cards_.acl_port) {
+        return true;
+    }
+    pmod_cards_.acl_port = desired;
+    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
+    if (pmod_cards_.oled_port < 0 && pmod_cards_.acl_port < 0) {
+        acl_oled_explicit_detach_intent_ = true;
+        acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
+        acl_oled_explicit_detach_history_ = true;
+    } else {
+        acl_oled_explicit_detach_intent_ = false;
+        acl_oled_explicit_detach_rev_ = 0u;
+        acl_oled_explicit_detach_history_ = false;
+    }
+    send_pmod_cards_command();
+    external_dirty_ = true;
+    return true;
+}
+
+bool Bench3dApp::set_pmod_ssd_port(int port, int dual_port) {
+    int desired_port = (port >= 0 && port <= 3) ? port : -1;
+    int desired_dual = (desired_port >= 0 && dual_port >= 0 && dual_port <= 3 && dual_port != desired_port) ? dual_port : -1;
+    // Dual SSD only spans the JA+JB or JC+JD header pairs.
+    if (desired_dual >= 0 && !((desired_port == 0 && desired_dual == 1) || (desired_port == 2 && desired_dual == 3))) {
+        desired_dual = -1;
+    }
+    if (desired_port >= 0 &&
+        (desired_port == pmod_cards_.oled_port || (desired_dual >= 0 && desired_dual == pmod_cards_.oled_port))) {
+        show_toast("Header is occupied by Pmod OLED", true);
+        return false;
+    }
+    if (desired_port >= 0 &&
+        (desired_port == pmod_cards_.acl_port || (desired_dual >= 0 && desired_dual == pmod_cards_.acl_port))) {
+        show_toast("Header is occupied by Pmod ACL", true);
+        return false;
+    }
+    if (desired_port == pmod_cards_.ssd_port && desired_dual == pmod_cards_.ssd_dual_port) {
+        return true;
+    }
+    pmod_cards_.ssd_port = desired_port;
+    pmod_cards_.ssd_dual_port = desired_dual;
+    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::ssd);
+    if (desired_port < 0) {
+        ssd_explicit_detach_intent_ = true;
+        ssd_explicit_detach_rev_ = pmod_card_tracker_.ssd_rev();
+        ssd_explicit_detach_history_ = true;
+    } else {
+        ssd_explicit_detach_intent_ = false;
+        ssd_explicit_detach_rev_ = 0u;
+        ssd_explicit_detach_history_ = false;
+    }
+    send_pmod_ssd_command();
+    external_dirty_ = true;
+    return true;
+}
+
+void Bench3dApp::detach_pmod_bay(int bay) {
+    if (bay < 0 || bay > 3) {
+        return;
+    }
+    if (pmod_cards_.oled_port == bay) {
+        set_pmod_oled_port(-1);
+    } else if (pmod_cards_.acl_port == bay) {
+        set_pmod_acl_port(-1);
+    } else if (pmod_cards_.ssd_port == bay || pmod_cards_.ssd_dual_port == bay) {
+        set_pmod_ssd_port(-1, -1);
+    }
+}
+
+const char* Bench3dApp::pmod_bay_occupant(int bay) const noexcept {
+    if (bay < 0 || bay > 3) {
+        return nullptr;
+    }
+    if (pmod_cards_.oled_port == bay) {
+        return "OLED";
+    }
+    if (pmod_cards_.acl_port == bay) {
+        return "ACL";
+    }
+    if (pmod_cards_.ssd_port == bay || pmod_cards_.ssd_dual_port == bay) {
+        return pmod_cards_.ssd_dual_port >= 0 ? "SSD 2\xC3\x97" : "SSD";
+    }
+    return nullptr;
+}
+
 void Bench3dApp::reset_session_state() noexcept {
     if (!opts_.workspace_preload.empty() &&
         workspace_preloaded_ &&
@@ -1290,8 +1462,12 @@ void Bench3dApp::reset_session_state() noexcept {
     pending_probe_mask_sync_ = !probed_pmod_nets_.empty();
     keyboard_mask_ = 0u;
     mouse_mask_ = 0u;
+    panel_mask_ = 0u;
     accepted_key_buttons_.fill(false);
     ui_btn_held_.fill(false);
+    ui_btn_latched_.fill(false);
+    panel_hold_req_.fill(false);
+    latch_consumed_item_ = 0u;
     external_dirty_ = true;
 }
 
@@ -1326,6 +1502,7 @@ void Bench3dApp::toggle_switch(unsigned bit) {
     if (bit >= 8u) {
         return;
     }
+    note_onboarding_step(0);
     if (opts_.demo_mode) {
         demo_switches_ ^= static_cast<uint8_t>(1u << bit);
         if (!analyzer_paused_) {
@@ -1346,8 +1523,20 @@ void Bench3dApp::toggle_switch(unsigned bit) {
     }
 }
 
-void Bench3dApp::press_button(unsigned bit, bool down, bool keyboard) {
+void Bench3dApp::press_button(unsigned bit, bool down, ButtonSource src) {
+    uint32_t& src_mask = (src == ButtonSource::Keyboard)
+        ? keyboard_mask_
+        : (src == ButtonSource::Pointer3d ? mouse_mask_ : panel_mask_);
+    if (down && bit < 5u) {
+        note_onboarding_step(1);
+    }
     if (opts_.demo_mode) {
+        if (bit < 7u) {
+            // Keyboard, 3D pointer and panel hold/latch are OR-ed: one source releasing never
+            // drops a button another source still holds.
+            src_mask = down ? (src_mask | (1u << bit)) : (src_mask & ~(1u << bit));
+            down = (((keyboard_mask_ | mouse_mask_ | panel_mask_) >> bit) & 1u) != 0u;
+        }
         if (bit < 5u) {
             const uint16_t mask = static_cast<uint16_t>(1u << bit);
             const bool was_down = (demo_buttons_ & mask) != 0u;
@@ -1404,12 +1593,11 @@ void Bench3dApp::press_button(unsigned bit, bool down, bool keyboard) {
     }
 
     if (bit < 5u) {
-        auto& src = keyboard ? keyboard_mask_ : mouse_mask_;
-        const uint32_t prev = src;
-        src = down ? (src | (1u << bit)) : (src & ~(1u << bit));
+        const uint32_t prev = src_mask;
+        src_mask = down ? (src_mask | (1u << bit)) : (src_mask & ~(1u << bit));
         if (live() || !down) {
-            if (!controls_.button(bit, ((keyboard_mask_ | mouse_mask_) >> bit) & 1u)) {
-                src = prev;
+            if (!controls_.button(bit, ((keyboard_mask_ | mouse_mask_ | panel_mask_) >> bit) & 1u)) {
+                src_mask = prev;
             }
         }
     } else if (bit == 8u && down && client_) {
@@ -1418,6 +1606,8 @@ void Bench3dApp::press_button(unsigned bit, bool down, bool keyboard) {
 }
 
 void Bench3dApp::trigger_reset() {
+    // A board reset always drops hands-free Shift+Click latches.
+    unlatch_all_buttons();
     if (opts_.demo_mode) {
         demo_switches_ = 0u;
         demo_press_count_ = 0u;
@@ -1434,6 +1624,7 @@ void Bench3dApp::trigger_reset() {
 }
 
 void Bench3dApp::trigger_step() {
+    note_onboarding_step(2);
     if (opts_.demo_mode) {
         const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
         demo_time_ps_ += 1'000'000ULL;
@@ -1449,6 +1640,7 @@ void Bench3dApp::trigger_step() {
 }
 
 void Bench3dApp::trigger_run_pause() {
+    note_onboarding_step(2);
     if (opts_.demo_mode) {
         demo_running_ = !demo_running_;
         emit_demo_spi_pmod_events();
@@ -1584,10 +1776,12 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         layout_.vga_popped_out = ws3d.layout.vga_popped_out;
         layout_.mode = workspace_mode_from_int(ws3d.layout.workspace_mode);
         layout_.bottom_open = ws3d.layout.bottom_open;
+        layout_.deck_open = ws3d.layout.deck_open;
         if (from_preload && opts_.workspace_explicit) {
             // An explicit --workspace mode on the command line wins over the file's saved mode.
             layout_.mode = opts_.initial_workspace;
             layout_.bottom_open = (layout_.mode == WorkspaceMode::Scope);
+            layout_.deck_open = (layout_.mode != WorkspaceMode::Scope);
         }
         if (layout_.mode == WorkspaceMode::Video) {
             layout_.vga_popped_out = false; // Video always docks; normalise hand-edited files

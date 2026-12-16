@@ -137,6 +137,13 @@ std::optional<std::filesystem::path> ensure_private_screenshot_dir() {
     if (base.empty()) {
         return std::nullopt;
     }
+    return ensure_private_dir(base);
+}
+
+namespace {
+
+// Creates (if needed) and verifies an owner-only 0700 directory that is not a symlink.
+std::optional<std::filesystem::path> ensure_private_dir_impl(const std::filesystem::path& base) {
     std::error_code ec;
     std::filesystem::create_directories(base, ec);
     if (ec) {
@@ -167,6 +174,100 @@ std::optional<std::filesystem::path> ensure_private_screenshot_dir() {
         return std::nullopt;
     }
     return base;
+}
+
+} // namespace
+
+std::optional<std::filesystem::path> ensure_private_dir(const std::filesystem::path& base) {
+    if (base.empty() || !base.is_absolute()) {
+        return std::nullopt;
+    }
+    return ensure_private_dir_impl(base);
+}
+
+std::filesystem::path onboarding_state_path() {
+    if (const char* xdg = std::getenv("XDG_STATE_HOME"); xdg != nullptr && xdg[0] != '\0') {
+        const std::filesystem::path p(xdg);
+        if (p.is_absolute()) {
+            return p / "vzlab" / "onboarding.state";
+        }
+    }
+    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
+        const std::filesystem::path p(home);
+        if (p.is_absolute()) {
+            return p / ".local" / "state" / "vzlab" / "onboarding.state";
+        }
+    }
+    return {};
+}
+
+std::optional<std::string> read_private_state_file(const std::filesystem::path& path) {
+    if (path.empty() || !path.is_absolute()) {
+        return std::nullopt;
+    }
+    // O_NONBLOCK: a FIFO planted at the path must not hang startup before the S_ISREG check
+    // below rejects it (no effect on regular-file reads).
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) {
+        return std::nullopt;
+    }
+    constexpr std::size_t kMaxBytes = 4096u;
+    struct stat st{};
+    std::optional<std::string> out;
+    if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == ::geteuid() &&
+        st.st_size >= 0 && static_cast<std::size_t>(st.st_size) <= kMaxBytes) {
+        std::string buf(static_cast<std::size_t>(st.st_size), '\0');
+        std::size_t got = 0u;
+        bool ok = true;
+        while (got < buf.size()) {
+            const ssize_t n = ::read(fd, buf.data() + got, buf.size() - got);
+            if (n < 0 && errno == EINTR) {
+                continue;
+            }
+            if (n <= 0) {
+                ok = false;
+                break;
+            }
+            got += static_cast<std::size_t>(n);
+        }
+        if (ok) {
+            out = std::move(buf);
+        }
+    }
+    (void)::close(fd);
+    return out;
+}
+
+bool write_private_state_file(const std::filesystem::path& path, std::string_view contents) {
+    if (path.empty() || !path.is_absolute() || !path.has_parent_path() || !path.has_filename() ||
+        contents.size() > 4096u) {
+        return false;
+    }
+    const auto dir = ensure_private_dir(path.parent_path());
+    if (!dir.has_value()) {
+        return false;
+    }
+    const int dir_fd = ::open(dir->c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir_fd < 0) {
+        return false;
+    }
+    const std::string filename = path.filename().string();
+    const std::string tmp_name = "." + filename + ".tmp." + std::to_string(static_cast<long long>(::getpid()));
+    (void)::unlinkat(dir_fd, tmp_name.c_str(), 0);
+    const int fd = ::openat(dir_fd, tmp_name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        (void)::close(dir_fd);
+        return false;
+    }
+    const bool write_ok = write_all_fd(fd, contents.data(), contents.size());
+    const bool close_ok = (::close(fd) == 0);
+    bool ok = write_ok && close_ok &&
+              ::renameat(dir_fd, tmp_name.c_str(), dir_fd, filename.c_str()) == 0;
+    if (!ok) {
+        (void)::unlinkat(dir_fd, tmp_name.c_str(), 0);
+    }
+    (void)::close(dir_fd);
+    return ok;
 }
 
 } // namespace vzlab::bench3d_app

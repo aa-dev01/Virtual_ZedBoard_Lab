@@ -4,6 +4,7 @@
 #include "fonts.hpp"
 
 #include "bench/3d/control_client.hpp"
+#include "bench/3d/deck_layout.hpp"
 #include "bench/3d/gl_renderer.hpp"
 #include "bench/3d/keymap.hpp"
 #include "bench/3d/math.hpp"
@@ -37,6 +38,14 @@
 #include <vector>
 
 namespace vzlab::bench3d_app {
+
+// Which input path holds a momentary board button. The three sources are OR-ed so a
+// keyboard press, a 3D-board click and a panel hold/latch never release each other.
+enum class ButtonSource : uint8_t {
+    Keyboard = 0,
+    Pointer3d = 1,
+    Panel = 2,
+};
 
 class Bench3dApp {
 public:
@@ -95,6 +104,21 @@ private:
     void set_theme(bench::d3d::ThemeId next) noexcept;
     void set_lighting_rig(bench::d3d::LightingRig next) noexcept;
     void release_ui_held_buttons();
+    // Panel (Hardware Deck / Inspector) momentary holds + Shift+Click latches.
+    bool ui_button_engaged(unsigned bit) const noexcept;
+    void set_ui_button_hold(unsigned bit, bool held);
+    void set_ui_button_latch(unsigned bit, bool latched);
+    void unlatch_all_buttons();
+    void apply_panel_button_holds();
+    bool draw_panel_button(
+        unsigned bit,
+        const char* id,
+        const char* label,
+        const char* tooltip,
+        const bench::d3d::SceneInput& sin,
+        float size_logical,
+        float width_logical = 0.0f,
+        int label_px = 12);
     void clear_live_oled() noexcept;
     void clear_live_pmod_cards() noexcept;
     bool has_pending_pmod_cards_command() const noexcept;
@@ -121,6 +145,13 @@ private:
     bool send_pmod_ssd_command();
     bool send_pmod_restore_transition(bool from_preload, bool& out_acl_oled_pending, bool& out_ssd_pending, bool& out_ssd_detach_pending);
     void request_pmod_acl_shock(uint16_t amp_mg = 4000u, uint16_t dur_ms = 40u);
+    // Collision-safe Pmod attach/detach shared by the Hardware Deck rack and the Inspector.
+    // Each refuses (toast) a header already used by another card and returns false.
+    bool set_pmod_oled_port(int port);
+    bool set_pmod_acl_port(int port);
+    bool set_pmod_ssd_port(int port, int dual_port);
+    void detach_pmod_bay(int bay);
+    const char* pmod_bay_occupant(int bay) const noexcept;
 
     void reset_session_state() noexcept;
     bool live() const noexcept;
@@ -142,7 +173,7 @@ private:
     bool dispatch_shortcut(const bench::d3d::KeymapEntry& entry, bool nav_focused_item);
     bool pacing_available() const noexcept;
     void toggle_switch(unsigned bit);
-    void press_button(unsigned bit, bool down, bool keyboard);
+    void press_button(unsigned bit, bool down, ButtonSource src);
     void trigger_reset();
     void trigger_step();
     void trigger_run_pause();
@@ -203,7 +234,22 @@ private:
     void draw_tab_decoders();
     void draw_tab_faults_ws();
     void draw_command_palette(float win_w, float win_h);
-    void draw_help_overlay(float win_w, float win_h);
+    void draw_help_overlay(
+        const bench::d3d::Rect& vp_r,
+        const bench::d3d::Rect& safe_r,
+        const bench::d3d::SceneFrame& frame,
+        float win_w,
+        float win_h);
+    void draw_hardware_deck(const bench::d3d::Rect& r);
+    void draw_deck_pmod_rack(const bench::d3d::DeckZoneRects& z, const bench::d3d::Rect& r);
+    void draw_quick_start_strip(const bench::d3d::Rect& safe_r);
+    void draw_launch_rim_pulse(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame);
+    // Onboarding (Quick-Start strip + first-launch rim pulse); never touches disk in
+    // deterministic or capture runs.
+    bool onboarding_interactive() const noexcept;
+    void load_onboarding_state();
+    void save_onboarding_state();
+    void note_onboarding_step(int step);
     void draw_launch_visibility_chip(const bench::d3d::Rect& safe_r);
     float draw_camera_dock(const bench::d3d::Rect& safe_r, const ImGuiIO& io, float& dock_right_x);
     void draw_vga_monitor(const bench::d3d::WorkbenchRects& rects, float win_w, float win_h);
@@ -270,6 +316,7 @@ private:
 
     uint32_t keyboard_mask_{0u};
     uint32_t mouse_mask_{0u};
+    uint32_t panel_mask_{0u};
     // Momentary D-pad keys accepted on key-down (indexed by button bit 0=C,1=D,2=L,3=R,4=U).
     std::array<bool, 5> accepted_key_buttons_{};
     std::optional<uint64_t> pending_arm_req_id_{};
@@ -314,6 +361,12 @@ private:
     uint64_t view_end_ps_{64'000'000ULL};
     uint64_t base_span_ps_{64'000'000ULL};
     std::array<bool, 7> ui_btn_held_{};
+    // Shift+Click latched buttons stay pressed until unlatched, board reset or disconnect.
+    std::array<bool, 7> ui_btn_latched_{};
+    // Momentary panel holds requested this frame (OR across Deck + Inspector).
+    std::array<bool, 7> panel_hold_req_{};
+    // Item whose press toggled a latch: it must not also start a momentary hold.
+    ImGuiID latch_consumed_item_{0u};
     int protocol_decoder_{0};
     int fault_net_{0};
     int fault_kind_{1};
@@ -367,6 +420,20 @@ private:
     int active_right_tab_{0};
     bool show_telemetry_{false};
     bool help_open_{false};
+    // Hardware Deck: last laid-out height (0 when hidden) and the bay whose popover is open.
+    float last_deck_h_{0.0f};
+    int deck_bay_popup_{-1};
+    // Onboarding: Quick-Start strip steps (switch, button/LED, run/step), dismissal and the
+    // 1.2 s launch rim pulse clock.
+    std::array<bool, 3> quick_start_done_{};
+    bool quick_start_dismissed_{true};
+    bool onboarding_loaded_{false};
+    float launch_pulse_t_{0.0f};
+    uint8_t last_seen_leds_{0u};
+    bool has_last_seen_leds_{false};
+    // VGA screen size from the last frame (decides whether integer 1:1 can fit).
+    float vga_last_screen_w_{0.0f};
+    float vga_last_screen_h_{0.0f};
     // Board framing: pending explicit fit (Home / Fit / workspace switch / preset) and the
     // "camera follows layout" latch that is cleared as soon as the user orbits/pans/zooms.
     bool fit_requested_{false};

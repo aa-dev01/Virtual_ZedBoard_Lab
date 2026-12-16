@@ -24,5 +24,18 @@ bool write_ppm_from_rgba(
     uint32_t h,
     const std::vector<uint8_t>& rgba);
 std::optional<std::filesystem::path> ensure_private_screenshot_dir();
+// Creates (if needed) and verifies an owner-only 0700, non-symlink directory.
+std::optional<std::filesystem::path> ensure_private_dir(const std::filesystem::path& base);
+
+// First-launch onboarding state: $XDG_STATE_HOME/vzlab/onboarding.state, falling back to
+// $HOME/.local/state/vzlab/onboarding.state. Empty when neither variable is an absolute
+// path (never a shared location such as /tmp).
+std::filesystem::path onboarding_state_path();
+// Reads a small private state file (regular, owned by the effective uid, <= 4 KiB, opened
+// O_NOFOLLOW). nullopt when missing or unsafe.
+std::optional<std::string> read_private_state_file(const std::filesystem::path& path);
+// Atomically replaces a small private state file: 0700 owner-verified parent directory,
+// 0600 O_NOFOLLOW | O_CLOEXEC temp file, then renameat() over the target.
+bool write_private_state_file(const std::filesystem::path& path, std::string_view contents);
 
 } // namespace vzlab::bench3d_app

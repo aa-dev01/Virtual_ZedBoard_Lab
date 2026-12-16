@@ -46,7 +46,7 @@ void Bench3dApp::draw_right_drawer(const Rect& r) {
     ImDrawList* rdl = ImGui::GetWindowDrawList();
     ui::crisp_vline(rdl, ui_ctx_, r.x, r.y, r.y + r.h, ui::to_imu32(t.border));
 
-    static constexpr std::array<const char*, 4> kTabLabels{"Board", "Pmod", "Decoders", "Faults"};
+    static constexpr std::array<const char*, 4> kTabLabels{"Board", "Pmod", "Protocols", "Faults"};
     static constexpr std::array<const char*, 4> kTabTips{
         "Board I/O, Push Buttons & Telemetry",
         "Pmod OLED Display & ADXL345 Tilt Sensor",
@@ -378,7 +378,7 @@ void Bench3dApp::draw_tab_inspector() {
     ImGui::Dummy(ImVec2(grid_w, 0.0f));
     ui::end_studio_card(ui_ctx_);
 
-    // ---- 3. PUSH BUTTONS Card (5-Way D-Pad Cross + PB1/PB2 Stack) ----
+    // ---- 3. PUSH BUTTONS Card (5-Way D-Pad Cross; Shift+Click latches) ----
     ui::section_label(ui_ctx_, "PUSH BUTTONS");
     ui::begin_studio_card(ui_ctx_, "##CardButtons", 11.0f);
     const float pb_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
@@ -389,49 +389,64 @@ void Bench3dApp::draw_tab_inspector() {
 
     auto draw_hold_btn = [&](unsigned bit, const char* id, const char* lbl, const char* tip, ImVec2 pos, float w_logical = 36.0f) {
         ImGui::SetCursorScreenPos(pos);
-        const bool cur_down = ((sin.buttons_val >> bit) & 1u) != 0u;
-        const bool held_now = ui::dpad_button(ui_ctx_, id, lbl, cur_down, t.accent_primary, tip, 36.0f, w_logical);
-        if (bit < ui_btn_held_.size() && held_now != ui_btn_held_[bit]) {
-            ui_btn_held_[bit] = held_now;
-            press_button(bit, held_now, false);
-        }
+        draw_panel_button(bit, id, lbl, tip, sin, 36.0f, w_logical, 16);
     };
 
     // 5-Way D-Pad cross (bits: 0=BTNC, 1=BTND, 2=BTNL, 3=BTNR, 4=BTNU)
-    draw_hold_btn(4u, "##DpU", "U", "BTNU \xC2\xB7 pin T18 \xC2\xB7 Hold to press (\xE2\x86\x91)", ImVec2(pb_org.x + d_step, pb_org.y));
-    draw_hold_btn(2u, "##DpL", "L", "BTNL \xC2\xB7 pin N15 \xC2\xB7 Hold to press (\xE2\x86\x90)", ImVec2(pb_org.x, pb_org.y + d_step));
-    draw_hold_btn(0u, "##DpC", "C", "BTNC \xC2\xB7 pin P16 \xC2\xB7 Hold to press (Enter)", ImVec2(pb_org.x + d_step, pb_org.y + d_step));
-    draw_hold_btn(3u, "##DpR", "R", "BTNR \xC2\xB7 pin R18 \xC2\xB7 Hold to press (\xE2\x86\x92)", ImVec2(pb_org.x + d_step * 2.0f, pb_org.y + d_step));
-    draw_hold_btn(1u, "##DpD", "D", "BTND \xC2\xB7 pin R16 \xC2\xB7 Hold to press (\xE2\x86\x93)", ImVec2(pb_org.x + d_step, pb_org.y + d_step * 2.0f));
+    draw_hold_btn(4u, "##DpU", "\xE2\x86\x91", "BTNU \xC2\xB7 pin T18 \xC2\xB7 Hold to press (\xE2\x86\x91) \xC2\xB7 Shift+Click latches", ImVec2(pb_org.x + d_step, pb_org.y));
+    draw_hold_btn(2u, "##DpL", "\xE2\x86\x90", "BTNL \xC2\xB7 pin N15 \xC2\xB7 Hold to press (\xE2\x86\x90) \xC2\xB7 Shift+Click latches", ImVec2(pb_org.x, pb_org.y + d_step));
+    draw_hold_btn(0u, "##DpC", "\xE2\x86\xB5", "BTNC \xC2\xB7 pin P16 \xC2\xB7 Hold to press (Enter) \xC2\xB7 Shift+Click latches", ImVec2(pb_org.x + d_step, pb_org.y + d_step));
+    draw_hold_btn(3u, "##DpR", "\xE2\x86\x92", "BTNR \xC2\xB7 pin R18 \xC2\xB7 Hold to press (\xE2\x86\x92) \xC2\xB7 Shift+Click latches", ImVec2(pb_org.x + d_step * 2.0f, pb_org.y + d_step));
+    draw_hold_btn(1u, "##DpD", "\xE2\x86\x93", "BTND \xC2\xB7 pin R16 \xC2\xB7 Hold to press (\xE2\x86\x93) \xC2\xB7 Shift+Click latches", ImVec2(pb_org.x + d_step, pb_org.y + d_step * 2.0f));
 
-    // Subtle D-pad legend + PB1 (MIO50) & PB2 (MIO51) stack on right
     const float dpad_total_w = d_sz * 3.0f + d_gap * 2.0f;
     const float dpad_total_h = d_sz * 3.0f + d_gap * 2.0f;
-    const float aux_x = pb_org.x + dpad_total_w + ui_ctx_.px(16.0f);
-    const float aux_w = std::max(ui_ctx_.px(110.0f), pb_w - (dpad_total_w + ui_ctx_.px(16.0f)));
-    const float aux_btn_w_logical = std::max(56.0f, (aux_w - ui_ctx_.px(56.0f)) / ui_ctx_.dpi_scale);
-
-    // Vertical hairline separating D-pad from PB1/PB2
-    ui::crisp_vline(
-        dl, ui_ctx_,
-        pb_org.x + dpad_total_w + ui_ctx_.px(8.0f),
-        pb_org.y + ui_ctx_.px(4.0f),
-        pb_org.y + dpad_total_h - ui_ctx_.px(4.0f),
-        ui::to_imu32(t.border));
-
-    const float pb1_y = pb_org.y + ui_ctx_.px(14.0f);
-    const float pb2_y = pb1_y + d_sz + ui_ctx_.px(14.0f);
-    draw_hold_btn(5u, "##AuxPb1", "PB1", "PB1 \xC2\xB7 pin MIO50 \xC2\xB7 Hold to press", ImVec2(aux_x, pb1_y), aux_btn_w_logical);
-    ImGui::SetCursorScreenPos(ImVec2(aux_x + ui_ctx_.px(aux_btn_w_logical) + ui_ctx_.px(8.0f), pb1_y + ui_ctx_.px(9.0f)));
-    ui::pin_badge(ui_ctx_, "MIO50");
-
-    draw_hold_btn(6u, "##AuxPb2", "PB2", "PB2 \xC2\xB7 pin MIO51 \xC2\xB7 Hold to press", ImVec2(aux_x, pb2_y), aux_btn_w_logical);
-    ImGui::SetCursorScreenPos(ImVec2(aux_x + ui_ctx_.px(aux_btn_w_logical) + ui_ctx_.px(8.0f), pb2_y + ui_ctx_.px(9.0f)));
-    ui::pin_badge(ui_ctx_, "MIO51");
+    {
+        // Plain-language legend to the right of the cross.
+        const float lx = pb_org.x + dpad_total_w + ui_ctx_.px(16.0f);
+        const float lw = std::max(ui_ctx_.px(60.0f), pb_w - (dpad_total_w + ui_ctx_.px(16.0f)));
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+        const float line_h = ImGui::GetTextLineHeight() + ui_ctx_.px(4.0f);
+        const char* lines[] = {"Click & hold = press", "Shift+Click = latch", "Click again = release"};
+        float ly = pb_org.y + std::max(0.0f, (dpad_total_h - line_h * 3.0f) * 0.5f);
+        dl->PushClipRect(ImVec2(lx, pb_org.y), ImVec2(lx + lw, pb_org.y + dpad_total_h), true);
+        for (const char* ln : lines) {
+            dl->AddText(ImVec2(std::round(lx), std::round(ly)), ui::to_imu32(t.text_secondary), ln);
+            ly += line_h;
+        }
+        dl->PopClipRect();
+        ImGui::PopFont();
+    }
 
     ImGui::SetCursorScreenPos(ImVec2(pb_org.x, pb_org.y + dpad_total_h));
     ImGui::Dummy(ImVec2(pb_w, 0.0f));
     ui::end_studio_card(ui_ctx_);
+
+    // ---- 3b. PS MIO buttons (PB1/PB2): PS-side only, hidden while a live PL design runs ----
+    const bool live_pl = !opts_.demo_mode && has_snapshot_ && snapshot_.mode == 0u;
+    if (!live_pl) {
+        ui::section_label(ui_ctx_, "PS \xC2\xB7 MIO (not wired to PL)");
+        ui::begin_studio_card(ui_ctx_, "##CardPsMio", 10.0f);
+        const ImVec2 mio_org = ImGui::GetCursorScreenPos();
+        const float mio_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
+        const float btn_w_logical = std::clamp((mio_w * 0.5f - ui_ctx_.px(60.0f)) / ui_ctx_.dpi_scale, 48.0f, 96.0f);
+        const float half = mio_w * 0.5f;
+        for (int k = 0; k < 2; ++k) {
+            const unsigned bit = (k == 0) ? 5u : 6u;
+            const float bx = mio_org.x + static_cast<float>(k) * half;
+            ImGui::SetCursorScreenPos(ImVec2(bx, mio_org.y));
+            draw_panel_button(
+                bit, k == 0 ? "##AuxPb1" : "##AuxPb2", k == 0 ? "PB1" : "PB2",
+                k == 0 ? "PB1 \xC2\xB7 pin MIO50 \xC2\xB7 PS software button (not routed to PL)"
+                       : "PB2 \xC2\xB7 pin MIO51 \xC2\xB7 PS software button (not routed to PL)",
+                sin, 30.0f, btn_w_logical);
+            ImGui::SetCursorScreenPos(ImVec2(bx + ui_ctx_.px(btn_w_logical) + ui_ctx_.px(6.0f), mio_org.y + ui_ctx_.px(6.0f)));
+            ui::pin_badge(ui_ctx_, k == 0 ? "MIO50" : "MIO51");
+        }
+        ImGui::SetCursorScreenPos(ImVec2(mio_org.x, mio_org.y + ui_ctx_.px(30.0f)));
+        ImGui::Dummy(ImVec2(mio_w, 0.0f));
+        ui::end_studio_card(ui_ctx_);
+    }
 
     if (!opts_.demo_mode && has_snapshot_ && snapshot_.mode == 0u) {
         ui::section_label(ui_ctx_, "PL 7-SEGMENT PANEL");
@@ -761,26 +776,7 @@ void Bench3dApp::draw_tab_inspector() {
             if (ui::studio_combo(
                     ui_ctx_, "##Card3dOledPort", oled_idx, kPortItems, static_cast<int>(std::size(kPortItems)),
                     cw, "Snap-on 3D Pmod OLED header port", false, 28.0f)) {
-                const int desired_port = oled_idx - 1;
-                if (desired_port >= 0 && desired_port == pmod_cards_.acl_port) {
-                    show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod ACL", true);
-                } else if (desired_port >= 0 &&
-                           (desired_port == pmod_cards_.ssd_port || desired_port == pmod_cards_.ssd_dual_port)) {
-                    show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod SSD", true);
-                } else if (desired_port != pmod_cards_.oled_port) {
-                    pmod_cards_.oled_port = desired_port;
-                    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
-                    if (pmod_cards_.oled_port < 0 && pmod_cards_.acl_port < 0) {
-                        acl_oled_explicit_detach_intent_ = true;
-                        acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
-                        acl_oled_explicit_detach_history_ = true;
-                    } else {
-                        acl_oled_explicit_detach_intent_ = false;
-                        acl_oled_explicit_detach_rev_ = 0u;
-                        acl_oled_explicit_detach_history_ = false;
-                    }
-                    send_pmod_cards_command();
-                }
+                set_pmod_oled_port(oled_idx - 1);
             }
             if (opts_.demo_mode && oled_attached) {
                 ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
@@ -820,26 +816,7 @@ void Bench3dApp::draw_tab_inspector() {
             if (ui::studio_combo(
                     ui_ctx_, "##Card3dAclPort", acl_idx, kPortItems, static_cast<int>(std::size(kPortItems)),
                     cw, "Snap-on 3D Pmod ACL header port", false, 28.0f)) {
-                const int desired_port = acl_idx - 1;
-                if (desired_port >= 0 && desired_port == pmod_cards_.oled_port) {
-                    show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod OLED", true);
-                } else if (desired_port >= 0 &&
-                           (desired_port == pmod_cards_.ssd_port || desired_port == pmod_cards_.ssd_dual_port)) {
-                    show_toast(std::string("Port ") + pmod_port_name(desired_port) + " is occupied by Pmod SSD", true);
-                } else if (desired_port != pmod_cards_.acl_port) {
-                    pmod_cards_.acl_port = desired_port;
-                    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::acl_oled);
-                    if (pmod_cards_.oled_port < 0 && pmod_cards_.acl_port < 0) {
-                        acl_oled_explicit_detach_intent_ = true;
-                        acl_oled_explicit_detach_rev_ = pmod_card_tracker_.acl_oled_rev();
-                        acl_oled_explicit_detach_history_ = true;
-                    } else {
-                        acl_oled_explicit_detach_intent_ = false;
-                        acl_oled_explicit_detach_rev_ = 0u;
-                        acl_oled_explicit_detach_history_ = false;
-                    }
-                    send_pmod_cards_command();
-                }
+                set_pmod_acl_port(acl_idx - 1);
             }
 
             if (acl_attached) {
@@ -1034,29 +1011,7 @@ void Bench3dApp::draw_tab_inspector() {
                     desired_port = 2;
                     desired_dual = 3;
                 }
-                if (desired_port >= 0 &&
-                    (desired_port == pmod_cards_.oled_port ||
-                     (desired_dual >= 0 && desired_dual == pmod_cards_.oled_port))) {
-                    show_toast("Header is occupied by Pmod OLED", true);
-                } else if (desired_port >= 0 &&
-                           (desired_port == pmod_cards_.acl_port ||
-                            (desired_dual >= 0 && desired_dual == pmod_cards_.acl_port))) {
-                    show_toast("Header is occupied by Pmod ACL", true);
-                } else if (desired_port != pmod_cards_.ssd_port || desired_dual != pmod_cards_.ssd_dual_port) {
-                    pmod_cards_.ssd_port = desired_port;
-                    pmod_cards_.ssd_dual_port = desired_dual;
-                    mark_pmod_cards_edited(bench::d3d::PmodCardCmdScope::ssd);
-                    if (desired_port < 0) {
-                        ssd_explicit_detach_intent_ = true;
-                        ssd_explicit_detach_rev_ = pmod_card_tracker_.ssd_rev();
-                        ssd_explicit_detach_history_ = true;
-                    } else {
-                        ssd_explicit_detach_intent_ = false;
-                        ssd_explicit_detach_rev_ = 0u;
-                        ssd_explicit_detach_history_ = false;
-                    }
-                    send_pmod_ssd_command();
-                }
+                set_pmod_ssd_port(desired_port, desired_dual);
             }
 
             if (ssd_attached) {
@@ -1527,6 +1482,7 @@ void Bench3dApp::draw_tab_faults_ws() {
             false,
             static_cast<int>(layout_.mode),
             layout_.vga_popped_out,
+            layout_.deck_open,
         };
         ws3d.probed_pmod_nets = probed_pmod_nets_;
         ws3d.pmod_cards = pmod_cards_;

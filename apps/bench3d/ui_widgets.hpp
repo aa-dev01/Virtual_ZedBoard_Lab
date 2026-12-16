@@ -620,10 +620,17 @@ inline ImU32 recessed_lip_col(const ThemeTokens& t) noexcept {
                      : to_imu32(ColorRgba(0.0f, 0.0f, 0.0f, 0.10f));
 }
 
+// Boundary for read-only chips / wells. On the light Precision Lab surfaces the soft
+// structural hairline nearly vanishes, so it moves most of the way to border_control
+// (still lighter than a real control's boundary).
+inline ColorRgba readout_border_col(const ThemeTokens& t) noexcept {
+    return t.is_dark ? t.border : lerp_rgba(t.border, t.border_control, 0.62f);
+}
+
 // Recessed read-only display well (sim clock, SW/LD hex readouts).
 inline void readout_well(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 a, ImVec2 b, float r) {
     const ThemeTokens& t = *ctx.theme;
-    crisp_frame(dl, ctx, a, b, to_imu32(t.surface_well), to_imu32(t.border), r);
+    crisp_frame(dl, ctx, a, b, to_imu32(t.surface_well), to_imu32(readout_border_col(t)), r);
     top_bevel(dl, ctx, a, b, recessed_lip_col(t), r);
 }
 
@@ -688,7 +695,7 @@ inline void status_chip(
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ColorRgba bg = bg_override.value_or(t.surface3);
-    crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(t.border), h * 0.5f);
+    crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(readout_border_col(t)), h * 0.5f);
 
     const ImVec2 dot_c(ctx.snap(p0.x + pad_x + dot_r), ctx.snap(p0.y + h * 0.5f));
     dl->AddCircleFilled(dot_c, dot_r * 1.75f, to_imu32(dot_col, 0.22f), 14);
@@ -1010,9 +1017,18 @@ inline bool action_pill(
             top_bevel(dl, ctx, p0, p1, to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, t.is_dark ? 0.32f : 0.22f)), radius);
         }
         fg = (fill == ActionFill::Live) ? t.text_on_live : t.text_on_accent;
-        kc_bg = IM_COL32(0, 0, 0, 34);
-        kc_border = to_imu32(fg, 0.42f);
-        kc_fg = to_imu32(fg, 0.92f);
+        if (fill == ActionFill::Live) {
+            // Deep-green inset cap with a crisp light legend so "Space" reads instantly on the
+            // vivid Run face in both themes (>= 4.5:1 legend contrast).
+            const ColorRgba cap = lerp_rgba(base, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), t.is_dark ? 0.56f : 0.38f);
+            kc_bg = to_imu32(cap);
+            kc_border = to_imu32(lerp_rgba(base, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), t.is_dark ? 0.70f : 0.55f));
+            kc_fg = to_imu32(ColorRgba::from_hex_string("#F2FFF8"));
+        } else {
+            kc_bg = IM_COL32(0, 0, 0, 34);
+            kc_border = to_imu32(fg, 0.42f);
+            kc_fg = to_imu32(fg, 0.92f);
+        }
     } else {
         const ColorRgba bg = held ? t.surface2 : lerp_rgba(t.surface3, t.surface_hover, hover_t);
         crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(t.border_control), radius);
@@ -1100,7 +1116,8 @@ inline int segmented_pills(
     bool draw_track = true,
     bool disabled = false,
     const char* disabled_tooltip = nullptr,
-    float item_pad_logical = 12.0f) {
+    float item_pad_logical = 12.0f,
+    uint32_t disabled_item_mask = 0u) {
     if (count <= 0 || labels == nullptr) {
         return -1;
     }
@@ -1179,16 +1196,20 @@ inline int segmented_pills(
         const ImVec2 sp1(cx + sw, p1.y - pad);
         ImGui::SetCursorScreenPos(sp0);
         ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##Seg", ImVec2(sw, inner_h), ImGuiButtonFlags_EnableNav)) {
+        // Per-item disable: same footprint, not clickable, dimmed legend, tooltip explains why.
+        const bool item_disabled = i < 32 && ((disabled_item_mask >> static_cast<uint32_t>(i)) & 1u) != 0u;
+        if (item_disabled) {
+            ImGui::Dummy(ImVec2(sw, inner_h));
+        } else if (ImGui::InvisibleButton("##Seg", ImVec2(sw, inner_h), ImGuiButtonFlags_EnableNav)) {
             clicked_idx = i;
         }
         const ImGuiID sid = ImGui::GetID("##Seg");
-        const bool hovered = ImGui::IsItemHovered();
-        const bool focus_ring = show_keyboard_focus_ring();
-        if (hovered) {
+        const bool hovered = item_disabled ? ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) : ImGui::IsItemHovered();
+        const bool focus_ring = !item_disabled && show_keyboard_focus_ring();
+        if (hovered && !item_disabled) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
-        const float ht = ctx.animate_id(sid, hovered || focus_ring, 0.14f);
+        const float ht = ctx.animate_id(sid, (hovered && !item_disabled) || focus_ring, 0.14f);
         const bool is_active = (i == active_idx);
 
         const ImVec2 fp0(sp0.x + face_inset, sp0.y + face_inset);
@@ -1204,9 +1225,10 @@ inline int segmented_pills(
 
         ImGui::PushFont(is_active ? f_semi : f_norm, font_sz);
         const ImVec2 ts = ImGui::CalcTextSize(lbl);
-        const ColorRgba fg = is_active
-            ? (amber_active ? t.amber_tint_text : t.text_primary)
-            : lerp_rgba(t.text_secondary, t.text_primary, ht);
+        const ColorRgba fg = item_disabled
+            ? t.text_disabled
+            : (is_active ? (amber_active ? t.amber_tint_text : t.text_primary)
+                         : lerp_rgba(t.text_secondary, t.text_primary, ht));
         dl->AddText(
             ImVec2(ctx.snap(sp0.x + (sw - ts.x) * 0.5f), ctx.snap(sp0.y + ((sp1.y - sp0.y) - ts.y) * 0.5f)),
             to_imu32(fg),
@@ -1607,10 +1629,12 @@ inline bool vertical_slide_switch(
     const char* id_str,
     bool on,
     float col_w_px,
-    const char* tooltip = nullptr) {
+    const char* tooltip = nullptr,
+    float track_w_logical = 18.0f,
+    float track_h_logical = 32.0f) {
     const ThemeTokens& t = *ctx.theme;
-    const float sw_w = ctx.px(18.0f);
-    const float sw_h = ctx.px(32.0f);
+    const float sw_w = ctx.px(track_w_logical);
+    const float sw_h = ctx.px(track_h_logical);
     const float hit_w = std::max(sw_w + ctx.px(6.0f), col_w_px);
     const float hit_h = sw_h + ctx.px(4.0f);
 
@@ -1671,7 +1695,8 @@ inline bool dpad_button(
     ColorRgba active_col,
     const char* tooltip = nullptr,
     float size_logical = 36.0f,
-    float width_override_logical = 0.0f) {
+    float width_override_logical = 0.0f,
+    int label_px = 12) {
     const ThemeTokens& t = *ctx.theme;
     const float w = ctx.px(width_override_logical > 0.0f ? width_override_logical : size_logical);
     const float h = ctx.px(size_logical);
@@ -1707,7 +1732,7 @@ inline bool dpad_button(
 
     const ColorRgba fg = is_down ? t.text_on_accent : t.text_primary;
     ImFont* fm = ctx.font_mono_bold ? ctx.font_mono_bold : (ctx.font_semibold ? ctx.font_semibold : ctx.font_sans);
-    ImGui::PushFont(fm, ctx.font_px(12));
+    ImGui::PushFont(fm, ctx.font_px(label_px));
     const ImVec2 ts = ImGui::CalcTextSize(label);
     dl->AddText(
         ImVec2(ctx.snap(p0.x + (w - ts.x) * 0.5f), ctx.snap(p0.y + (h - ts.y) * 0.5f)),
