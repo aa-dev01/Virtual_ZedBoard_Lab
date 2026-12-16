@@ -1,7 +1,7 @@
 # Working on Virtual ZedBoard Lab
 
-Repository: <https://github.com/aa-dev01/Virtual_ZedBoard_Lab> (private; reviewers and agents require authorized GitHub access).
-Start with [`IMPLEMENTATION.md`](IMPLEMENTATION.md), [`docs/INDEX.md`](docs/INDEX.md), and [`docs/PROGRESS.md`](docs/PROGRESS.md).
+Repository: <https://github.com/aa-dev01/Virtual_ZedBoard_Lab> (public repository; [`AGENTS.md`](AGENTS.md) defines multi-agent orchestration and review conventions).
+Start with [`README.md`](README.md), [`IMPLEMENTATION.md`](IMPLEMENTATION.md), [`docs/INDEX.md`](docs/INDEX.md), and [`docs/PROGRESS.md`](docs/PROGRESS.md).
 Historical audit findings, early architecture drafts, and resolved review notes are preserved in [`docs/archive/`](docs/archive/).
 
 ---
@@ -18,9 +18,9 @@ Historical audit findings, early architecture drafts, and resolved review notes 
 ## 2. Setup, Build & Validation Conventions
 
 ### Environment & Dependencies
-1. **WSL Fedora Linux Environment:** Standard development runs on WSL2/WSLg Fedora with GCC/Clang and Ninja.
-2. **Deterministic Tooling & `ccache`-Free `PATH`:** Verify that `PATH` is free of `ccache` symlinks or wrappers so compilation timestamps and provenance remain deterministic.
-3. **Hermetic Pinned Dependencies:** Pinned dependencies (SystemC 3.0.2, Verilator 5.052, GHDL 6.0.0, QEMU Remote-Port) install under the untracked `.deps/` directory via `python3 scripts/bootstrap*.py`. CMake does not download dependencies at configure time.
+1. **Native Linux Environment (WSL2 Compatible):** Standard development runs on Native Linux (Fedora 44 / Ubuntu first-class; WSL2/WSLg compatible) with GCC/Clang and Ninja.
+2. **Deterministic Tooling & `ccache`-Free `PATH`:** Verify that `PATH` is free of `ccache` symlinks or wrappers (`PATH=/usr/bin:/bin:/usr/local/bin`) so compilation timestamps and provenance remain deterministic.
+3. **Hermetic Pinned Dependencies:** Pinned dependencies (SystemC 3.0.2, Verilator 5.052, GHDL 6.0.0, SDL3 3.2.28, ImGui 1.92.6, QEMU Remote-Port) install under the untracked `.deps/` directory via the individual bootstrap scripts (`scripts/bootstrap.py`, `scripts/bootstrap_desktop.py`, and optional SoC scripts listed in [`README.md`](README.md) and [`docs/BUILD.md`](docs/BUILD.md)). CMake does not download dependencies at configure time.
 
 ### Build Presets & Bounded Parallelism
 - Never build directly in the repository root or unbounded `-j$(nproc)`.
@@ -74,9 +74,9 @@ When reusing an existing build cache for an earlier or narrower configuration, d
 
 ---
 
-## 4. Merged Pull Request Ledger (#1 – #20)
+## 4. Merged Pull Request Ledger (#1 – #20 Historical; #21 – #50 in `docs/PROGRESS.md`)
 
-Every pull request merged into `stable` has been verified with exact head-SHA guards:
+Every pull request merged into `stable` has been verified with exact head-SHA guards. For PRs #21–#50 (Phase 5C provenance sealing, Phase 6 3D Studio, Phase 7 User RTL/Firmware/VGA/SSD, Phase 7.5 100 MHz PL engine, and Studio UI Slices 1–4 up to `stable @ 190265cc`), see [`docs/PROGRESS.md`](docs/PROGRESS.md) and [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
 
 | PR | Branch | Approved Head SHA | Merged Commit SHA | Milestone / Architectural Scope | Verified CTests |
 | :--- | :--- | :--- | :--- | :--- | :--- |

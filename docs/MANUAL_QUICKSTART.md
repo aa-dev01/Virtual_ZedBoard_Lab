@@ -1,76 +1,96 @@
 # Open and explore the lab
 
-Run from the WSL/Linux checkout, using a build directory you chose explicitly:
+Run from your Linux or WSL2 checkout, using a build directory you chose explicitly:
 
 ```bash
 python3 scripts/lab.py --build build/launch-release --profile pl
 ```
 
-One command opens the native bench, starts its own supervisor/worker and resumes
-that new session. It never attaches another running lab. Missing binaries,
-optional dependencies or display access produce an explanation and retained
-report, rather than silently opening nothing. Setup is explicit; the launcher
-does not build, download, install or restart WSL. See [native Fedora setup](NATIVE_FEDORA.md)
-or [existing pinned setup](BUILD.md) before a first build.
+One command opens the native 3D Studio workbench (`vzlab-bench-3d` by default; pass `--legacy-2d` for the Phase 4/5 2D bench), starts its own supervisor/worker, and resumes that new session. It never attaches another running lab. Missing binaries, optional dependencies, or display access produce an explanation and retained report rather than silently opening nothing. Setup is explicit; the launcher does not build, download, install, or restart WSL. See [native Fedora setup](NATIVE_FEDORA.md) or [build and setup](BUILD.md) before a first build.
 
-Choose one of these existing demos:
+## Standalone 3D Studio Demo
+
+Explore the procedural ZedBoard Rev D, workspaces, snap-on Pmod cards, and virtual VGA monitor without launching a simulation worker:
+
+```bash
+./build/launch-release/vzlab-bench-3d --demo --vga-monitor --pmod-oled JA --pmod-ssd JB
+# Add --light for the Precision Lab light theme, or --pmod-acl JC --acl-tilt 15,-10
+```
+
+## Launch Profiles (`--profile <name>`)
 
 | `--profile` | What to expect |
-|---|---|
-| `pl` | No QEMU. Switches/buttons drive the compiled counter/debounce fixture and PL LEDs; seven-segment panel is an external virtual peripheral. Edge stepping is supported. |
-| `bare` | One Cortex-A9 runs direct-entry firmware, verifies real RTL registers/counter/IRQ and prints a UART verdict. Firmware eventually waits; controls do not turn it into a Linux demo. |
-| `linux` | One CPU boots minimal Linux/PID1; UIO checks registers/interrupts, then switch/button changes appear in GPIO LEDs. |
-| `dma` | One Linux CPU verifies managed-DDR DMA jobs through compiled VHDL, guards/byte counts and IRQs. DMA status/counters are shown. |
+| :--- | :--- |
+| `pl` | No QEMU. Switches/buttons drive the compiled PL counter/debounce fixture or your custom `--rtl` / `--xdc` design, PL LEDs, 3D Pmods, and VGA (`J10`). Supports Slow-Mo (`0.5 / 2 / 10 / 100 Hz`), `1× RT` (`100 MHz`), `Turbo`, and single-cycle stepping (`S`). |
+| `bare` | One Cortex-A9 runs direct-entry firmware (default or `--firmware`), verifies real RTL registers/counter/IRQ, and prints a UART verdict. Firmware eventually waits; controls do not turn it into a Linux demo. |
+| `linux` | One CPU boots minimal Linux/PID1; UIO checks registers/interrupts, then switch/button changes appear in GPIO LEDs. Supports `--linux-app` and custom `--rtl`. |
+| `dma` | One Linux CPU verifies managed-DDR DMA jobs through compiled VHDL, guards/byte counts, and IRQs. DMA status/counters are shown. |
 | `smp` | Two active Cortex-A9s run the qualified SMP handoff/MMIO/DMA/IRQ workload. Status identifies two configured CPUs. |
-| `spi` | Linux verifies the project-defined external SPI EEPROM-style plugin through real mode0 pin transfers. Status shows chip select/completed bytes. |
-| `i2c` | Linux verifies the external register plugin through open-drain resolved SCL/SDA, ACK/NACK and finite stretching. Status shows bus levels/completed bytes. |
+| `spi` | Linux verifies the project-defined external SPI EEPROM-style plugin through real mode-0 pin transfers. Status shows chip select/completed bytes. |
+| `i2c` | Linux verifies the external register plugin through open-drain resolved SCL/SDA, ACK/NACK, and finite stretching. Status shows bus levels/completed bytes. |
+| `gem` | Linux exercises dual Cadence GEM0/GEM1 Ethernet controllers (`eth0`/`eth1`) over the Marvell 88E1512 PHY and TAP/socketpair bridge. |
 
-Example: replace `pl` with `i2c`. SPI and I2C are separate finite demo profiles,
-not a general device graph editor. A first launch is paused until setup succeeds;
-then one initial resume is sent. Guest boot and qualification can take tens of
-seconds or longer with UBSan. `running` is not a claim that guest checks passed:
-watch the UART verdict and the separate diagnostic/status text. Throughput is
-simulation progress; rendering frame rate is separate.
+ARM-family and bus-peripheral profiles (`bare`, `linux`, `dma`, `smp`, `spi`, `i2c`, `gem`) require a full SoC build such as `build/full-release` (see [native Fedora setup](NATIVE_FEDORA.md) or [build and setup](BUILD.md)); a PL-only build (`build/launch-release`) supports `--profile pl` only. For example:
 
-If you can actually see the window and its controls, press **F2** (3D bench: the
-**Verify window visibility: F2** chip at the top-left of the board view; legacy 2D
-bench: **Window visible / F2**).
-This records your explicit acknowledgement. Rendering, window flags or a process
-in the taskbar are not visibility proof. If the window is invisible, keep this
-state unconfirmed and follow [desktop diagnostics](DESKTOP_DIAGNOSTICS.md).
+```bash
+python3 scripts/lab.py --build build/full-release --profile i2c
+```
 
-The board and status panels scroll independently if lower indicators or text do
-not fit the current window.
+SPI and I²C are separate finite demo profiles, not a general device graph editor. A first launch is paused until setup succeeds; then one initial resume is sent. Guest boot and qualification can take tens of seconds or longer with UBSan. `running` is not a claim that guest checks passed: watch the UART verdict and the separate diagnostic/status text.
 
-Controls:
+## Custom RTL, XDC Constraints, Firmware & Pacing
 
-- Click switches, or use number keys1–8. Hold Q/W/E/R/T for the five PL buttons.
-  Confirmed input/indicator state comes from settled worker snapshots.
-- F5 resumes; F8 pauses. F7 steps one edge and F6 advances six cycles in PL-only.
-  ARM profiles preserve joint QEMU/worker pause semantics; edge stepping is disabled.
-- F9 cold restarts the owned platform with a fresh session generation and paused
-  state. Firmware, RAM and device state are lost. Press F5 explicitly to resume;
-  old pending actions are not replayed.
-- F10 shuts down the simulated platform. The bench remains available for F9 or
-  closing. A peer loss is clearly shown; F9 is the explicit whole-platform recovery.
-- Closing the bench or Ctrl+C in its launcher terminal cleans up that launch's
-  owned supervisor/peers and GUI. Other lab/agent processes are not terminated.
+Drop in your own Verilog, SystemVerilog, or VHDL design (`--vhdl-std 08|93|93c`), bare-metal ARM firmware, or Linux application without editing repo files:
 
-`--paused` leaves the initial session paused. `--headless` omits the bench and
-requires no desktop target. `--duration 5` deliberately stops after five seconds
-of active launch monitoring; it is useful for a bounded smoke run, not a guest
-PASS or desktop visibility gate.
+```bash
+# Custom VHDL/Verilog + Digilent ZedBoard Rev D.2 .xdc constraints (with deterministic zero-init)
+python3 scripts/lab.py --build build/launch-release --profile pl \
+  --rtl path/to/rtl --top my_top --xdc path/to/board.xdc --vhdl-std 08 --init-zero
 
-### Hybrid GPU Selection on WSL 3 (`MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`)
+# Pacing override (auto = realtime in interactive PL GUI, max otherwise)
+python3 scripts/lab.py --build build/launch-release --profile pl --pacing max
 
-On dual-GPU systems (e.g. integrated graphics + discrete NVIDIA RTX GPU), Mesa D3D12
-under WSL 3 may bind to the integrated adapter by default. To explicitly select the
-NVIDIA adapter for desktop rendering:
+# Custom bare-metal ARM firmware + custom PL RTL
+python3 scripts/lab.py --build build/full-release --profile bare \
+  --firmware firmware/template/example_blink.c --rtl path/to/rtl --top my_axil_top
+
+# Custom Linux user-space application + custom PL RTL
+python3 scripts/lab.py --build build/full-release --profile linux \
+  --linux-app path/to/app.c --rtl path/to/rtl --top my_axil_top
+```
+
+Use `--rebuild` to bypass user RTL/firmware/Linux overlay caches and recompile.
+
+## Window Visibility Verification (`F2`)
+
+If you can actually see the window and its controls, press **F2** (3D Studio: the **Verify window visibility: F2** chip at the top-left of the board view; legacy 2D bench: **Window visible / F2**). This records your explicit acknowledgement. Rendering, window flags, or a process in the taskbar are not visibility proof. If the window is invisible, keep this state unconfirmed and follow [desktop diagnostics](DESKTOP_DIAGNOSTICS.md).
+
+## Studio Controls & Shortcuts (Keymap v2)
+
+Canonical shortcuts for the default 3D Studio bench (`vzlab-bench-3d`, from [`src/bench/3d/keymap.hpp`](../src/bench/3d/keymap.hpp)):
+
+- **Simulation:** `Space` runs/pauses; `S` steps one cycle (`--profile pl`); `Ctrl+R` resets the board; `F9` cold-restarts the owned platform with a fresh session generation and paused state (firmware, RAM, and device state are lost; press `Space` to resume; pending actions are not replayed).
+- **Board I/O:** Click 3D switches/buttons or use the bottom **Hardware Deck**. Keys `1`–`8` toggle `SW7`–`SW0` left-to-right; arrow keys / `Enter` (`↑` `←` `Enter` `→` `↓`) hold `BTNU` / `BTNL` / `BTNC` / `BTNR` / `BTND`. `Shift+Click` on a D-pad button latches it (plain click unlatches). Confirmed input/indicator state comes from settled worker snapshots.
+- **Workspaces & AR Pins:** `Ctrl+1` (**Bench**), `Ctrl+2` (**Scope**), `Ctrl+3` (**Video**). Press `P` to cycle 3D XDC AR pin labels (`Off · Bound · All`).
+- **Camera & Panels:** `Home` fits the board; `Alt+1`–`5` jump to Hero / Top / I/O / Pmod / Ports presets; `O` toggles orthographic projection; `I` toggles the right **Inspector**; `Ctrl+K` opens the **Command Palette**; `F1` or `?` opens the Help overlay; `F3` toggles the **Telemetry HUD**.
+- **Logic Analyzer:** `Shift+Space` freezes/resumes capture; `A` arms/disarms the trigger; `F` fits the waveform view.
+- **Legacy 2D Bench (`--legacy-2d`):** Uses `F5` (resume), `F8` (pause), `F7` (step one edge), `F6` (advance six cycles in PL-only), `F9` (cold restart), `F10` (shut down platform), `1`–`8` (switches), and `Q`/`W`/`E`/`R`/`T` (hold the five PL buttons).
+- Closing the bench or pressing `Ctrl+C` in its launcher terminal cleans up that launch's owned supervisor/peers and GUI. Other lab/agent processes are not terminated.
+
+`--paused` leaves the initial session paused. `--headless` omits the bench and requires no desktop target. `--duration 5` deliberately stops after five seconds of active launch monitoring; it is useful for a bounded smoke run, not a guest PASS or desktop visibility gate.
+
+## GPU Offload & Display Selection
+
+On dual-GPU Linux laptops (e.g., integrated AMD/Intel GPU + discrete NVIDIA RTX GPU), `scripts/lab.py` defaults to `--gpu auto`, which enables GLX PRIME offload (`__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia`) when `/dev/nvidia0` is present. Pass `--gpu nvidia` to force PRIME offload when `/dev/nvidia0` is detected or configured, `--gpu amd` to suppress automatic NVIDIA PRIME offload (leaving your system's default OpenGL/GLX vendor active; it does not force an AMD device if NVIDIA is already the system default), `--backend x11|wayland` to select the display backend, or `--software` for Mesa `llvmpipe` software rendering. Because `scripts/lab.py` preserves pre-existing offload variables (such as an inherited `__GLX_VENDOR_LIBRARY_NAME=mesa`), run `unset __NV_PRIME_RENDER_OFFLOAD __GLX_VENDOR_LIBRARY_NAME` first before using `--gpu nvidia` or `--gpu amd`.
+
+On dual-GPU systems under WSL2/WSL3 Mesa D3D12, you can select the discrete NVIDIA adapter with:
 
 ```bash
 export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
 python3 scripts/lab.py --build build/launch-release --profile pl
 ```
+
+## Session Reports, UART & GDB
 
 Every launch prints a private run report path and exact status/control commands:
 
@@ -80,31 +100,14 @@ python3 scripts/lab.py status /absolute/path/to/session.json
 build/launch-release/vzlabctl --socket /tmp/vzlab-launch-XXXXXX/control status
 ```
 
-The report contains profile/build, GUI rendering vs visibility, current generation,
-CPU/peer identities, current UART endpoint, diagnostics and cleanup result. Logs
-are bounded and retain recent tails even after truncation. Reports remain under
-`<build>/lab-sessions/<run>/` unless a fresh `--output DIRECTORY` is supplied.
-Never reuse an old endpoint after cold restart. Never stop processes by name.
-A killed launcher can leave its report stale; status detects this and does not
-adopt it. SIGKILL cannot run filesystem cleanup; its empty private runtime may
-remain, although parent-death handling stops its supervisor/GUI.
+The report contains profile/build, GUI rendering vs. visibility, current generation, CPU/peer identities, current UART endpoint, diagnostics, and cleanup result. Logs are bounded and retain recent tails even after truncation. Reports remain under `<build>/lab-sessions/<run>/` unless a fresh `--output DIRECTORY` is supplied. Never reuse an old endpoint after cold restart. Never stop processes by name. A killed launcher can leave its report stale; `status` detects this and does not adopt it. `SIGKILL` cannot run filesystem cleanup; its empty private runtime may remain, although parent-death handling stops its supervisor/GUI.
 
-ARM-family launch profiles enable the existing local PTY. Copy the current
-`endpoint=` from status, then attach **one** raw terminal reader:
+ARM-family launch profiles enable the existing local PTY. Copy the current `endpoint=` from status, then attach **one** raw terminal reader:
 
 ```bash
 picocom --flow n --baud 115200 /tmp/vzarm-XXXXXX/uart
 ```
 
-Picocom is optional (`sudo dnf install picocom` if desired). Linux demo guests
-primarily print results; these are not shells and do not necessarily echo input.
-The separate UART fixture/client example is in [PHASE3A.md](PHASE3A.md). The PTY
-mirror may drop output under pressure, with counters; supervisor verdict parsing
-remains independent. Paused/debugger-stopped input follows the existing queued-
-input policy and is discarded on cold restart. A WSL PTY is not a Windows COM port.
+Picocom is optional (`sudo dnf install picocom` if desired). Linux demo guests primarily print results; these are not shells and do not necessarily echo input. The separate UART fixture/client example is in [PHASE3A.md](PHASE3A.md). The PTY mirror may drop output under pressure, with counters; supervisor verdict parsing remains independent. Paused/debugger-stopped input follows the existing queued-input policy and is discarded on cold restart.
 
-Capture stays off by default. `--capture` opts into the existing ARM bus/UART
-capture files and their declared quotas; no GUI waveform or terminal is added.
-Direct QEMU GDB remains available at the session-owned socket printed in
-supervisor.log. See the profile contracts before halting; a GUI that renders
-while GDB is stopped does not itself prove platform pause.
+Capture stays off by default. `--capture` opts into the existing ARM bus/UART capture files and their declared quotas. Direct QEMU GDB remains available at the session-owned socket printed in `supervisor.log`. See the profile contracts before halting; a GUI that renders while GDB is stopped does not itself prove platform pause.
