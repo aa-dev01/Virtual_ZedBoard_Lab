@@ -1,9 +1,9 @@
 # Build and Setup Guide
 
-Work in the Fedora 44 WSL2 project directory:
+Work in the root of your Linux or WSL2 checkout:
 
 ```bash
-cd /home/abdullah/projects/Virtual_ZedBoard_Lab
+cd Virtual_ZedBoard_Lab
 ```
 
 ## Dependencies
@@ -36,6 +36,7 @@ Optional features use dedicated bootstrap scripts:
 - `python3 scripts/bootstrap_linux.py --jobs 6`: Minimal Linux kernel, device trees, and musl initramfs (`VZLAB_LINUX=ON`).
 - `python3 scripts/bootstrap_dma.py --jobs 8`: Coherent DMA kernel drivers & overlays (`VZLAB_DMA=ON`).
 - `python3 scripts/bootstrap_smp.py --jobs 8`: Dual-core SMP kernel & PSCI configuration (`VZLAB_SMP=ON`).
+- `python3 scripts/bootstrap_gem.py --jobs 4`: Cadence GEM Ethernet Linux `macb` kernel & initramfs (`VZLAB_GEM=ON`, `VZLAB_GEM_LINUX=ON`).
 Phase 3 features (`VZLAB_UART`, `VZLAB_SPI`, `VZLAB_I2C`) reuse existing ARM/Linux dependencies without new bootstrap steps.
 
 The first source archives were retrieved by immutable commit from the official
@@ -127,11 +128,15 @@ This explicitly reruns verification and replaces the generated evidence in
 ```
 
 Metrics report source rising edges per wall second and simulated seconds per wall
-second. The measured interval includes simulation, trace collection/canonicalizing
-when enabled, and final console reporting. It excludes dependency setup, process
-startup/elaboration and writing CSV to disk. This small semantic design has more
-cross-boundary activity than a bare counter. Neither a 100 MHz configured clock nor a
-fast GUI implies 100 million simulated cycles per wall second.
+second for the standalone unbatched `vzlab-plsim` fixture. The measured interval
+includes simulation, trace collection/canonicalizing when enabled, and final
+console reporting, excluding dependency setup, process startup/elaboration, and
+writing CSV to disk.
+
+For 100 MHz real-time (`1× RT`) and GHz-class batched PL execution (`1,648.22 Mcyc/s`
+Turbo on `teiler_zaehler_top`), Phase 7.5 provides the additive
+`vzlab_model_batch_entry_v1` fast-path ABI and `--pacing realtime|max`; see
+[the Phase 7.5 benchmark dossier](benchmarks/phase75-realtime-100mhz-pl.md).
 
 ## Primary build references
 
@@ -173,10 +178,10 @@ contracts, then add `VZLAB_ARM`, `VZLAB_LINUX`, `VZLAB_DMA`, `VZLAB_SMP`,
 `VZLAB_UART`, `VZLAB_SPI` and `VZLAB_I2C` as needed. The launcher verifies the
 chosen build's compiled paths and receipts; it never configures/builds/downloads.
 Use `--headless` with a desktop-disabled build. See the
-[manual quickstart](MANUAL_QUICKSTART.md) for all seven profiles, private status,
+[manual quickstart](MANUAL_QUICKSTART.md) for all eight profiles, private status,
 controls, current UART endpoint and cleanup; [diagnostics](DESKTOP_DIAGNOSTICS.md)
-for the rendering/visibility distinction; [native Fedora](NATIVE_FEDORA.md) for a
-prepared, explicitly unverified native setup. Use fresh validation output:
+for the rendering/visibility distinction; and [native Fedora](NATIVE_FEDORA.md) for the
+qualified native Fedora 44 setup. Use fresh validation output:
 
 ```bash
 python3 scripts/validate_launch.py --output build/new-launch-evidence --jobs 4

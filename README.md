@@ -1,76 +1,222 @@
-# Audit experiments: reproduction notes
+<div align="center">
 
-All runs: 20 Oct 2026, macOS 26.4.1 arm64 (Apple M1 Max), Apple clang 21.0.0, `-std=c++20`.
-**Not the target OS.** Rerun on the Linux CI image before relying on any timing number.
+# Virtual ZedBoard Lab
 
-| Tool | Version / provenance | Integrity |
-|---|---|---|
-| Verilator | 5.052 (2026-09-05), Homebrew bottle `arm64_tahoe`, run from a local folder with `VERILATOR_ROOT=…/share/verilator` | sha256 `e7feb1dd658e25f1fb18ee4b1ef4f54e865685041f59f02c1f1b19aa6acba3bb` (matches Homebrew metadata) |
-| SystemC | 3.0.2, Accellera source tag `3.0.2`, CMake Release, static, `CMAKE_CXX_STANDARD=20` | sha256 `9b3693ed286aab958b9e5d79bb0ad3bc523bbc46931100553275352038f4a0c4` |
-| GHDL | 6.0.0 (`6.0.0.r0.ge589c698c`), `ghdl-llvm-6.0.0-macos15-aarch64.tar.gz`, GitHub release | sha256 `69beb5913a490b5971980bd045af6a63b6f52e861b444fa990bffac436587478` (matches Homebrew cask) |
-| libsystemctlm-soc | `788e8b24b5d658780a55e97511082b1540fe92ab` (2026-06-26) | git |
-| Xilinx/qemu | `488775712d92e26f0bae2af8993a2f073371004b` (2026-10-01), `VERSION` 10.2.4 | git (sparse; read only) |
-| qemu-devicetrees | `f5fc4213431edb730a8b808119c693f34d863822` (2026-10-09) | git (read only) |
-| systemctlm-cosim-demo | `b36e1dd35265528918b32c8924baa6bf2f41e3c6` (2026-06-23) | git (read only) |
-| libsigrokdecode | `71f451443029322d57376214c330b518efd84f88` (2024-10-01), `configure.ac` says 0.6.0 | git (read only) |
+**A full Zynq-7000 / Digilent ZedBoard Rev D virtual hardware workbench uniting SystemC + Verilator + GHDL RTL/VHDL simulation, Cortex-A9 SMP Linux, 100 MHz real-time PL execution, and a photoreal OpenGL 3.3 PBR 3D studio.**
 
-Environment used by every command below:
+![C++20 / C11](https://img.shields.io/badge/C%2B%2B20%20%2F%20C11-GCC%20%2F%20Clang-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![SystemC 3.0.2](https://img.shields.io/badge/SystemC-3.0.2-2E7D32?style=flat-square)
+![Verilator 5.052 + GHDL 6.0.0](https://img.shields.io/badge/RTL-Verilator%205.052%20%2B%20GHDL%206.0.0-E65100?style=flat-square)
+![SDL3 + OpenGL 3.3 PBR](https://img.shields.io/badge/Studio-SDL3%20%2B%20OpenGL%203.3%20PBR-5C6BC0?style=flat-square&logo=opengl&logoColor=white)
+![Linux Native](https://img.shields.io/badge/Platform-Linux%20Native%20(Fedora%20%2F%20Ubuntu%20%2F%20WSL2)-37474F?style=flat-square&logo=linux&logoColor=white)
 
-```bash
-export VERILATOR_ROOT=<verilator>/share/verilator SYSTEMC_HOME=<systemc-install>
-export PATH=<verilator>/bin:<ghdl>/bin:$PATH
-```
+[Quickstart](#60-second-quickstart) · [Studio Tour](#studio-tour) · [Architecture](#system-architecture) · [Benchmarks](#verified-performance-highlights) · [Docs](#documentation--repository-layout)
 
-macOS-only link quirk: SystemC 3.0.2 `sc_cor_qt.cpp` uses `__attribute__((weakref))` for the ASan fiber hooks. A non-ASan Mach-O link therefore needs
-`-Wl,-U,___sanitizer_start_switch_fiber -Wl,-U,___sanitizer_finish_switch_fiber`. ELF/Linux does not need this.
+</div>
 
-## E1: SystemC/Verilator boundary (`e1_systemc_verilator/`)
+---
 
-```bash
-verilator --cc --build -j 8 --prefix Ve1 --top-module e1_top -CFLAGS "-O2 -std=c++20" e1_top.v
-./build.sh e1_main.cpp -o e1
-for m in uniform oneeval skew stim-hop immediate-adapter-first+hop immediate-dev-first+hop \
-         uniform-dev-first+hop loop watchdog boundary; do E1_ORDER=1 ./e1 $m; done
-./build.sh e1_bench.cpp -o e1_bench && for m in bare sc sc+dev; do ./e1_bench $m; done
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/hero-light.png">
+    <img alt="Virtual ZedBoard Lab 3D Studio showing live VHDL counter_top with 3D XDC pin labels and Hardware Deck" src="docs/assets/readme/hero-dark.png" width="100%">
+  </picture>
+</p>
 
-The expected values are derived in the header comment of `e1_main.cpp` from flop semantics (a flop samples the pre-edge value). They do not come from any implementation. Observed output: `e1_output.txt`.
+<p align="center">
+  <em>Live VHDL <code>counter_top</code> running on the Zynq PL in <strong>Obsidian Studio</strong> (dark) and <strong>Precision Lab</strong> (light) — featuring collapsed <code>led(5:0)</code> bus brackets, projected 3D Vivado <code>.xdc</code> pin labels, interactive Hardware Deck, and <code>100 MHz</code> PL pacing.</em>
+</p>
 
-## E2: VHDL ingestion (`e2_vhdl_ingest/`)
+---
 
-```bash
-ghdl -a --std=08 e2_init.vhd e2_od.vhd e2_meta.vhd tb_e2.vhd
-for tb in tb_init tb_od tb_meta; do ghdl -e --std=08 $tb && ./$tb > ref_$tb.txt; done     # native reference
-for top in e2_init e2_od e2_meta; do ghdl --synth --std=08 --out=verilog $top.vhd -e $top > ${top}_synth.v; done
-verilator --cc --build --assert --threads 1 --pins-inout-enables --x-assign unique --x-initial unique \
-  --top-module e2_od --prefix Ve2_od -Mdir obj_e2_od e2_od_synth.v            # doc's verification profile
-# harness: clang++ -DE2_OD|-DE2_INIT|-DE2_META|-DE2_OD3 e2_harness.cpp <model>.a libverilated.a
-./run_e2_init +verilator+seed+N +verilator+rand+reset+2 > dut.txt
-python3 -I compare.py ref_tb_init.txt dut.txt 2
-# reduced tristate repro:
-verilator --cc --pins-inout-enables --top-module t_two tri/t_two.v  # -> sda__en = 1U
-```
+## Why Virtual ZedBoard Lab?
 
-Observed output: `e2_output.txt`.
+| Capability | What It Delivers |
+| :--- | :--- |
+| **Photoreal 3D ZedBoard Rev D Studio (`vzlab-bench-3d`)** | Procedural **67-part / 31,252-triangle** PBR ZedBoard Rev D with native HiDPI scaling, Dark (**Obsidian Studio**) & Light (**Precision Lab**) themes, and 3 progressive workspaces (**Bench**, **Scope**, **Video**). |
+| **Turnkey RTL & Vivado `.xdc` Drop-In (`--rtl`, `--xdc`)** | Compile Verilog, SystemVerilog, or VHDL (`--vhdl-std 08\|93\|93c`) directly with **Verilator 5.052** & **GHDL 6.0.0** — automatically projecting your HDL/XDC signal names and collapsed bus brackets onto the 3D PCB. |
+| **100 MHz Exact-Time PL Engine + Slow-Mo Debugger** | Lock to true **`1× RT`** (`99.99 MHz`), sprint at **`1,648.22 Mcyc/s`** (`16.48×` faster than physical silicon) in **Turbo** mode, or dial down to **`0.5 / 2 / 10 / 100 Hz` Slow-Motion** to watch fast counters step bit-by-bit on the 3D LEDs. |
+| **Snap-On 3D Pmods & 12-Bit Virtual VGA** | Attach interactive 3D **Pmod OLED** (`128×32` SSD1306), draggable tilted **Pmod ACL** (ADXL345), glowing dual 7-segment **Pmod SSD** (`JA..JD` / `JA+JB` / `JC+JD`), and a docked 4:3 **VGA Monitor** on `J10`. |
+| **Tri-Surface Debugger (`HighlightBus`) & Logic Analyzer** | Hover or click any 3D component, AR pin pill, Hardware Deck switch, or waveform lane to cross-highlight all three surfaces simultaneously; decode 4-state (`0/1/X/Z`) SPI/I²C/UART traffic, inject faults (`stuck_0/1`, `force_x`, `open_z`, `invert`), and inspect cause-and-effect scope markers. |
+| **Full Zynq-7000 Cortex-A9 SoC & Linux (`--firmware`, `--linux-app`)** | Co-simulate single- or dual-core ARM QEMU Remote-Port SMP, scatter-gather DMA, host PTY UART, SPI, I²C, and dual Cadence GEM Ethernet controllers cleanly under **SystemC 3.0.2**. |
 
-## E3: tlm2axilite bridge under reset (`e3_axilite_transactor/`)
+---
 
-```bash
-clang++ -std=c++20 -O1 -DSC_ALLOW_DEPRECATED_IEEE_API -I $SYSTEMC_HOME/include -I <libsystemctlm-soc> \
-  e3_main.cpp $SYSTEMC_HOME/lib/libsystemc.a -o e3
-./e3 widths; ./e3 reset-during-AW; ./e3 reset-during-W
-```
+## Studio Tour
 
-`reset-during-AW` is the control: it must return an error and recover. `reset-during-W` is the probe. Observed output: `e3_results.txt`.
+| | |
+| :---: | :---: |
+| ![Tri-Surface HighlightBus Cross-Highlighting](docs/assets/readme/gallery-highlight-bus.png) | ![Docked VGA Monitor and Snap-On 3D Pmods](docs/assets/readme/gallery-vga-pmods.png) |
+| **Tri-Surface `HighlightBus`:** Hovering `SW0 · F22 · en` simultaneously highlights the 3D slide switch, AR pin badge, and Hardware Deck bit. | **Video Workspace & 3D Pmods:** Docked `640×480` 12-bit RGB444 `VGA Monitor · J10` alongside live snap-on `OLED` (`JA`) and dual 7-segment `SSD` (`JB`) cards. |
+| ![Scope Workspace and Smart Analyzer Lanes](docs/assets/readme/gallery-scope-analyzer.png) | ![Top-Down PCB View with 3D XDC Labels](docs/assets/readme/gallery-top-view.png) |
+| **Scope Workspace:** 64-net raw-event capture with smart default lanes (`clk`, `switches`, `leds`), hex bus waveforms, and 4-state edge triggers. | **Top-Down XDC Inspection:** High-res procedural PCB silkscreen with live `led(5:0)` bus bracket, ball callouts (`Y9`, `P16`, `F22`, `G22`), and compact Hardware Deck. |
 
-## E4: SystemC single elaboration (`e4_systemc_restart/`), a follow-up probe after the audit
+---
+
+## 60-Second Quickstart
+
+> **Prerequisites (Native x86-64 Linux — Fedora / Ubuntu / WSL2):** `x86-64` Linux host (required by the locked GHDL binary in `scripts/bootstrap.py`), `gcc`/`g++` (C++20/C11), `cmake` ≥ 3.28, `ninja-build`, `python3`, `autoconf`, `flex`, `bison`, `help2man`, `dtc`, `libubsan`, and X11/Wayland/Mesa OpenGL development headers. See [Native Fedora Setup](docs/NATIVE_FEDORA.md) or [Build & Setup Guide](docs/BUILD.md) for the exact package install list.
+> Keep `PATH` free of `ccache` wrappers (`PATH=/usr/bin:/bin:/usr/local/bin`) for deterministic builds.
+
+### 1. Clone & Bootstrap Pinned Dependencies
 
 ```bash
-clang++ -std=c++20 -O1 -I $SYSTEMC_HOME/include restart_probe.cpp $SYSTEMC_HOME/lib/libsystemc.a -o restart_probe && ./restart_probe
+git clone https://github.com/aa-dev01/Virtual_ZedBoard_Lab.git
+cd Virtual_ZedBoard_Lab
+
+# Core RTL/SystemC toolchain: SystemC 3.0.2, Verilator 5.052, GHDL 6.0.0 -> .deps/
+python3 scripts/bootstrap.py --jobs 4
+
+# 3D Studio desktop dependencies: SDL3 3.2.28, ImGui 1.92.6 -> .deps/
+python3 scripts/bootstrap_desktop.py --jobs 4
 ```
 
-Observed on SystemC 3.0.2: creating a module after `sc_start` is rejected ("insert module failed: simulation running"), and calling `sc_start` after `sc_stop` is rejected. In-process "worker restart" is therefore impossible; a restart must restart the process. Output: `restart_probe_output.txt`.
+<details>
+<summary>Optional: Bootstrap Full Zynq-7000 ARM / Linux / DMA / SMP / GEM Ethernet dependencies</summary>
 
-### E1 follow-up (after the audit): `clkres-all+hop`
+> **ARM Cross-Compiler Prerequisite:** `scripts/bootstrap_arm.py` requires `arm-none-eabi-gcc` version `15.2.0` (plus `arm-none-eabi-as` / `arm-none-eabi-ld`) installed separately on `PATH` (for example, `sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-binutils-cs` on Fedora 44; the base Fedora package list in `NATIVE_FEDORA.md` and the bootstrap script do not install it automatically).
 
-The clock is resolved for every consumer (RTL adapter and device), and stimulus also goes through the resolver. Observed: the flop chain stays correct, but stimulus at an edge timestamp is sampled at that edge (`s_cap=n`). Kernel clocks therefore have to bypass the resolver for post-edge stimulus semantics to hold. Output: `e1_systemc_verilator/e1_clkres_output.txt`.
+```bash
+python3 scripts/bootstrap_arm.py --jobs 4
+python3 scripts/bootstrap_linux.py --jobs 4
+python3 scripts/bootstrap_dma.py --jobs 4
+python3 scripts/bootstrap_smp.py --jobs 4
+python3 scripts/bootstrap_gem.py --jobs 4
+```
+
+</details>
+
+### 2. Configure, Build & Verify
+
+**3D Studio + VHDL / Verilog PL Build (`build/launch-release`):**
+
+```bash
+cmake -S . -B build/launch-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DVZLAB_VHDL=ON -DVZLAB_BENCH=ON
+cmake --build build/launch-release -j6
+```
+
+**Headless / VHDL CMake Preset (`vhdl-release`):**
+
+```bash
+cmake --preset vhdl-release
+cmake --build --preset vhdl-release -j6
+ctest --preset vhdl-release --output-on-failure -j4
+```
+
+<details>
+<summary>Full Zynq-7000 SoC Build (<code>build/full-release</code> — ARM, Linux, DMA, SMP, UART, SPI, I2C, GEM, Pmod &amp; 3D Studio)</summary>
+
+> Note: `build/full-release` is an explicit out-of-source build directory (not a preset name in [`CMakePresets.json`](CMakePresets.json)).
+
+```bash
+cmake -S . -B build/full-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DVZLAB_VHDL=ON -DVZLAB_BENCH=ON \
+  -DVZLAB_ARM=ON -DVZLAB_LINUX=ON -DVZLAB_DMA=ON -DVZLAB_SMP=ON \
+  -DVZLAB_UART=ON -DVZLAB_SPI=ON -DVZLAB_I2C=ON \
+  -DVZLAB_GEM=ON -DVZLAB_GEM_LINUX=ON -DVZLAB_PMOD=ON
+cmake --build build/full-release -j6
+```
+
+</details>
+
+### 3. Launch Instantly
+
+**Standalone 3D Studio Demo (no worker session needed):**
+
+```bash
+./build/launch-release/vzlab-bench-3d --demo --vga-monitor --pmod-oled JA --pmod-ssd JB
+# Add --light for Precision Lab light mode
+```
+
+**Live PL Simulation:**
+
+```bash
+python3 scripts/lab.py --build build/launch-release --profile pl
+```
+
+**Drop In Your Own Verilog / SystemVerilog / VHDL + `.xdc` Constraints:**
+
+```bash
+python3 scripts/lab.py --build build/launch-release --profile pl \
+  --rtl path/to/rtl --top my_top --xdc board.xdc --vhdl-std 08
+```
+
+- Run bare-metal ARM ELF/C firmware (`--profile bare --firmware my.elf`) or Linux user-space apps (`--profile linux --linux-app app.c`) on top of custom PL RTL (`--rtl`).
+- Run `python3 scripts/lab.py doctor --build build/launch-release --probe` to diagnose display backends (`--backend x11|wayland`), GPU offload (`--gpu auto|nvidia|amd`), or software rendering (`--software`).
+
+### All 8 Launch Profiles (`scripts/lab.py --profile <name>`)
+
+| Profile | Target Workload |
+| :--- | :--- |
+| `pl` | Standalone Programmable Logic (default). Switches, D-pad, Pmods, VGA, and custom `--rtl` / `--xdc` designs with Slow-Mo / `1× RT` / Turbo pacing. |
+| `bare` | Single-core Cortex-A9 running direct-entry bare-metal firmware (`--firmware` supported) against AXI-Lite PL registers and IRQs. |
+| `linux` | Single-core Cortex-A9 booting minimal Linux/PID1 with UIO register/IRQ verification (`--linux-app` and custom `--rtl` supported). |
+| `dma` | Linux guest verifying coherent scatter-gather DDR DMA transfers through compiled VHDL with byte counts and IRQs. |
+| `smp` | Dual-core Cortex-A9 SMP guest verifying PSCI secondary boot, concurrent MMIO, DMA, and IRQs across both CPUs. |
+| `spi` | Linux guest driving a synthesizable Mode-0 SPI master connected to the C11 EEPROM peripheral plugin. |
+| `i2c` | Linux guest driving a synthesizable I²C master with open-drain `0/1/X/Z` SCL/SDA resolution, ACK/NACK, and clock stretching. |
+| `gem` | Linux guest exercising dual Cadence GEM0/GEM1 Ethernet controllers (`eth0`/`eth1`) via Marvell 88E1512 PHY and TAP/socketpair bridge. |
+
+---
+
+## Verified Performance Highlights
+
+Measured end-to-end across live IPC (`build/full-release` + `vzlabctl` + `vzlab-plsim`) on **AMD Ryzen AI 7 350** + **NVIDIA GeForce RTX 5070 Laptop GPU** (see [`docs/benchmarks/phase75-realtime-100mhz-pl.md`](docs/benchmarks/phase75-realtime-100mhz-pl.md)):
+
+| Workload | Legacy `stable` (`7a1ce32e`) | Phase 7.5 Turbo (`MaxSpeed`) | Speedup vs. Legacy | Speedup vs. 100 MHz Silicon | Phase 7.5 `1× RT` |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Unmodified Vivado VHDL Lab** (`teiler_zaehler_top`, 100 MHz) | `0.906 Mcyc/s` | **`1,648.22 Mcyc/s`** | **`1,819×`** | **`16.48×`** | **`99.99 MHz`** |
+| **SV 64-State Counter** (`teiler_zaehler_sim`) | — | **`2,467.18 Mcyc/s`** | — | **`24.67×`** | **`99.87 MHz`** |
+| **Live 640×480 VGA** (`vga640_div4` + full `VgaCapture`) | — | **`232.62 Mcyc/s`** | — | **`2.33×`** | **`99.99 MHz`** |
+| **Live 160×120 VGA** (`vga160_div1` + full `VgaCapture`) | — | **`188.55 Mcyc/s`** | — | **`1.89×`** | **`99.90 MHz`** |
+| **VHDL-08 320×240 VGA** (`vga_bars.vhd` + XDC + `VgaCapture`) | — | **`163.71 Mcyc/s`** | — | **`1.64×`** | **`100.00 MHz`** |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    User["User Design (--rtl, .xdc, --firmware, --linux-app)"] --> Builders["tools/user_rtl.py + scripts/lab.py"]
+    Builders --> Supervisor["vzlabctl Supervisor"]
+    Supervisor --> Worker["Isolated Worker: SystemC 3.0.2 + Verilator/GHDL + QEMU RP"]
+    Worker <-->|"SOCK_SEQPACKET + SHM IPC + memfd VGA"| Studio["vzlab-bench-3d Studio (SDL3 HiDPI + OpenGL 3.3 PBR + ImGui)"]
+```
+
+- **Strict Process Isolation:** `scripts/lab.py` owns child process groups via Linux `pidfd`; `vzlabctl` supervises simulation workers while `vzlab-bench-3d` communicates strictly over trusted Unix sockets (`SO_PEERCRED`) and companion `memfd` shared memory (`BoardVisualRegion` + `VZLABVGA` framebuffer).
+- **4-State & Batched Simulation:** `ClockReset::park()` advances SystemC time in O(1) across millions of batched RTL cycles (`vzlab_model_batch_entry_v1`), while full 4-state (`0/1/X/Z`) pin resolution, fault injection, and C11 Pmod/SPI/I²C plugins run deterministically inside the worker.
+
+---
+
+## 3D Studio Controls & Shortcuts (Keymap v2)
+
+Canonical shortcuts defined in [`src/bench/3d/keymap.hpp`](src/bench/3d/keymap.hpp):
+
+| Category | Shortcut | Action |
+| :--- | :--- | :--- |
+| **Workspaces** | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Switch **Bench** · **Scope** · **Video** workspace |
+| **Simulation** | `Space` · `S` · `Ctrl+R` · `F9` | **Run/Pause** · **Step 1 cycle** · **Reset** · **Restart session** |
+| **Board I/O** | `1`–`8` · `↑ ← Enter → ↓` · `Shift+Click` | Toggle **SW7..SW0** · Hold **D-pad (U/L/C/R/D)** · **Latch button** |
+| **AR & Panels** | `P` · `I` · `Ctrl+K` · `F1` / `?` · `F3` | Cycle **AR Pin Labels (`Off·Bound·All`)** · **Inspector** · **Command Palette** · **Help** · **Telemetry HUD** |
+| **Camera** | `Home` · `Alt+1`–`5` · `O` | **Fit board** · **Camera presets** · **Orthographic toggle** |
+| **Analyzer & Gate** | `Shift+Space` · `A` · `F` · `F2` | **Freeze/Resume capture** · **Arm trigger** · **Fit waveform** · **Confirm window visibility** |
+
+---
+
+## Documentation & Repository Layout
+
+- **User & Setup Guides:**
+  - [`docs/MANUAL_QUICKSTART.md`](docs/MANUAL_QUICKSTART.md) — Profiles, Keymap v2 controls, custom `--rtl` / `--xdc` / `--firmware` / `--linux-app` launches, pacing, and UART/GDB attachment.
+  - [`docs/BUILD.md`](docs/BUILD.md) — Dependency bootstrap scripts, CMake presets, UBSan builds, and throughput benchmarking.
+  - [`docs/NATIVE_FEDORA.md`](docs/NATIVE_FEDORA.md) — Native Fedora 44 package list and bare-metal setup.
+  - [`docs/DESKTOP_DIAGNOSTICS.md`](docs/DESKTOP_DIAGNOSTICS.md) — Display backend checks, GPU offload, and visibility diagnostics.
+- **Architecture, Benchmarks & History:**
+  - [`docs/INDEX.md`](docs/INDEX.md) — Complete documentation index across Phases 1A–7.5 and UI Slices 1–4.
+  - [`docs/benchmarks/phase75-realtime-100mhz-pl.md`](docs/benchmarks/phase75-realtime-100mhz-pl.md) — Phase 7.5 100+ MHz batched PL engine dossier.
+  - [`IMPLEMENTATION.md`](IMPLEMENTATION.md) & [`docs/PROGRESS.md`](docs/PROGRESS.md) — Full module map, milestone ledger, and handoff history.
+  - [`docs/adr/0001-phase6-3d-zedboard-bench.md`](docs/adr/0001-phase6-3d-zedboard-bench.md) & [`docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md`](docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md) — Architecture Decision Records.
+  - [`CONTRIBUTING.md`](CONTRIBUTING.md) — Branching workflow, validation integrity, and PR checklist.
+
+> **Branch Model Note:** **`stable`** is the active, reviewed default integration branch where all features, benchmarks, and releases land. **`main`** remains permanently frozen at `eaa59d1` (historical 3-commit VHDL baseline) alongside immutable tag `phase-1a-baseline` (`9abeea3`).
