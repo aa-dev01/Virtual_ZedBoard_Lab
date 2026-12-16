@@ -1,6 +1,9 @@
+#include "artifacts.hpp"
 #include "cli.hpp"
+#include "bench/3d/analyzer_lanes.hpp"
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/control_client.hpp"
+#include "bench/3d/deck_layout.hpp"
 #include "bench/3d/display_metrics.hpp"
 #include "bench/3d/keymap.hpp"
 #include "bench/3d/math.hpp"
@@ -688,16 +691,16 @@ void test_workbench_layout() {
     require(workspace_mode_from_int(2) == WorkspaceMode::Video && workspace_mode_from_int(9) == WorkspaceMode::Bench,
             "workspace_mode_from_int must clamp unknown values to Bench");
 
-    // Board-first defaults: Bench, every drawer closed, 44 pt top bar, docked VGA.
+    // Board-first defaults: Bench + Hardware Deck, every drawer closed, 44 pt top bar, docked VGA.
     {
         const WorkbenchLayoutState st{};
-        require(st.mode == WorkspaceMode::Bench && !st.bottom_open && !st.right_open && !st.deck_open &&
-                !st.vga_popped_out, "board-first defaults: Bench with all drawers closed");
+        require(st.mode == WorkspaceMode::Bench && !st.bottom_open && !st.right_open && st.deck_open &&
+                !st.vga_popped_out, "board-first defaults: Bench + Hardware Deck with all drawers closed");
         require(approx(st.top_bar_px, 44.0f) && approx(st.deck_px, 124.0f) && approx(st.side_stage_px, 560.0f),
                 "default top_bar/deck/side_stage preferences");
     }
 
-    // Desktop 1920x1080 Bench: full-bleed board under a 44 pt bar
+    // Desktop 1920x1080 Bench: full-bleed board under a 44 pt bar, 124 pt Hardware Deck beneath it
     {
         WorkbenchLayoutState st{};
         const WorkbenchRects r = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
@@ -705,12 +708,20 @@ void test_workbench_layout() {
         require(approx(r.viewport.x, 0.0f) && approx(r.viewport.y, 0.0f) &&
                 approx(r.viewport.w, 1920.0f) && approx(r.viewport.h, 1080.0f),
                 "full_bleed viewport must span entire window");
-        require(approx(r.safe_viewport.w, 1920.0f) && approx(r.safe_viewport.h, 1036.0f),
-                "Bench safe_viewport must take everything below the top bar");
+        require(approx(r.deck.h, 124.0f, 0.5f) && approx(r.deck.w, 1920.0f, 0.5f) &&
+                approx(r.deck.y + r.deck.h, 1080.0f, 0.5f),
+                "Bench deck must be a 124 pt strip along the bottom edge");
+        require(approx(r.safe_viewport.w, 1920.0f) && approx(r.safe_viewport.h, 1036.0f - 124.0f, 0.5f) &&
+                approx(r.safe_viewport.y + r.safe_viewport.h, r.deck.y, 0.5f),
+                "Bench safe_viewport must end directly above the deck");
         require(r.top_bar.contains(100.0f, 10.0f) && !r.safe_viewport.contains(100.0f, 10.0f),
                 "top_bar/safe_viewport overlap");
-        require(r.bottom_drawer.h == 0.0f && r.right_drawer.w == 0.0f && r.side_stage.w == 0.0f && r.deck.h == 0.0f,
-                "Bench must not reserve drawers, side stage or deck");
+        require(r.bottom_drawer.h == 0.0f && r.right_drawer.w == 0.0f && r.side_stage.w == 0.0f,
+                "Bench must not reserve drawers or side stage");
+        st.deck_open = false;
+        const WorkbenchRects bare = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
+        require(bare.deck.h == 0.0f && approx(bare.safe_viewport.h, 1036.0f),
+                "closing the deck must give the board everything below the top bar");
     }
 
     // Explicitly opened drawers on a wide window keep their preferred sizes
@@ -751,9 +762,10 @@ void test_workbench_layout() {
                 "proportional bottom_drawer must stay <= 42% of the height below the top bar");
     }
 
-    // Viewport-area budget: Bench ~95 %; >= 78 % @1440x900 and >= 72 % @1280x720 even with a 124 pt deck
+    // Viewport-area budget: bare Bench ~95 %; >= 78 % @1440x900 and >= 72 % @1280x720 with the deck
     {
         WorkbenchLayoutState st{};
+        st.deck_open = false;
         require(safe_area_frac(compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f), 1440.0f, 900.0f) >= 0.94f,
                 "Bench safe viewport should be ~95% at 1440x900");
         require(safe_area_frac(compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f), 1280.0f, 720.0f) >= 0.93f,
@@ -767,17 +779,38 @@ void test_workbench_layout() {
         require(!rects_overlap(r1440.deck, r1440.safe_viewport), "deck must not overlap the safe viewport");
         require(safe_area_frac(r1440, 1440.0f, 900.0f) >= 0.78f, "Bench+deck must keep >= 78% at 1440x900");
         require(safe_area_frac(r1280, 1280.0f, 720.0f) >= 0.72f, "Bench+deck must keep >= 72% at 1280x720");
+        require(approx(r1280.deck.h, 112.0f, 0.5f), "below 1360 pt the deck must use its 112 pt compact height");
+        require(approx(compute_workbench_rects(st, 1360.0f, 900.0f, 1.0f).deck.h, 124.0f, 0.5f),
+                "at 1360 pt the deck must keep its full 124 pt height");
+        require(approx(compute_workbench_rects(st, 2560.0f, 1600.0f, 2.0f).deck.h, 112.0f * 2.0f, 1.0f),
+                "the compact breakpoint is in logical points (1280 pt @2x stays compact)");
+        const WorkbenchRects def1440 = compute_workbench_rects(WorkbenchLayoutState{}, 1440.0f, 900.0f, 1.0f);
+        require(def1440.deck.h > 0.0f && safe_area_frac(def1440, 1440.0f, 900.0f) >= 0.78f,
+                "default Bench (deck open) must keep >= 78% at 1440x900");
     }
 
-    // Scope: analyzer drawer opens below the board
+    // Scope: analyzer drawer opens below the board and the deck collapses (as set_workspace_mode does)
     {
         WorkbenchLayoutState st{};
         st.mode = WorkspaceMode::Scope;
         st.bottom_open = true;
+        st.deck_open = false;
         const WorkbenchRects r = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
+        require(r.deck.h == 0.0f, "Scope must collapse the Hardware Deck");
         require(approx(r.bottom_drawer.h, 286.0f, 0.5f), "Scope analyzer should keep 286px at 1440x900");
         require(safe_area_frac(r, 1440.0f, 900.0f) >= 0.60f, "Scope safe viewport should stay >= 60% at 1440x900");
         require(!rects_overlap(r.bottom_drawer, r.safe_viewport), "analyzer must not overlap the safe viewport");
+
+        // Deck re-enabled in Scope: board -> deck -> splitter -> analyzer, no overlaps.
+        st.deck_open = true;
+        const WorkbenchRects both = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
+        require(both.deck.h > 0.0f && both.bottom_drawer.h > 0.0f, "deck + analyzer must both fit at 1440x900");
+        require(approx(both.deck.y, both.safe_viewport.y + both.safe_viewport.h, 0.5f) &&
+                approx(both.bottom_splitter.y, both.deck.y + both.deck.h, 0.5f) &&
+                approx(both.bottom_drawer.y + both.bottom_drawer.h, 900.0f, 0.5f),
+                "the deck must sit directly beneath the board with the analyzer below it");
+        require(!rects_overlap(both.deck, both.safe_viewport) && !rects_overlap(both.deck, both.bottom_drawer),
+                "deck must not overlap the board or the analyzer");
     }
 
     // Video split: 560 pt side stage at 1440, scaled down on narrower windows, safe >= 40 % width, no overlap
@@ -805,6 +838,10 @@ void test_workbench_layout() {
                 require(r.safe_viewport.w >= 0.40f * w - 0.5f, "Video safe viewport must keep >= 40% of the width");
                 require(!rects_overlap(r.side_stage, r.safe_viewport), "side stage must never overlap the safe viewport");
                 require(!rects_overlap(r.side_stage, r.right_drawer), "side stage must not overlap the Inspector");
+                require(approx(r.side_stage.h, h - r.top_bar.h, 0.5f), "Video side stage must stay full height");
+                require(r.deck.h > 0.0f && !rects_overlap(r.deck, r.side_stage) &&
+                        !rects_overlap(r.deck, r.safe_viewport) && !rects_overlap(r.deck, r.right_drawer),
+                        "Video deck must sit under the board, left of the side stage");
                 require(r.safe_viewport.x + r.safe_viewport.w + r.side_stage.w + r.right_splitter.w + r.right_drawer.w <= w + 0.5f,
                         "Video split exceeds the window width");
             }
@@ -893,6 +930,7 @@ void test_workbench_layout() {
         WorkbenchLayoutState st{};
         st.mode = WorkspaceMode::Scope;
         st.bottom_open = true;
+        st.deck_open = false;
         for (const float scale : {1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f}) {
             const float min_h = std::max(620.0f, std::ceil(workbench_min_scope_height_pt() * scale));
             const float min_w = std::max(960.0f, std::ceil(top_bar_min_width() * scale));
@@ -904,9 +942,10 @@ void test_workbench_layout() {
         require(cramped.bottom_drawer.h == 0.0f, "960x620 @ 2x is below the Scope minimum (window must grow)");
     }
 
-    // Closed drawers give full safe area below top_bar
+    // Closed drawers (and deck) give full safe area below top_bar
     {
         WorkbenchLayoutState st{};
+        st.deck_open = false;
         const WorkbenchRects r = compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f);
         require(approx(r.safe_viewport.w, 1280.0f) && approx(r.safe_viewport.h, 720.0f - r.top_bar.h),
                 "closed drawers did not expand safe_viewport");
@@ -915,6 +954,133 @@ void test_workbench_layout() {
     }
 
     std::cout << "PASS bench3d.workbench-layout\n";
+}
+
+bool rect_inside(const Rect& in, const Rect& outer) noexcept {
+    constexpr float kEps = 0.01f;
+    return in.w > 0.0f && in.h > 0.0f && in.x >= outer.x - kEps && in.y >= outer.y - kEps &&
+           in.x + in.w <= outer.x + outer.w + kEps && in.y + in.h <= outer.y + outer.h + kEps;
+}
+
+void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, const std::string& tag) {
+    require(z.valid, tag + ": deck must be valid");
+    const Rect deck{0.0f, 0.0f, w, h};
+    std::vector<Rect> zones{z.bits, z.dpad, z.pmod_rack};
+    if (z.readout_visible) {
+        zones.push_back(z.readouts);
+    } else {
+        require(z.readouts.w == 0.0f && !z.readout_full, tag + ": hidden readouts must be empty");
+    }
+    for (std::size_t i = 0; i < zones.size(); ++i) {
+        require(rect_inside(zones[i], deck), tag + ": zone overflows the deck (no scrolling allowed)");
+        for (std::size_t j = i + 1u; j < zones.size(); ++j) {
+            require(!rects_overlap(zones[i], zones[j]), tag + ": deck zones overlap");
+        }
+    }
+    // Left-to-right order: bits | readouts | D-pad | Pmod rack.
+    const float bits_end = z.bits.x + z.bits.w;
+    if (z.readout_visible) {
+        require(bits_end <= z.readouts.x + 0.01f && z.readouts.x + z.readouts.w <= z.dpad.x + 0.01f,
+                tag + ": readouts must sit between the bit columns and the D-pad");
+    } else {
+        require(bits_end <= z.dpad.x + 0.01f, tag + ": D-pad must follow the bit columns");
+    }
+    require(z.dpad.x + z.dpad.w <= z.pmod_rack.x + 0.01f, tag + ": Pmod rack must be the right-most zone");
+
+    // Eight bit columns (7 6 5 4 . 3 2 1 0) inside zone 1 with a real nibble gap.
+    require(z.bit_col_w >= 30.0f * scale - 0.01f && z.nibble_gap >= 10.0f * scale - 0.01f,
+            tag + ": bit columns / nibble gap below their minimums");
+    for (int i = 0; i < 8; ++i) {
+        const Rect c = z.bit_column(i);
+        require(rect_inside(c, z.bits), tag + ": bit column outside zone 1");
+        if (i > 0) {
+            const Rect p = z.bit_column(i - 1);
+            require(c.x >= p.x + p.w - 0.01f, tag + ": bit columns overlap");
+        }
+    }
+    const Rect c3 = z.bit_column(3);
+    require(z.bit_column(4).x - (c3.x + c3.w) >= z.nibble_gap - 0.01f, tag + ": missing nibble gap between bit 4 and 3");
+
+    // D-pad cross fits its zone with >= 20 pt keys.
+    const float cross = z.dpad_key * 3.0f + z.dpad_gap * 2.0f;
+    require(z.dpad_key >= 20.0f * scale - 0.01f && cross <= z.dpad.w + 0.01f && cross <= z.dpad.h + 0.01f,
+            tag + ": D-pad cross does not fit");
+
+    // Four Pmod bays inside the rack, never overlapping.
+    require(z.rack_cols * z.rack_rows == 4, tag + ": rack must hold exactly JA..JD");
+    for (int b = 0; b < 4; ++b) {
+        const Rect bay = z.rack_bay(b);
+        require(rect_inside(bay, z.pmod_rack), tag + ": Pmod bay outside the rack");
+        for (int o = 0; o < b; ++o) {
+            require(!rects_overlap(bay, z.rack_bay(o)), tag + ": Pmod bays overlap");
+        }
+    }
+}
+
+void test_deck_layout() {
+    // Bench-width decks at both deck heights and three UI scales: all four zones, no overflow.
+    for (const float scale : {1.0f, 1.5f, 2.0f}) {
+        for (const float width_pt : {960.0f, 1120.0f, 1280.0f, 1440.0f, 1920.0f}) {
+            for (const float height_pt : {112.0f, 124.0f}) {
+                const std::string tag = "deck " + std::to_string(static_cast<int>(width_pt)) + "x" +
+                                        std::to_string(static_cast<int>(height_pt)) + " @" + std::to_string(scale);
+                const DeckZoneRects z = compute_deck_zones(width_pt * scale, height_pt * scale, scale);
+                check_deck_zones(z, width_pt * scale, height_pt * scale, scale, tag);
+                require(z.readout_visible, tag + ": Bench-width decks must show the SW/LD readouts");
+                require(z.readout_full == (width_pt >= kDeckReadoutFullMinPt),
+                        tag + ": long readout format only at >= 1360 pt");
+            }
+        }
+    }
+    require(compute_deck_zones(1440.0f, 124.0f, 1.0f).rack_cols == 4, "wide decks keep the single-row JA|JB|JC|JD rack");
+
+    // Narrow Video-split decks (board column beside the VGA side stage) degrade without overflowing.
+    for (const float width_pt : {600.0f, 640.0f, 720.0f, 782.0f, 880.0f}) {
+        for (const float scale : {1.0f, 2.0f}) {
+            const std::string tag = "video deck " + std::to_string(static_cast<int>(width_pt)) + " @" + std::to_string(scale);
+            check_deck_zones(
+                compute_deck_zones(width_pt * scale, 112.0f * scale, scale), width_pt * scale, 112.0f * scale, scale, tag);
+        }
+    }
+
+    // Degenerate inputs never produce a half-drawn deck.
+    require(!compute_deck_zones(200.0f, 112.0f, 1.0f).valid, "too-narrow deck must be invalid");
+    require(!compute_deck_zones(1440.0f, 48.0f, 1.0f).valid, "too-short deck must be invalid");
+    require(!compute_deck_zones(std::nanf(""), 124.0f, 1.0f).valid, "NaN deck width must be invalid");
+    require(compute_deck_zones(1440.0f, 124.0f, std::nanf("")).valid, "NaN UI scale must fall back to 1.0");
+
+    std::cout << "PASS bench3d.deck-layout\n";
+}
+
+void test_analyzer_lanes() {
+    using Lanes = std::vector<uint32_t>;
+    const Lanes base{0u, 16u, 18u};
+    const Lanes spi{0u, 16u, 18u, 21u, 22u, 23u};
+    const Lanes i2c{0u, 16u, 18u, 10u, 11u};
+    const Lanes all{0u, 16u, 18u, 21u, 22u, 23u, 10u, 11u};
+
+    require(select_default_analyzer_lanes(true, false, false, 0u) == base, "demo default must be CLK, SW, LD only");
+    require(select_default_analyzer_lanes(true, false, false, 1u) == base, "demo mode must ignore the session mode");
+    require(select_default_analyzer_lanes(true, true, false, 0u) == spi, "Pmod OLED must add the SPI lanes");
+    require(select_default_analyzer_lanes(true, false, true, 0u) == i2c, "Pmod ACL must add the I2C lanes");
+    require(select_default_analyzer_lanes(true, true, true, 0u) == all, "OLED + ACL must add SPI and I2C lanes");
+    require(select_default_analyzer_lanes(false, false, false, 0u) == base, "live PL-only session must not add buses");
+    require(select_default_analyzer_lanes(false, true, false, 0u) == spi, "live PL session with OLED adds SPI only");
+    require(select_default_analyzer_lanes(false, false, false, 2u) == all, "live PS / co-sim session adds SPI and I2C");
+    require(select_default_analyzer_lanes(false, true, true, 3u) == all, "PS session + Pmods must not duplicate lanes");
+    for (const bool demo : {false, true}) {
+        for (const bool oled : {false, true}) {
+            for (const bool acl : {false, true}) {
+                for (const uint32_t mode : {0u, 1u}) {
+                    const Lanes l = select_default_analyzer_lanes(demo, oled, acl, mode);
+                    require(l.size() >= 3u && l[0] == 0u && l[1] == 16u && l[2] == 18u,
+                            "CLK, SW and LD must always lead the default lanes");
+                    require(std::set<uint32_t>(l.begin(), l.end()).size() == l.size(), "default lanes must be unique");
+                }
+            }
+        }
+    }
+    std::cout << "PASS bench3d.analyzer-lanes\n";
 }
 
 void test_top_bar_plan() {
@@ -2927,6 +3093,96 @@ void test_probe_mask_sync() {
     std::cout << "probe-mask-sync: OK\n";
 }
 
+void test_onboarding_state() {
+    namespace fs = std::filesystem;
+    using vzlab::bench3d_app::onboarding_state_path;
+    using vzlab::bench3d_app::read_private_state_file;
+    using vzlab::bench3d_app::write_private_state_file;
+
+    std::string tmpl = (fs::temp_directory_path() / "vzlab_bench3d_onboard_XXXXXX").string();
+    char* created = ::mkdtemp(tmpl.data());
+    require(created != nullptr, "mkdtemp failed for onboarding state test root");
+    const fs::path root(created);
+
+    // Restore HOME / XDG_STATE_HOME afterwards (all cases may share one process).
+    struct EnvRestore {
+        std::optional<std::string> home;
+        std::optional<std::string> xdg;
+        ~EnvRestore() {
+            if (home) ::setenv("HOME", home->c_str(), 1); else ::unsetenv("HOME");
+            if (xdg) ::setenv("XDG_STATE_HOME", xdg->c_str(), 1); else ::unsetenv("XDG_STATE_HOME");
+        }
+    } restore{};
+    if (const char* h = std::getenv("HOME")) restore.home = h;
+    if (const char* x = std::getenv("XDG_STATE_HOME")) restore.xdg = x;
+
+    // Path resolution: absolute XDG_STATE_HOME, else absolute HOME, else no persistence (never /tmp).
+    ::setenv("XDG_STATE_HOME", (root / "xdg").c_str(), 1);
+    ::setenv("HOME", (root / "home").c_str(), 1);
+    require(onboarding_state_path() == root / "xdg" / "vzlab" / "onboarding.state", "XDG_STATE_HOME must win");
+    ::setenv("XDG_STATE_HOME", "relative/state", 1);
+    require(onboarding_state_path() == root / "home" / ".local" / "state" / "vzlab" / "onboarding.state",
+            "a relative XDG_STATE_HOME must fall back to $HOME/.local/state");
+    ::unsetenv("XDG_STATE_HOME");
+    require(onboarding_state_path() == root / "home" / ".local" / "state" / "vzlab" / "onboarding.state",
+            "missing XDG_STATE_HOME must fall back to $HOME/.local/state");
+    ::setenv("HOME", "not/absolute", 1);
+    require(onboarding_state_path().empty(), "no absolute base must disable persistence");
+
+    // Atomic private write: 0700 parent, 0600 file, round trip, no temp leftovers.
+    const fs::path dir = root / "xdg" / "vzlab";
+    const fs::path state = dir / "onboarding.state";
+    const std::string body1 = "version=1\ndismissed=0\nsteps=1\n";
+    const std::string body2 = "version=1\ndismissed=1\nsteps=7\n";
+    require(write_private_state_file(state, body1), "write_private_state_file failed");
+    struct stat st{};
+    require(::lstat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && (st.st_mode & 0777u) == 0700u,
+            "state directory must be 0700");
+    require(::lstat(state.c_str(), &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & 0777u) == 0600u,
+            "state file must be a 0600 regular file");
+    require(read_private_state_file(state) == std::optional<std::string>(body1), "state round trip mismatch");
+    require(write_private_state_file(state, body2) && read_private_state_file(state) == std::optional<std::string>(body2),
+            "state overwrite round trip mismatch");
+    std::size_t entries = 0u;
+    for (const auto& e : fs::directory_iterator(dir)) {
+        (void)e;
+        ++entries;
+    }
+    require(entries == 1u, "atomic write must not leave temp files behind");
+
+    // Unsafe targets are rejected: symlink (and never followed on write), FIFO (without
+    // blocking), oversized file, relative paths.
+    const fs::path victim = root / "victim.txt";
+    {
+        std::ofstream(victim) << "keep";
+    }
+    const fs::path link = dir / "link.state";
+    require(::symlink(victim.c_str(), link.c_str()) == 0, "symlink() failed");
+    require(!read_private_state_file(link).has_value(), "symlinked state file must be rejected");
+    require(write_private_state_file(link, body1), "writing over a symlink must replace the link itself");
+    {
+        std::ifstream in(victim);
+        std::string kept;
+        std::getline(in, kept);
+        require(kept == "keep", "state writes must never follow a symlink");
+    }
+    const fs::path fifo = dir / "fifo.state";
+    require(::mkfifo(fifo.c_str(), 0600) == 0, "mkfifo() failed");
+    require(!read_private_state_file(fifo).has_value(), "a FIFO must be rejected without blocking");
+    const fs::path big = dir / "big.state";
+    {
+        std::ofstream(big) << std::string(5000u, 'x');
+    }
+    require(!read_private_state_file(big).has_value(), "oversized state file must be rejected");
+    require(!write_private_state_file(state, std::string(5000u, 'x')), "oversized state write must be refused");
+    require(!read_private_state_file("relative.state").has_value() && !write_private_state_file("relative.state", body1),
+            "relative state paths must be refused");
+
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    std::cout << "PASS bench3d.onboarding-state\n";
+}
+
 void test_png_writer() {
     auto read_be32 = [](const std::vector<uint8_t>& b, std::size_t off) -> uint32_t {
         return (static_cast<uint32_t>(b[off]) << 24u) |
@@ -3329,7 +3585,7 @@ void test_workspace3d() {
     cfg.base = legacy;
     cfg.has_3d_state = true;
     cfg.camera = {12.5f, 3.25f, -8.75f, 32.5f, 41.25f, 385.5f, 28.5f, true, 2};
-    cfg.layout = {false, true, false, 240.0f, 340.0f, 1, 2, false, true, 2, true};
+    cfg.layout = {false, true, false, 240.0f, 340.0f, 1, 2, false, true, 2, true, true};
     cfg.probed_pmod_nets = {27u, 35u, 43u, 58u, 35u}; // includes duplicate 35 to test dedupe
     cfg.pmod_cards = {1, 3, 22.5f, -18.75f, 45.0f, true, true, 0.75f, 24.5f, 0, -1};
 
@@ -3363,8 +3619,27 @@ void test_workspace3d() {
             rt.layout.theme_id == 1 && rt.layout.lighting_rig == 2 &&
             !rt.layout.show_pin_overlays && rt.layout.show_labels,
             "layout round-trip mismatch");
-    require(rt.layout.workspace_mode == 2 && rt.layout.vga_popped_out,
-            "workspace_mode / vga_popped_out round-trip mismatch");
+    require(rt.layout.workspace_mode == 2 && rt.layout.vga_popped_out && rt.layout.deck_open,
+            "workspace_mode / vga_popped_out / deck_open round-trip mismatch");
+    {
+        // deck_open is a plain bool; a closed deck survives the round trip and an older JSON
+        // without the key keeps the deck open.
+        Workspace3dConfig closed = cfg;
+        closed.layout.deck_open = false;
+        const std::string closed_json = serialize_workspace3d_json(closed);
+        require(closed_json.find("\"deck_open\": false") != std::string::npos, "deck_open must serialize as a bool");
+        Workspace3dConfig closed_rt{};
+        require(parse_workspace3d_json(closed_json, closed_rt, err) && !closed_rt.layout.deck_open,
+                "deck_open=false round-trip mismatch");
+        std::string no_deck = json_3d;
+        const std::string drop_deck = ",\n      \"deck_open\": true";
+        const std::size_t pd = no_deck.find(drop_deck);
+        require(pd != std::string::npos, "deck_open line not found");
+        no_deck.erase(pd, drop_deck.size());
+        Workspace3dConfig no_deck_rt{};
+        require(parse_workspace3d_json(no_deck, no_deck_rt, err) && no_deck_rt.layout.deck_open,
+                "missing deck_open must keep the deck open: " + err);
+    }
     {
         // New layout keys are ints/bools only (the sealed parser rejects decimal floats) and
         // older 3D workspaces without them keep the Bench / docked defaults.
@@ -5703,6 +5978,12 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "workbench-layout") {
             test_workbench_layout();
         }
+        if (selected_case.empty() || selected_case == "deck-layout") {
+            test_deck_layout();
+        }
+        if (selected_case.empty() || selected_case == "analyzer-lanes") {
+            test_analyzer_lanes();
+        }
         if (selected_case.empty() || selected_case == "theme-contrast") {
             test_theme_contrast();
         }
@@ -5717,6 +5998,9 @@ int sc_main(int argc, char** argv) {
         }
         if (selected_case.empty() || selected_case == "png-writer") {
             test_png_writer();
+        }
+        if (selected_case.empty() || selected_case == "onboarding-state") {
+            test_onboarding_state();
         }
         if (selected_case.empty() || selected_case == "workspace3d") {
             test_workspace3d();
@@ -5763,11 +6047,14 @@ int sc_main(int argc, char** argv) {
             selected_case != "silkscreen-golden" &&
             selected_case != "scene-picking" &&
             selected_case != "workbench-layout" &&
+            selected_case != "deck-layout" &&
+            selected_case != "analyzer-lanes" &&
             selected_case != "theme-contrast" &&
             selected_case != "display-metrics" &&
             selected_case != "board-visual-ipc" &&
             selected_case != "probe-mask-sync" &&
             selected_case != "png-writer" &&
+            selected_case != "onboarding-state" &&
             selected_case != "workspace3d" &&
             selected_case != "pmod-cards-geometry" &&
             selected_case != "ipc-v12-live-worker" &&

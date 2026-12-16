@@ -126,8 +126,8 @@ struct WorkbenchLayoutState {
     // Board-first default: every drawer closed so the 3D board owns the frame.
     bool bottom_open{false};
     bool right_open{false};
-    // Hardware Deck strip (rendered in a later slice; reserved geometry only).
-    bool deck_open{false};
+    // Tactile Hardware Deck under the board (Bench/Video); Scope collapses it.
+    bool deck_open{true};
     bool full_bleed{true};
     bool vga_popped_out{false};
     float bottom_px{286.0f};
@@ -154,6 +154,9 @@ inline constexpr float kProportionalBreakpointPt = 1440.0f;
 inline constexpr float kRightDrawerMaxFrac = 0.30f;
 inline constexpr float kBottomDrawerMaxFrac = 0.42f;
 inline constexpr float kVideoMinSafeFrac = 0.40f;
+// Below this logical width the Hardware Deck uses its compact height.
+inline constexpr float kDeckCompactBreakpointPt = 1360.0f;
+inline constexpr float kDeckCompactPx = 112.0f;
 
 // Shortest window (logical pt) where Scope still shows the analyzer at its 100 pt minimum:
 // default 44 pt top bar + 220 pt board + 5 pt splitter + 100 pt drawer. The app keeps
@@ -244,8 +247,11 @@ inline WorkbenchRects compute_workbench_rects(
     if (state.deck_open) {
         const float max_deck = std::max(0.0f, avail_h - kMinViewportH);
         if (max_deck >= kMinDeckH) {
-            const float desired = std::isfinite(state.deck_px) ? state.deck_px * scale : 124.0f * scale;
-            deck_h = std::clamp(desired, kMinDeckH, max_deck);
+            float pref = std::isfinite(state.deck_px) ? state.deck_px : 124.0f;
+            if (logical_w < kDeckCompactBreakpointPt - 0.5f) {
+                pref = std::min(pref, kDeckCompactPx);
+            }
+            deck_h = std::clamp(pref * scale, kMinDeckH, max_deck);
         }
     }
 
@@ -272,12 +278,13 @@ inline WorkbenchRects compute_workbench_rects(
     r.top_bar = {0.0f, 0.0f, safe_w, top_h};
     r.safe_viewport = {0.0f, avail_y, left_col_w, vp_h};
     r.viewport = state.full_bleed ? Rect{0.0f, 0.0f, safe_w, safe_h} : r.safe_viewport;
-    if (bottom_h > 0.0f) {
-        r.bottom_splitter = {0.0f, avail_y + vp_h, col_w, bottom_split_h};
-        r.bottom_drawer = {0.0f, avail_y + vp_h + bottom_split_h, col_w, bottom_h};
-    }
+    // Column stack: board viewport -> Hardware Deck (directly beneath the board) -> analyzer.
     if (deck_h > 0.0f) {
-        r.deck = {0.0f, avail_y + avail_h - deck_h, col_w, deck_h};
+        r.deck = {0.0f, avail_y + vp_h, col_w, deck_h};
+    }
+    if (bottom_h > 0.0f) {
+        r.bottom_splitter = {0.0f, avail_y + vp_h + deck_h, col_w, bottom_split_h};
+        r.bottom_drawer = {0.0f, avail_y + vp_h + deck_h + bottom_split_h, col_w, bottom_h};
     }
     if (side_w > 0.0f) {
         r.side_stage = {left_col_w, avail_y, side_w, avail_h};

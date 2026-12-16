@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "net_meta.hpp"
 
+#include "bench/3d/analyzer_lanes.hpp"
 #include "bench/waveform.hpp"
 #include "trace/analyzer.hpp"
 
@@ -51,30 +52,31 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         ? demo_freerun_
         : (is_live && analyzer_status_.state == AnalyzerState::freerun);
 
-    const char* st_badge = opts_.demo_mode ? (demo_armed_ ? "ARMED" : "TRACE") : "OFFLINE";
+    // Plain-language status (protocol states unchanged underneath).
+    const char* st_badge = opts_.demo_mode ? (demo_armed_ ? "Waiting" : "Capture") : "Offline";
     ColorRgba st_dot = t.text_muted;
     if (opts_.demo_mode) {
         st_dot = demo_armed_ ? t.accent_primary : t.accent_live;
     } else if (!has_snapshot_) {
-        st_badge = "OFFLINE";
+        st_badge = "Offline";
         st_dot = t.accent_danger;
     } else {
         switch (analyzer_status_.state) {
-        case AnalyzerState::disarmed:  st_badge = "DISARMED"; st_dot = t.text_muted; break;
-        case AnalyzerState::freerun:   st_badge = "FREE-RUN"; st_dot = t.accent_live; break;
-        case AnalyzerState::armed:     st_badge = "ARMED"; st_dot = t.accent_primary; break;
-        case AnalyzerState::triggered: st_badge = "TRIGGERED"; st_dot = t.accent_primary; break;
-        case AnalyzerState::captured:  st_badge = "CAPTURED"; st_dot = t.accent_live; break;
+        case AnalyzerState::disarmed:  st_badge = "Idle"; st_dot = t.text_muted; break;
+        case AnalyzerState::freerun:   st_badge = "Capturing"; st_dot = t.accent_live; break;
+        case AnalyzerState::armed:     st_badge = "Waiting"; st_dot = t.accent_primary; break;
+        case AnalyzerState::triggered: st_badge = "Triggered"; st_dot = t.accent_primary; break;
+        case AnalyzerState::captured:  st_badge = "Captured"; st_dot = t.accent_live; break;
         }
     }
 
-    static constexpr std::array<const char*, 2> kCapModeLabels{"Single", "Free-run"};
+    static constexpr std::array<const char*, 2> kCapModeLabels{"One-shot", "Continuous"};
     static constexpr std::array<const char*, 2> kCapModeTips{
-        "Single-shot capture on trigger",
-        "Continuous free-run waveform streaming",
+        "Capture once, when the trigger condition happens",
+        "Keep capturing the waveform continuously",
     };
-    const char* arm_lbl = is_armed ? "Armed \xC2\xB7 Disarm" : "Arm";
-    const char* arm_tip = is_armed ? "Disarm active trigger (A)" : "Arm trigger capture (A)";
+    const char* arm_lbl = is_armed ? "Waiting \xC2\xB7 Cancel" : "Wait for trigger";
+    const char* arm_tip = is_armed ? "Stop waiting for the trigger (A)" : "Capture when the trigger condition happens (A)";
 
     // Measure trigger-group and view-group controls accurately so narrow drawers never clip
     ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
@@ -89,7 +91,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const float arm_w = ui_ctx_.px(24.0f) + ImGui::CalcTextSize(arm_lbl).x;
     ImGui::PopFont();
 
-    const char* freeze_lbl = analyzer_paused_ ? "Frozen" : "Freeze";
+    const char* freeze_lbl = analyzer_paused_ ? "Holding" : "Hold view";
     ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
     const ImVec2 on_sz = ImGui::CalcTextSize("on");
     const float freeze_w = ui_ctx_.px(24.0f + 14.0f + 6.0f) + ImGui::CalcTextSize(freeze_lbl).x;
@@ -327,9 +329,17 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         ImGui::PopFont();
         cx += on_sz.x + combo_gap;
 
+        // Plain-language trigger conditions; indices stay 1:1 with ipc::TriggerKind.
         static constexpr const char* kKindItems[] = {
-            "none", "rising_edge", "falling_edge", "any_edge", "value_eq", "has_x", "has_z"
+            "Off",
+            "\xE2\x86\x91 Rising",
+            "\xE2\x86\x93 Falling",
+            "\xE2\x86\x95 Any edge",
+            "= Value",
+            "Has X (unknown)",
+            "Has Z (floating)",
         };
+        static_assert(std::size(kKindItems) == 7u, "trigger kinds must match ipc::TriggerKind");
         ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
         ui::studio_combo(
             ui_ctx_, "##TrigKind", selected_kind_, kKindItems, static_cast<int>(std::size(kKindItems)),
@@ -364,7 +374,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 ui::IconId::Pause,
                 false,
                 false,
-                analyzer_paused_ ? "Resume live waveform capture (Shift+Space)" : "Freeze waveform capture (Shift+Space)",
+                analyzer_paused_ ? "Resume the live waveform (Shift+Space)" : "Hold the current waveform view still (Shift+Space)",
                 30.0f)) {
             set_analyzer_paused(!analyzer_paused_);
         }
@@ -510,16 +520,31 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         bool is_bus;
         bool is_pmod_probe;
     };
+    // Smart default lanes: clk/switches/leds always; SPI with a Pmod OLED, I2C with a Pmod ACL
+    // (or a live PS session). User-probed Pmod pins are appended below and never clobbered.
+    auto lane_name = [](uint32_t nid) -> const char* {
+        switch (nid) {
+        case kLaneNetClk: return "clk";
+        case kLaneNetSwitches: return "switches";
+        case kLaneNetLeds: return "leds";
+        case kLaneNetSpiSclk: return "spi_sclk";
+        case kLaneNetSpiCsN: return "spi_cs_n";
+        case kLaneNetSpiMosi: return "spi_mosi";
+        case kLaneNetI2cScl: return "i2c_scl";
+        case kLaneNetI2cSda: return "i2c_sda";
+        default: return "net";
+        }
+    };
+    const std::vector<uint32_t> default_lanes = select_default_analyzer_lanes(
+        opts_.demo_mode,
+        pmod_cards_.oled_port >= 0,
+        pmod_cards_.acl_port >= 0,
+        has_snapshot_ ? snapshot_.mode : 0u);
     std::vector<ChannelInfo> channels;
-    channels.reserve(8u + probed_pmod_nets_.size());
-    channels.push_back({0u,  "clk",      false, false});
-    channels.push_back({16u, "switches", true,  false});
-    channels.push_back({18u, "leds",     true,  false});
-    channels.push_back({21u, "spi_sclk", false, false});
-    channels.push_back({22u, "spi_cs_n", false, false});
-    channels.push_back({23u, "spi_mosi", false, false});
-    channels.push_back({10u, "i2c_scl",  false, false});
-    channels.push_back({11u, "i2c_sda",  false, false});
+    channels.reserve(default_lanes.size() + probed_pmod_nets_.size());
+    for (const uint32_t nid : default_lanes) {
+        channels.push_back({nid, lane_name(nid), nid == kLaneNetSwitches || nid == kLaneNetLeds, false});
+    }
     for (const uint32_t nid : probed_pmod_nets_) {
         const PmodPinMeta* meta = find_pmod_pin_meta(nid);
         channels.push_back({
@@ -528,6 +553,21 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             false,
             true,
         });
+    }
+
+    // Connected live session with nothing captured on any shown lane -> inviting empty state
+    // instead of dead flat-0 lines (offline keeps the plain lanes: Run cannot work there).
+    bool live_empty = !opts_.demo_mode && is_live;
+    if (live_empty) {
+        for (const auto& ev : events) {
+            const bool shown = std::any_of(channels.begin(), channels.end(), [&](const ChannelInfo& c) {
+                return c.net_id == ev.net_id;
+            });
+            if (shown) {
+                live_empty = false;
+                break;
+            }
+        }
     }
 
     const ImVec2 canvas_avail = ImGui::GetContentRegionAvail();
@@ -634,6 +674,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
 
         // Interactive hitbox over the waveform tracks (wheel zoom, drag pan, double-click Fit)
         ImGui::SetCursorScreenPos(ImVec2(lx_start, l0.y));
+        if (live_empty) {
+            ImGui::SetNextItemAllowOverlap(); // empty-state buttons sit on top of the track
+        }
         ImGui::InvisibleButton("##WaveTrackInteract", ImVec2(l_wave_w, total_lanes_h), ImGuiButtonFlags_MouseButtonLeft);
         const bool wave_hovered = ImGui::IsItemHovered();
         const bool wave_active = ImGui::IsItemActive();
@@ -1161,6 +1204,89 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 ui::to_imu32(t.text_on_accent),
                 probe_txt.c_str());
             ImGui::PopFont();
+        }
+
+        if (live_empty) {
+            // ---- Inviting live empty state, centred over the visible waveform area ----
+            const ImVec2 win_pos = ImGui::GetWindowPos();
+            const ImVec2 win_sz = ImGui::GetWindowSize();
+            const float area_x0 = lx_start + ui_ctx_.px(8.0f);
+            const float area_x1 = l0.x + canvas_w - 2.0f - ui_ctx_.px(8.0f);
+            float area_y0 = win_pos.y + ui_ctx_.px(6.0f);
+            const float area_y1 = win_pos.y + win_sz.y - ui_ctx_.px(6.0f);
+            const float lanes_bottom = l0.y + total_lanes_h + ui_ctx_.px(10.0f);
+            const char* headline = "No signals captured yet";
+            const char* body = "Press Space to run, or click any pin on the 3D board to probe it.";
+            const bool sim_running = is_live && snapshot_.state == State::running;
+            const char* run_lbl = sim_running ? "Capture" : "Run";
+            const char* wait_lbl = is_armed ? "Waiting for trigger\xE2\x80\xA6" : "Wait for trigger";
+            const float btn_h = 30.0f;
+            const float run_w = ui::action_pill_width(ui_ctx_, ui::IconId::Play, run_lbl, nullptr, 0.0f);
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+            const float wait_w = ImGui::CalcTextSize(wait_lbl).x + ui_ctx_.px(24.0f);
+            const ImVec2 body_sz = ImGui::CalcTextSize(body);
+            ImGui::PopFont();
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            const ImVec2 head_sz = ImGui::CalcTextSize(headline);
+            ImGui::PopFont();
+            const float pad_x = ui_ctx_.px(18.0f);
+            const float pad_y = ui_ctx_.px(12.0f);
+            const float avail_w = std::max(0.0f, area_x1 - area_x0);
+            const float panel_w = std::min(avail_w, std::max(body_sz.x, std::max(head_sz.x, run_w + wait_w + ui_ctx_.px(8.0f))) + pad_x * 2.0f);
+            const float body_wrap = std::max(ui_ctx_.px(80.0f), panel_w - pad_x * 2.0f);
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+            const ImVec2 body_wrapped = ImGui::CalcTextSize(body, nullptr, false, body_wrap);
+            ImGui::PopFont();
+            const float panel_h = pad_y * 2.0f + head_sz.y + ui_ctx_.px(4.0f) + body_wrapped.y + ui_ctx_.px(10.0f) + ui_ctx_.px(btn_h);
+            // Prefer the free space under the (empty) lanes so the panel never hides a lane name.
+            if (area_y1 - lanes_bottom >= panel_h) {
+                area_y0 = std::max(area_y0, lanes_bottom);
+            }
+            if (panel_w >= ui_ctx_.px(200.0f) && (area_y1 - area_y0) >= panel_h) {
+                const ImVec2 pp0(
+                    std::round(area_x0 + (avail_w - panel_w) * 0.5f),
+                    std::round(area_y0 + ((area_y1 - area_y0) - panel_h) * 0.5f));
+                const ImVec2 pp1(pp0.x + panel_w, pp0.y + panel_h);
+                ui::draw_soft_shadow(dl, pp0, pp1, ui_ctx_.px(10.0f), t.shadow_color, ui_ctx_.px(10.0f), ui_ctx_.px(2.0f));
+                ui::crisp_frame(dl, ui_ctx_, pp0, pp1, ui::to_imu32(t.surface2), ui::to_imu32(t.border_control, 0.55f), ui_ctx_.px(10.0f));
+                float cy = pp0.y + pad_y;
+                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+                dl->AddText(ImVec2(ui_ctx_.snap(pp0.x + pad_x), ui_ctx_.snap(cy)), ui::to_imu32(t.text_primary), headline);
+                ImGui::PopFont();
+                cy += head_sz.y + ui_ctx_.px(4.0f);
+                ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+                dl->AddText(
+                    ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(ui_ctx_.snap(pp0.x + pad_x), ui_ctx_.snap(cy)),
+                    ui::to_imu32(t.text_secondary), body, nullptr, body_wrap);
+                ImGui::PopFont();
+                cy += body_wrapped.y + ui_ctx_.px(10.0f);
+                ImGui::SetCursorScreenPos(ImVec2(pp0.x + pad_x, cy));
+                if (ui::action_pill(
+                        ui_ctx_, "##EmptyRun", ui::IconId::Play, run_lbl, nullptr,
+                        sim_running ? "Start capturing the running design" : "Run the simulation and start capturing (Space)",
+                        btn_h, 0.0f, ui::ActionFill::Live, !is_live)) {
+                    const bool capturing = analyzer_status_.state == AnalyzerState::freerun || is_armed;
+                    if (!capturing) {
+                        if (controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_))) {
+                            pending_arm_req_id_.reset();
+                            pending_arm_retrying_ = false;
+                            pending_arm_deferred_ = false;
+                        } else {
+                            show_toast("Command queue full: capture start dropped; retry", true);
+                        }
+                    }
+                    if (!sim_running) {
+                        trigger_run_pause();
+                    }
+                }
+                ImGui::SetCursorScreenPos(ImVec2(pp0.x + pad_x + run_w + ui_ctx_.px(8.0f), cy));
+                if (ui::pill_button(
+                        ui_ctx_, "##EmptyWait", wait_lbl, is_armed, std::nullopt, false, !is_live,
+                        is_armed ? "Stop waiting for the trigger (A)" : "Capture when the trigger condition happens (A)",
+                        btn_h)) {
+                    trigger_arm_or_disarm();
+                }
+            }
         }
 
         ImGui::SetCursorScreenPos(l0);

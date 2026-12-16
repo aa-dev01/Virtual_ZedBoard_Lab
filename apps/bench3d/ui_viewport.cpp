@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -78,6 +79,49 @@ const char* lighting_rig_ui_label(LightingRig rig) noexcept {
 }
 
 constexpr uint64_t kPlClockPeriodPs = 10'000ULL; // FCLK_CLK0 = 100 MHz
+
+// Screen-space anchor on the top face of a board part (same projection as the hover callout).
+// nullopt when the part is behind the camera, outside the viewport, or seen from below the board.
+struct PartAnchor {
+    ImVec2 pos{};
+    float radius{0.0f};
+};
+
+std::optional<PartAnchor> project_part_top(const SceneFrame& frame, const Rect& vp_r, uint32_t part_id) noexcept {
+    const PartSpec* part = find_part_by_id(part_id);
+    if (part == nullptr || vp_r.w <= 1.0f || vp_r.h <= 1.0f) {
+        return std::nullopt;
+    }
+    const Vec3 top{part->center_mm.x, part->center_mm.y + part->size_mm.y * 0.5f, part->center_mm.z};
+    if (frame.camera_pos.y <= top.y) {
+        return std::nullopt; // camera under the PCB: the part's top face is occluded
+    }
+    auto to_screen = [&](const Vec3& p, ImVec2& out) noexcept {
+        const Vec4 clip = frame.view_proj.transform_vec4({p.x, p.y, p.z, 1.0f});
+        if (!(clip.w > 1e-4f)) {
+            return false;
+        }
+        const float nx = clip.x / clip.w;
+        const float ny = clip.y / clip.w;
+        if (!std::isfinite(nx) || !std::isfinite(ny) || nx < -1.0f || nx > 1.0f || ny < -1.0f || ny > 1.0f) {
+            return false;
+        }
+        out = ImVec2(vp_r.x + (nx * 0.5f + 0.5f) * vp_r.w, vp_r.y + (0.5f - ny * 0.5f) * vp_r.h);
+        return true;
+    };
+    PartAnchor a{};
+    if (!to_screen(top, a.pos)) {
+        return std::nullopt;
+    }
+    ImVec2 e{};
+    if (to_screen({top.x + part->size_mm.x * 0.5f, top.y, top.z}, e)) {
+        a.radius = std::max(a.radius, std::hypot(e.x - a.pos.x, e.y - a.pos.y));
+    }
+    if (to_screen({top.x, top.y, top.z + part->size_mm.z * 0.5f}, e)) {
+        a.radius = std::max(a.radius, std::hypot(e.x - a.pos.x, e.y - a.pos.y));
+    }
+    return a;
+}
 
 } // namespace
 
@@ -573,6 +617,10 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             layout_.right_open = !layout_.right_open;
             external_dirty_ = true;
         }
+        if (ImGui::MenuItem("Hardware Deck", nullptr, layout_.deck_open)) {
+            layout_.deck_open = !layout_.deck_open;
+            external_dirty_ = true;
+        }
         if (ImGui::MenuItem("Logic Analyzer", shortcut_keycap(ShortcutAction::WorkspaceScope), layout_.bottom_open)) {
             set_workspace_mode(layout_.bottom_open ? WorkspaceMode::Bench : WorkspaceMode::Scope);
         }
@@ -595,6 +643,16 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         section("TOOLS");
         if (ImGui::MenuItem("Command Palette", shortcut_keycap(ShortcutAction::CommandPalette))) {
             open_command_palette();
+        }
+        if (ImGui::MenuItem("Quick-Start Guide", nullptr, !quick_start_dismissed_, onboarding_interactive())) {
+            quick_start_dismissed_ = !quick_start_dismissed_;
+            if (!quick_start_dismissed_ &&
+                std::all_of(quick_start_done_.begin(), quick_start_done_.end(), [](bool d) { return d; })) {
+                quick_start_done_.fill(false); // finished tour: start over
+                has_last_seen_leds_ = false;
+            }
+            save_onboarding_state();
+            external_dirty_ = true;
         }
         if (ImGui::MenuItem("Help & Keyboard Shortcuts", "F1")) {
             if (!help_open_) {
@@ -683,7 +741,7 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                 if (part->kind == PartKind::TactButton && part->bit_index >= 0) {
                     pressed_interactive_part_ = true;
                     held_3d_button_ = static_cast<unsigned>(part->bit_index);
-                    press_button(*held_3d_button_, true, false);
+                    press_button(*held_3d_button_, true, ButtonSource::Pointer3d);
                 } else if (part->kind == PartKind::SlideSwitch && part->interactive) {
                     pressed_interactive_part_ = true;
                 }
@@ -734,7 +792,7 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
             last_acl_drag_send_ns_ = monotonic_ns();
         }
         if (held_3d_button_.has_value()) {
-            press_button(*held_3d_button_, false, false);
+            press_button(*held_3d_button_, false, ButtonSource::Pointer3d);
             held_3d_button_.reset();
         }
         if (!left_dragging_ && pressed_hit_.has_value() && is_card_hit_valid(*pressed_hit_)) {
@@ -1616,6 +1674,16 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
     // ---- 1b. 3D Projected Leader-Line Hardware Callout ----
     draw_hover_leader_callout(vp_r, safe_r, frame, dock_y);
 
+    // ---- 1c. First-launch onboarding: rim pulse + Quick-Start strip (interactive sessions only) ----
+    const bool quick_start_visible =
+        !quick_start_dismissed_ && onboarding_interactive() && !help_open_ && !palette_open_;
+    if (!help_open_ && !palette_open_) {
+        draw_launch_rim_pulse(vp_r, safe_r, frame);
+    }
+    if (quick_start_visible) {
+        draw_quick_start_strip(safe_r);
+    }
+
     // ---- 2. Selection micro-badge (stacked just above the Camera Dock) ----
     if (!frame.hovered.has_value() && frame.selected.has_value()) {
         const std::string badge = format_pick_badge(frame.selected);
@@ -1649,7 +1717,7 @@ void Bench3dApp::draw_viewport_overlays(const Rect& vp_r, const Rect& safe_r, co
 
     // ---- 2b. Bottom-right first-run hint chip (only with clearance past the dock) ----
     const bool toast_visible = !palette_open_ && toast_remaining_s_ > 0.0f && !toast_msg_.empty();
-    if (!toast_visible && !palette_open_ && !help_open_ && viewport_interactions_ < 3u) {
+    if (!toast_visible && !palette_open_ && !help_open_ && !quick_start_visible && viewport_interactions_ < 3u) {
         const char* hint = "Click 3D switches & buttons \xC2\xB7 Drag to orbit \xC2\xB7 Scroll to zoom \xC2\xB7 ? shortcuts";
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
         const ImVec2 h_sz = ImGui::CalcTextSize(hint);
@@ -1916,7 +1984,12 @@ void Bench3dApp::draw_right_splitter(const Rect& r, float current_right_px, floa
     ImGui::PopStyleVar(2);
 }
 
-void Bench3dApp::draw_help_overlay(float win_w, float win_h) {
+void Bench3dApp::draw_help_overlay(
+    const Rect& vp_r,
+    const Rect& safe_r,
+    const SceneFrame& frame,
+    float win_w,
+    float win_h) {
     const ThemeTokens& t = *ui_ctx_.theme;
 
     // ---- Table-driven content: every row comes from kStudioKeymap (grouped rows collapse) ----
@@ -1961,6 +2034,7 @@ void Bench3dApp::draw_help_overlay(float win_w, float win_h) {
         "Mouse",
         {
             HelpRow{{"Click", nullptr}, "Flip switches \xC2\xB7 hold buttons"},
+            HelpRow{{"Shift+Click", nullptr}, "Latch a Deck / Inspector button"},
             HelpRow{{"Drag", nullptr}, "Orbit camera"},
             HelpRow{{"Shift+Drag", nullptr}, "Pan camera"},
             HelpRow{{"Scroll", nullptr}, "Zoom"},
@@ -1980,6 +2054,34 @@ void Bench3dApp::draw_help_overlay(float win_w, float win_h) {
     const float header_h = ui_ctx_.px(58.0f);
     const float cap_h = ui_ctx_.px(20.0f);
     const float cap_gap = ui_ctx_.px(4.0f);
+
+    // Mini keyboard strip (board keys -> 3D parts) in the card footer.
+    struct StripKey {
+        const char* cap;
+        const char* label;
+        const char* label_short;
+        uint32_t part_id; // 0 = no leader line
+    };
+    static constexpr std::array<StripKey, 13> kStripKeys{{
+        {"1", "SW7", "7", 1u},
+        {"2", "SW6", "6", 2u},
+        {"3", "SW5", "5", 3u},
+        {"4", "SW4", "4", 4u},
+        {"5", "SW3", "3", 5u},
+        {"6", "SW2", "2", 6u},
+        {"7", "SW1", "1", 7u},
+        {"8", "SW0", "0", 8u},
+        {"\xE2\x86\x91", "BTNU", "U", 0u},
+        {"\xE2\x86\x90", "BTNL", "L", 0u},
+        {"\xE2\x86\xB5", "BTNC", "C", 18u},
+        {"\xE2\x86\x92", "BTNR", "R", 0u},
+        {"\xE2\x86\x93", "BTND", "D", 0u},
+    }};
+    const float strip_lead = ui_ctx_.px(14.0f);
+    const float strip_title_h = ui_ctx_.px(20.0f);
+    const float strip_cap_h = ui_ctx_.px(22.0f);
+    const float strip_lbl_h = ui_ctx_.px(15.0f);
+    const float strip_h = strip_lead + strip_title_h + strip_cap_h + ui_ctx_.px(3.0f) + strip_lbl_h;
 
     auto caps_width = [&](const HelpRow& row) {
         float w = 0.0f;
@@ -2017,8 +2119,40 @@ void Bench3dApp::draw_help_overlay(float win_w, float win_h) {
         }
         body_h = std::max(body_h, h - section_gap);
     }
-    const float card_h = std::min(win_h - margin * 2.0f, header_h + body_h + pad * 2.0f);
-    const ImVec2 cpos(std::round((win_w - card_w) * 0.5f), std::round(std::max(margin, (win_h - card_h) * 0.42f)));
+    float card_h = std::min(win_h - margin * 2.0f, header_h + body_h + strip_h + pad * 2.0f);
+    float card_y = std::max(margin, (win_h - card_h) * 0.42f);
+
+    // Project the switch row + BTNC. When they are visible, lift the card above them so every
+    // leader line has a clear run from its keycap down to the part (the body scrolls if needed).
+    std::array<std::optional<PartAnchor>, kStripKeys.size()> anchors{};
+    float min_anchor_y = FLT_MAX;
+    for (std::size_t k = 0; k < kStripKeys.size(); ++k) {
+        if (kStripKeys[k].part_id == 0u) {
+            continue;
+        }
+        auto a = project_part_top(frame, vp_r, kStripKeys[k].part_id);
+        if (!a.has_value() || a->pos.x < safe_r.x + ui_ctx_.px(4.0f) || a->pos.x > safe_r.x + safe_r.w - ui_ctx_.px(4.0f) ||
+            a->pos.y < safe_r.y + ui_ctx_.px(4.0f) || a->pos.y > safe_r.y + safe_r.h - ui_ctx_.px(4.0f)) {
+            continue;
+        }
+        anchors[k] = a;
+        min_anchor_y = std::min(min_anchor_y, a->pos.y);
+    }
+    if (min_anchor_y < FLT_MAX) {
+        const float max_bottom = min_anchor_y - ui_ctx_.px(40.0f);
+        if (card_y + card_h > max_bottom) {
+            if (max_bottom - card_h >= margin) {
+                card_y = max_bottom - card_h;
+            } else {
+                const float min_card_h = header_h + strip_h + pad * 2.0f + ui_ctx_.px(150.0f);
+                if (max_bottom - margin >= min_card_h) {
+                    card_h = max_bottom - margin;
+                    card_y = margin;
+                }
+            }
+        }
+    }
+    const ImVec2 cpos(std::round((win_w - card_w) * 0.5f), std::round(card_y));
 
     // One full-screen root window hosts both the dimmed scrim and the card, so the Close press and
     // an outside-click dismissal stay in a single focus scope (no per-frame focus ping-pong between
@@ -2070,8 +2204,8 @@ void Bench3dApp::draw_help_overlay(float win_w, float win_h) {
     const float col_w = (inner_w - col_gap * static_cast<float>(n_cols - 1)) / static_cast<float>(n_cols);
     ImGui::SetCursorScreenPos(ImVec2(origin.x, body_y));
     ImGui::BeginChild(
-        "##HelpBody", ImVec2(inner_w, std::max(ui_ctx_.px(60.0f), card_h - pad * 2.0f - header_h)), ImGuiChildFlags_None,
-        ImGuiWindowFlags_NoBackground);
+        "##HelpBody", ImVec2(inner_w, std::max(ui_ctx_.px(60.0f), card_h - pad * 2.0f - header_h - strip_h)),
+        ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     ImDrawList* bdl = ImGui::GetWindowDrawList();
     const ImVec2 body_origin = ImGui::GetCursorScreenPos();
     float max_y = body_origin.y;
@@ -2129,7 +2263,84 @@ void Bench3dApp::draw_help_overlay(float win_w, float win_h) {
     }
     ImGui::SetCursorScreenPos(body_origin);
     ImGui::Dummy(ImVec2(inner_w, std::max(1.0f, max_y - body_origin.y)));
+    {
+        // When the card is lifted above the switch row the body scrolls: fade the cut-off edge.
+        const float scroll_max = ImGui::GetScrollMaxY();
+        if (scroll_max > 0.5f && ImGui::GetScrollY() < scroll_max - 0.5f) {
+            const ImVec2 wp = ImGui::GetWindowPos();
+            const ImVec2 ws = ImGui::GetWindowSize();
+            const float fade_h = ui_ctx_.px(32.0f);
+            const float fade_w = std::max(0.0f, ws.x - ImGui::GetStyle().ScrollbarSize);
+            const ImU32 clear = ui::to_imu32(t.surface1, 0.0f);
+            const ImU32 solid = ui::to_imu32(t.surface1, 0.99f);
+            bdl->AddRectFilledMultiColor(
+                ImVec2(wp.x, wp.y + ws.y - fade_h), ImVec2(wp.x + fade_w, wp.y + ws.y), clear, clear, solid, solid);
+        }
+    }
     ImGui::EndChild();
+
+    // ---- Footer: mini keyboard strip with leader lines to the 3D parts ----
+    {
+        const float strip_top = cmax.y - pad - strip_h;
+        ui::crisp_hline(dl, ui_ctx_, origin.x, origin.x + inner_w, strip_top + ui_ctx_.px(4.0f), ui::to_imu32(t.border));
+        const float title_y = strip_top + strip_lead;
+        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(11));
+        dl->AddText(ImVec2(ui_ctx_.snap(origin.x), ui_ctx_.snap(title_y)), ui::to_imu32(t.accent_primary), "BOARD KEYS");
+        const float title_w = ImGui::CalcTextSize("BOARD KEYS").x;
+        ImGui::PopFont();
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+        const char* sub = "Lines point at the matching switch or button on the board";
+        if (ImGui::CalcTextSize(sub).x + title_w + ui_ctx_.px(14.0f) <= inner_w) {
+            dl->AddText(
+                ImVec2(ui_ctx_.snap(origin.x + title_w + ui_ctx_.px(14.0f)), ui_ctx_.snap(title_y - ui_ctx_.px(1.0f))),
+                ui::to_imu32(t.text_secondary), sub);
+        }
+        ImGui::PopFont();
+
+        const float group_gap = ui_ctx_.px(22.0f);
+        const float slot_w = std::clamp(
+            (inner_w - group_gap) / static_cast<float>(kStripKeys.size()), ui_ctx_.px(18.0f), ui_ctx_.px(40.0f));
+        const bool long_labels = slot_w >= ui_ctx_.px(30.0f);
+        const float caps_y = title_y + strip_title_h;
+        const float lbl_y = caps_y + strip_cap_h + ui_ctx_.px(3.0f);
+        const ImU32 amber = ui::to_imu32(t.accent_primary);
+        const ImU32 amber_soft = ui::to_imu32(t.accent_primary, 0.85f);
+        const float line_w = ui_ctx_.stroke(ui_ctx_.px(1.25f));
+        for (std::size_t k = 0; k < kStripKeys.size(); ++k) {
+            const StripKey& sk = kStripKeys[k];
+            const float slot_x = origin.x + static_cast<float>(k) * slot_w + (k >= 8u ? group_gap : 0.0f);
+            const float cx = slot_x + slot_w * 0.5f;
+            const bool has_leader = anchors[k].has_value() && anchors[k]->pos.y > cmax.y + ui_ctx_.px(6.0f);
+            const float kw = ui::keycap_width(ui_ctx_, sk.cap);
+            ui::draw_keycap(
+                dl, ui_ctx_, ImVec2(cx - kw * 0.5f, caps_y), sk.cap, strip_cap_h, ui::to_imu32(t.surface_well),
+                has_leader ? amber : ui::to_imu32(t.border_control), ui::to_imu32(t.text_primary));
+            const char* lbl = long_labels ? sk.label : sk.label_short;
+            ImGui::PushFont(fonts_.mono != nullptr ? fonts_.mono : fonts_.sans, ui_ctx_.font_mono_px(10));
+            const ImVec2 lts = ImGui::CalcTextSize(lbl);
+            dl->AddText(
+                ImVec2(ui_ctx_.snap(cx - lts.x * 0.5f), ui_ctx_.snap(lbl_y)), ui::to_imu32(t.text_secondary), lbl);
+            ImGui::PopFont();
+            if (!has_leader) {
+                continue;
+            }
+            // Leader: from under the key label, out of the card, onto the part's top face.
+            const ImVec2 a(ui_ctx_.snap(cx), ui_ctx_.snap(lbl_y + strip_lbl_h + ui_ctx_.px(1.0f)));
+            const ImVec2 b = anchors[k]->pos;
+            const float ring_r = std::clamp(anchors[k]->radius * 1.15f, ui_ctx_.px(5.0f), ui_ctx_.px(14.0f));
+            const float dx = b.x - a.x;
+            const float dy = b.y - a.y;
+            const float len = std::sqrt(dx * dx + dy * dy);
+            if (len <= ring_r + ui_ctx_.px(2.0f)) {
+                continue;
+            }
+            const ImVec2 b_edge(b.x - dx / len * ring_r, b.y - dy / len * ring_r);
+            dl->AddLine(a, b_edge, amber_soft, line_w);
+            dl->AddCircleFilled(a, ui_ctx_.px(2.0f), amber, 10);
+            dl->AddCircle(b, ring_r, amber, 24, ui_ctx_.stroke(ui_ctx_.px(1.5f)));
+            dl->AddCircleFilled(b, ui_ctx_.px(2.0f), amber, 10);
+        }
+    }
 
     // Outside-click dismissal: a press on the scrim (not on the card) closes Help.
     const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -2143,6 +2354,214 @@ void Bench3dApp::draw_help_overlay(float win_w, float win_h) {
     ImGui::End();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
+}
+
+void Bench3dApp::draw_quick_start_strip(const Rect& safe_r) {
+    const ThemeTokens& t = *ui_ctx_.theme;
+    struct Step {
+        const char* num;
+        const char* full;
+        const char* compact;
+        const char* tip;
+    };
+    static constexpr std::array<Step, 3> kSteps{{
+        {"\xE2\x91\xA0", "Flip a switch (click 3D or 1\xE2\x80\x93" "8)", "Flip a switch",
+         "Click a slide switch on the 3D board or the Hardware Deck, or press 1\xE2\x80\x93" "8"},
+        {"\xE2\x91\xA1", "Press a button or watch LEDs", "Press a button",
+         "Hold a D-pad button (arrow keys / Enter), or watch LD7..LD0 react"},
+        {"\xE2\x91\xA2", "Run/Pause (Space) & Step (S)", "Run & Step",
+         "Space runs or pauses the simulation; S advances a single step"},
+    }};
+
+    ImFont* semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
+    const float h = ui_ctx_.px(32.0f);
+    const float pad_x = ui_ctx_.px(12.0f);
+    const float num_gap = ui_ctx_.px(6.0f);
+    const float step_gap = ui_ctx_.px(22.0f);
+    const float close_sz = ui_ctx_.px(22.0f);
+    const char* title = "Quick start";
+
+    ImGui::PushFont(semi, ui_ctx_.font_px(12));
+    const float title_w = ImGui::CalcTextSize(title).x;
+    ImGui::PopFont();
+    auto measure = [&](bool compact, bool with_title, int only_step) {
+        float w = pad_x * 2.0f + close_sz + ui_ctx_.px(10.0f);
+        if (with_title) {
+            w += title_w + step_gap;
+        }
+        int n = 0;
+        for (int i = 0; i < 3; ++i) {
+            if (only_step >= 0 && i != only_step) {
+                continue;
+            }
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+            const float num_w = ImGui::CalcTextSize(kSteps[static_cast<std::size_t>(i)].num).x;
+            ImGui::PopFont();
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+            const float lbl_w = ImGui::CalcTextSize(compact ? kSteps[static_cast<std::size_t>(i)].compact
+                                                            : kSteps[static_cast<std::size_t>(i)].full).x;
+            ImGui::PopFont();
+            w += std::max(num_w, ui_ctx_.px(14.0f)) + num_gap + lbl_w + (n > 0 ? step_gap : 0.0f);
+            ++n;
+        }
+        return w;
+    };
+
+    // Leave room for the launcher's visibility chip (top-left) when it is showing.
+    float left_bound = safe_r.x + ui_ctx_.px(12.0f);
+    if (!opts_.launch_report.empty() && !opts_.display_probe && !visibility_confirmed_) {
+        left_bound += pill_width(ui_ctx_, "Verify window visibility: F2", true) + ui_ctx_.px(12.0f);
+    }
+    const float right_bound = safe_r.x + safe_r.w - ui_ctx_.px(12.0f);
+    const float avail = right_bound - left_bound;
+    int next_step = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (!quick_start_done_[static_cast<std::size_t>(i)]) {
+            next_step = i;
+            break;
+        }
+    }
+    bool compact = false;
+    bool with_title = true;
+    int only_step = -1;
+    float w = measure(false, true, -1);
+    if (w > avail) {
+        compact = true;
+        w = measure(true, true, -1);
+    }
+    if (w > avail) {
+        with_title = false;
+        w = measure(true, false, -1);
+    }
+    if (w > avail) {
+        only_step = next_step;
+        w = measure(true, false, only_step);
+    }
+    if (w > avail) {
+        return;
+    }
+    const float x = std::max(left_bound, std::round(safe_r.x + (safe_r.w - w) * 0.5f));
+    const ImVec2 p0(std::round(x), std::round(safe_r.y + ui_ctx_.px(12.0f)));
+    const ImVec2 p1(p0.x + w, p0.y + h);
+
+    const float shadow_pad = ui_ctx_.px(12.0f);
+    ImGui::SetNextWindowPos(ImVec2(p0.x - shadow_pad, p0.y - shadow_pad));
+    ImGui::SetNextWindowSize(ImVec2(w + shadow_pad * 2.0f, h + shadow_pad * 2.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::Begin(
+        "##QuickStartStrip", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground |
+            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ui::draw_soft_shadow(dl, p0, p1, h * 0.5f, t.shadow_color, ui_ctx_.px(10.0f), ui_ctx_.px(2.0f));
+    ui::crisp_frame(dl, ui_ctx_, p0, p1, ui::to_imu32(t.hud_glass.with_alpha(0.96f)), ui::to_imu32(t.border), h * 0.5f);
+
+    float cx = p0.x + pad_x;
+    const float mid_y = p0.y + h * 0.5f;
+    if (with_title) {
+        ImGui::PushFont(semi, ui_ctx_.font_px(12));
+        const ImVec2 ts = ImGui::CalcTextSize(title);
+        dl->AddText(ImVec2(ui_ctx_.snap(cx), ui_ctx_.snap(mid_y - ts.y * 0.5f)), ui::to_imu32(t.accent_primary), title);
+        ImGui::PopFont();
+        cx += title_w + step_gap * 0.5f;
+        ui::crisp_vline(dl, ui_ctx_, cx, p0.y + ui_ctx_.px(8.0f), p1.y - ui_ctx_.px(8.0f), ui::to_imu32(t.border));
+        cx += step_gap * 0.5f;
+    }
+    int drawn = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (only_step >= 0 && i != only_step) {
+            continue;
+        }
+        const Step& st = kSteps[static_cast<std::size_t>(i)];
+        const bool done = quick_start_done_[static_cast<std::size_t>(i)];
+        if (drawn > 0) {
+            cx += step_gap;
+        }
+        const float step_x0 = cx;
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+        const ImVec2 nts = ImGui::CalcTextSize(st.num);
+        const float num_w = std::max(nts.x, ui_ctx_.px(14.0f));
+        if (done) {
+            ui::draw_vector_icon(
+                dl, ui::IconId::Check, ui_ctx_.snap(ImVec2(cx + num_w * 0.5f, mid_y)), ui_ctx_.px(14.0f),
+                ui::to_imu32(t.accent_live));
+        } else {
+            dl->AddText(
+                ImVec2(ui_ctx_.snap(cx + (num_w - nts.x) * 0.5f), ui_ctx_.snap(mid_y - nts.y * 0.5f)),
+                ui::to_imu32(t.accent_primary), st.num);
+        }
+        ImGui::PopFont();
+        cx += num_w + num_gap;
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+        const char* lbl = compact ? st.compact : st.full;
+        const ImVec2 lts = ImGui::CalcTextSize(lbl);
+        dl->AddText(
+            ImVec2(ui_ctx_.snap(cx), ui_ctx_.snap(mid_y - lts.y * 0.5f)),
+            ui::to_imu32(done ? t.text_secondary : t.text_primary), lbl);
+        ImGui::PopFont();
+        cx += lts.x;
+        ImGui::SetCursorScreenPos(ImVec2(step_x0, p0.y));
+        char sid[24];
+        std::snprintf(sid, sizeof(sid), "##QsStep%d", i);
+        ImGui::InvisibleButton(sid, ImVec2(std::max(1.0f, cx - step_x0), h));
+        if (ImGui::IsItemHovered()) {
+            ui::studio_tooltip(ui_ctx_, st.tip);
+        }
+        ++drawn;
+    }
+
+    // Dismiss (persists in the XDG onboarding state).
+    const ImVec2 c0(p1.x - pad_x * 0.5f - close_sz, mid_y - close_sz * 0.5f);
+    ImGui::SetCursorScreenPos(c0);
+    const bool close_clicked = ImGui::InvisibleButton("##QsClose", ImVec2(close_sz, close_sz));
+    const bool close_hover = ImGui::IsItemHovered();
+    if (close_hover) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        dl->AddCircleFilled(
+            ImVec2(c0.x + close_sz * 0.5f, mid_y), close_sz * 0.5f, ui::to_imu32(t.surface_hover), 20);
+        ui::studio_tooltip(ui_ctx_, "Hide the Quick-Start guide (\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2 menu \xE2\x86\x92 Quick-Start Guide brings it back)");
+    }
+    ui::draw_vector_icon(
+        dl, ui::IconId::Close, ui_ctx_.snap(ImVec2(c0.x + close_sz * 0.5f, mid_y)), ui_ctx_.px(11.0f),
+        ui::to_imu32(close_hover ? t.text_primary : t.text_secondary));
+    if (close_clicked) {
+        quick_start_dismissed_ = true;
+        save_onboarding_state();
+        external_dirty_ = true;
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(1);
+}
+
+void Bench3dApp::draw_launch_rim_pulse(const Rect& vp_r, const Rect& safe_r, const SceneFrame& frame) {
+    if (launch_pulse_t_ <= 0.0f || ui_ctx_.deterministic || !onboarding_interactive()) {
+        return;
+    }
+    const ThemeTokens& t = *ui_ctx_.theme;
+    constexpr float kPulseS = 1.2f;
+    const float p = 1.0f - std::clamp(launch_pulse_t_ / kPulseS, 0.0f, 1.0f); // 0 -> 1
+    const float phase = std::fmod(p * 2.0f, 1.0f);                             // two soft rings
+    const float fade = std::clamp((1.0f - p) * 3.0f, 0.0f, 1.0f);
+    const float alpha = (1.0f - phase) * fade;
+    if (alpha <= 0.01f) {
+        return;
+    }
+    static constexpr std::array<uint32_t, 13> kPulseParts{1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 18u, 19u, 20u, 21u, 22u};
+    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    fg->PushClipRect(ImVec2(safe_r.x, safe_r.y), ImVec2(safe_r.x + safe_r.w, safe_r.y + safe_r.h), true);
+    for (const uint32_t id : kPulseParts) {
+        const auto a = project_part_top(frame, vp_r, id);
+        if (!a.has_value()) {
+            continue;
+        }
+        const ColorRgba col = id >= 18u ? t.accent_live : t.accent_primary;
+        const float base_r = std::clamp(a->radius, ui_ctx_.px(5.0f), ui_ctx_.px(14.0f));
+        const float rr = base_r + ui_ctx_.px(2.0f) + phase * ui_ctx_.px(7.0f);
+        fg->AddCircle(a->pos, rr + ui_ctx_.px(2.5f), ui::to_imu32(col, 0.28f * alpha), 32, ui_ctx_.px(4.0f));
+        fg->AddCircle(a->pos, rr, ui::to_imu32(col, 0.92f * alpha), 32, ui_ctx_.stroke(ui_ctx_.px(2.0f)));
+    }
+    fg->PopClipRect();
 }
 
 } // namespace vzlab::bench3d_app

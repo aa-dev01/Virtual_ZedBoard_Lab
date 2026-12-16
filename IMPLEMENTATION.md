@@ -317,6 +317,12 @@ Phase 7 (`ADR-0002`, [`docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md`](docs
 - **App (`apps/bench3d/`):** `app_core.cpp` (`set_workspace_mode`, `sync_workspace_mode_from_layout`, `apply_pending_board_fit`, table-driven `dispatch_shortcut`), `ui_viewport.cpp` (plan-driven `draw_top_bar`, `draw_camera_dock`, `draw_launch_visibility_chip`, `draw_help_overlay`), `ui_vga.cpp` (`draw_vga_docked` / `draw_vga_floating` / `draw_vga_controls_row` / `draw_vga_screen` / `draw_vga_telemetry_card`), `ui_widgets.hpp` (`action_pill`, `draw_keycap`, disabled `segmented_pills`, `IconId::Close` / `PopOut`).
 - **Persistence (`src/bench/3d/workspace3d.hpp`):** `Layout3dState` gains `workspace_mode` (int 0..2) and `vga_popped_out` (bool) at the end. Both are serialized as int/bool only, because the sealed parser rejects floats. Older workspaces default to Bench with a docked monitor.
 
+### Studio UI Slice 3: Tactile Hardware Deck & Onboarding (`feat/bench3d-tactile-deck-onboarding`)
+
+- **Pure helpers (header-only, tested by `vzlab-bench3d-tests`):** `src/bench/3d/deck_layout.hpp` (`compute_deck_zones` → `DeckZoneRects` with `bit_column(i)` / `rack_bay(b)`; `bench3d.deck-layout`) and `src/bench/3d/analyzer_lanes.hpp` (`select_default_analyzer_lanes`; `bench3d.analyzer-lanes`). The onboarding state helpers in `apps/bench3d/artifacts.cpp` (`onboarding_state_path`, `read_private_state_file`, `write_private_state_file`) are linked into the test binary and covered by `bench3d.onboarding-state`. `workbench_layout.hpp` now has `deck_open{true}` and stacks the column as viewport → deck → analyzer.
+- **App (`apps/bench3d/`):** `ui_deck.cpp` (`draw_hardware_deck`, `draw_deck_pmod_rack`, `draw_panel_button`). `app_session.cpp` adds the `ButtonSource`-aware `press_button`, the panel hold/latch API (`set_ui_button_hold`, `set_ui_button_latch`, `unlatch_all_buttons`, `apply_panel_button_holds`) and the shared Pmod helpers. `ui_viewport.cpp` adds `draw_help_overlay(vp, safe, frame, w, h)` with leader lines, `draw_quick_start_strip` and `draw_launch_rim_pulse`. `artifacts.cpp` adds `onboarding_state_path`, `read_private_state_file` and `write_private_state_file`.
+- **Persistence (`src/bench/3d/workspace3d.hpp`):** `Layout3dState` gains `deck_open` (bool) at the end. It is serialized as a bool only.
+
 ---
 
 ## 11. 5-Line Quickstart
