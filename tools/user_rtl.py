@@ -103,6 +103,7 @@ class UserRtlResult:
     so_sha256: str
     mode: str = "pl"
     batch_tier: str | None = None
+    bindings_tsv_path: Path | None = None
 
     def to_manifest_dict(self) -> dict[str, object]:
         return {
@@ -120,7 +121,67 @@ class UserRtlResult:
             "has_pmod": self.has_pmod,
             "has_vga": self.has_vga,
             "batch_tier": self.batch_tier,
+            "bindings_tsv": str(self.bindings_tsv_path) if self.bindings_tsv_path else None,
         }
+
+
+BINDINGS_TSV_NAME = "bindings.tsv"
+BINDINGS_TSV_HEADER = "ball\tsignal\tindex\tport_orig\tport_bit\tdirection\tinverted"
+
+
+def _tsv_field(value: object) -> str:
+    text = str(value)
+    for ch in ("\t", "\r", "\n", "\x00"):
+        text = text.replace(ch, " ")
+    return text.strip() or "-"
+
+
+def render_bindings_tsv(bindings: list[PinBinding], top_module: str) -> str:
+    """Pin bindings as the bench3d `--rtl-bindings` TSV (sanitized; `ball` is `-` when unbound)."""
+    lines = [f"# vzlab-rtl-bindings v1 top={_tsv_field(top_module)}", BINDINGS_TSV_HEADER]
+    for b in bindings:
+        lines.append(
+            "\t".join(
+                (
+                    _tsv_field(b.ball or "-"),
+                    _tsv_field(b.signal),
+                    str(int(b.index)),
+                    _tsv_field(b.port_orig),
+                    str(int(b.port_bit)),
+                    _tsv_field(b.direction),
+                    "1" if b.inverted else "0",
+                )
+            )
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _write_text_atomic(final_path: Path, payload: str, mode: int = 0o644) -> None:
+    """Write via a private O_EXCL|O_NOFOLLOW temp file + os.replace (replaces a symlink, never follows it)."""
+    tmp = final_path.parent / f".{final_path.name}.tmp.{os.getpid()}.{secrets.token_hex(4)}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(payload)
+        os.chmod(tmp, mode)
+        os.replace(tmp, final_path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _ensure_bindings_tsv(cache_dir: Path, payload: str) -> Path | None:
+    """Keep `<cache>/bindings.tsv` a regular file holding `payload` (old caches and symlinks are rewritten)."""
+    path = cache_dir / BINDINGS_TSV_NAME
+    try:
+        if not os.path.islink(path) and path.is_file():
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            with os.fdopen(fd, "rb") as fh:
+                if fh.read(len(payload.encode("utf-8")) + 1) == payload.encode("utf-8"):
+                    return path
+        _write_text_atomic(path, payload)
+        return path
+    except OSError:
+        return None
 
 
 def _clean_env(verilator_root: Path | None = None) -> dict[str, str]:
@@ -3711,6 +3772,7 @@ def _try_load_cached(cache_key: str, cache_dir: Path, final_manifest: Path, mode
         if _sha256_file(so_path) != so_sha256_norm:
             return None
         bindings = [PinBinding(**item) for item in cached["bindings"]]
+        bindings_tsv = _ensure_bindings_tsv(cache_dir, render_bindings_tsv(bindings, str(cached["top_module"])))
         return UserRtlResult(
             so_path=so_path,
             manifest_path=final_manifest,
@@ -3726,6 +3788,7 @@ def _try_load_cached(cache_key: str, cache_dir: Path, final_manifest: Path, mode
             so_sha256=so_sha256_norm,
             mode=mode,
             batch_tier=cached.get("batch_tier"),
+            bindings_tsv_path=bindings_tsv,
         )
     except Exception:
         return None
@@ -4101,12 +4164,15 @@ def build_user_rtl(
                     so_sha256=so_sha256,
                     mode=mode,
                     batch_tier=batch_tier,
+                    bindings_tsv_path=cache_dir / BINDINGS_TSV_NAME,
                 )
 
                 manifest_payload = json.dumps(result.to_manifest_dict(), indent=2) + "\n"
+                bindings_payload = render_bindings_tsv(bindings, top_module)
                 if not cache_dir.exists():
                     os.replace(tmp_so, tmp_dir / so_name)
                     (tmp_dir / "manifest.json").write_text(manifest_payload, encoding="utf-8")
+                    _write_text_atomic(tmp_dir / BINDINGS_TSV_NAME, bindings_payload)
                     os.replace(tmp_dir, cache_dir)
                 else:
                     # Preserve existing inode mappings during --rebuild via content-addressed .so + manifest commit.
@@ -4115,6 +4181,7 @@ def build_user_rtl(
                     try:
                         shutil.copy2(tmp_so, stage_so)
                         os.replace(stage_so, final_so)
+                        _write_text_atomic(cache_dir / BINDINGS_TSV_NAME, bindings_payload)
                         stage_manifest.write_text(manifest_payload, encoding="utf-8")
                         os.replace(stage_manifest, final_manifest)
                     finally:

@@ -545,6 +545,10 @@ struct SceneInput {
     std::array<ipc::PmodPinVisual, 32> pmod_pins{};
     uint32_t probed_pmod_mask{0u};
     std::optional<uint32_t> cross_highlight_net{};
+    // HighlightBus part range (Hardware Deck / AR label / 3D hover). When both are set they win
+    // over the part range derived from cross_highlight_net (the Pmod pin highlight still applies).
+    std::optional<uint32_t> cross_highlight_part_min{};
+    std::optional<uint32_t> cross_highlight_part_max{};
     PmodCardsRenderState pmod_cards{};
 
     bool operator==(const SceneInput&) const noexcept = default;
@@ -875,6 +879,11 @@ public:
                 frame.cross_highlight_part_min = 30u;
                 frame.cross_highlight_part_max = 30u;
             }
+        }
+        if (in.cross_highlight_part_min.has_value() && in.cross_highlight_part_max.has_value() &&
+            *in.cross_highlight_part_min <= *in.cross_highlight_part_max && *in.cross_highlight_part_max < 0xFFFFu) {
+            frame.cross_highlight_part_min = static_cast<uint16_t>(*in.cross_highlight_part_min);
+            frame.cross_highlight_part_max = static_cast<uint16_t>(*in.cross_highlight_part_max);
         }
 
         const bool input_changed = !(in == last_input_);

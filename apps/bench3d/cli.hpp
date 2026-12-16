@@ -40,6 +40,7 @@ struct Bench3dOptions {
     std::filesystem::path window_out{};
     std::filesystem::path screenshot_out{};
     std::filesystem::path launch_report{};
+    std::filesystem::path rtl_bindings_path{}; // bindings.tsv from tools/user_rtl.py (AR pin labels)
     bool display_probe{false};
     bool vga_monitor{false};
     ipc::SimPacingMode pacing{ipc::SimPacingMode::MaxSpeed};

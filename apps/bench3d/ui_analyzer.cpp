@@ -493,9 +493,11 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 demo_spi_last_levels_.reset();
                 demo_spi_last_raw_.reset();
                 demo_armed_ = false;
+                clear_input_markers();
                 external_dirty_ = true;
             } else if (is_live) {
                 if (controls_.command(pack_analyzer_control(AnalyzerSubop::clear))) {
+                    clear_input_markers();
                     frozen_trigger_ps_.reset();
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
@@ -759,8 +761,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             : 1.0;
         const uint64_t probe_ps = view_start_ps_ + static_cast<uint64_t>(crosshair_u * static_cast<double>(span));
 
-        // Alternating wave_stripe lane backgrounds + bidirectional cross-highlight wash
-        const ColorRgba amber_hi = ColorRgba::from_hex_string("#F5A524");
+        // Alternating wave_stripe lane backgrounds + bidirectional cross-highlight wash (HighlightBus
+        // signal cyan, shared with the Hardware Deck rings and the AR pin labels).
+        const ColorRgba hl_col = t.accent_signal;
         for (std::size_t ch = 0; ch < channels.size(); ++ch) {
             const float ly0 = l0.y + lane_ys[ch];
             const float ly1 = ly0 + lane_hs[ch];
@@ -773,11 +776,11 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 dl->AddRectFilled(
                     ImVec2(l0.x, ly0),
                     ImVec2(l0.x + canvas_w - 2.0f, ly1),
-                    ui::to_imu32(amber_hi, board_match ? (t.is_dark ? 0.14f : 0.12f) : (t.is_dark ? 0.08f : 0.07f)));
+                    ui::to_imu32(hl_col, board_match ? (t.is_dark ? 0.14f : 0.12f) : (t.is_dark ? 0.08f : 0.07f)));
                 dl->AddRectFilled(
                     ImVec2(l0.x, ly0),
                     ImVec2(l0.x + ui_ctx_.px(3.0f), ly1),
-                    ui::to_imu32(amber_hi, board_match ? 0.96f : 0.72f));
+                    ui::to_imu32(hl_col, board_match ? 0.96f : 0.72f));
             }
         }
 
@@ -1177,6 +1180,52 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             }
         }
 
+        // Cause-and-effect markers: every switch / button edge the student made, with the delay to
+        // the first LED change that followed it ("en \xE2\x86\x91 \xC2\xB7 LD +3 cyc (30 ns)").
+        if (!input_markers_.empty() && span > 0u) {
+            const float lbl_h = ui_ctx_.px(17.0f);
+            std::array<float, 2> row_end{-1e9f, -1e9f};
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(11));
+            for (std::size_t mi = 0; mi < input_markers_.size(); ++mi) {
+                const InputMarker& mk = input_markers_[mi];
+                if (mk.time_ps < view_start_ps_ || mk.time_ps > view_start_ps_ + span) {
+                    continue;
+                }
+                const double u = static_cast<double>(mk.time_ps - view_start_ps_) / static_cast<double>(span);
+                const float mx = std::round(lx_start + static_cast<float>(u) * l_wave_w);
+                dl->AddLine(ImVec2(mx, l0.y), ImVec2(mx, l0.y + total_lanes_h), ui::to_imu32(t.accent_signal, 0.85f),
+                            ui_ctx_.px(1.25f));
+                const uint64_t limit = (mi + 1u < input_markers_.size()) ? input_markers_[mi + 1u].time_ps
+                                                                          : std::numeric_limits<uint64_t>::max();
+                std::string text = mk.label;
+                if (const auto led_t = first_net_change_at_or_after(events, 18u, mk.time_ps, limit)) {
+                    text += " \xC2\xB7 LD " + format_effect_delta(*led_t - mk.time_ps);
+                }
+                const ImVec2 tsz = ImGui::CalcTextSize(text.c_str());
+                const float lw = tsz.x + ui_ctx_.px(10.0f);
+                const float lx0 = std::min(mx + ui_ctx_.px(3.0f), lx_start + l_wave_w - lw - ui_ctx_.px(2.0f));
+                int row = -1;
+                for (int r_i = 0; r_i < 2; ++r_i) {
+                    if (lx0 > row_end[static_cast<std::size_t>(r_i)] + ui_ctx_.px(4.0f)) {
+                        row = r_i;
+                        break;
+                    }
+                }
+                if (row < 0 || lx0 < lx_start) {
+                    continue; // line only: no room for another label here
+                }
+                row_end[static_cast<std::size_t>(row)] = lx0 + lw;
+                const float ly0 = l0.y + ui_ctx_.px(3.0f) + static_cast<float>(row) * (lbl_h + ui_ctx_.px(2.0f));
+                const ImVec2 a(lx0, ly0);
+                const ImVec2 b(lx0 + lw, ly0 + lbl_h);
+                ui::crisp_frame(dl, ui_ctx_, a, b, ui::to_imu32(t.hud_glass, 0.94f), ui::to_imu32(t.accent_signal, 0.9f),
+                                ui_ctx_.px(4.0f));
+                dl->AddText(ImVec2(ui_ctx_.snap(a.x + ui_ctx_.px(5.0f)), ui_ctx_.snap(a.y + (lbl_h - tsz.y) * 0.5f)),
+                            ui::to_imu32(t.text_primary), text.c_str());
+            }
+            ImGui::PopFont();
+        }
+
         // Interactive Vertical Hover Crosshair + Floating Ruler Timestamp Pill
         if (crosshair_active) {
             dl->AddLine(
@@ -1217,7 +1266,8 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             const float lanes_bottom = l0.y + total_lanes_h + ui_ctx_.px(10.0f);
             const char* headline = "No signals captured yet";
             const char* body = "Press Space to run, or click any pin on the 3D board to probe it.";
-            const bool sim_running = is_live && snapshot_.state == State::running;
+            const bool slow_run = slow_running_ && slow_clock_.active() && !opts_.deterministic;
+            const bool sim_running = is_live && (snapshot_.state == State::running || (slow_run && slow_motion_available()));
             const char* run_lbl = sim_running ? "Capture" : "Run";
             const char* wait_lbl = is_armed ? "Waiting for trigger\xE2\x80\xA6" : "Wait for trigger";
             const float btn_h = 30.0f;

@@ -41,6 +41,18 @@ bool Bench3dApp::tick(float dt_s) {
         toast_remaining_s_ = std::max(0.0f, toast_remaining_s_ - dt_s);
         changed = true;
     }
+    // Clock heartbeat flash (slow motion) and the 180 ms 3D-click ring pulse.
+    if (slow_pulse_t_ > 0.0f) {
+        slow_pulse_t_ = std::max(0.0f, slow_pulse_t_ - dt_s / 0.14f);
+        changed = true;
+    }
+    if (click_pulse_t_ > 0.0f) {
+        click_pulse_t_ = std::max(0.0f, click_pulse_t_ - dt_s);
+        if (click_pulse_t_ <= 0.0f) {
+            click_pulse_ = HighlightTarget{};
+        }
+        changed = true;
+    }
 
     if (!opts_.deterministic) {
         if (step_oled_phosphor_and_mark_dirty(dt_s)) {
@@ -49,6 +61,9 @@ bool Bench3dApp::tick(float dt_s) {
     }
 
     if (opts_.demo_mode) {
+        if (tick_slow_motion(dt_s)) {
+            changed = true;
+        }
         bool update_demo_vga = !vga_.has_frame ||
             (!opts_.deterministic && vga_.info.sim_time_ps != demo_time_ps_);
         if (demo_running_ && !opts_.deterministic) {
@@ -109,6 +124,8 @@ bool Bench3dApp::tick(float dt_s) {
             status_is_error_ = false;
             changed = true;
         } catch (const std::exception& e) {
+            user_restart_in_flight_ = false;
+            slow_resume_after_restart_ = false;
             reset_session_state();
             status_message_ = e.what();
             status_is_error_ = true;
@@ -144,9 +161,23 @@ bool Bench3dApp::tick(float dt_s) {
                 snapshot_ = next;
                 has_snapshot_ = true;
                 changed = true;
+                if (slow_resume_after_restart_ && live() &&
+                    (!restart_had_snapshot_ || snapshot_.generation != restart_origin_generation_)) {
+                    if (snapshot_.mode == 0u && slow_clock_.active()) {
+                        slow_running_ = true;
+                        slow_clock_.reset();
+                    }
+                    slow_resume_after_restart_ = false;
+                    user_restart_in_flight_ = false;
+                    restart_had_snapshot_ = false;
+                    restart_origin_generation_ = 0ULL;
+                }
                 if (controls_.queue.empty()) {
                     controls_.switches = static_cast<uint32_t>(next.signals[16].bits);
                     controls_.buttons = static_cast<uint32_t>(next.signals[17].bits);
+                    // Marker baseline: the inputs the worker has actually committed.
+                    committed_switches_ = static_cast<uint8_t>(next.signals[16].bits & 0xFFu);
+                    committed_buttons_ = static_cast<uint8_t>(next.signals[17].bits & 0x1Fu);
                 }
                 if (!opts_.workspace_preload.empty() && !workspace_preloaded_ && live()) {
                     workspace_preloaded_ = true;
@@ -221,6 +252,12 @@ bool Bench3dApp::tick(float dt_s) {
                             }
                         }
                         ++controls_.rejected;
+                        if (action.message.op == Op::restart) {
+                            slow_resume_after_restart_ = false;
+                            user_restart_in_flight_ = false;
+                            restart_had_snapshot_ = false;
+                            restart_origin_generation_ = 0ULL;
+                        }
                         status_message_ = "Command rejected: " + std::to_string(reply.status) + " " + reply.diagnostic;
                         status_is_error_ = true;
                         if (is_preload_action) {
@@ -293,6 +330,9 @@ bool Bench3dApp::tick(float dt_s) {
                             pending_arm_retrying_ = false;
                         }
                         action.complete = true;
+                        if (action.message.op == Op::advance) {
+                            slow_pulse_t_ = 1.0f;
+                        }
                         if (action.message.op == Op::analyzer_configure ||
                             action.message.op == Op::analyzer_control) {
                             // The worker published status while applying this
@@ -302,6 +342,17 @@ bool Bench3dApp::tick(float dt_s) {
                         }
                         action.boundary = reply.boundary;
                         action.snapshot_serial = reply.value;
+                        if (action.message.op == Op::inputs) {
+                            // Cause-and-effect markers: stamp the committed input edges at the
+                            // simulation time the worker applied them.
+                            const auto sw = static_cast<uint8_t>(action.message.value & 0xFFu);
+                            const auto bt = static_cast<uint8_t>(action.message.extra & 0x1Fu);
+                            if (committed_switches_.has_value() && committed_buttons_.has_value()) {
+                                stamp_input_markers(reply.time_ps, *committed_switches_, sw, *committed_buttons_, bt);
+                            }
+                            committed_switches_ = sw;
+                            committed_buttons_ = bt;
+                        }
                         status_message_ = "Confirmed cmd " + std::to_string(reply.command_id) +
                                           " @ " + std::to_string(reply.time_ps) + " ps";
                         status_is_error_ = false;
@@ -338,6 +389,40 @@ bool Bench3dApp::tick(float dt_s) {
                         }
                     }
                 }
+            }
+            if (has_snapshot_) {
+                AnalyzerStatus next_analyzer_status{};
+                const bool polled_new_status = latest_analyzer_status(client_->region(), next_analyzer_status);
+                if (polled_new_status) {
+                    analyzer_status_ = next_analyzer_status;
+                    const bool pause_trig = analyzer_status_.pause_triggered != 0u;
+                    if (pause_trig && !prev_pause_triggered_ && slow_clock_.active() && slow_running_) {
+                        slow_running_ = false;
+                        slow_clock_.reset();
+                        show_toast("Paused on analyzer trigger");
+                    }
+                    prev_pause_triggered_ = pause_trig;
+                    changed = true;
+                }
+                analyzer_status_fence_.on_status_polled();
+                if (pending_probe_mask_sync_ &&
+                    probe_mask_sync_decision() == ProbeMaskSyncAction::clear) {
+                    pending_probe_mask_sync_ = false;
+                }
+                if (!analyzer_paused_) {
+                    const bool had_events = !analyzer_events_.empty();
+                    read_analyzer_events(client_->region(), analyzer_events_, 2048);
+                    if (!had_events && !analyzer_events_.empty() && !pending_view_range_.has_value()) {
+                        fit_waveform_requested_ = true;
+                        changed = true;
+                    }
+                    frozen_trigger_ps_ = analyzer_status_.trigger_hit
+                        ? std::make_optional(analyzer_status_.trigger_time_ps)
+                        : std::nullopt;
+                }
+            }
+            if (tick_slow_motion(dt_s)) {
+                changed = true;
             }
             if (!controls_.queue.empty()) {
                 auto& action = controls_.queue.front();
@@ -639,36 +724,6 @@ bool Bench3dApp::tick(float dt_s) {
                     vga_.signal != prev_vga_signal ||
                     vga_.source != prev_vga_source) {
                     changed = true;
-                }
-            }
-            if (has_snapshot_) {
-                AnalyzerStatus next_analyzer_status{};
-                const bool polled_new_status = latest_analyzer_status(client_->region(), next_analyzer_status);
-                if (polled_new_status) {
-                    analyzer_status_ = next_analyzer_status;
-                    changed = true;
-                }
-                // Every poll after an analyzer-command ack satisfies the
-                // fence, even one that returns nothing new (the poll drains
-                // all ready slots, so the post-apply status is then already
-                // cached). Clear the sync only once the gate confirms the
-                // queue has drained and the cache is fenced-fresh; otherwise
-                // the resync path re-evaluates.
-                analyzer_status_fence_.on_status_polled();
-                if (pending_probe_mask_sync_ &&
-                    probe_mask_sync_decision() == ProbeMaskSyncAction::clear) {
-                    pending_probe_mask_sync_ = false;
-                }
-                if (!analyzer_paused_) {
-                    const bool had_events = !analyzer_events_.empty();
-                    read_analyzer_events(client_->region(), analyzer_events_, 2048);
-                    if (!had_events && !analyzer_events_.empty() && !pending_view_range_.has_value()) {
-                        fit_waveform_requested_ = true;
-                        changed = true;
-                    }
-                    frozen_trigger_ps_ = analyzer_status_.trigger_hit
-                        ? std::make_optional(analyzer_status_.trigger_time_ps)
-                        : std::nullopt;
                 }
             }
         } catch (const std::exception& e) {
@@ -1411,6 +1466,17 @@ void Bench3dApp::reset_session_state() noexcept {
     }
     controls_.reset();
     pmod_card_tracker_.reset();
+    slow_running_ = false;
+    if (!user_restart_in_flight_) {
+        slow_resume_after_restart_ = false;
+        restart_had_snapshot_ = false;
+        restart_origin_generation_ = 0ULL;
+    }
+    prev_pause_triggered_ = false;
+    slow_clock_.reset();
+    committed_switches_.reset();
+    committed_buttons_.reset();
+    clear_input_markers();
     pending_pmod_acl_shock_ = false;
     pending_pmod_acl_shock_port_ = -1;
     has_snapshot_ = false;
@@ -1510,6 +1576,8 @@ void Bench3dApp::toggle_switch(unsigned bit) {
             demo_time_ps_ += 500'000ULL;
             const uint64_t t_ps = demo_time_ps_;
             const uint8_t next_leds = static_cast<uint8_t>(demo_switches_ ^ demo_press_count_);
+            push_input_marker(input_markers_,
+                              {t_ps, input_marker_label(true, static_cast<int>(bit), ((demo_switches_ >> bit) & 1u) != 0u), 16u});
             append_demo_event_at(t_ps, 16u, demo_switches_);
             append_demo_event_at(t_ps, 18u, next_leds);
             emit_demo_pmod_pin_events_at(t_ps, 0u, 8u);
@@ -1547,6 +1615,7 @@ void Bench3dApp::press_button(unsigned bit, bool down, ButtonSource src) {
                     const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
                     demo_time_ps_ += 500'000ULL;
                     const uint64_t t_ps = demo_time_ps_;
+                    push_input_marker(input_markers_, {t_ps, input_marker_label(false, static_cast<int>(bit), true), 17u});
                     append_demo_event_at(t_ps, 17u, demo_buttons_);
                     append_demo_event_at(t_ps, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
                     emit_demo_pmod_pin_events_at(t_ps, 0u, 8u);
@@ -1583,6 +1652,7 @@ void Bench3dApp::press_button(unsigned bit, bool down, ButtonSource src) {
                     demo_freerun_ = false;
                     demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
                     seed_demo_waveform();
+                    clear_input_markers();
                 }
             } else {
                 demo_buttons_ &= static_cast<uint16_t>(~mask);
@@ -1601,14 +1671,37 @@ void Bench3dApp::press_button(unsigned bit, bool down, ButtonSource src) {
             }
         }
     } else if (bit == 8u && down && client_) {
-        controls_.command(Op::restart);
+        (void)request_board_restart(true);
     }
+}
+
+bool Bench3dApp::request_board_restart(bool preserve_slow_run) {
+    if (!client_) {
+        return false;
+    }
+    if (!controls_.command(Op::restart)) {
+        status_message_ = "Command queue full: reset dropped; retry";
+        status_is_error_ = true;
+        show_toast(status_message_, true);
+        return false;
+    }
+    const bool resume = preserve_slow_run && slow_clock_.active() && slow_running_;
+    slow_resume_after_restart_ = resume;
+    user_restart_in_flight_ = resume;
+    restart_had_snapshot_ = has_snapshot_;
+    restart_origin_generation_ = has_snapshot_ ? snapshot_.generation : 0ULL;
+    slow_clock_.reset();
+    clear_input_markers();
+    return true;
 }
 
 void Bench3dApp::trigger_reset() {
     // A board reset always drops hands-free Shift+Click latches.
     unlatch_all_buttons();
     if (opts_.demo_mode) {
+        // Slow motion keeps its speed and run state; only the fractional backlog restarts.
+        slow_clock_.reset();
+        clear_input_markers();
         demo_switches_ = 0u;
         demo_press_count_ = 0u;
         demo_buttons_ = 0u;
@@ -1618,8 +1711,8 @@ void Bench3dApp::trigger_reset() {
         pending_view_range_.reset();
         seed_demo_waveform();
         external_dirty_ = true;
-    } else if (client_) {
-        controls_.command(Op::restart);
+    } else {
+        (void)request_board_restart(true);
     }
 }
 
@@ -1641,6 +1734,19 @@ void Bench3dApp::trigger_step() {
 
 void Bench3dApp::trigger_run_pause() {
     note_onboarding_step(2);
+    if (slow_clock_.active()) {
+        slow_resume_after_restart_ = false;
+    }
+    if (slow_clock_.active() && slow_motion_available()) {
+        // Slow motion: Space starts / stops the client-side clock; the worker stays paused
+        // (tick_slow_motion re-asserts the pause) and only advances by Op::advance.
+        slow_running_ = !slow_running_;
+        if (!slow_running_) {
+            slow_clock_.reset();
+        }
+        external_dirty_ = true;
+        return;
+    }
     if (opts_.demo_mode) {
         demo_running_ = !demo_running_;
         emit_demo_spi_pmod_events();
@@ -1656,20 +1762,203 @@ void Bench3dApp::toggle_pl_pacing() {
         show_toast("PL speed toggle requires a live PL simulation", true);
         return;
     }
-    const ipc::SimPacingMode next_mode = (pacing_mode_ == ipc::SimPacingMode::RealTime1x)
-        ? ipc::SimPacingMode::MaxSpeed
-        : ipc::SimPacingMode::RealTime1x;
-    ipc::SimPacingCommand cmd{};
-    cmd.version = ipc::kSimPacingCmdVersion;
-    cmd.mode = static_cast<uint8_t>(next_mode);
-    cmd.target_hz = 0u;
-    if (!controls_.command(ipc::pack_sim_pacing_set(cmd))) {
-        status_message_ = "Command queue full: PL pacing change dropped; retry";
+    set_speed_mode(current_speed_mode() == SpeedMode::RealTime1x ? SpeedMode::MaxSpeed : SpeedMode::RealTime1x);
+}
+
+bool Bench3dApp::slow_motion_available() const noexcept {
+    return !opts_.deterministic && (opts_.demo_mode || (live() && has_snapshot_ && snapshot_.mode == 0u));
+}
+
+SpeedMode Bench3dApp::current_speed_mode() const noexcept {
+    if (slow_clock_.active()) {
+        return slow_clock_.mode();
+    }
+    if (opts_.demo_mode) {
+        return SpeedMode::MaxSpeed;
+    }
+    return pacing_mode_ == ipc::SimPacingMode::RealTime1x ? SpeedMode::RealTime1x : SpeedMode::MaxSpeed;
+}
+
+void Bench3dApp::set_speed_mode(SpeedMode m) {
+    if (is_slow_motion(m)) {
+        if (!slow_motion_available()) {
+            show_toast("Slow motion needs a live PL simulation (or Demo)", true);
+            return;
+        }
+        const bool entering = !slow_clock_.active();
+        if (!opts_.demo_mode && snapshot_.state == State::running && !controls_.command(Op::pause)) {
+            status_message_ = "Command queue full: slow motion not started; retry";
+            status_is_error_ = true;
+            show_toast(status_message_, true);
+            return;
+        }
+        slow_clock_.set_mode(m);
+        slow_resume_after_restart_ = false;
+        if (opts_.demo_mode) {
+            demo_running_ = false;
+        }
+        slow_running_ = true;
+        if (entering) {
+            show_toast(std::string("Slow motion ") + speed_mode_short_label(m) + " \xC2\xB7 Space pauses");
+        }
+        external_dirty_ = true;
+        return;
+    }
+
+    const bool was_slow = slow_clock_.active();
+    const bool resume_after = was_slow && slow_running_;
+    if (opts_.demo_mode) {
+        if (m != SpeedMode::MaxSpeed) {
+            show_toast("1\xC3\x97 Real-Time pacing needs a live PL simulation", true);
+            return;
+        }
+        pacing_mode_ = ipc::SimPacingMode::MaxSpeed;
+        slow_clock_.set_mode(SpeedMode::MaxSpeed);
+        slow_running_ = false;
+        if (resume_after) {
+            demo_running_ = true;
+        }
+        external_dirty_ = true;
+        return;
+    }
+    if (!pacing_available()) {
+        show_toast("PL speed control requires a live PL simulation", true);
+        return;
+    }
+    const ipc::SimPacingMode next_mode =
+        (m == SpeedMode::RealTime1x) ? ipc::SimPacingMode::RealTime1x : ipc::SimPacingMode::MaxSpeed;
+    const std::size_t need_slots = (next_mode != pacing_mode_ ? 1u : 0u) + (resume_after ? 1u : 0u);
+    if (controls_.queue.size() + need_slots + static_cast<std::size_t>(std::popcount(controls_.buttons)) >
+        bench::Controls::capacity) {
+        status_message_ = "Command queue full: PL speed change dropped; retry";
         status_is_error_ = true;
         show_toast(status_message_, true);
         return;
     }
-    pacing_mode_ = next_mode;
+    if (next_mode != pacing_mode_) {
+        ipc::SimPacingCommand cmd{};
+        cmd.version = ipc::kSimPacingCmdVersion;
+        cmd.mode = static_cast<uint8_t>(next_mode);
+        cmd.target_hz = 0u;
+        if (!controls_.command(ipc::pack_sim_pacing_set(cmd))) {
+            status_message_ = "Command queue full: PL pacing change dropped; retry";
+            status_is_error_ = true;
+            show_toast(status_message_, true);
+            return;
+        }
+        pacing_mode_ = next_mode;
+    }
+    slow_clock_.set_mode(SpeedMode::MaxSpeed);
+    slow_running_ = false;
+    slow_resume_after_restart_ = false;
+    if (resume_after) {
+        (void)controls_.command(Op::resume);
+    }
+    external_dirty_ = true;
+}
+
+bool Bench3dApp::tick_slow_motion(float dt_s) {
+    if (!slow_clock_.active() || opts_.deterministic) {
+        return false;
+    }
+    if (opts_.demo_mode) {
+        if (!slow_running_) {
+            return false;
+        }
+        slow_clock_.accumulate(static_cast<double>(dt_s));
+        const uint32_t cycles = slow_clock_.take(false);
+        if (cycles == 0u) {
+            return false;
+        }
+        // The demo "counter" ticks once per PL cycle (LEDs = switches ^ count).
+        for (uint32_t i = 0; i < cycles; ++i) {
+            const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+            demo_time_ps_ += kPlCyclePs;
+            ++demo_press_count_;
+            if (!analyzer_paused_) {
+                append_demo_event_at(demo_time_ps_, 0u, (demo_time_ps_ / kPlCyclePs) & 1ULL);
+                append_demo_event_at(demo_time_ps_, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+                emit_demo_pmod_pin_events_at(demo_time_ps_, 0u, 8u);
+                if ((demo_time_ps_ / 1'000'000ULL) != prev_step) {
+                    emit_demo_spi_pmod_events();
+                }
+            }
+        }
+        slow_pulse_t_ = 1.0f;
+        external_dirty_ = true;
+        return true;
+    }
+    if (!client_ || !slow_motion_available()) {
+        return false;
+    }
+    // The worker must stay paused while the client drives the clock (covers restarts and an
+    // external resume). Op::advance itself leaves the worker paused.
+    if (snapshot_.state == State::running) {
+        if (controls_.queue.empty()) {
+            (void)controls_.command(Op::pause);
+            return true;
+        }
+        return false;
+    }
+    if (!slow_running_) {
+        return false;
+    }
+    slow_clock_.accumulate(static_cast<double>(dt_s));
+    uint32_t cycles = slow_clock_.take(!controls_.queue.empty());
+    if (cycles == 0u) {
+        return false;
+    }
+    const bool pause_trig_armed =
+        (analyzer_status_.state == AnalyzerState::armed || analyzer_status_.state == AnalyzerState::triggered) &&
+        analyzer_status_.active_config.pause_on_trigger != 0u;
+    if (pause_trig_armed && cycles > 1u) {
+        slow_clock_.refund(cycles - 1u);
+        cycles = 1u;
+    }
+    if (!controls_.command(Op::advance, cycles)) {
+        slow_clock_.refund(cycles);
+        return false;
+    }
+    external_dirty_ = true;
+    return true;
+}
+
+std::string Bench3dApp::input_marker_label(bool is_switch, int bit, bool rising) const {
+    std::string name;
+    const RtlPinBinding* b = is_switch ? rtl_bindings_.switch_bit(bit) : rtl_bindings_.button_bit(bit);
+    if (b != nullptr) {
+        name = rtl_bindings_.bit_label(*b);
+    } else if (is_switch) {
+        name = "SW" + std::to_string(bit);
+    } else {
+        static constexpr std::array<const char*, 5> kBtn{"BTNC", "BTND", "BTNL", "BTNR", "BTNU"};
+        name = (bit >= 0 && bit < 5) ? kBtn[static_cast<std::size_t>(bit)] : "BTN";
+    }
+    return name + (rising ? " \xE2\x86\x91" : " \xE2\x86\x93");
+}
+
+void Bench3dApp::stamp_input_markers(uint64_t time_ps, uint8_t old_sw, uint8_t new_sw, uint8_t old_btn, uint8_t new_btn) {
+    if (analyzer_paused_) {
+        return;
+    }
+    const auto sw_diff = static_cast<uint8_t>(old_sw ^ new_sw);
+    for (int b = 0; b < 8; ++b) {
+        if (((sw_diff >> b) & 1u) != 0u) {
+            push_input_marker(input_markers_, {time_ps, input_marker_label(true, b, ((new_sw >> b) & 1u) != 0u), 16u});
+        }
+    }
+    const auto bt_diff = static_cast<uint8_t>(old_btn ^ new_btn);
+    for (int b = 0; b < 5; ++b) {
+        // Only presses are causes worth marking; releases would double the clutter.
+        if (((bt_diff >> b) & 1u) != 0u && ((new_btn >> b) & 1u) != 0u) {
+            push_input_marker(input_markers_, {time_ps, input_marker_label(false, b, true), 17u});
+        }
+    }
+    external_dirty_ = true;
+}
+
+void Bench3dApp::clear_input_markers() noexcept {
+    input_markers_.clear();
     external_dirty_ = true;
 }
 
@@ -2360,6 +2649,16 @@ void Bench3dApp::clear_pin_fault(uint32_t net_id) {
 }
 
 bool Bench3dApp::matches_board_highlight(uint32_t ch_net_id) const noexcept {
+    // HighlightBus: a Hardware Deck control, an AR pin label or a 3D click pulse names its nets.
+    if (deck_hover_.valid()) {
+        return deck_hover_.lights_net(ch_net_id);
+    }
+    if (ar_hover_.valid()) {
+        return ar_hover_.lights_net(ch_net_id);
+    }
+    if (click_pulse_t_ > 0.0f && click_pulse_.valid()) {
+        return click_pulse_.lights_net(ch_net_id);
+    }
     const auto& active_hit = scene_.hovered().has_value() ? scene_.hovered() : scene_.selected();
     if (!active_hit.has_value()) {
         return false;

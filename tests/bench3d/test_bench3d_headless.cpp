@@ -1,18 +1,23 @@
 #include "artifacts.hpp"
 #include "cli.hpp"
+#include "rtl_bindings.hpp"
 #include "bench/3d/analyzer_lanes.hpp"
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/deck_layout.hpp"
 #include "bench/3d/display_metrics.hpp"
+#include "bench/3d/highlight_bus.hpp"
 #include "bench/3d/keymap.hpp"
+#include "bench/3d/label_layout.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/png_writer.hpp"
 #include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
+#include "bench/3d/scope_markers.hpp"
 #include "bench/3d/silkscreen.hpp"
+#include "bench/3d/slow_motion.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/top_bar_plan.hpp"
 #include "bench/3d/workbench_layout.hpp"
@@ -1187,7 +1192,7 @@ void test_keymap_uniqueness() {
         require(e.sdl_key != keycode::kF2, "F2 is reserved for launch visibility confirmation");
         require((e.group == nullptr) == (e.group_keycap == nullptr), "group and group_keycap must be set together");
     }
-    for (int a = 0; a <= static_cast<int>(ShortcutAction::FitWaveform); ++a) {
+    for (int a = 0; a <= static_cast<int>(ShortcutAction::ArPinLabels); ++a) {
         const auto act = static_cast<ShortcutAction>(a);
         require(shortcut_keycap(act)[0] != '\0', "every ShortcutAction needs at least one binding");
     }
@@ -1209,6 +1214,8 @@ void test_keymap_uniqueness() {
     require(action_of(keycode::kI, ModNone) == ShortcutAction::ToggleInspector, "I = Inspector");
     require(action_of(keycode::kA, ModNone) == ShortcutAction::ArmTrigger, "A = Arm");
     require(action_of(keycode::kF, ModNone) == ShortcutAction::FitWaveform, "F = Fit waveform");
+    require(action_of(keycode::kP, ModNone) == ShortcutAction::ArPinLabels, "P = cycle AR pin labels");
+    require(keycode::kP == 0x70, "P keycode matches SDLK_P");
     require(action_of(keycode::kF3, ModNone) == ShortcutAction::TelemetryHud, "F3 = telemetry");
     require(action_of(keycode::kF9, ModNone) == ShortcutAction::RestartSession, "F9 = restart");
     require(action_of(keycode::k1, ModCtrl) == ShortcutAction::WorkspaceBench, "Ctrl+1 = Bench");
@@ -5624,7 +5631,491 @@ void test_cli() {
         require(threw, "--workspace without an operand must be rejected");
     }
 
+    require(parse_vec({}).rtl_bindings_path.empty(), "--rtl-bindings must default to empty");
+    const auto rb = parse_vec({"--rtl-bindings", "./cache/bindings.tsv", "--demo"});
+    require(rb.rtl_bindings_path == std::filesystem::path("./cache/bindings.tsv") && rb.demo_mode,
+            "--rtl-bindings PATH must be captured");
+    for (const char* bad : {"", "-x", "--demo"}) {
+        bool threw = false;
+        try {
+            (void)parse_vec({"--rtl-bindings", bad});
+        } catch (const vzlab::bench3d_app::CliUsageError&) {
+            threw = true;
+        }
+        require(threw, std::string("--rtl-bindings '") + bad + "' must be rejected");
+    }
+    {
+        bool threw = false;
+        try {
+            (void)parse_vec({"--rtl-bindings"});
+        } catch (const vzlab::bench3d_app::CliUsageError&) {
+            threw = true;
+        }
+        require(threw, "--rtl-bindings without an operand must be rejected");
+    }
+
     std::cout << "PASS bench3d.cli\n";
+}
+
+// ---- Slice 4: live XDC pin labels, slow motion, highlight bus, scope markers ----
+
+std::string ar_labels_of(const std::vector<ArBusRun>& runs) {
+    std::string out;
+    for (const ArBusRun& r : runs) {
+        if (!out.empty()) {
+            out += " | ";
+        }
+        out += r.label;
+    }
+    return out;
+}
+
+void test_ar_label_layout() {
+    // 1. Bus inference: led[5:0] on LD5..LD0 collapses; en/dir stay single; gaps split.
+    {
+        std::vector<ArPinBit> bits;
+        for (int b = 0; b < 6; ++b) {
+            bits.push_back({ArPinGroup::Led, b, "led", b, true, false});
+        }
+        bits.push_back({ArPinGroup::Switch, 0, "en", 0, false, false});
+        bits.push_back({ArPinGroup::Switch, 1, "dir", 0, false, false});
+        bits.push_back({ArPinGroup::Button, 0, "reset", 0, false, false});
+        bits.push_back({ArPinGroup::Clock, 0, "clk", 0, false, false});
+        const auto runs = infer_ar_bus_runs(bits);
+        require(runs.size() == 5u, "bus inference: expected 5 labels, got " + ar_labels_of(runs));
+        const ArBusRun* led = nullptr;
+        for (const ArBusRun& r : runs) {
+            if (r.group == ArPinGroup::Led) {
+                led = &r;
+            }
+        }
+        require(led != nullptr && led->label == "led(5:0)" && led->is_bus() && led->count == 6 &&
+                    led->pos_lo == 0 && led->pos_hi == 5 && led->output,
+                "led[5:0] must collapse to led(5:0): " + ar_labels_of(runs));
+        require(ar_labels_of(runs) == "en | dir | led(5:0) | reset | clk",
+                "single-bit ports keep bare names: " + ar_labels_of(runs));
+    }
+    {
+        // Gap (LD2 unbound) splits the bus; reversed wiring still collapses; mixed ports split.
+        std::vector<ArPinBit> bits{
+            {ArPinGroup::Led, 0, "q", 0, true, false}, {ArPinGroup::Led, 1, "q", 1, true, false},
+            {ArPinGroup::Led, 3, "q", 3, true, false}, {ArPinGroup::Led, 4, "q", 4, true, false},
+            {ArPinGroup::Switch, 0, "s", 3, false, false}, {ArPinGroup::Switch, 1, "s", 2, false, false},
+            {ArPinGroup::Switch, 2, "s", 1, false, false}, {ArPinGroup::Switch, 3, "s", 0, false, false},
+            {ArPinGroup::Switch, 4, "mode", 0, false, false}, {ArPinGroup::Switch, 5, "go", 0, false, false},
+        };
+        const auto runs = infer_ar_bus_runs(bits);
+        require(ar_labels_of(runs) == "s(3:0) | mode | go | q(1:0) | q(4:3)",
+                "gaps / reversed / mixed ports: " + ar_labels_of(runs));
+    }
+    {
+        // "All" mode: unbound pins collapse per group; Pmod / VGA aggregate per connector.
+        std::vector<ArPinBit> bits;
+        for (int b = 0; b < 8; ++b) {
+            bits.push_back({ArPinGroup::Switch, b, "", 0, false, false});
+            bits.push_back({ArPinGroup::Led, b, "", 0, true, false});
+        }
+        for (int b = 0; b < 4; ++b) {
+            bits.push_back({ArPinGroup::Pmod, 1, "jb", b, false, false});
+        }
+        bits.push_back({ArPinGroup::Pmod, 0, "", 0, false, false});
+        for (int b = 0; b < 12; ++b) {
+            bits.push_back({ArPinGroup::Vga, 0, "rgb", b, true, false});
+        }
+        bits.push_back({ArPinGroup::Vga, 0, "hs", 0, true, true});
+        const auto runs = infer_ar_bus_runs(bits);
+        require(ar_labels_of(runs) == "SW7\xE2\x80\x93SW0 | LD7\xE2\x80\x93LD0 | JA | jb(3:0) | VGA 12-bit",
+                "All-mode grouping: " + ar_labels_of(runs));
+    }
+
+    // 2. Placement on the real projected board: dense 8 SW + 8 LD + D-pad, every pin its own
+    //    port, at 1440x900 and 1280x720 (Hero + Top), against Bench-workspace HUD rects.
+    struct Case {
+        const char* name;
+        Rect full;
+        Rect safe;
+        CameraPreset preset;
+    };
+    const std::array<Case, 4> cases{{
+        {"hero 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 1440.0f, 856.0f}, CameraPreset::IsometricDesk},
+        {"hero 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 44.0f, 1280.0f, 676.0f}, CameraPreset::IsometricDesk},
+        {"top 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 1440.0f, 856.0f}, CameraPreset::TopDown},
+        {"top 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 44.0f, 1280.0f, 676.0f}, CameraPreset::TopDown},
+    }};
+    const std::array<const char*, 8> sw_ports{"en", "dir", "load", "clear", "mode", "speed", "hold", "test"};
+    const std::array<const char*, 8> ld_ports{"q0", "q1", "q2", "q3", "q4", "q5", "busy", "done"};
+    const std::array<const char*, 5> btn_ports{"reset", "down", "left", "right", "up"};
+    for (const Case& c : cases) {
+        BenchScene scene;
+        scene.camera().apply_preset(c.preset, true);
+        PmodCardsRenderState cards{};
+        require(scene.frame_board_to_viewport(c.safe, c.full, cards, true), "framing solve failed");
+        SceneInput in{};
+        const SceneFrame f = scene.step(in, c.full, 0.016f, true, c.safe);
+        auto anchor = [&](uint32_t part_id) {
+            const PartSpec* part = find_part_by_id(part_id);
+            require(part != nullptr, "unknown part");
+            const Vec3 top{part->center_mm.x, part->center_mm.y + part->size_mm.y * 0.5f, part->center_mm.z};
+            return project_to_screen(top, f.view_proj, c.full);
+        };
+        std::vector<ArLabelRequest> reqs;
+        auto add = [&](ArPinGroup g, int pos, const char* port, ArSide prefer) {
+            const Vec2 a = anchor(ar_part_for(g, pos));
+            const char* ball = vzlab::bench3d_app::zedboard_ball_for(g, pos);
+            const std::string text = std::string(port) + " \xC2\xB7 " +
+                (g == ArPinGroup::Button ? std::string("BTN") : (g == ArPinGroup::Switch ? "SW" : "LD") + std::to_string(pos)) +
+                " " + ball;
+            ArLabelRequest q{};
+            q.id = static_cast<uint32_t>(reqs.size());
+            q.ax = a.x;
+            q.ay = a.y;
+            q.span_x0 = q.span_x1 = a.x;
+            q.w = 16.0f + 6.6f * static_cast<float>(text.size()); // ~12 px UI font + pill padding
+            q.h = 20.0f;
+            q.prefer = prefer;
+            q.priority = g == ArPinGroup::Button ? 0 : 1;
+            reqs.push_back(q);
+        };
+        for (int b = 0; b < 8; ++b) {
+            add(ArPinGroup::Switch, b, sw_ports[static_cast<std::size_t>(b)], ArSide::Below);
+            add(ArPinGroup::Led, b, ld_ports[static_cast<std::size_t>(b)], ArSide::Above);
+        }
+        const std::array<ArSide, 5> dpad_side{ArSide::Right, ArSide::Below, ArSide::Left, ArSide::Right, ArSide::Above};
+        for (int b = 0; b < 5; ++b) {
+            add(ArPinGroup::Button, b, btn_ports[static_cast<std::size_t>(b)], dpad_side[static_cast<std::size_t>(b)]);
+        }
+        const ArRect safe{c.safe.x + 8.0f, c.safe.y + 8.0f, c.safe.x + c.safe.w - 8.0f, c.safe.y + c.safe.h - 8.0f};
+        // Camera dock (bottom-left), hint chip (bottom-centre) and launch chip (top-left).
+        const std::vector<ArRect> hud{
+            {c.safe.x + 12.0f, c.safe.y + c.safe.h - 52.0f, c.safe.x + 300.0f, c.safe.y + c.safe.h - 12.0f},
+            {c.full.w * 0.5f - 170.0f, c.safe.y + c.safe.h - 44.0f, c.full.w * 0.5f + 170.0f, c.safe.y + c.safe.h - 12.0f},
+            {c.safe.x + 12.0f, c.safe.y + 12.0f, c.safe.x + 260.0f, c.safe.y + 40.0f},
+        };
+        const auto placed = solve_ar_labels(reqs, safe, hud);
+        require(placed.size() == reqs.size(), "solver must return one placement per request");
+        std::size_t visible = 0;
+        for (std::size_t i = 0; i < placed.size(); ++i) {
+            const ArLabelPlacement& a = placed[i];
+            if (!a.visible) {
+                continue;
+            }
+            ++visible;
+            const std::string ctx = std::string(c.name) + " label " + std::to_string(i);
+            require(safe.contains(a.rect), "label escapes the safe viewport: " + ctx);
+            require(std::fabs(a.rect.w() - reqs[i].w) < 0.01f && std::fabs(a.rect.h() - reqs[i].h) < 0.01f,
+                    "labels must never be shrunk: " + ctx);
+            for (const ArRect& h : hud) {
+                require(!a.rect.overlaps(h), "label collides with a HUD rect: " + ctx);
+            }
+            for (std::size_t j = 0; j < placed.size(); ++j) {
+                if (j != i && placed[j].visible) {
+                    require(!a.rect.overlaps(placed[j].rect), "labels overlap: " + ctx + " vs " + std::to_string(j));
+                }
+                require(!a.rect.contains_point(reqs[j].ax, reqs[j].ay), "label covers an anchor dot: " + ctx);
+            }
+        }
+        require(visible >= 18u, std::string(c.name) + ": too few labels placed (" + std::to_string(visible) + "/21)");
+        // Deterministic: identical inputs give identical placements.
+        const auto again = solve_ar_labels(reqs, safe, hud);
+        for (std::size_t i = 0; i < placed.size(); ++i) {
+            require(again[i].visible == placed[i].visible && again[i].rect.x0 == placed[i].rect.x0 &&
+                        again[i].rect.y0 == placed[i].rect.y0,
+                    "solver must be deterministic");
+        }
+    }
+
+    // 3. Visible-label cap and degenerate inputs.
+    {
+        std::vector<ArLabelRequest> many;
+        for (uint32_t i = 0; i < 40u; ++i) {
+            ArLabelRequest q{};
+            q.id = i;
+            q.ax = 40.0f + 60.0f * static_cast<float>(i % 20u);
+            q.ay = 200.0f + 300.0f * static_cast<float>(i / 20u);
+            q.span_x0 = q.span_x1 = q.ax;
+            q.w = 40.0f;
+            q.h = 18.0f;
+            many.push_back(q);
+        }
+        const auto out = solve_ar_labels(many, {0.0f, 0.0f, 1400.0f, 800.0f}, {});
+        const auto n = std::count_if(out.begin(), out.end(), [](const ArLabelPlacement& a) { return a.visible; });
+        require(n == 24, "at most 24 AR labels may be visible");
+        const auto empty_p = solve_ar_labels(many, {0.0f, 0.0f, 0.0f, 0.0f}, {});
+        require(empty_p.size() == many.size() &&
+                    std::none_of(empty_p.begin(), empty_p.end(), [](const ArLabelPlacement& a) { return a.visible; }),
+                "empty safe rect hides all");
+    }
+    std::cout << "PASS bench3d.ar-label-layout\n";
+}
+
+void test_rtl_bindings() {
+    using vzlab::bench3d_app::RtlBindings;
+    using vzlab::bench3d_app::load_rtl_bindings;
+    const std::string good =
+        "# vzlab-rtl-bindings v1 top=counter_top\n"
+        "ball\tsignal\tindex\tport_orig\tport_bit\tdirection\tinverted\n"
+        "Y9\tclk\t0\tclk\t0\tINPUT\t0\n"
+        "P16\tbuttons\t0\treset\t0\tINPUT\t0\n"
+        "F22\tswitches\t0\ten\t0\tINPUT\t0\n"
+        "G22\tswitches\t1\tdir\t0\tINPUT\t0\n"
+        "T22\tleds\t0\tled\t0\tOUTPUT\t0\n"
+        "T21\tleds\t1\tled\t1\tOUTPUT\t0\n"
+        "U22\tleds\t2\tled\t2\tOUTPUT\t0\n"
+        "-\tleds\t3\tled\t3\tOUTPUT\t0\n"              // convention-bound: ball filled in
+        "W12\tpmod\t8\tjb_in\t0\tINPUT\t0\n"
+        "-\treset_n\t0\trst_n\t0\tINPUT\t0\n"          // no board pin: kept, never drawn
+        "F22\tleds\t0\tbogus\t0\tOUTPUT\t0\n"          // ball / signal disagree
+        "H22\tswitches\t2\tx\t0\tOUTPUT\t0\n"          // switch driven as output
+        "U21\tleds\t3\tdup\t0\tOUTPUT\t0\n"            // LD3 already bound
+        "ZZ9\tbogus\t0\tq\t0\tOUTPUT\t0\n"             // unknown ball + signal
+        "T18\tbuttons\t4\tup\tx\tINPUT\t0\n"           // non-numeric port_bit
+        "T18\tbuttons\t4\tup\t0\tINPUT\t0\textra\n"    // too many fields
+        "V22\tleds\t4\tled\t4\tOUTPUT\n"               // too few fields
+        "\n";
+    RtlBindings rb;
+    std::string err;
+    require(RtlBindings::parse(good, rb, err), "parse failed: " + err);
+    require(rb.top_module() == "counter_top", "top module from the comment header");
+    require(rb.size() == 10u && rb.skipped_rows() == 7u,
+            "row accounting: kept " + std::to_string(rb.size()) + " skipped " + std::to_string(rb.skipped_rows()));
+    require(rb.switch_bit(0) != nullptr && rb.switch_bit(0)->port == "en" && rb.switch_bit(0)->part_id == 8u &&
+                rb.switch_bit(0)->ball == "F22",
+            "SW0 -> en, PartId 8");
+    require(rb.switch_bit(1) != nullptr && rb.switch_bit(1)->part_id == 7u, "SW1 -> PartId 7");
+    require(rb.button_bit(0) != nullptr && rb.button_bit(0)->port == "reset" && rb.button_bit(0)->part_id == 18u,
+            "BTNC -> reset, PartId 18");
+    require(rb.led_bit(3) != nullptr && rb.led_bit(3)->ball == "U21" && rb.led_bit(3)->part_id == 13u,
+            "convention-bound LD3 gets its canonical ball U21");
+    require(rb.clock() != nullptr && rb.clock()->ball == "Y9" && rb.clock()->part_id == 50u, "GCLK on Y9");
+    require(rb.pmod_bay_count(1) == 1u && rb.pmod_bay_count(0) == 0u && !rb.has_vga(), "Pmod / VGA getters");
+    require(rb.board_pin_count() == 9u, "reset_n has no board pin");
+    require(rb.bit_label(*rb.switch_bit(0)) == "en" && rb.bit_label(*rb.led_bit(2)) == "led(2)",
+            "bit labels");
+    const auto runs = infer_ar_bus_runs(rb.pin_bits(false));
+    require(ar_labels_of(runs) == "en | dir | led(3:0) | reset | jb_in | clk",
+            "bound-mode runs: " + ar_labels_of(runs));
+    const auto all_runs = infer_ar_bus_runs(rb.pin_bits(true));
+    require(ar_labels_of(all_runs) ==
+                "en | dir | SW7\xE2\x80\x93SW2 | led(3:0) | LD7\xE2\x80\x93LD4 | reset | BTND | BTNL | BTNR | BTNU | "
+                "JA | jb_in | JC | JD | J10 VGA | clk",
+            "all-mode runs: " + ar_labels_of(all_runs));
+
+    // Ball-only fallback: unknown signal name, known ball.
+    {
+        RtlBindings fb;
+        require(RtlBindings::parse("ball\tsignal\tindex\tport_orig\tport_bit\tdirection\tinverted\r\n"
+                                   "M15\tsw_custom\t9\tmode\t0\tINPUT\t0\r\n",
+                                   fb, err),
+                "CRLF parse");
+        require(fb.switch_bit(7) != nullptr && fb.switch_bit(7)->port == "mode" && fb.switch_bit(7)->part_id == 1u,
+                "ball fallback resolves M15 -> SW7");
+    }
+    require(!RtlBindings::parse("# only a comment\n", rb, err) && rb.empty(), "missing header is an error");
+    require(!RtlBindings::parse("ball,signal\nF22,switches\n", rb, err), "wrong header is an error");
+
+    // Loader: regular file OK; symlink, FIFO, directory and > 64 KiB are refused.
+    std::string tmpl = (std::filesystem::temp_directory_path() / "vzlab_rtl_bindings_XXXXXX").string();
+    char* created = ::mkdtemp(tmpl.data());
+    require(created != nullptr, "mkdtemp failed for rtl-bindings test");
+    const std::filesystem::path dir{created};
+    const std::filesystem::path file = dir / "bindings.tsv";
+    {
+        std::ofstream(file) << good;
+    }
+    require(load_rtl_bindings(file, rb, err) && rb.size() == 10u, "load regular file: " + err);
+    std::filesystem::create_symlink(file, dir / "link.tsv");
+    require(!load_rtl_bindings(dir / "link.tsv", rb, err) && rb.empty(), "symlink must be refused");
+    require(::mkfifo((dir / "fifo.tsv").c_str(), 0600) == 0, "mkfifo");
+    require(!load_rtl_bindings(dir / "fifo.tsv", rb, err) && err == "not a regular file", "FIFO must be refused: " + err);
+    require(!load_rtl_bindings(dir, rb, err), "directory must be refused");
+    {
+        std::ofstream big(dir / "big.tsv");
+        big << "ball\tsignal\tindex\tport_orig\tport_bit\tdirection\tinverted\n";
+        big << std::string(vzlab::bench3d_app::kRtlBindingsMaxBytes, '#');
+    }
+    require(!load_rtl_bindings(dir / "big.tsv", rb, err), "> 64 KiB must be refused");
+    require(!load_rtl_bindings(dir / "missing.tsv", rb, err), "missing file must fail");
+    std::filesystem::remove_all(dir);
+    std::cout << "PASS bench3d.rtl-bindings\n";
+}
+
+void test_highlight_bus() {
+    for (int b = 0; b < 8; ++b) {
+        const HighlightTarget sw = highlight_from_deck_sw(b);
+        require(sw.source == HighlightSource::Deck && sw.lights_part(static_cast<uint32_t>(8 - b)) &&
+                    sw.part_min == sw.part_max && sw.lights_net(16u) && !sw.lights_net(18u) && sw.lights_sw(b) &&
+                    !sw.lights_led(b),
+                "SW bit <-> PartId 8-bit <-> net 16");
+        require(highlight_from_part(static_cast<uint32_t>(8 - b)) == highlight_from_deck_sw(b, HighlightSource::Board3d),
+                "3D switch part maps back to the same deck column");
+        const HighlightTarget ld = highlight_from_deck_led(b);
+        require(ld.lights_part(static_cast<uint32_t>(16 - b)) && ld.lights_net(18u) && ld.lights_led(b),
+                "LD bit <-> PartId 16-bit <-> net 18");
+        require(highlight_from_part(static_cast<uint32_t>(16 - b)) == highlight_from_deck_led(b, HighlightSource::Board3d),
+                "3D LED part maps back to the same lamp");
+    }
+    for (int b = 0; b < 5; ++b) {
+        const HighlightTarget bt = highlight_from_deck_btn(b);
+        require(bt.lights_part(static_cast<uint32_t>(18 + b)) && bt.lights_net(17u) && bt.lights_btn(b),
+                "BTN bit <-> PartId 18+bit <-> net 17");
+    }
+    for (int bay = 0; bay < 4; ++bay) {
+        const HighlightTarget pm = highlight_from_deck_pmod(bay);
+        const uint32_t n0 = 27u + 8u * static_cast<uint32_t>(bay);
+        require(pm.lights_part(static_cast<uint32_t>(28 + bay)) && pm.net_min == n0 && pm.net_max == n0 + 7u &&
+                    pm.lights_pmod_bay(bay),
+                "Pmod bay <-> PartId 28+bay <-> nets 27+8*bay..34+8*bay");
+        for (uint32_t n = n0; n <= n0 + 7u; ++n) {
+            const HighlightTarget a = highlight_from_net(n);
+            require(a.source == HighlightSource::Analyzer && a.lights_part(static_cast<uint32_t>(28 + bay)) &&
+                        a.lights_pmod_bay(bay),
+                    "Pmod pin net lights its bay");
+        }
+    }
+    const HighlightTarget sw_lane = highlight_from_net(16u);
+    require(sw_lane.part_min == 1u && sw_lane.part_max == 8u && sw_lane.sw_mask == 0xFFu, "net 16 lights SW7..SW0");
+    const HighlightTarget ld_lane = highlight_from_net(18u);
+    require(ld_lane.part_min == 9u && ld_lane.part_max == 16u && ld_lane.led_mask == 0xFFu, "net 18 lights LD7..LD0");
+    const HighlightTarget bt_lane = highlight_from_net(17u);
+    require(bt_lane.part_min == 18u && bt_lane.part_max == 22u && bt_lane.btn_mask == 0x1Fu, "net 17 lights the D-pad");
+    require(highlight_from_net(0u).lights_part(50u), "clk lane lights the Zynq");
+    require(highlight_from_net(22u).lights_pmod_bay(1) && highlight_from_net(11u).lights_pmod_bay(2),
+            "SPI -> JB, I2C -> JC");
+    const HighlightTarget jb = highlight_from_deck_pmod(1);
+    const HighlightTarget jc = highlight_from_deck_pmod(2);
+    require(jb.lights_net(35u) && jb.lights_net(21u) && jb.lights_net(25u) && !jb.lights_net(20u) && !jb.lights_net(11u),
+            "JB highlights physical pins + SPI nets only");
+    require(jc.lights_net(43u) && jc.lights_net(10u) && jc.lights_net(11u) && jc.lights_net(26u) && !jc.lights_net(21u),
+            "JC highlights physical pins + I2C nets only");
+    require(!highlight_from_net(21u).lights_net(22u), "Analyzer SPI lane highlights only its own net");
+    require(!highlight_from_net(5u).valid() && !highlight_from_deck_sw(8).valid() && !highlight_from_deck_btn(-1).valid() &&
+                !highlight_from_part(0u).valid(),
+            "out-of-range inputs give an empty target");
+    const HighlightTarget oled = highlight_from_part(17u);
+    require(oled.has_parts() && !oled.has_nets() && oled.lights_part(17u), "non-I/O parts highlight part-only");
+
+    // BenchScene prefers the explicit part range over cross_highlight_net.
+    {
+        BenchScene scene;
+        const Rect full{0.0f, 0.0f, 1280.0f, 720.0f};
+        SceneInput in{};
+        in.cross_highlight_net = 18u;
+        SceneFrame f = scene.step(in, full, 0.016f, true, full);
+        require(f.cross_highlight_part_min == 9u && f.cross_highlight_part_max == 16u, "net 18 still lights LD7..LD0");
+        in.cross_highlight_part_min = 3u;
+        in.cross_highlight_part_max = 3u;
+        f = scene.step(in, full, 0.016f, true, full);
+        require(f.cross_highlight_part_min == 3u && f.cross_highlight_part_max == 3u,
+                "explicit part range wins over cross_highlight_net");
+        in = SceneInput{};
+        in.cross_highlight_part_min = 28u;
+        in.cross_highlight_part_max = 28u;
+        f = scene.step(in, full, 0.016f, true, full);
+        require(f.cross_highlight_part_min == 28u && f.cross_highlight_part_max == 28u, "part range without a net");
+        in = SceneInput{};
+        f = scene.step(in, full, 0.016f, true, full);
+        require(f.cross_highlight_part_min > f.cross_highlight_part_max, "no highlight by default");
+    }
+    std::cout << "PASS bench3d.highlight-bus\n";
+}
+
+void test_slow_motion() {
+    require(kSpeedMenuOrder.size() == 6u && kSpeedMenuOrder[0] == SpeedMode::Slow0_5Hz &&
+                kSpeedMenuOrder[4] == SpeedMode::RealTime1x && kSpeedMenuOrder[5] == SpeedMode::MaxSpeed,
+            "speed menu order");
+    require(std::string_view(speed_mode_menu_label(SpeedMode::Slow0_5Hz)).find("Watch Counter") != std::string_view::npos,
+            "0.5 Hz menu label");
+    require(!is_slow_motion(SpeedMode::RealTime1x) && !is_slow_motion(SpeedMode::MaxSpeed) &&
+                is_slow_motion(SpeedMode::Slow100Hz),
+            "RT / Turbo are not slow motion");
+
+    SlowMotionClock clk;
+    require(!clk.active() && clk.take(false) == 0u, "inactive by default");
+    require(clk.set_mode(SpeedMode::Slow0_5Hz) && !clk.set_mode(SpeedMode::Slow0_5Hz), "set_mode reports changes");
+    // 0.5 Hz: one cycle every two seconds; fractions carry across ticks.
+    clk.accumulate(0.75);
+    require(clk.take(false) == 0u && std::fabs(clk.pending_cycles() - 0.375) < 1e-9, "0.5 Hz: 0.75 s is 0.375 cycle");
+    clk.accumulate(0.75);
+    require(clk.take(false) == 0u, "0.5 Hz: 1.5 s still < 1 cycle");
+    clk.accumulate(0.5);
+    require(clk.take(false) == 1u && clk.pending_cycles() < 1e-9, "0.5 Hz: exactly one cycle after 2 s");
+    uint32_t total = 0;
+    for (int i = 0; i < 600; ++i) { // 10 s at 60 fps
+        clk.accumulate(1.0 / 60.0);
+        total += clk.take(false);
+    }
+    require(total == 5u, "0.5 Hz over 10 s = 5 cycles, got " + std::to_string(total));
+
+    // 100 Hz: a long stall is clamped (dt <= 2 s) and dispatched in <= 256-cycle chunks.
+    require(clk.set_mode(SpeedMode::Slow100Hz) && clk.pending_cycles() == 0.0, "mode switch resets the backlog");
+    clk.accumulate(30.0);
+    require(clk.pending_cycles() <= 200.0 + 1e-9, "dt is clamped to 2 s");
+    clk.accumulate(1.0);
+    clk.accumulate(1.0);
+    clk.accumulate(1.0);
+    const uint32_t first = clk.take(false);
+    require(first == kSlowMotionMaxCyclesPerDispatch, "100 Hz dispatch clamps to 256");
+    require(clk.take(false) <= 256u, "every dispatch <= 256");
+
+    // Queue busy: nothing dispatched, nothing dropped.
+    clk.reset();
+    clk.accumulate(0.05); // 5 cycles
+    require(clk.take(true) == 0u && std::fabs(clk.pending_cycles() - 5.0) < 1e-9, "busy queue keeps cycles pending");
+    clk.accumulate(0.03);
+    const uint32_t got = clk.take(false);
+    require(got == 8u, "cycles accumulated while busy are dispatched later: " + std::to_string(got));
+    clk.refund(got);
+    require(std::fabs(clk.pending_cycles() - 8.0) < 1e-9, "refund restores undispatched cycles");
+    require(clk.take(false) == 8u, "refunded cycles dispatch next");
+
+    // Backlog cap and leaving slow motion.
+    for (int i = 0; i < 100; ++i) {
+        clk.accumulate(2.0);
+    }
+    require(clk.pending_cycles() <= kSlowMotionMaxBacklog + 1e-9, "backlog is bounded");
+    require(clk.set_mode(SpeedMode::MaxSpeed) && !clk.active() && clk.pending_cycles() == 0.0 && clk.take(false) == 0u,
+            "Turbo stops dispatching and drops the backlog");
+    clk.accumulate(5.0);
+    clk.refund(3u);
+    require(clk.pending_cycles() == 0.0, "inactive clock never accumulates");
+    require(slow_motion_hz(SpeedMode::Slow2Hz) == 2.0 && slow_motion_hz(SpeedMode::Slow10Hz) == 10.0 &&
+                slow_motion_hz(SpeedMode::RealTime1x) == 0.0,
+            "slow_motion_hz");
+    std::cout << "PASS bench3d.slow-motion\n";
+}
+
+void test_input_markers() {
+    std::deque<InputMarker> ring;
+    for (uint64_t i = 0; i < 40u; ++i) {
+        push_input_marker(ring, {i * 1000u, "SW0 \xE2\x86\x91", 16u});
+    }
+    require(ring.size() == kInputMarkerCap && ring.front().time_ps == 8000u && ring.back().time_ps == 39000u,
+            "marker ring keeps the newest 32");
+    require(format_effect_delta(0u) == "0 ns (comb)", "comb delta");
+    require(format_effect_delta(800u) == "+800 ps (comb)", "sub-cycle delta");
+    require(format_effect_delta(30'000u) == "+3 cyc (30 ns)", "3-cycle delta");
+    require(format_effect_delta(12'500u) == "+1 cyc (12.5 ns)", "non-integer ns delta");
+
+    auto ev = [](uint64_t t, uint32_t net, uint64_t bits) {
+        vzlab::ipc::EventSlot e{};
+        e.time_ps = t;
+        e.net_id = net;
+        e.value.bits = bits;
+        e.value.width = 8u;
+        return e;
+    };
+    const std::vector<vzlab::ipc::EventSlot> events{
+        ev(0u, 18u, 0x00u), ev(0u, 16u, 0x00u), ev(50'000u, 16u, 0x01u), ev(50'000u, 18u, 0x00u),
+        ev(80'000u, 18u, 0x01u), ev(200'000u, 16u, 0x00u), ev(200'000u, 18u, 0x00u),
+    };
+    const auto d1 = first_net_change_at_or_after(events, 18u, 50'000u);
+    require(d1.has_value() && *d1 == 80'000u, "LED change 3 cycles after SW0");
+    const auto d2 = first_net_change_at_or_after(events, 18u, 200'000u);
+    require(d2.has_value() && *d2 == 200'000u, "same-timestamp LED change is combinational");
+    require(!first_net_change_at_or_after(events, 18u, 50'000u, 70'000u).has_value(), "limit bounds the search");
+    require(!first_net_change_at_or_after(events, 18u, 0u).has_value(), "no prior value -> no delta");
+    require(!first_net_change_at_or_after(events, 18u, 300'000u).has_value(), "no later change");
+    std::cout << "PASS bench3d.input-markers\n";
 }
 
 enum class MockVgaMode {
@@ -6041,6 +6532,21 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "vga-attach-rejected") {
             test_vga_attach_rejected();
         }
+        if (selected_case.empty() || selected_case == "ar-label-layout") {
+            test_ar_label_layout();
+        }
+        if (selected_case.empty() || selected_case == "rtl-bindings") {
+            test_rtl_bindings();
+        }
+        if (selected_case.empty() || selected_case == "highlight-bus") {
+            test_highlight_bus();
+        }
+        if (selected_case.empty() || selected_case == "slow-motion") {
+            test_slow_motion();
+        }
+        if (selected_case.empty() || selected_case == "input-markers") {
+            test_input_markers();
+        }
         if (!selected_case.empty() &&
             selected_case != "board-model" &&
             selected_case != "meshgen-golden" &&
@@ -6067,7 +6573,12 @@ int sc_main(int argc, char** argv) {
             selected_case != "board-framing" &&
             selected_case != "vga-caps-gating" &&
             selected_case != "vga-attach-timeout" &&
-            selected_case != "vga-attach-rejected") {
+            selected_case != "vga-attach-rejected" &&
+            selected_case != "ar-label-layout" &&
+            selected_case != "rtl-bindings" &&
+            selected_case != "highlight-bus" &&
+            selected_case != "slow-motion" &&
+            selected_case != "input-markers") {
             std::cerr << "Unknown test case: " << selected_case << "\n";
             return 2;
         }

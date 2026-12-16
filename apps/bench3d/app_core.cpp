@@ -32,6 +32,7 @@ static_assert(keycode::kA == static_cast<int>(SDLK_A) && keycode::kF == static_c
 static_assert(keycode::kI == static_cast<int>(SDLK_I) && keycode::kK == static_cast<int>(SDLK_K));
 static_assert(keycode::kO == static_cast<int>(SDLK_O) && keycode::kR == static_cast<int>(SDLK_R));
 static_assert(keycode::kS == static_cast<int>(SDLK_S));
+static_assert(keycode::kP == static_cast<int>(SDLK_P));
 static_assert(keycode::kF1 == static_cast<int>(SDLK_F1) && keycode::kF2 == static_cast<int>(SDLK_F2));
 static_assert(keycode::kF3 == static_cast<int>(SDLK_F3) && keycode::kF9 == static_cast<int>(SDLK_F9));
 static_assert(keycode::kHome == static_cast<int>(SDLK_HOME));
@@ -143,6 +144,21 @@ Bench3dApp::Bench3dApp(Options opts)
         demo_done_led_ = true;
         oled_.step_phosphor(0.05f);
     }
+
+    if (!opts_.rtl_bindings_path.empty()) {
+        std::string err;
+        if (load_rtl_bindings(opts_.rtl_bindings_path, rtl_bindings_, err)) {
+            if (rtl_bindings_.skipped_rows() > 0u) {
+                std::fprintf(stderr, "vzlab-bench-3d: --rtl-bindings: skipped %zu malformed row(s)\n",
+                             rtl_bindings_.skipped_rows());
+            }
+        } else {
+            std::fprintf(stderr, "vzlab-bench-3d: --rtl-bindings %s: %s\n",
+                         opts_.rtl_bindings_path.string().c_str(), err.c_str());
+            show_toast("Pin labels unavailable: " + err, true, 4.0f);
+        }
+    }
+    ar_pin_mode_ = rtl_bindings_.empty() ? ArPinMode::Off : ArPinMode::Bound;
 
     seed_demo_waveform();
     for (const uint32_t nid : opts_.initial_probe_nets) {
@@ -443,9 +459,7 @@ bool Bench3dApp::dispatch_shortcut(const KeymapEntry& entry, bool nav_keys_owned
         trigger_reset();
         break;
     case ShortcutAction::RestartSession:
-        if (client_) {
-            controls_.command(Op::restart);
-        }
+        (void)request_board_restart(false);
         break;
     case ShortcutAction::WorkspaceBench:
         set_workspace_mode(WorkspaceMode::Bench);
@@ -498,6 +512,9 @@ bool Bench3dApp::dispatch_shortcut(const KeymapEntry& entry, bool nav_keys_owned
         break;
     case ShortcutAction::FitWaveform:
         fit_waveform_requested_ = true;
+        break;
+    case ShortcutAction::ArPinLabels:
+        cycle_ar_pin_mode();
         break;
     default:
         return false;
@@ -706,6 +723,68 @@ void Bench3dApp::set_visibility_confirmed(bool v) noexcept {
     }
 }
 
+void Bench3dApp::cycle_ar_pin_mode() {
+    switch (ar_pin_mode_) {
+    case ArPinMode::Off:
+        // Without RTL bindings "Bound" would show nothing: go straight to the board names.
+        ar_pin_mode_ = rtl_bindings_.empty() ? ArPinMode::All : ArPinMode::Bound;
+        break;
+    case ArPinMode::Bound:
+        ar_pin_mode_ = ArPinMode::All;
+        break;
+    case ArPinMode::All:
+        ar_pin_mode_ = ArPinMode::Off;
+        break;
+    }
+    ar_hover_ = HighlightTarget{};
+    static constexpr std::array<const char*, 3> kNames{
+        "Pin labels: Off", "Pin labels: Bound (your RTL ports)", "Pin labels: All board pins"};
+    show_toast(kNames[static_cast<std::size_t>(ar_pin_mode_)], false, 1.6f);
+    external_dirty_ = true;
+}
+
+std::string Bench3dApp::design_chip_text() const {
+    if (!rtl_bindings_.top_module().empty()) {
+        return rtl_bindings_.top_module();
+    }
+    return opts_.profile_label;
+}
+
+HighlightTarget Bench3dApp::active_highlight() const noexcept {
+    if (deck_hover_.valid()) {
+        return deck_hover_;
+    }
+    if (ar_hover_.valid()) {
+        return ar_hover_;
+    }
+    if (click_pulse_t_ > 0.0f && click_pulse_.valid()) {
+        return click_pulse_;
+    }
+    if (const auto& h = scene_.hovered(); h.has_value() && h->kind == PickHit::Kind::Part) {
+        return highlight_from_part(h->id);
+    }
+    if (hovered_analyzer_net_.has_value()) {
+        return highlight_from_net(*hovered_analyzer_net_);
+    }
+    return {};
+}
+
+HighlightTarget Bench3dApp::deck_ring_target() const noexcept {
+    if (ar_hover_.valid()) {
+        return ar_hover_;
+    }
+    if (click_pulse_t_ > 0.0f && click_pulse_.valid()) {
+        return click_pulse_;
+    }
+    if (const auto& h = scene_.hovered(); h.has_value() && h->kind == PickHit::Kind::Part) {
+        return highlight_from_part(h->id);
+    }
+    if (hovered_analyzer_net_.has_value()) {
+        return highlight_from_net(*hovered_analyzer_net_);
+    }
+    return {};
+}
+
 bool Bench3dApp::wants_redraw() const noexcept {
     return last_scene_wants_redraw_ ||
            ui_ctx_.any_animating ||
@@ -713,6 +792,9 @@ bool Bench3dApp::wants_redraw() const noexcept {
            scroll_to_probed_net_.has_value() ||
            (!palette_open_ && toast_remaining_s_ > 0.0f) ||
            launch_pulse_t_ > 0.0f ||
+           slow_pulse_t_ > 0.0f ||
+           click_pulse_t_ > 0.0f ||
+           (slow_running_ && slow_clock_.active() && !opts_.deterministic) ||
            !renderer_.stats().pcb_bake_done ||
            (fbo_w_ != pending_fbo_w_ || fbo_h_ != pending_fbo_h_) ||
            (opts_.demo_mode && demo_running_ && !opts_.deterministic);
@@ -1026,7 +1108,7 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     draw_viewport(rects.viewport, rects.safe_viewport, frame, io, dt_s);
 
     // 2. Floating HUD overlays inside safe_viewport (incl. 3D leader-line hardware callout & toast)
-    draw_viewport_overlays(rects.viewport, rects.safe_viewport, frame, io);
+    draw_viewport_overlays(rects.viewport, rects.safe_viewport, frame, scene_in, io);
 
     // 3. Floating borderless drawers + splitters
     if (rects.bottom_drawer.h > 0.0f) {
@@ -1069,6 +1151,18 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     // Commit this frame's momentary panel holds (OR of Deck + Inspector) in one place so two
     // panels showing the same button never fight over it.
     apply_panel_button_holds();
+
+    // HighlightBus: commit this frame's Deck / AR-label hover claims.
+    if (!(deck_hover_next_ == deck_hover_)) {
+        deck_hover_ = deck_hover_next_;
+        external_dirty_ = true;
+    }
+    if (!(ar_hover_next_ == ar_hover_)) {
+        ar_hover_ = ar_hover_next_;
+        external_dirty_ = true;
+    }
+    deck_hover_next_ = HighlightTarget{};
+    ar_hover_next_ = HighlightTarget{};
 
     // Same predicate the main loop uses to schedule the next frame back-to-back.
     prev_frame_requested_redraw_ = wants_redraw();
@@ -1251,6 +1345,22 @@ SceneInput Bench3dApp::build_scene_input() const noexcept {
     in.show_pin_overlays = show_pin_overlays_;
     in.probed_pmod_mask = compute_probed_pmod_mask();
     in.cross_highlight_net = hovered_analyzer_net_;
+    // HighlightBus: a Hardware Deck / AR label hover (or a 3D click pulse) names an exact part
+    // range on the board, which wins over the analyzer-lane mapping.
+    {
+        HighlightTarget hl{};
+        if (deck_hover_.valid()) {
+            hl = deck_hover_;
+        } else if (ar_hover_.valid()) {
+            hl = ar_hover_;
+        } else if (click_pulse_t_ > 0.0f) {
+            hl = click_pulse_;
+        }
+        if (hl.has_parts()) {
+            in.cross_highlight_part_min = hl.part_min;
+            in.cross_highlight_part_max = hl.part_max;
+        }
+    }
     in.pmod_cards.oled_port = pmod_cards_.oled_port;
     in.pmod_cards.acl_port = pmod_cards_.acl_port;
     in.pmod_cards.acl_pitch_deg = pmod_cards_.acl_pitch_deg;
