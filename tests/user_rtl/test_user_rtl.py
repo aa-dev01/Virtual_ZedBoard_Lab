@@ -16,7 +16,14 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.user_rtl import UserRtlError, _compute_effective_sources, build_user_rtl
+from tools.user_rtl import (
+    BINDINGS_TSV_HEADER,
+    PinBinding,
+    UserRtlError,
+    _compute_effective_sources,
+    build_user_rtl,
+    render_bindings_tsv,
+)
 from tools.zedboard_xdc import XdcParseError, parse_xdc
 
 
@@ -343,6 +350,25 @@ set_property PACKAGE_PIN P16 [get_ports btnc]
             {"src/top.v": {"defs.vh": "src/inc/defs.vh"}},
         )
         assert eff["src/top.v"] == b'`include "src/inc/defs.vh"\n// caf\xe9\nmodule m; endmodule\n'
+
+        # 8. bench3d --rtl-bindings TSV: exact header, '-' for unbound balls, tabs/newlines sanitized
+        tsv = render_bindings_tsv(
+            [
+                PinBinding("switches", 0, "en", "en", 0, "INPUT", ball="F22"),
+                PinBinding("leds", 5, "led", "led", 5, "OUTPUT", ball="W22"),
+                PinBinding("reset_n", 0, "rst", "rst", 0, "INPUT", inverted=True, ball=None),
+                PinBinding("leds", 0, "x", "bad\tname\n", 0, "OUTPUT", ball="T22"),
+            ],
+            "counter\ttop",
+        )
+        tsv_lines = tsv.splitlines()
+        assert tsv_lines[0] == "# vzlab-rtl-bindings v1 top=counter top", tsv_lines[0]
+        assert tsv_lines[1] == BINDINGS_TSV_HEADER == "ball\tsignal\tindex\tport_orig\tport_bit\tdirection\tinverted"
+        assert tsv_lines[2] == "F22\tswitches\t0\ten\t0\tINPUT\t0", tsv_lines[2]
+        assert tsv_lines[3] == "W22\tleds\t5\tled\t5\tOUTPUT\t0", tsv_lines[3]
+        assert tsv_lines[4] == "-\treset_n\t0\trst\t0\tINPUT\t1", tsv_lines[4]
+        assert tsv_lines[5] == "T22\tleds\t0\tbad name\t0\tOUTPUT\t0", tsv_lines[5]
+        assert all(len(line.split("\t")) == 7 for line in tsv_lines[1:]) and tsv.endswith("\n")
     print("PASS user_rtl.xdc-parser")
 
 
@@ -421,6 +447,34 @@ set_property PACKAGE_PIN W12  [get_ports jb_in]
 
         res3 = build_user_rtl(rtl_dir, cache_build, xdc_path=xdc, rebuild=True)
         assert not res3.cache_hit and res3.cache_key == res1.cache_key and res3.so_path.is_file()
+
+        # bench3d --rtl-bindings: bindings.tsv sits beside manifest.json (schema 1) on miss, hit and rebuild
+        tsv_path = res1.so_path.parent / "bindings.tsv"
+        for res in (res1, res2, res3):
+            assert res.bindings_tsv_path == tsv_path, res.bindings_tsv_path
+        assert tsv_path.is_file() and not tsv_path.is_symlink() and (tsv_path.stat().st_mode & 0o777) == 0o644
+        tsv_text = tsv_path.read_text(encoding="utf-8")
+        tsv_lines = tsv_text.splitlines()
+        assert tsv_lines[0] == "# vzlab-rtl-bindings v1 top=custom_board", tsv_lines[0]
+        assert tsv_lines[1] == BINDINGS_TSV_HEADER
+        assert "F22\tswitches\t0\tsw\t0\tINPUT\t0" in tsv_lines, tsv_lines
+        assert "W22\tleds\t5\tled\t5\tOUTPUT\t0" in tsv_lines, tsv_lines
+        assert "W12\tpmod\t8\tjb_in\t0\tINPUT\t0" in tsv_lines, tsv_lines
+        manifest_doc = json.loads(res3.manifest_path.read_text(encoding="utf-8"))
+        assert manifest_doc["schema"] == 1 and manifest_doc["bindings_tsv"] == str(tsv_path), manifest_doc
+        # Older cache entries (no bindings.tsv) are completed on the next cache hit.
+        tsv_path.unlink()
+        res_old = build_user_rtl(rtl_dir, cache_build, xdc_path=xdc)
+        assert res_old.cache_hit and tsv_path.read_text(encoding="utf-8") == tsv_text
+        # A planted symlink is replaced by a regular file; its target is never written through.
+        decoy = d / "decoy.tsv"
+        decoy.write_text("decoy\n", encoding="utf-8")
+        tsv_path.unlink()
+        tsv_path.symlink_to(decoy)
+        res_link = build_user_rtl(rtl_dir, cache_build, xdc_path=xdc)
+        assert res_link.cache_hit and res_link.bindings_tsv_path == tsv_path
+        assert not tsv_path.is_symlink() and tsv_path.read_text(encoding="utf-8") == tsv_text
+        assert decoy.read_text(encoding="utf-8") == "decoy\n"
 
         with LiveSession(build_dir, res3.so_path, d) as sess:
             st0 = sess.probe("status")

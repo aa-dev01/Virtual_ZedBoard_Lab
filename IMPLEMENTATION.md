@@ -323,6 +323,11 @@ Phase 7 (`ADR-0002`, [`docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md`](docs
 - **App (`apps/bench3d/`):** `ui_deck.cpp` (`draw_hardware_deck`, `draw_deck_pmod_rack`, `draw_panel_button`). `app_session.cpp` adds the `ButtonSource`-aware `press_button`, the panel hold/latch API (`set_ui_button_hold`, `set_ui_button_latch`, `unlatch_all_buttons`, `apply_panel_button_holds`) and the shared Pmod helpers. `ui_viewport.cpp` adds `draw_help_overlay(vp, safe, frame, w, h)` with leader lines, `draw_quick_start_strip` and `draw_launch_rim_pulse`. `artifacts.cpp` adds `onboarding_state_path`, `read_private_state_file` and `write_private_state_file`.
 - **Persistence (`src/bench/3d/workspace3d.hpp`):** `Layout3dState` gains `deck_open` (bool) at the end. It is serialized as a bool only.
 
+### Studio UI Slice 4: Live 3D XDC AR Pin Labels, Slow-Motion Clock, Tri-Surface HighlightBus & Cause-Effect Scope (`feat/bench3d-live-xdc-pins`)
+
+- **Pure helpers & loader (tested by `vzlab-bench3d-tests`):** `src/bench/3d/label_layout.hpp` (`infer_ar_bus_runs`, `solve_ar_labels`; `bench3d.ar-label-layout`), `src/bench/3d/slow_motion.hpp` (`SlowMotionClock` at `0.5 / 2 / 10 / 100 Hz` via client-side `Op::advance`, zero IPC changes; `bench3d.slow-motion`), `src/bench/3d/highlight_bus.hpp` (`HighlightTarget`, `highlight_from_{part,net,deck_*}`; `bench3d.highlight-bus`), and `src/bench/3d/scope_markers.hpp` (`push_input_marker`, `first_net_change_at_or_after`, `format_effect_delta`; `bench3d.input-markers`). `apps/bench3d/rtl_bindings.{hpp,cpp}` (`RtlBindings::parse`, `load_rtl_bindings`) is linked into the test binary (`bench3d.rtl-bindings`).
+- **RTL Pipeline & App (`tools/user_rtl.py`, `scripts/lab.py`, `apps/bench3d/`):** `tools/user_rtl.py` emits sanitized `bindings.tsv` (`render_bindings_tsv`, `_ensure_bindings_tsv`) next to `manifest.json`; `scripts/lab.py` passes `--rtl-bindings` (`cli.hpp` / `cli.cpp`). `ui_viewport.cpp` draws AR pin labels & bus brackets (`P` / `ShortcutAction::ArPinLabels` cycling `Off · Bound · All`), speed popup (`draw_speed_menu_items`), and top-bar design chip (`design_chip_text`). `app_core.cpp`, `app_session.cpp`, `ui_deck.cpp`, `ui_analyzer.cpp`, and `src/bench/3d/scene.hpp` integrate tri-surface `HighlightBus` and cause-and-effect scope markers.
+
 ---
 
 ## 11. 5-Line Quickstart

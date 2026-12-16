@@ -1601,7 +1601,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         int action_id;
     };
     // Keycaps come straight from the canonical keymap so the palette can never drift from it.
-    static const std::array<CmdItem, 30> kCommands{{
+    static const std::array<CmdItem, 34> kCommands{{
         {"WORKSPACE",   "Bench \xC2\xB7 board only",                   shortcut_keycap(ShortcutAction::WorkspaceBench), 21},
         {"WORKSPACE",   "Scope \xC2\xB7 board + logic analyzer",       shortcut_keycap(ShortcutAction::WorkspaceScope), 22},
         {"WORKSPACE",   "Video \xC2\xB7 board + VGA monitor",          shortcut_keycap(ShortcutAction::WorkspaceVideo), 23},
@@ -1609,6 +1609,9 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         {"SIMULATION",  "Step",                                         shortcut_keycap(ShortcutAction::Step),           15},
         {"SIMULATION",  "Reset",                                        shortcut_keycap(ShortcutAction::Reset),          16},
         {"SIMULATION",  "Toggle PL Speed (1\xC3\x97 RT / Turbo)",        "",                                              20},
+        {"SIMULATION",  "Slow Motion 0.5 Hz \xE2\x80\x94 Watch Counter",   "",                                              31},
+        {"SIMULATION",  "Slow Motion 2 Hz",                             "",                                              32},
+        {"SIMULATION",  "Slow Motion 10 Hz",                            "",                                              33},
         {"CAMERA",      "Fit Board in View",                            shortcut_keycap(ShortcutAction::FitBoard),       24},
         {"CAMERA",      "Hero 3/4",                                     shortcut_keycap(ShortcutAction::CameraHero),     0},
         {"CAMERA",      "Top-Down",                                     shortcut_keycap(ShortcutAction::CameraTop),      1},
@@ -1630,6 +1633,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         {"ANALYZER",    "Fit Waveform",                                 shortcut_keycap(ShortcutAction::FitWaveform),    28},
         {"DIAGNOSTICS", "Toggle Telemetry HUD",                         shortcut_keycap(ShortcutAction::TelemetryHud),   13},
         {"OVERLAYS",    "Toggle Pin Overlays",                          "",                                              18},
+        {"OVERLAYS",    "Cycle Pin Labels (Off \xC2\xB7 Bound \xC2\xB7 All)",  shortcut_keycap(ShortcutAction::ArPinLabels),    30},
         {"EXPORT",      "Export Viewport Screenshot (.png)",            "",                                              17},
         {"PANELS",      "Pop Out / Dock VGA Monitor",                   "",                                              29},
     }};
@@ -1709,6 +1713,10 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         case 26: set_analyzer_paused(!analyzer_paused_); external_dirty_ = true; break;
         case 27: trigger_arm_or_disarm(); break;
         case 28: fit_waveform_requested_ = true; external_dirty_ = true; break;
+        case 30: cycle_ar_pin_mode(); break;
+        case 31: set_speed_mode(SpeedMode::Slow0_5Hz); break;
+        case 32: set_speed_mode(SpeedMode::Slow2Hz); break;
+        case 33: set_speed_mode(SpeedMode::Slow10Hz); break;
         case 29:
             if (layout_.vga_popped_out) {
                 layout_.vga_popped_out = false;

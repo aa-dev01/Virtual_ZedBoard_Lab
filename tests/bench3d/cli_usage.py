@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI operand validation for vzlab-bench-3d (--preset / --probe-net / --pmod-* / --acl-tilt / --screenshot / --size / --workspace).
+"""CLI operand validation for vzlab-bench-3d (--preset / --probe-net / --pmod-* / --acl-tilt / --screenshot / --size / --workspace / --rtl-bindings).
 
 Note: Negative CLI parsing checks and the display-free `--screenshot ./--software`
 parser acceptance check always run without a display. End-to-end `--screenshot`
@@ -70,6 +70,10 @@ BAD_ARGS = [
     ["--launch-report"],
     ["--launch-report", ""],
     ["--launch-report", "-x"],
+    ["--rtl-bindings"],
+    ["--rtl-bindings", ""],
+    ["--rtl-bindings", "-x"],
+    ["--rtl-bindings", "--software"],
     ["--display-probe"],
     ["--display-probe", ""],
     ["--display-probe", "-x"],
@@ -185,6 +189,21 @@ def main() -> None:
             f"--workspace {ws_mode} was not accepted by CLI parser: {ws_ok.stderr!r}",
         )
 
+    # `--rtl-bindings PATH` is accepted by the parser (file validation happens at startup).
+    rb_ok = subprocess.run(
+        [bin_path, "--demo", "--rtl-bindings", "./bindings.tsv", "--size", "0x0"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    require(
+        rb_ok.returncode == 2
+        and "Invalid --size" in rb_ok.stderr
+        and "Invalid --rtl-bindings" not in rb_ok.stderr
+        and "usage:" not in rb_ok.stderr,
+        f"--rtl-bindings ./bindings.tsv was not accepted by CLI parser: rc={rb_ok.returncode} {rb_ok.stderr!r}",
+    )
+
     help_res = subprocess.run(
         [bin_path, "--help"],
         capture_output=True,
@@ -198,6 +217,10 @@ def main() -> None:
     require(
         "--workspace bench|scope|video" in help_res.stderr,
         f"--help did not document --workspace bench|scope|video: stderr={help_res.stderr!r}",
+    )
+    require(
+        "--rtl-bindings PATH.tsv" in help_res.stderr,
+        f"--help did not document --rtl-bindings PATH.tsv: stderr={help_res.stderr!r}",
     )
 
     # End-to-end `--screenshot ./--software` render verification when a display

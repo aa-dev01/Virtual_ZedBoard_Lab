@@ -32,6 +32,13 @@ namespace {
 // Indexed by bit (0..7).
 constexpr std::array<const char*, 8> kDeckSwPins{"F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"};
 constexpr std::array<const char*, 8> kDeckLdPins{"T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"};
+
+// HighlightBus ring: 2 pt signal-cyan outline around a Deck control lit from another surface.
+void draw_deck_hl_ring(ImDrawList* dl, const ui::StudioUiContext& ctx, ImVec2 a, ImVec2 b, float rounding, ColorRgba col) {
+    const float w = std::max(2.0f, ctx.stroke(2.0f));
+    const float o = w * 0.5f + ctx.px(1.0f);
+    dl->AddRect(ImVec2(a.x - o, a.y - o), ImVec2(b.x + o, b.y + o), ui::to_imu32(col), rounding + o, 0, w);
+}
 constexpr std::array<const char*, 4> kDeckBayNames{"JA", "JB", "JC", "JD"};
 constexpr const char* kDeckBayMenu = "##DeckBayMenu";
 constexpr float kPi = 3.14159265358979f;
@@ -315,6 +322,9 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
         }
 
         const bool led_fault = (sin.fault_mask_64 & (1ULL << 18u)) != 0u;
+        const HighlightTarget ring = deck_ring_target();
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const bool deck_win_hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
         for (int i = 0; i < 8; ++i) {
             const int b = 7 - i;
             const auto bi = static_cast<std::size_t>(b);
@@ -357,15 +367,25 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
                 } else {
                     std::snprintf(ld_state, sizeof(ld_state), "%s", duty > 0.5f ? "ON" : "OFF");
                 }
-                char ld_tip[64];
-                std::snprintf(ld_tip, sizeof(ld_tip), "LD%d \xC2\xB7 pin %s \xC2\xB7 %s", b, kDeckLdPins[bi], ld_state);
+                char ld_tip[128];
+                if (const RtlPinBinding* rb = rtl_bindings_.led_bit(b)) {
+                    std::snprintf(ld_tip, sizeof(ld_tip), "LD%d \xC2\xB7 pin %s \xC2\xB7 %s \xC2\xB7 %s", b, kDeckLdPins[bi],
+                                  rtl_bindings_.bit_label(*rb).c_str(), ld_state);
+                } else {
+                    std::snprintf(ld_tip, sizeof(ld_tip), "LD%d \xC2\xB7 pin %s \xC2\xB7 %s", b, kDeckLdPins[bi], ld_state);
+                }
                 const float lamp_r = std::min(ui_ctx_.px(5.75f), col.w * 0.22f);
-                draw_deck_lamp(
-                    dl, ui_ctx_, ui_ctx_.snap(ImVec2(cx, y_lamp + lamp * 0.5f)), lamp_r, is_x, is_z, is_fault, duty);
+                const ImVec2 lamp_c = ui_ctx_.snap(ImVec2(cx, y_lamp + lamp * 0.5f));
+                draw_deck_lamp(dl, ui_ctx_, lamp_c, lamp_r, is_x, is_z, is_fault, duty);
+                if (ring.lights_led(b)) {
+                    dl->AddCircle(lamp_c, lamp_r + ui_ctx_.px(3.0f), ui::to_imu32(t.accent_signal), 20,
+                                  std::max(2.0f, ui_ctx_.stroke(2.0f)));
+                }
                 ImGui::SetCursorScreenPos(ImVec2(col.x, y_lamp));
                 ImGui::Dummy(ImVec2(col.w, lamp));
                 if (ImGui::IsItemHovered()) {
                     ui::studio_tooltip(ui_ctx_, ld_tip);
+                    deck_hover_next_ = highlight_from_deck_led(b);
                 }
             }
 
@@ -385,14 +405,29 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
             // Slide switch.
             {
                 char sw_id[16];
-                char sw_tip[96];
+                char sw_tip[160];
                 std::snprintf(sw_id, sizeof(sw_id), "##DeckSw%d", b);
-                std::snprintf(
-                    sw_tip, sizeof(sw_tip), "SW%d \xC2\xB7 pin %s \xC2\xB7 %s \xC2\xB7 click or press %d to toggle",
-                    b, kDeckSwPins[bi], sw_on ? "ON (1)" : "OFF (0)", i + 1);
+                if (const RtlPinBinding* rb = rtl_bindings_.switch_bit(b)) {
+                    std::snprintf(
+                        sw_tip, sizeof(sw_tip),
+                        "SW%d \xC2\xB7 pin %s \xC2\xB7 %s \xC2\xB7 %s \xC2\xB7 click or press %d to toggle",
+                        b, kDeckSwPins[bi], rtl_bindings_.bit_label(*rb).c_str(), sw_on ? "ON (1)" : "OFF (0)", i + 1);
+                } else {
+                    std::snprintf(
+                        sw_tip, sizeof(sw_tip), "SW%d \xC2\xB7 pin %s \xC2\xB7 %s \xC2\xB7 click or press %d to toggle",
+                        b, kDeckSwPins[bi], sw_on ? "ON (1)" : "OFF (0)", i + 1);
+                }
                 ImGui::SetCursorScreenPos(ImVec2(col.x, y_sw));
                 if (ui::vertical_slide_switch(ui_ctx_, sw_id, sw_on, col.w, sw_tip, 15.0f, track_h_l)) {
                     toggle_switch(static_cast<unsigned>(b));
+                }
+                const ImVec2 sa(col.x + ui_ctx_.px(3.0f), y_digit);
+                const ImVec2 sb(col.x + col.w - ui_ctx_.px(3.0f), y_key - ui_ctx_.px(2.0f));
+                if (ring.lights_sw(b)) {
+                    draw_deck_hl_ring(dl, ui_ctx_, sa, sb, ui_ctx_.px(5.0f), t.accent_signal);
+                }
+                if (deck_win_hovered && mouse.x >= sa.x && mouse.x <= sb.x && mouse.y >= sa.y && mouse.y <= sb.y) {
+                    deck_hover_next_ = highlight_from_deck_sw(b);
                 }
             }
 
@@ -407,13 +442,23 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
                     ui::to_imu32(t.surface_well), ui::to_imu32(t.border_control), ui::to_imu32(t.text_secondary));
             }
 
-            // Unboxed FPGA pin silkscreen.
+            // Unboxed FPGA pin silkscreen, or the student's bound RTL port name (signal cyan).
             if (pin > 0.0f) {
                 ImGui::PushFont(mono, ui_ctx_.font_mono_px(10));
-                const ImVec2 ts = ImGui::CalcTextSize(kDeckSwPins[bi]);
+                std::string pin_txt = kDeckSwPins[bi];
+                bool bound = false;
+                if (const RtlPinBinding* rb = rtl_bindings_.switch_bit(b)) {
+                    pin_txt = rtl_bindings_.bit_label(*rb);
+                    bound = true;
+                    // Ellipsize to the column width.
+                    while (pin_txt.size() > 2u && ImGui::CalcTextSize(pin_txt.c_str()).x > col.w - ui_ctx_.px(2.0f)) {
+                        pin_txt.pop_back();
+                    }
+                }
+                const ImVec2 ts = ImGui::CalcTextSize(pin_txt.c_str());
                 dl->AddText(
                     ImVec2(ui_ctx_.snap(cx - ts.x * 0.5f), ui_ctx_.snap(y_pin + (pin - ts.y) * 0.5f)),
-                    ui::to_imu32(t.text_muted), kDeckSwPins[bi]);
+                    ui::to_imu32(bound ? t.accent_signal : t.text_muted), pin_txt.c_str());
                 ImGui::PopFont();
             }
         }
@@ -486,9 +531,29 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
         const float cross = key * 3.0f + z.dpad_gap * 2.0f;
         const ImVec2 o(ui_ctx_.snap(zd.x + (zd.w - cross) * 0.5f), ui_ctx_.snap(zd.y + (zd.h - cross) * 0.5f));
         const float key_l = key / s;
+        const HighlightTarget dring = deck_ring_target();
         auto place = [&](unsigned bit, const char* id, const char* lbl, const char* tip, float gx, float gy) {
-            ImGui::SetCursorScreenPos(ImVec2(o.x + gx * step, o.y + gy * step));
-            draw_panel_button(bit, id, lbl, tip, sin, key_l, 0.0f, key_l >= 26.0f ? 16 : 14);
+            const ImVec2 kp0(o.x + gx * step, o.y + gy * step);
+            ImGui::SetCursorScreenPos(kp0);
+            // Bound buttons name the student's RTL port first ("reset \xC2\xB7 BTNC \xC2\xB7 pin P16 ...").
+            std::string full_tip = tip;
+            const RtlPinBinding* rb = rtl_bindings_.button_bit(static_cast<int>(bit));
+            if (rb != nullptr) {
+                full_tip = rtl_bindings_.bit_label(*rb) + " \xC2\xB7 " + full_tip;
+            }
+            draw_panel_button(bit, id, lbl, full_tip.c_str(), sin, key_l, 0.0f, key_l >= 26.0f ? 16 : 14);
+            if (ImGui::IsItemHovered()) {
+                deck_hover_next_ = highlight_from_deck_btn(static_cast<int>(bit));
+            }
+            const ImVec2 kp1(kp0.x + key, kp0.y + key);
+            if (rb != nullptr) {
+                // Bound-key pip in the bottom-left corner (top-right holds the latch badge).
+                dl->AddCircleFilled(ImVec2(kp0.x + ui_ctx_.px(4.5f), kp1.y - ui_ctx_.px(4.5f)), ui_ctx_.px(2.2f),
+                                    ui::to_imu32(t.accent_signal), 10);
+            }
+            if (dring.lights_btn(static_cast<int>(bit))) {
+                draw_deck_hl_ring(dl, ui_ctx_, kp0, kp1, ui_ctx_.px(7.0f), t.accent_signal);
+            }
         };
         place(4u, "##DeckBtnU", "\xE2\x86\x91",
               "BTNU \xC2\xB7 pin T18 \xC2\xB7 hold to press (\xE2\x86\x91 key) \xC2\xB7 Shift+Click latches", 1.0f, 0.0f);
@@ -501,12 +566,24 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
         place(1u, "##DeckBtnD", "\xE2\x86\x93",
               "BTND \xC2\xB7 pin R16 \xC2\xB7 hold to press (\xE2\x86\x93 key) \xC2\xB7 Shift+Click latches", 1.0f, 2.0f);
 
-        // "BTN" caption in the empty top-left cell of the cross.
+        // "BTN" caption in the empty top-left cell of the cross; with RTL bindings the bound
+        // centre key (usually reset) is captioned in the empty bottom-right cell.
         ImGui::PushFont(fonts_.mono != nullptr ? fonts_.mono : fonts_.sans, ui_ctx_.font_mono_px(10));
         const ImVec2 ts = ImGui::CalcTextSize("BTN");
         dl->AddText(
             ImVec2(ui_ctx_.snap(o.x + (key - ts.x) * 0.5f), ui_ctx_.snap(o.y + (key - ts.y) * 0.5f)),
             ui::to_imu32(t.text_muted), "BTN");
+        if (const RtlPinBinding* rbc = rtl_bindings_.button_bit(0)) {
+            std::string cap = rtl_bindings_.bit_label(*rbc);
+            while (cap.size() > 2u && ImGui::CalcTextSize(cap.c_str()).x > key + z.dpad_gap) {
+                cap.pop_back();
+            }
+            const ImVec2 cs = ImGui::CalcTextSize(cap.c_str());
+            const ImVec2 cell(o.x + 2.0f * step, o.y + 2.0f * step);
+            dl->AddText(
+                ImVec2(ui_ctx_.snap(cell.x + (key - cs.x) * 0.5f), ui_ctx_.snap(cell.y + (key - cs.y) * 0.5f)),
+                ui::to_imu32(t.accent_signal), cap.c_str());
+        }
         ImGui::PopFont();
     }
 
@@ -553,6 +630,12 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
         }
         if (focus_ring) {
             ui::draw_focus_ring(ui_ctx_, dl, p0, p1, rad);
+        }
+        if (hovered) {
+            deck_hover_next_ = highlight_from_deck_pmod(b);
+        }
+        if (deck_ring_target().lights_pmod_bay(b)) {
+            draw_deck_hl_ring(dl, ui_ctx_, p0, p1, rad, t.accent_signal);
         }
 
         const float w = p1.x - p0.x;

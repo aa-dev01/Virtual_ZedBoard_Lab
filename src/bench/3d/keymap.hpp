@@ -27,6 +27,7 @@ inline constexpr int kF = 0x00000066;
 inline constexpr int kI = 0x00000069;
 inline constexpr int kK = 0x0000006b;
 inline constexpr int kO = 0x0000006f;
+inline constexpr int kP = 0x00000070;
 inline constexpr int kR = 0x00000072;
 inline constexpr int kS = 0x00000073;
 inline constexpr int kF1 = 0x4000003a;
@@ -82,6 +83,7 @@ enum class ShortcutAction : uint8_t {
     TelemetryHud,
     ArmTrigger,
     FitWaveform,
+    ArPinLabels, // last: tests iterate 0..ArPinLabels
 };
 
 struct KeymapEntry {
@@ -150,6 +152,7 @@ inline constexpr std::array kStudioKeymap{
     KeymapEntry{ShortcutAction::CommandPalette, keycode::kK, ModCtrl, "Ctrl+K", "Command palette", kCatPanels},
     KeymapEntry{ShortcutAction::ToggleInspector, keycode::kI, ModNone, "I", "Toggle Inspector", kCatPanels},
     KeymapEntry{ShortcutAction::TelemetryHud, keycode::kF3, ModNone, "F3", "Telemetry HUD", kCatPanels},
+    KeymapEntry{ShortcutAction::ArPinLabels, keycode::kP, ModNone, "P", "Cycle pin labels (Off \xC2\xB7 Bound \xC2\xB7 All)", kCatPanels},
     // Logic analyzer
     KeymapEntry{ShortcutAction::FreezeAnalyzer, keycode::kSpace, ModShift, "Shift+Space", "Freeze / resume capture", kCatAnalyzer},
     KeymapEntry{ShortcutAction::ArmTrigger, keycode::kA, ModNone, "A", "Arm / disarm trigger", kCatAnalyzer},

@@ -235,6 +235,13 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             }
             opts.launch_report = argv[++i];
             has_launch_report = true;
+        } else if (arg == "--rtl-bindings") {
+            constexpr const char* kBindingsUsage =
+                "Invalid --rtl-bindings (expected non-empty bindings.tsv path; prefix '-' filenames with ./)";
+            if (i + 1 >= argc || argv[i + 1][0] == '\0' || argv[i + 1][0] == '-') {
+                throw CliUsageError(kBindingsUsage);
+            }
+            opts.rtl_bindings_path = argv[++i];
         } else if (arg == "--display-probe") {
             constexpr const char* kProbeUsage =
                 "Invalid --display-probe (expected non-empty report path; prefix '-' filenames with ./)";
@@ -379,7 +386,7 @@ Bench3dOptions parse_cli(int argc, char** argv) {
                 "[--pmod-oled JA|JB|JC|JD] [--pmod-acl JA|JB|JC|JD] [--pmod-ssd JA|JB|JC|JD|JA+JB|JC+JD] [--acl-tilt P,R] "
                 "[--theme obsidian|light] [--light|--dark] [--rig studio|keyshot|darklab] [--hover-part ID] "
                 "[--vga-monitor] [--pacing realtime|max] [--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png] "
-                "[--launch-report PATH | --display-probe PATH] [--profile-label STR] "
+                "[--launch-report PATH | --display-probe PATH] [--profile-label STR] [--rtl-bindings PATH.tsv] "
                 "[--workspace bench|scope|video] [--workspace PATH.json]");
         }
     }

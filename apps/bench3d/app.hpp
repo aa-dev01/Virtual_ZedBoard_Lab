@@ -2,15 +2,20 @@
 
 #include "cli.hpp"
 #include "fonts.hpp"
+#include "rtl_bindings.hpp"
 
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/deck_layout.hpp"
 #include "bench/3d/gl_renderer.hpp"
+#include "bench/3d/highlight_bus.hpp"
 #include "bench/3d/keymap.hpp"
+#include "bench/3d/label_layout.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
+#include "bench/3d/scope_markers.hpp"
+#include "bench/3d/slow_motion.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/top_bar_plan.hpp"
 #include "bench/3d/workbench_layout.hpp"
@@ -28,6 +33,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -46,6 +52,9 @@ enum class ButtonSource : uint8_t {
     Pointer3d = 1,
     Panel = 2,
 };
+
+// AR pin labels on the 3D board (key P). Separate from the Pmod pin overlays.
+enum class ArPinMode : int { Off = 0, Bound = 1, All = 2 };
 
 class Bench3dApp {
 public:
@@ -177,8 +186,26 @@ private:
     void trigger_reset();
     void trigger_step();
     void trigger_run_pause();
+    bool request_board_restart(bool preserve_slow_run);
     void trigger_arm_or_disarm();
     void toggle_pl_pacing();
+    // Speed selector: 0.5 / 2 / 10 / 100 Hz slow motion (client-side Op::advance) or 1x RT /
+    // Turbo worker pacing. Slow motion works in Demo and Live (PL mode); RT / Turbo are live-only.
+    void set_speed_mode(bench::d3d::SpeedMode m);
+    bench::d3d::SpeedMode current_speed_mode() const noexcept;
+    bool slow_motion_available() const noexcept;
+    bool tick_slow_motion(float dt_s);
+    void cycle_ar_pin_mode();
+    // Input edge markers for the analyzer ("en \xE2\x86\x91").
+    void stamp_input_markers(uint64_t time_ps, uint8_t old_sw, uint8_t new_sw, uint8_t old_btn, uint8_t new_btn);
+    std::string input_marker_label(bool is_switch, int bit, bool rising) const;
+    void clear_input_markers() noexcept;
+    // HighlightBus: the active cross-surface target (deck hover, AR label hover, 3D hover,
+    // analyzer lane hover) and the board part range it drives.
+    bench::d3d::HighlightTarget active_highlight() const noexcept;
+    // What the Hardware Deck rings: the active target from any other surface (AR label, 3D click
+    // pulse / hover, analyzer lane) -- never the Deck's own hover.
+    bench::d3d::HighlightTarget deck_ring_target() const noexcept;
     bool apply_workspace_file(const std::filesystem::path& path, bool from_preload = false);
 
     static void apply_pmod_fault_overlay(ipc::PmodPinVisual& pv, uint8_t fault) noexcept;
@@ -220,8 +247,27 @@ private:
     void show_toast(std::string message, bool is_error = false, float duration_s = 2.5f);
     void export_viewport_screenshot();
     std::optional<CalloutDetails> describe_hover_callout(const bench::d3d::PickHit& hit) const;
-    void draw_hover_leader_callout(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame, float cam_pill_y);
-    void draw_viewport_overlays(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame, const ImGuiIO& io);
+    void draw_hover_leader_callout(
+        const bench::d3d::Rect& vp_r,
+        const bench::d3d::Rect& safe_r,
+        const bench::d3d::SceneFrame& frame,
+        float cam_pill_y,
+        std::optional<bench::d3d::ArRect>* card_bounds_out = nullptr);
+    void draw_viewport_overlays(
+        const bench::d3d::Rect& vp_r,
+        const bench::d3d::Rect& safe_r,
+        const bench::d3d::SceneFrame& frame,
+        const bench::d3d::SceneInput& sin,
+        const ImGuiIO& io);
+    void draw_ar_pin_layer(
+        const bench::d3d::Rect& vp_r,
+        const bench::d3d::Rect& safe_r,
+        const bench::d3d::SceneFrame& frame,
+        const bench::d3d::SceneInput& sin,
+        const std::vector<bench::d3d::ArRect>& hud);
+    void draw_speed_menu_items();
+    // Short text for the top-bar design chip: the RTL top module, else the profile label.
+    std::string design_chip_text() const;
     std::string format_pick_badge(const std::optional<bench::d3d::PickHit>& hit) const;
     std::string format_net_bit(uint32_t net_id, uint32_t bit) const;
     void draw_bottom_splitter(const bench::d3d::Rect& r, float current_bottom_px, float win_h, float dpi_scale);
@@ -487,6 +533,31 @@ private:
     std::vector<uint32_t> probed_pmod_nets_{};
     std::optional<uint32_t> hovered_analyzer_net_{};
     std::optional<uint32_t> scroll_to_probed_net_{};
+
+    // Slice 4: live XDC pin labels, slow motion, HighlightBus, cause-and-effect markers.
+    RtlBindings rtl_bindings_{};
+    ArPinMode ar_pin_mode_{ArPinMode::Off};
+    // Stable hover targets (last frame) + the values claimed while drawing this frame; they are
+    // committed at the end of render_frame so every surface reads one consistent target.
+    bench::d3d::HighlightTarget deck_hover_{};
+    bench::d3d::HighlightTarget ar_hover_{};
+    bench::d3d::HighlightTarget deck_hover_next_{};
+    bench::d3d::HighlightTarget ar_hover_next_{};
+    // 180 ms ring pulse after clicking a 3D switch / button (off in deterministic runs).
+    bench::d3d::HighlightTarget click_pulse_{};
+    float click_pulse_t_{0.0f};
+    bench::d3d::SlowMotionClock slow_clock_{};
+    bool slow_running_{false};
+    bool slow_resume_after_restart_{false};
+    bool user_restart_in_flight_{false};
+    bool restart_had_snapshot_{false};
+    uint64_t restart_origin_generation_{0ULL};
+    bool prev_pause_triggered_{false};
+    float slow_pulse_t_{0.0f};    // 1 -> 0 flash of the clock heartbeat on every slow cycle
+    float heartbeat_phase_{0.0f}; // RT / Turbo heartbeat phase (0..1)
+    std::deque<bench::d3d::InputMarker> input_markers_{};
+    std::optional<uint8_t> committed_switches_{};
+    std::optional<uint8_t> committed_buttons_{};
 
     struct VgaMonitorState {
         bool open{false};

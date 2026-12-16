@@ -293,6 +293,9 @@ class Run:
      gui_cmd+=['--vga-monitor']
      self.data['vga_monitor']=True
      self.emit('Custom RTL drives VGA (J10): Live VGA Monitor opened')
+    if not getattr(self.args,'legacy_2d',False) and user_rtl_res is not None:
+     bindings_tsv=getattr(user_rtl_res,'bindings_tsv_path',None)
+     if bindings_tsv is not None and Path(bindings_tsv).is_file():gui_cmd+=['--rtl-bindings',str(bindings_tsv)]
     gui=self.spawn('gui',gui_cmd,gui_env(self.args));self.wait_gui(gui)
     self.emit('First frame rendered; desktop visibility UNCONFIRMED. If visible, press F2 (3D bench: the Verify window visibility: F2 chip; legacy 2D bench: Window visible / F2). COPY MODE is a WSLg transport diagnostic, not a GPU success check.')
    args=[self.build/'vzlabctl','--socket',self.socket,*self.info['profiles'][self.args.profile]['args']]
