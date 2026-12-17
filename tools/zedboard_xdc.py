@@ -112,6 +112,7 @@ class XdcParseResult:
     path: Path
     bindings: list[XdcBinding]
     pmod_ssd_hint: str | None
+    ignored_clocks: int = 0
 
 
 def _err(filename: str, line: int, msg: str) -> XdcParseError:
@@ -398,11 +399,14 @@ def parse_xdc(xdc_path: Path | str) -> XdcParseResult:
         ) from exc
 
     bindings: list[XdcBinding] = []
+    ignored_clocks = 0
     seen_balls: dict[str, int] = {}
     seen_ports: dict[tuple[str, int | None], tuple[str, int]] = {}
 
     for line, cmd in _iter_tcl_commands(text, filename):
         words = _split_tcl_words(cmd, filename, line)
+        if words and words[0] == "create_clock":
+            ignored_clocks += 1
         if not words or words[0] != "set_property":
             continue
 
@@ -478,6 +482,7 @@ def parse_xdc(xdc_path: Path | str) -> XdcParseResult:
         path=path,
         bindings=bindings,
         pmod_ssd_hint=detect_pmod_ssd_hint(bindings),
+        ignored_clocks=ignored_clocks,
     )
 
 

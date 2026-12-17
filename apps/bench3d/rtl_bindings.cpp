@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cstring>
 #include <system_error>
+#include <map>
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -123,7 +124,8 @@ bool printable_field(std::string_view s) noexcept {
     return true;
 }
 
-bool split_tabs(std::string_view line, std::array<std::string_view, 7>& f) noexcept {
+template<std::size_t N>
+bool split_tabs(std::string_view line, std::array<std::string_view, N>& f) noexcept {
     std::size_t n = 0;
     std::size_t start = 0;
     while (true) {
@@ -153,6 +155,7 @@ std::string_view trim_cr(std::string_view line) noexcept {
 bool RtlBindings::parse(std::string_view text, RtlBindings& out, std::string& err) {
     out = RtlBindings{};
     bool header_seen = false;
+    std::map<std::string_view, bench::d3d::ArRange> ranges;
     std::size_t pos = 0;
     while (pos < text.size()) {
         std::size_t nl = text.find('\n', pos);
@@ -165,6 +168,11 @@ bool RtlBindings::parse(std::string_view text, RtlBindings& out, std::string& er
             continue;
         }
         if (line.front() == '#') {
+            std::array<std::string_view, 3> fields{};
+            if (header_seen && split_tabs(line, fields) && fields[0] == "# range" &&
+                printable_field(fields[1]) && (fields[2] == "to" || fields[2] == "downto")) {
+                ranges.emplace(fields[1], fields[2] == "to" ? bench::d3d::ArRange::To : bench::d3d::ArRange::Downto);
+            }
             if (!header_seen) {
                 const std::size_t t = line.find("top=");
                 if (t != std::string_view::npos) {
@@ -207,6 +215,9 @@ bool RtlBindings::parse(std::string_view text, RtlBindings& out, std::string& er
         b.ball.assign(f[0]);
         b.signal.assign(f[1]);
         b.port.assign(f[3]);
+        if (auto it = ranges.find(f[3]); it != ranges.end()) {
+            b.range = it->second;
+        }
         b.output = f[5] == "OUTPUT";
         b.inverted = inverted != 0;
 
@@ -294,7 +305,7 @@ std::string RtlBindings::bit_label(const RtlPinBinding& b) const {
     const int total = static_cast<int>(std::count_if(rows_.begin(), rows_.end(), [&](const RtlPinBinding& o) {
         return o.on_board && o.port == b.port;
     }));
-    return bench::d3d::ar_bit_label(b.port, b.port_bit, total);
+    return bench::d3d::ar_bit_label(b.port, b.port_bit, total, b.range);
 }
 
 std::vector<ArPinBit> RtlBindings::pin_bits(bool include_unbound) const {
@@ -309,6 +320,7 @@ std::vector<ArPinBit> RtlBindings::pin_bits(bool include_unbound) const {
         p.pos = b.pos;
         p.port = b.port;
         p.port_bit = b.port_bit;
+        p.range = b.range;
         p.output = b.output;
         p.vga_sync = b.signal == "vga_hs" || b.signal == "vga_vs";
         bits.push_back(std::move(p));

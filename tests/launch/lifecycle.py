@@ -105,6 +105,42 @@ def main():
   elif a.case=='lifecycle':
    j=Job(b,out/'run',['--duration','.4']);jobs.append(j);d=j.active();assert d['snapshot']['generation']and d['snapshot']['state']in(1,2);assert oct(Path(d['runtime']).stat().st_mode&0o777)=='0o700';assert Path(d['socket']).is_socket();d=j.finish();assert d.get('pl_pacing')=='max'
    j2=Job(b,out/'init-zero-rt',['--init-zero','--pacing','realtime','--duration','.3']);jobs.append(j2);d2=j2.active();assert d2['snapshot']['generation']and d2['snapshot']['state']in(1,2);d2=j2.finish();assert d2.get('pl_pacing')=='realtime'and d2.get('init_zero')is True
+  elif a.case=='timed-loss':
+   j=Job(b,out/'timed',['--duration','.8']);jobs.append(j);d=j.active()
+   os.kill(d['snapshot']['worker_pid'],signal.SIGKILL)
+   final=j.finish(1)
+   assert final['snapshot']['state']==4 and 'SESSION LOST'in final['reason'],final
+   j=Job(b,out/'fault',['--duration','.8']);jobs.append(j);d=j.active()
+   lab.capture([b/'vzlabctl','--socket',d['socket'],'sda-drive','X'])
+   final=j.finish(1)
+   assert final['snapshot']['state']==3 and 'FAULTED'in final['reason'],final
+   # Force completion on the first active poll, after a real settled startup.
+   for scenario in ('unavailable','retained','previous'):
+    args=argparse.Namespace(build=b,output=out/scenario,profile='pl',backend='auto',software=False,headless=True,
+                            frame_timeout=1,control_timeout=1,startup_timeout=5,duration=.000001,paused=True,capture=False)
+    run=lab.Run(args);status=run.status
+    def final_probe():
+     if run.data['phase']!='active':return status()
+     if scenario=='unavailable':return 1,'no final snapshot',None
+     rc,text,snap=status()
+     run.data['guest_failures']=[dict(generation=snap['generation']+int(scenario=='previous'),diagnostic='VZLAB FAIL')]
+     return rc,text,snap
+    run.status=final_probe
+    assert run.run()==(0 if scenario=='previous'else 1)
+    assert read(run.manifest)['cleanup']['complete']
+  elif a.case=='status-trust':
+   j=Job(b,out/'live');jobs.append(j);d=j.active()
+   malicious=out/'untrusted';malicious.mkdir();binary=malicious/'vzlabctl'
+   binary.write_text('#!/bin/sh\ntouch "$0.executed"\n');binary.chmod(0o755)
+   report=out/'report.json';d['build']=str(malicious);lab.atomic_json(report,d)
+   cmd=[sys.executable,ROOT/'scripts/lab.py','status',report]
+   rc,text=lab.capture(cmd);assert rc==0 and json.loads(text)==d and not Path(str(binary)+'.executed').exists()
+   rc,text=lab.capture([*cmd,'--build',b]);assert rc==0 and '\nsnapshot state='in text,text
+   for patch in (dict(launcher_start=None),dict(launcher_start='0'),dict(launcher_pid=2147483647),
+                 dict(schema=True),dict(children=dict(supervisor=dict(pid=os.getpid())))):
+    lab.atomic_json(report,{**d,**patch})
+    rc,text=lab.capture([*cmd,'--build',b]);assert rc!=0 and '\nsnapshot state='not in text,text
+   j.p.send_signal(signal.SIGINT);j.finish(130)
   elif a.case=='supervisor-loss':
    sentinel=subprocess.Popen(['sleep','30']);j=Job(b,out/'run');jobs.append(j);d=j.active();worker=d['snapshot']['worker_pid'];os.kill(worker,signal.SIGSTOP);os.kill(d['children']['supervisor']['pid'],signal.SIGKILL);j.finish(1);assert sentinel.poll()is None
   elif a.case=='peer-loss':

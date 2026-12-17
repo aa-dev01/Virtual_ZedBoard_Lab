@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import fcntl
 import hashlib
 import json
@@ -14,6 +14,9 @@ import os
 from pathlib import Path
 import re
 import secrets
+import selectors
+import signal
+from contextlib import ExitStack
 import shutil
 import subprocess
 import sys
@@ -51,6 +54,9 @@ class RtlPort:
     right: int
     is_vector: bool
 
+    def source_index(self, offset: int) -> int:
+        return self.right + offset if self.left >= self.right else self.right - offset
+
     def bit_offset(self, bit_index: int | None, context_msg: str) -> int:
         if not self.is_vector:
             if bit_index is not None and bit_index != 0:
@@ -81,10 +87,48 @@ class PinBinding:
     index: int
     port_cxx: str
     port_orig: str
-    port_bit: int
+    port_bit: int  # packed C++ offset, always zero-based
     direction: str
     inverted: bool = False
     ball: str | None = None
+    source_bit: int | None = None
+    range_direction: str | None = None
+
+
+def _source_bindings(ports: list[RtlPort], bindings: list[PinBinding]) -> list[PinBinding]:
+    by_name = {port.cxx_name: port for port in ports}
+    result = []
+    for binding in bindings:
+        port = by_name[binding.port_cxx]
+        direction = ("to" if port.left < port.right else "downto") if port.is_vector else None
+        result.append(replace(binding, source_bit=port.source_index(binding.port_bit), range_direction=direction))
+    return result
+
+
+def _binding_report(ports: list[RtlPort], bindings: list[PinBinding], ignored_clocks: int) -> str:
+    pins = {(b.port_cxx, b.port_bit): b for b in bindings}
+    driven, unbound, clocks = [], [], []
+    for port in ports:
+        if port.direction != "INPUT":
+            continue
+        for offset in range(port.width):
+            name = port.orig_name + (f"[{port.source_index(offset)}]" if port.is_vector else "")
+            pin = pins.get((port.cxx_name, offset))
+            if pin:
+                source = pin.ball or ("Y9" if pin.signal == "clk" else f"{pin.signal}[{pin.index}]")
+                driven.append(f"{name}<-{source}" + (" (inverted)" if pin.inverted else ""))
+            else:
+                unbound.append(name)
+            if re.match(r"(?:g?clk|clock)", port.orig_name, re.I) and (not pin or pin.signal != "clk"):
+                clocks.append(name)
+    lines = ["RTL inputs (fixed 100 MHz clock on Y9)",
+             "Driven: " + (", ".join(driven) or "none"),
+             "Unbound (held low): " + (", ".join(unbound) or "none")]
+    if clocks:
+        lines.append("WARNING: probable dead clock: " + ", ".join(clocks) + " not bound to Y9")
+    if ignored_clocks:
+        lines.append(f"Ignored {ignored_clocks} XDC create_clock directive(s). Simulation clock is fixed at 100 MHz.")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -104,6 +148,7 @@ class UserRtlResult:
     mode: str = "pl"
     batch_tier: str | None = None
     bindings_tsv_path: Path | None = None
+    binding_report: str = ""
 
     def to_manifest_dict(self) -> dict[str, object]:
         return {
@@ -117,6 +162,7 @@ class UserRtlResult:
             "language": self.language,
             "vhdl_std": self.vhdl_std,
             "bindings": [asdict(b) for b in self.bindings],
+            "binding_report": self.binding_report,
             "pmod_ssd_hint": self.pmod_ssd_hint,
             "has_pmod": self.has_pmod,
             "has_vga": self.has_vga,
@@ -139,6 +185,9 @@ def _tsv_field(value: object) -> str:
 def render_bindings_tsv(bindings: list[PinBinding], top_module: str) -> str:
     """Pin bindings as the bench3d `--rtl-bindings` TSV (sanitized; `ball` is `-` when unbound)."""
     lines = [f"# vzlab-rtl-bindings v1 top={_tsv_field(top_module)}", BINDINGS_TSV_HEADER]
+    # Keep the seven v1 columns. Older readers ignore per-port range comments.
+    ranges = {b.port_orig: b.range_direction for b in bindings if b.range_direction}
+    lines.extend(f"# range\t{_tsv_field(name)}\t{direction}" for name, direction in ranges.items())
     for b in bindings:
         lines.append(
             "\t".join(
@@ -147,7 +196,7 @@ def render_bindings_tsv(bindings: list[PinBinding], top_module: str) -> str:
                     _tsv_field(b.signal),
                     str(int(b.index)),
                     _tsv_field(b.port_orig),
-                    str(int(b.port_bit)),
+                    str(int(b.source_bit if b.source_bit is not None else b.port_bit)),
                     _tsv_field(b.direction),
                     "1" if b.inverted else "0",
                 )
@@ -254,29 +303,63 @@ def _run(
     stage: str,
     env: dict[str, str],
     cwd: Path | None = None,
-    timeout: int = 120,
+    timeout: float = 120,
+    *,
+    cancel_check: Callable[[], None] | None = None,
+    stdout_path: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
+    """Drain both pipes incrementally. Synthesis output is a file, not a diagnostic."""
+    tails = [bytearray(), bytearray()]
+    deadline = time.monotonic() + timeout
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(cwd) if cwd else None,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise UserRtlError(f"[stage: {stage}] command timed out after {timeout}s: {cmd[0]}") from exc
+        with ExitStack() as stack:
+            selector = stack.enter_context(selectors.DefaultSelector())
+            output = stack.enter_context(stdout_path.open("wb")) if stdout_path else subprocess.PIPE
+            if cancel_check:
+                cancel_check()
+            child = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=output, stderr=subprocess.PIPE,
+                                     start_new_session=True)
+            try:
+                for index, pipe in enumerate((child.stdout, child.stderr)):
+                    if pipe is not None:
+                        stack.enter_context(pipe)
+                        selector.register(pipe, selectors.EVENT_READ, tails[index])
+                while True:
+                    if cancel_check:
+                        cancel_check()
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise UserRtlError(f"[stage: {stage}] command timed out after {timeout}s: {cmd[0]}")
+                    interval = min(remaining, 0.05)
+                    if not selector.get_map():
+                        try:
+                            rc = child.wait(timeout=interval)
+                            break
+                        except subprocess.TimeoutExpired:
+                            continue
+                    for key, _ in selector.select(interval):
+                        chunk = os.read(key.fd, 16384)
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                            continue
+                        key.data.extend(chunk)
+                        del key.data[:-8192]
+            except BaseException:
+                # The unreaped leader reserves the process group ID through teardown.
+                if child.returncode is None:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    child.wait()
+                raise
     except OSError as exc:
-        raise UserRtlError(f"[stage: {stage}] failed to launch {cmd[0]}: {exc}") from exc
-
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or f"exit status {proc.returncode}").strip()
-        if len(detail) > 2500:
-            detail = detail[-2500:]
-        raise UserRtlError(f"[stage: {stage}] {detail}")
-    return proc
+        raise UserRtlError(f"[stage: {stage}] failed to run {cmd[0]}: {exc}") from exc
+    stdout, stderr = (data.decode(errors="replace") for data in tails)
+    if rc:
+        detail = (stderr or stdout or f"exit status {rc}").strip()
+        raise UserRtlError(f"[stage: {stage}] {detail[-2500:]}")
+    return subprocess.CompletedProcess(cmd, rc, stdout, stderr)
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -734,6 +817,7 @@ def _ingest_vhdl(
     vhdl_std: str,
     work_dir: Path,
     env: dict[str, str],
+    cancel_check: Callable[[], None] | None = None,
 ) -> tuple[list[Path], str | None]:
     """Import VHDL in dependency-agnostic order, elaborate, and synthesize to Verilog."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -744,6 +828,7 @@ def _ingest_vhdl(
     _run(
         [str(ghdl), "-i", *flags, f"--workdir={work_dir}", *[str(p) for p in vhdl_files]],
         stage="ghdl-analyze",
+        cancel_check=cancel_check,
         env=env,
         cwd=work_dir,
     )
@@ -771,17 +856,19 @@ def _ingest_vhdl(
         _run(
             [str(ghdl), "-m", *flags, f"--workdir={work_dir}", vhdl_top],
             stage="ghdl-analyze",
+            cancel_check=cancel_check,
             env=env,
             cwd=work_dir,
         )
         synth_v = work_dir / "ghdl_synth.v"
-        proc = _run(
+        _run(
             [str(ghdl), "--synth", *flags, f"--workdir={work_dir}", "--out=verilog", vhdl_top],
             stage="ghdl-synth",
+            cancel_check=cancel_check,
+            stdout_path=synth_v,
             env=env,
             cwd=work_dir,
         )
-        synth_v.write_text(proc.stdout, encoding="utf-8")
         return [synth_v], vhdl_top
 
     # Mixed VHDL + Verilog/SV: if `--top` names a VHDL entity, synthesize only it;
@@ -816,19 +903,46 @@ def _ingest_vhdl(
         _run(
             [str(ghdl), "-m", *flags, f"--workdir={work_dir}", unit],
             stage="ghdl-analyze",
+            cancel_check=cancel_check,
             env=env,
             cwd=work_dir,
         )
         synth_v = work_dir / f"ghdl_synth_{idx}.v"
-        proc = _run(
+        _run(
             [str(ghdl), "--synth", *flags, f"--workdir={work_dir}", "--out=verilog", unit],
             stage="ghdl-synth",
+            cancel_check=cancel_check,
+            stdout_path=synth_v,
             env=env,
             cwd=work_dir,
         )
-        synth_v.write_text(proc.stdout, encoding="utf-8")
         synth_files.append(synth_v)
     return synth_files, verilator_top
+
+
+def _restore_vhdl_ranges(files: list[Path], top: str, ports: list[RtlPort]) -> list[RtlPort]:
+    """GHDL emits normalized Verilog. Recover literal vector bounds on the selected entity."""
+    entity = re.compile(rf"\bentity\s+{re.escape(top)}\s+is\b(.*?)\bend\b", re.I | re.S)
+    declaration = re.compile(
+        r"\b(\w+(?:\s*,\s*\w+)*)\s*:\s*(?:(?:in|out|inout|buffer)\s+)?"
+        r"(?:std_(?:u)?logic_vector|bit_vector|signed|unsigned)\s*"
+        r"\(\s*(\d+)\s+(to|downto)\s+(\d+)\s*\)", re.I)
+    for path in files:
+        match = entity.search(_strip_vhdl_comments(path.read_text(encoding="utf-8", errors="replace")))
+        if not match:
+            continue
+        bounds = {}
+        for names, left, _, right in declaration.findall(match[1]):
+            for name in names.split(","):
+                bounds[name.strip().lower()] = (int(left), int(right))
+        result = []
+        for port in ports:
+            limits = bounds.get(port.orig_name.lower())
+            if limits and abs(limits[0] - limits[1]) + 1 == port.width:
+                port = replace(port, left=limits[0], right=limits[1], is_vector=True)
+            result.append(port)
+        return result
+    return ports
 
 
 def _parse_range_str(range_str: str) -> tuple[int, int] | None:
@@ -943,6 +1057,7 @@ def _discover_ports_ast(
     ast_json: Path,
     include_dirs: list[Path],
     env: dict[str, str],
+    cancel_check: Callable[[], None] | None = None,
 ) -> tuple[str, list[RtlPort]]:
     ast_mdir.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -963,7 +1078,7 @@ def _discover_ports_ast(
     if top:
         cmd.extend(["--top-module", top])
     cmd.extend(str(p) for p in verilog_files)
-    _run(cmd, stage="verilator-ast", env=env)
+    _run(cmd, stage="verilator-ast", env=env, cancel_check=cancel_check)
 
     data = json.loads(ast_json.read_text(encoding="utf-8"))
     dtype_map: dict[str, dict[str, object]] = {}
@@ -1125,7 +1240,7 @@ def _map_ports_with_xdc(
             bound_bits.add((port.cxx_name, 0))
             break
 
-    return bindings
+    return _source_bindings(ports, bindings)
 
 
 def _map_ports_conventional(ports: list[RtlPort], top_module: str) -> list[PinBinding]:
@@ -1219,7 +1334,7 @@ def _map_ports_conventional(ports: list[RtlPort], top_module: str) -> list[PinBi
             f"[stage: pin-map] top module '{top_module}' has no recognizable ZedBoard ports ({avail}); "
             "supply --xdc or use standard names (clk, reset_n, sw, btn, led, ja..jd, vga_*)"
         )
-    return bindings
+    return _source_bindings(ports, bindings)
 
 
 _ARM_MANDATORY_PORTS: tuple[tuple[str, str, int], ...] = (
@@ -1375,7 +1490,7 @@ def _map_ports_arm(ports: list[RtlPort], top_module: str) -> tuple[dict[str, Rtl
                 )
             )
 
-    return mapped, bindings
+    return mapped, _source_bindings(ports, bindings)
 
 
 @dataclass(frozen=True)
@@ -3591,9 +3706,9 @@ def _compute_effective_sources(
     return effective
 
 
-def _detect_cxx_profile(cxx: Path, env: dict[str, str]) -> tuple[str, bool, bool]:
+def _detect_cxx_profile(cxx: Path, env: dict[str, str], cancel_check: Callable[[], None] | None = None) -> tuple[str, bool, bool]:
     """Return (cxx_version_line, is_clang, use_lto)."""
-    ver_out = _run([str(cxx), "--version"], stage="tool", env=env).stdout
+    ver_out = _run([str(cxx), "--version"], stage="tool", env=env, cancel_check=cancel_check).stdout
     ver_line = ver_out.splitlines()[0].strip() if ver_out else str(cxx)
     is_clang = "clang" in ver_out.lower()
     env_flags = " ".join(env.get(k, "") for k in ("CXXFLAGS", "LDFLAGS", "CFLAGS")).lower()
@@ -3672,6 +3787,7 @@ def _ensure_cached_verilator_runtime(
                     _run(
                         [str(cxx), *rt_compile_flags, "-c", str(src), "-o", str(obj)],
                         stage="cxx-compile",
+                        cancel_check=cancel_check,
                         env=env,
                     )
 
@@ -3789,6 +3905,7 @@ def _try_load_cached(cache_key: str, cache_dir: Path, final_manifest: Path, mode
             mode=mode,
             batch_tier=cached.get("batch_tier"),
             bindings_tsv_path=bindings_tsv,
+            binding_report=cached.get("binding_report", ""),
         )
     except Exception:
         return None
@@ -3864,14 +3981,14 @@ def build_user_rtl(
     verilator, verilator_root = _find_verilator()
     cxx = _find_cxx()
     env = _clean_env(verilator_root)
-    verilator_ver = _run([str(verilator), "--version"], stage="tool", env=env).stdout.splitlines()[0]
-    cxx_ver, is_clang, use_lto = _detect_cxx_profile(cxx, env)
+    verilator_ver = _run([str(verilator), "--version"], stage="tool", env=env, cancel_check=cancel_check).stdout.splitlines()[0]
+    cxx_ver, is_clang, use_lto = _detect_cxx_profile(cxx, env, cancel_check)
     opt_flags = _cxx_opt_flags(is_clang, use_lto)
     ghdl_path: Path | None = None
     ghdl_ver = ""
     if vhdl_files:
         ghdl_path = _find_ghdl()
-        ghdl_ver = _run([str(ghdl_path), "--version"], stage="tool", env=env).stdout.splitlines()[0]
+        ghdl_ver = _run([str(ghdl_path), "--version"], stage="tool", env=env, cancel_check=cancel_check).stdout.splitlines()[0]
 
     snapshot, verilog_keys, vhdl_keys, include_map, xdc_bytes = _snapshot_inputs(
         rtl, verilog_files, vhdl_files, xdc
@@ -3947,6 +4064,7 @@ def build_user_rtl(
                         vhdl_std,
                         tmp_dir / "ghdl_work",
                         env,
+                        cancel_check,
                     )
                     all_verilog = [*synth_files, *all_verilog]
                     ast_top = vhdl_selected_top
@@ -3960,7 +4078,11 @@ def build_user_rtl(
                     ast_json,
                     inc_dirs,
                     env,
+                    cancel_check,
                 )
+
+                if staged_vhdl and vhdl_selected_top and top_module.lower() == vhdl_selected_top.lower():
+                    ports = _restore_vhdl_ranges(staged_vhdl, top_module, ports)
 
                 arm_port_map: dict[str, RtlPort] | None = None
                 if mode == "arm":
@@ -4012,7 +4134,7 @@ def build_user_rtl(
                 for inc in inc_dirs:
                     verilator_cc_cmd.append(f"-I{inc}")
                 verilator_cc_cmd.extend(str(p) for p in all_verilog)
-                _run(verilator_cc_cmd, stage="verilator-cc", env=env)
+                _run(verilator_cc_cmd, stage="verilator-cc", env=env, cancel_check=cancel_check)
 
                 verilated_model_srcs = [
                     p
@@ -4119,6 +4241,7 @@ def build_user_rtl(
                     _run(
                         [str(cxx), *flags, "-c", str(src), "-o", str(obj)],
                         stage="cxx-compile",
+                        cancel_check=cancel_check,
                         env=env,
                     )
 
@@ -4143,6 +4266,7 @@ def build_user_rtl(
                         str(tmp_so),
                     ],
                     stage="cxx-link",
+                    cancel_check=cancel_check,
                     env=env,
                 )
 
@@ -4165,6 +4289,8 @@ def build_user_rtl(
                     mode=mode,
                     batch_tier=batch_tier,
                     bindings_tsv_path=cache_dir / BINDINGS_TSV_NAME,
+                    binding_report=_binding_report(ports, bindings, xdc_res.ignored_clocks if xdc_res else 0)
+                    if mode == "pl" else "",
                 )
 
                 manifest_payload = json.dumps(result.to_manifest_dict(), indent=2) + "\n"

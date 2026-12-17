@@ -95,12 +95,15 @@ python3 scripts/lab.py --build build/launch-release --profile pl
 Every launch prints a private run report path and exact status/control commands:
 
 ```bash
+# Inspect a saved report offline
 python3 scripts/lab.py status /absolute/path/to/session.json
+# Query a running session using your own trusted build
+python3 scripts/lab.py status /absolute/path/to/session.json --build build/launch-release
 # Or the printed private socket, while this run is alive:
 build/launch-release/vzlabctl --socket /tmp/vzlab-launch-XXXXXX/control status
 ```
 
-The report contains profile/build, GUI rendering vs. visibility, current generation, CPU/peer identities, current UART endpoint, diagnostics, and cleanup result. Logs are bounded and retain recent tails even after truncation. Reports remain under `<build>/lab-sessions/<run>/` unless a fresh `--output DIRECTORY` is supplied. Never reuse an old endpoint after cold restart. Never stop processes by name. A killed launcher can leave its report stale; `status` detects this and does not adopt it. `SIGKILL` cannot run filesystem cleanup; its empty private runtime may remain, although parent-death handling stops its supervisor/GUI.
+The report contains profile/build, GUI rendering vs. visibility, current generation, CPU/peer identities, current UART endpoint, diagnostics, and cleanup result. Logs are bounded and retain recent tails even after truncation. Reports remain under `<build>/lab-sessions/<run>/` unless a fresh `--output DIRECTORY` is supplied. Never reuse an old endpoint after cold restart. Never stop processes by name. A killed launcher can leave its report stale. Live `status --build` checks launcher identity and socket ownership before querying the session. `SIGKILL` cannot run filesystem cleanup; its empty private runtime may remain, although parent-death handling stops its supervisor/GUI.
 
 ARM-family launch profiles enable the existing local PTY. Copy the current `endpoint=` from status, then attach **one** raw terminal reader:
 

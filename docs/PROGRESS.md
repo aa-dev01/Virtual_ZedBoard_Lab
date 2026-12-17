@@ -1,5 +1,9 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
+## PR 3a in progress
+
+The core instrumentation branch separates worker event ordinals from peer ring positions, consumes manual trigger pauses before acknowledgment, and isolates failed client handshakes. Regression coverage lives in the IPC, launcher, user RTL and Studio binding suites. The Phase 4 analyzer fixture remains sealed. Studio cycle-step controls are deferred to PR 3b.
+
 ## 1. Current Baseline (Phases 1A–7.5 & Studio UI Slices 1–4 Landed on `stable @ 190265cc`)
 
 - **Integration Baseline:** `stable` at commit `190265cc` (PRs #46–#50 merging Phase 7.5 and Studio UI Slices 1–4 on top of Phase 7 M4c `7a1ce32e` / PR #45, Phase 6 M4 `0d0ac3f6` / PR #30, and Phase 4/5 `adb773ad` / PR #21).
