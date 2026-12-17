@@ -33,7 +33,11 @@ VgaStatusBadge describe_vga_status(
     uint32_t signal,
     const ipc::VgaFrameInfo& info,
     bool has_frame,
-    const ThemeTokens& t) {
+    const ThemeTokens& t,
+    bool powered = true) {
+    if (!powered) {
+        return {"NO SIGNAL", t.text_muted}; // SW8 off: the monitor loses its input
+    }
     if (demo_mode) {
         return {"DEMO", t.accent_primary};
     }
@@ -288,7 +292,7 @@ void Bench3dApp::draw_vga_screen(const ImVec2& bezel_p0, const ImVec2& bezel_p1,
     const bool vga_conn = (client_ && client_->vga_attached());
     const auto src = static_cast<ipc::VgaSource>(vga_.source);
     const auto sig = static_cast<ipc::VgaSignal>(vga_.signal);
-    const bool show_active_image = vga_.has_frame &&
+    const bool show_active_image = board_power_on_ && vga_.has_frame &&
         vga_.info.width > 0u &&
         vga_.info.height > 0u &&
         renderer_.vga_texture_id() != 0u &&
@@ -503,7 +507,7 @@ void Bench3dApp::draw_vga_docked(const Rect& stage) {
 
         const bool vga_conn = (client_ && client_->vga_attached());
         const VgaStatusBadge badge = describe_vga_status(
-            opts_.demo_mode, vga_conn, vga_.source, vga_.signal, vga_.info, vga_.has_frame, t);
+            opts_.demo_mode, vga_conn, vga_.source, vga_.signal, vga_.info, vga_.has_frame, t, board_power_on_);
         const float inset = ui_ctx_.px(14.0f);
         const float edge = ui_ctx_.px(6.0f);
         const float header_h = ui_ctx_.px(44.0f);
@@ -631,7 +635,7 @@ void Bench3dApp::draw_vga_floating(const Rect& safe_r, float win_w, float win_h)
 
         const bool vga_conn = (client_ && client_->vga_attached());
         const VgaStatusBadge badge = describe_vga_status(
-            opts_.demo_mode, vga_conn, vga_.source, vga_.signal, vga_.info, vga_.has_frame, t);
+            opts_.demo_mode, vga_conn, vga_.source, vga_.signal, vga_.info, vga_.has_frame, t, board_power_on_);
         const float content_w = std::max(ui_ctx_.px(100.0f), ImGui::GetContentRegionAvail().x);
 
         // Row 1: status chip ... [Dock]

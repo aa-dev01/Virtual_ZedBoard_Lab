@@ -192,7 +192,12 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
     ColorRgba status_dot = t.accent_primary;
     const bool slow_active = slow_clock_.active();
     const bool slow_run = slow_active && slow_running_;
-    if (opts_.demo_mode) {
+    if (!board_power_on_) {
+        // SW8 off: the board is dead whatever the session is doing.
+        status_full = "POWERED OFF";
+        status_short = "OFF";
+        status_dot = t.text_muted;
+    } else if (opts_.demo_mode) {
         const bool demo_run = demo_running_ || slow_run;
         status_full = demo_run ? "DEMO \xC2\xB7 RUNNING" : "DEMO \xC2\xB7 PAUSED";
         status_dot = demo_run ? t.accent_live : t.accent_primary;
@@ -224,11 +229,12 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         }
     }
 
-    const bool is_running = opts_.demo_mode ? (demo_running_ || slow_run)
-                                            : (live() && (snapshot_.state == State::running ||
-                                                          (slow_run && slow_motion_available())));
-    const bool can_run = opts_.demo_mode || live();
-    const bool can_step = opts_.demo_mode || (live() && has_snapshot_ && snapshot_.mode == 0u);
+    const bool is_running = board_power_on_ &&
+        (opts_.demo_mode ? (demo_running_ || slow_run)
+                         : (live() && (snapshot_.state == State::running ||
+                                       (slow_run && slow_motion_available()))));
+    const bool can_run = board_power_on_ && (opts_.demo_mode || live());
+    const bool can_step = board_power_on_ && (opts_.demo_mode || (live() && has_snapshot_ && snapshot_.mode == 0u));
     const bool can_reset = opts_.demo_mode || static_cast<bool>(client_);
     const bool has_pacing = pacing_available();
     const bool pacing_rt = (pacing_mode_ == ipc::SimPacingMode::RealTime1x);
@@ -256,10 +262,10 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
     const float clk_trail = ui_ctx_.px(12.0f);
 
     // ---- Measured metrics (logical points) -> deterministic tier plan ----
-    static constexpr std::array<const char*, 8> kStatusFull{
+    static constexpr std::array<const char*, 9> kStatusFull{
         "DEMO \xC2\xB7 RUNNING", "DEMO \xC2\xB7 PAUSED", "LIVE \xC2\xB7 RUNNING", "LIVE \xC2\xB7 PAUSED",
-        "LIVE \xC2\xB7 FAULTED", "LIVE \xC2\xB7 EXITED", "OFFLINE", "SYNCING"};
-    static constexpr std::array<const char*, 4> kStatusShort{"DEMO", "LIVE", "OFFLINE", "SYNC"};
+        "LIVE \xC2\xB7 FAULTED", "LIVE \xC2\xB7 EXITED", "OFFLINE", "SYNCING", "POWERED OFF"};
+    static constexpr std::array<const char*, 5> kStatusShort{"DEMO", "LIVE", "OFFLINE", "SYNC", "OFF"};
     static constexpr std::array<const char*, 3> kWsLabels{"Bench", "Scope", "Video"};
     static constexpr std::array<const char*, 3> kWsTips{
         "Bench \xC2\xB7 board only (Ctrl+1)",
@@ -499,7 +505,7 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         ui::draw_chevron_down(
             dl, ui_ctx_.snap(ImVec2(sp1.x - ui_ctx_.px(12.0f + 4.0f), mid_y)), ui_ctx_.px(8.0f),
             ui::to_imu32(speed_enabled ? t.text_secondary : t.text_muted));
-        if (ImGui::IsItemHovered() && !popup_open) {
+        if (ImGui::IsItemHovered() && !popup_open && !clicked) {
             ui::studio_tooltip(
                 ui_ctx_, speed_enabled ? "Simulation speed \xC2\xB7 slow motion 0.5\xE2\x80\x93" "100 Hz, 1\xC3\x97 real-time or Turbo"
                                        : "Simulation speed applies in Demo and live PL sessions");
@@ -651,7 +657,8 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
                 is_running ? ui::IconId::Pause : ui::IconId::Play,
                 is_running ? "Pause" : "Run",
                 plan.inline_keycaps ? kc_run : nullptr,
-                is_running ? "Pause simulation (Space)" : "Run simulation (Space)",
+                !board_power_on_ ? bench::d3d::board_power_run_blocked_tooltip()
+                                 : (is_running ? "Pause simulation (Space)" : "Run simulation (Space)"),
                 34.0f,
                 run_min,
                 is_running ? ui::ActionFill::Accent : ui::ActionFill::Live,
@@ -664,7 +671,8 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         ImGui::SetCursorScreenPos(ImVec2(cx, t_y));
         if (ui::action_pill(
                 ui_ctx_, "##TopStep", ui::IconId::Step, nullptr, plan.inline_keycaps ? kc_step : nullptr,
-                can_step ? "Step one cycle (S)" : "Step is available in PL-only sessions",
+                !board_power_on_ ? bench::d3d::board_power_run_blocked_tooltip()
+                                 : (can_step ? "Step one cycle (S)" : "Step is available in PL-only sessions"),
                 34.0f, step_w, ui::ActionFill::Raised, !can_step)) {
             trigger_step();
         }
@@ -941,8 +949,12 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
     const bool hovered = ImGui::IsItemHovered();
     const bool active = ImGui::IsItemActive();
 
+    // No stale hover (and no hover card) under an open popup / palette / help.
+    const bool overlay_blocking = palette_open_ || help_open_ || ui::any_popup_open();
     std::optional<PickHit> current_hover;
-    if (hovered && !ImGui::IsMouseDown(ImGuiMouseButton_Right) && !ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
+    if (overlay_blocking) {
+        // keep current_hover empty
+    } else if (hovered && !ImGui::IsMouseDown(ImGuiMouseButton_Right) && !ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
         current_hover = scene_.pick(io.MousePos.x, io.MousePos.y, r, safe_r);
     } else if (!hovered && opts_.hover_part_id.has_value()) {
         if (const PartSpec* forced = find_part_by_id(*opts_.hover_part_id)) {
@@ -964,11 +976,8 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                 dragging_acl_card_ = true;
                 pressed_interactive_part_ = true;
                 scene_.set_selected(current_hover);
-            } else if (current_hover->card_part_id == kPmodCardPartIdOled ||
-                       current_hover->card_part_id == kPmodCardPartIdSsd) {
-                pressed_interactive_part_ = true;
-                scene_.set_selected(current_hover);
             }
+            // OLED / SSD cards are click-to-inspect only: a drag over them still orbits.
         } else if (current_hover && current_hover->kind == PickHit::Kind::Part) {
             if (const PartSpec* part = find_part_by_id(current_hover->id)) {
                 if (part->kind == PartKind::TactButton && part->bit_index >= 0) {
@@ -980,7 +989,8 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                         click_pulse_ = highlight_from_part(part->id);
                         click_pulse_t_ = 0.18f;
                     }
-                } else if (part->kind == PartKind::SlideSwitch && part->interactive) {
+                } else if (part->id == kPartIdPowerSwitch ||
+                           (part->kind == PartKind::SlideSwitch && part->interactive)) {
                     pressed_interactive_part_ = true;
                 }
             }
@@ -1009,11 +1019,12 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
         auto_frame_ = false; // manual camera: stop following layout changes until Fit (Home)
         const ImVec2 d = io.MouseDelta;
         if (io.KeyShift) {
-            const float pan_s = scene_.camera().distance_mm * 0.0014f;
-            scene_.camera().pan(-d.x * pan_s, -d.y * pan_s);
+            scene_.camera().pan_screen(d.x, d.y, r.h);
             external_dirty_ = true;
         } else {
             scene_.camera().orbit(-d.x * 0.34f, d.y * 0.34f, std::max(dt_s, 1e-3f));
+            orbit_drag_active_ = true;
+            external_dirty_ = true;
         }
     }
 
@@ -1037,9 +1048,22 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
             scene_.set_selected(pressed_hit_);
             if (pressed_hit_->kind == PickHit::Kind::PmodPin) {
                 toggle_probe_net(pressed_hit_->id);
+            } else if (pressed_hit_->kind == PickHit::Kind::PmodCard) {
+                if (pressed_hit_->card_part_id != kPmodCardPartIdAcl) {
+                    // OLED / SSD cards: a plain click opens the Inspector Pmod tab.
+                    active_right_tab_ = 1;
+                    layout_.right_open = true;
+                    external_dirty_ = true;
+                }
             } else if (pressed_hit_->kind == PickHit::Kind::Part) {
                 if (const PartSpec* part = find_part_by_id(pressed_hit_->id)) {
-                    if (part->kind == PartKind::SlideSwitch && part->interactive && part->bit_index >= 0) {
+                    if (part->id == kPartIdPowerSwitch) {
+                        toggle_board_power();
+                        if (!opts_.deterministic) {
+                            click_pulse_ = highlight_from_part(part->id);
+                            click_pulse_t_ = 0.18f;
+                        }
+                    } else if (part->kind == PartKind::SlideSwitch && part->interactive && part->bit_index >= 0) {
                         toggle_switch(static_cast<unsigned>(part->bit_index));
                         if (!opts_.deterministic) {
                             click_pulse_ = highlight_from_part(part->id);
@@ -1052,6 +1076,8 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                     } else if (part->kind == PartKind::VgaPort) {
                         open_vga_monitor();
                         external_dirty_ = true;
+                    } else if (part->kind != PartKind::TactButton && part->kind != PartKind::PcbSlab) {
+                        open_inspector_for_part(part->id);
                     }
                 }
             }
@@ -1086,11 +1112,12 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
         auto_frame_ = false;
         const ImVec2 d = io.MouseDelta;
         if (io.KeyShift || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 1.0f)) {
-            const float pan_s = scene_.camera().distance_mm * 0.0014f;
-            scene_.camera().pan(-d.x * pan_s, -d.y * pan_s);
+            scene_.camera().pan_screen(d.x, d.y, r.h);
             external_dirty_ = true;
         } else {
             scene_.camera().orbit(-d.x * 0.34f, d.y * 0.34f, std::max(dt_s, 1e-3f));
+            orbit_drag_active_ = true;
+            external_dirty_ = true;
         }
     }
 
@@ -1116,7 +1143,25 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
             note_viewport_interaction();
         }
         auto_frame_ = false;
-        scene_.camera().zoom(io.MouseWheel);
+        const std::optional<Vec3> pivot = scene_.cursor_pivot(io.MousePos.x, io.MousePos.y, r, safe_r);
+        if (pivot.has_value()) {
+            const Vec3 pv = *pivot;
+            scene_.camera().zoom(io.MouseWheel, &pv, opts_.deterministic);
+        } else {
+            scene_.camera().zoom(io.MouseWheel, nullptr, opts_.deterministic);
+        }
+        external_dirty_ = true;
+    }
+
+    // Yaw magnet: a finished orbit drag in plan view springs to the nearest cardinal direction.
+    if (orbit_drag_active_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+        !ImGui::IsMouseDown(ImGuiMouseButton_Right) && !ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
+        orbit_drag_active_ = false;
+        if (!opts_.deterministic) {
+            if (scene_.camera().release_orbit()) {
+                external_dirty_ = true;
+            }
+        }
     }
 
     // Themed per-pin right-click context menu (Probe / Trigger / Fault Injection)
@@ -1226,6 +1271,15 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
 
     ImGui::End();
     ImGui::PopStyleVar(2);
+}
+
+void Bench3dApp::open_inspector_for_part(uint32_t part_id) noexcept {
+    const PartSpec* part = find_part_by_id(part_id);
+    const bool pmod_header = part != nullptr && part->kind == PartKind::PmodHeader2x6 &&
+                             part_id >= 28u && part_id <= 31u; // JA..JD
+    layout_.right_open = true;
+    active_right_tab_ = pmod_header ? 1 : 0;
+    external_dirty_ = true;
 }
 
 void Bench3dApp::show_toast(std::string message, bool is_error, float duration_s) {
@@ -1465,6 +1519,10 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
             d.title += " \xC2\xB7 ";
             d.title += (format_net_bit(16u, static_cast<uint32_t>(part->bit_index)) == "1") ? "ON" : "OFF";
             d.hint = "Click to toggle";
+        } else if (part->id == kPartIdPowerSwitch) {
+            d.title = "Power Switch \xC2\xB7 SW8 \xC2\xB7 ";
+            d.title += board_power_on_ ? "ON" : "OFF";
+            d.hint = board_power_on_ ? "Click to power off" : "Click to power on";
         } else {
             d.title = "Power Switch";
             append_pin(d.title);
@@ -1475,6 +1533,15 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
         d.title = "Pushbutton";
         append_pin(d.title);
         d.hint = "Hold to press";
+        if (part->id == 25u) {
+            d.hint = "Click to reconfigure PL";
+        } else if (part->id == 26u) {
+            d.hint = "Click to reset board";
+        } else if ((part->id == 23u || part->id == 24u) && !opts_.demo_mode) {
+            d.hint = "PS MIO ARM/PS mode only (not wired to PL)";
+        } else if (part->id == 23u || part->id == 24u) {
+            d.hint = "Hold to press \xC2\xB7 PS MIO (not wired to PL)";
+        }
         break;
     case PartKind::OledModule:
         d.title = "128x32 OLED \xC2\xB7 SPI Display";
@@ -1482,7 +1549,9 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
         break;
     case PartKind::VgaPort:
         d.title = "DE-15 VGA \xC2\xB7 12-bit 4:4:4";
-        if (opts_.demo_mode) {
+        if (!board_power_on_) {
+            d.status_line = "NO SIGNAL";
+        } else if (opts_.demo_mode) {
             d.status_line = "DEMO \xC2\xB7 640x480";
         } else if (client_ && client_->vga_attached() &&
                    vga_.source == static_cast<uint32_t>(ipc::VgaSource::Live)) {
@@ -1513,7 +1582,8 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
         d.badge = std::string(part->silkscreen.empty() ? part->name : part->silkscreen);
         d.title = "2x6 Pmod Header";
         append_pin(d.title);
-        d.hint = "Hover individual pins";
+        d.hint = (part->id >= 28u && part->id <= 31u) ? "Click for Pmod tab \xC2\xB7 hover pins"
+                                                      : "Hover individual pins";
         break;
     case PartKind::Rj45Jack:
         d.title = "Gigabit Ethernet RJ-45";
@@ -1538,9 +1608,10 @@ void Bench3dApp::draw_hover_leader_callout(
     const Rect& vp_r,
     const Rect& safe_r,
     const SceneFrame& frame,
-    float cam_pill_y,
+    const bench::d3d::HudRegionAllocator& hud_alloc,
+    const ImVec2& cursor_px,
     std::optional<ArRect>* card_bounds_out) {
-    if (!frame.hovered.has_value()) {
+    if (!frame.hovered.has_value() || hud_dl_ == nullptr) {
         return;
     }
     const auto details = describe_hover_callout(*frame.hovered);
@@ -1640,31 +1711,31 @@ void Bench3dApp::draw_hover_leader_callout(
 
     const float elbow_dx = ui_ctx_.px(26.0f);
     const float elbow_dy = ui_ctx_.px(26.0f);
-    const float shelf_dx = ui_ctx_.px(18.0f);
 
-    const bool place_right = (ax + elbow_dx + shelf_dx + card_w <= safe_r.x + safe_r.w - ui_ctx_.px(14.0f));
-    const float dir_x = place_right ? 1.0f : -1.0f;
-    const bool place_above = (ay - elbow_dy - card_h * 0.5f >= safe_r.y + ui_ctx_.px(12.0f));
-    const float dir_y = place_above ? -1.0f : 1.0f;
-
+    // The card goes into the free space left by the fixed HUD elements (dock, toast, hint chip,
+    // telemetry...), never over the cursor or the anchor dot.
+    const std::optional<bench::d3d::HudRect> placed = hud_alloc.place_card(
+        card_w, card_h, {ax, ay}, {cursor_px.x, cursor_px.y}, ui_ctx_.px(44.0f));
+    if (!placed.has_value()) {
+        return;
+    }
     const ImVec2 anchor_pt(ax, ay);
-    const ImVec2 elbow_pt(ax + dir_x * elbow_dx, ay + dir_y * elbow_dy);
-    const ImVec2 shelf_pt(elbow_pt.x + dir_x * shelf_dx, elbow_pt.y);
-
-    float card_x = place_right ? shelf_pt.x : (shelf_pt.x - card_w);
-    float card_y = shelf_pt.y - card_h * 0.5f;
-    card_x = std::clamp(card_x, safe_r.x + ui_ctx_.px(10.0f), std::max(safe_r.x + ui_ctx_.px(10.0f), safe_r.x + safe_r.w - card_w - ui_ctx_.px(10.0f)));
-    const float max_card_y = std::max(safe_r.y + ui_ctx_.px(10.0f), cam_pill_y - card_h - ui_ctx_.px(10.0f));
-    card_y = std::clamp(card_y, safe_r.y + ui_ctx_.px(10.0f), max_card_y);
-
-    const ImVec2 cp0(std::round(card_x), std::round(card_y));
-    const ImVec2 cp1(std::round(card_x + card_w), std::round(card_y + card_h));
+    const ImVec2 cp0(std::round(placed->x0), std::round(placed->y0));
+    const ImVec2 cp1(std::round(placed->x0 + card_w), std::round(placed->y0 + card_h));
     if (card_bounds_out != nullptr) {
         *card_bounds_out = ArRect{cp0.x, cp0.y, cp1.x, cp1.y};
     }
-    const ImVec2 attach_pt(place_right ? cp0.x : cp1.x, std::clamp(shelf_pt.y, cp0.y + ui_ctx_.px(8.0f), cp1.y - ui_ctx_.px(8.0f)));
+    const bool card_right = (cp0.x + cp1.x) * 0.5f >= ax;
+    const float dir_x = card_right ? 1.0f : -1.0f;
+    const float dir_y = ((cp0.y + cp1.y) * 0.5f < ay) ? -1.0f : 1.0f;
+    const ImVec2 attach_pt(
+        card_right ? cp0.x : cp1.x,
+        std::clamp(ay + dir_y * elbow_dy, cp0.y + ui_ctx_.px(8.0f), cp1.y - ui_ctx_.px(8.0f)));
+    const float reach = std::max(0.0f, std::abs(attach_pt.x - ax));
+    const ImVec2 elbow_pt(ax + dir_x * std::min(elbow_dx, reach), attach_pt.y);
+    hover_card_visible_ = true;
 
-    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    ImDrawList* fg = hud_dl_;
 
     const ImU32 line_shadow = IM_COL32(0, 0, 0, t.is_dark ? 130 : 55);
     const ImU32 line_col = ui::to_imu32(amber, 0.94f);
@@ -1814,7 +1885,9 @@ float Bench3dApp::draw_camera_dock(const Rect& safe_r, const ImGuiIO& io, float&
         io.MousePos.x >= dock_x - edge && io.MousePos.x <= dock_x + dock_w + edge &&
         io.MousePos.y >= dock_y - edge && io.MousePos.y <= dock_y + dock_h + edge;
 
-    const float shadow_pad = ui_ctx_.px(16.0f);
+    // The window is the dock's exact interactive bounds (+1 px for the border AA); the soft
+    // shadow lives in the HUD window so no invisible padding ever steals clicks.
+    const float shadow_pad = ui_ctx_.px(1.0f);
     ImGui::SetNextWindowPos(ImVec2(dock_x - shadow_pad, dock_y - shadow_pad));
     ImGui::SetNextWindowSize(ImVec2(dock_w + shadow_pad * 2.0f, dock_h + shadow_pad * 2.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -1834,7 +1907,8 @@ float Bench3dApp::draw_camera_dock(const Rect& safe_r, const ImGuiIO& io, float&
     const ImVec2 p1(dock_x + dock_w, dock_y + dock_h);
     const float dock_r = ui_ctx_.px(10.0f);
     ui::draw_soft_shadow(
-        pdl, p0, p1, dock_r, t.shadow_color.with_alpha(t.shadow_color.a * shadow_mul), ui_ctx_.px(12.0f), ui_ctx_.px(3.0f));
+        hud_dl_ != nullptr ? hud_dl_ : pdl, p0, p1, dock_r,
+        t.shadow_color.with_alpha(t.shadow_color.a * shadow_mul), ui_ctx_.px(12.0f), ui_ctx_.px(3.0f));
     ui::crisp_frame(pdl, ui_ctx_, p0, p1, ui::to_imu32(t.hud_glass.with_alpha(bg_alpha)), ui::to_imu32(t.border), dock_r);
 
     int active_idx = -1;
@@ -1904,7 +1978,10 @@ void Bench3dApp::draw_launch_visibility_chip(const Rect& safe_r) {
     const float w = pill_width(ui_ctx_, label, true);
     const float h = ui_ctx_.px(30.0f);
     const ImVec2 pos(std::round(safe_r.x + ui_ctx_.px(12.0f)), std::round(safe_r.y + ui_ctx_.px(12.0f)));
-    const float shadow_pad = ui_ctx_.px(12.0f);
+    const float shadow_pad = ui_ctx_.px(1.0f);
+    ui::draw_soft_shadow(
+        hud_dl_ != nullptr ? hud_dl_ : ImGui::GetBackgroundDrawList(), pos, ImVec2(pos.x + w, pos.y + h),
+        ui_ctx_.px(7.0f), t.shadow_color, ui_ctx_.px(8.0f), ui_ctx_.px(2.0f));
     ImGui::SetNextWindowPos(ImVec2(pos.x - shadow_pad, pos.y - shadow_pad));
     ImGui::SetNextWindowSize(ImVec2(w + shadow_pad * 2.0f, h + shadow_pad * 2.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -1914,9 +1991,6 @@ void Bench3dApp::draw_launch_visibility_chip(const Rect& safe_r) {
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
         ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground |
         ImGuiWindowFlags_NoFocusOnAppearing);
-    ui::draw_soft_shadow(
-        ImGui::GetWindowDrawList(), pos, ImVec2(pos.x + w, pos.y + h), ui_ctx_.px(7.0f), t.shadow_color,
-        ui_ctx_.px(8.0f), ui_ctx_.px(2.0f));
     ImGui::SetCursorScreenPos(pos);
     if (ui::pill_button(
             ui_ctx_, "##LaunchVisChip", label, true, ui::IconId::Check, false, false,
@@ -1939,22 +2013,35 @@ void Bench3dApp::draw_viewport_overlays(
         return;
     }
 
+    // ---- 0. The single viewport HUD window (z-order contract L2, see hud_layout.hpp) ----
+    // One NoInputs window right after "##Viewport3D", clipped to the viewport: the hover card,
+    // selection badge, hint chip, telemetry, toast and rim pulse all draw into it, so popups,
+    // menus and tooltips (separate windows) always paint above them.
+    hover_card_visible_ = false;
+    ImGui::SetNextWindowPos(ImVec2(vp_r.x, vp_r.y));
+    ImGui::SetNextWindowSize(ImVec2(vp_r.w, vp_r.h));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin(
+        "##ViewportHUD", nullptr,
+        ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground |
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoSavedSettings);
+    hud_dl_ = ImGui::GetWindowDrawList();
+    // The window is closed at once (so the interactive dock / strip windows are never nested in
+    // it); its draw list stays valid for the whole frame and keeps the L2 position in the
+    // window order, directly above "##Viewport3D".
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+
     // ---- 1. Bottom-left Camera Dock: [Hero|Top|I/O|Pmod|Ports] | [Fit] [Ortho] ----
     float dock_right_x = safe_r.x;
     const float dock_y = draw_camera_dock(safe_r, io, dock_right_x);
-    // HUD exclusion rects for the AR pin labels (foreground chips are added as they are drawn;
-    // HUD windows such as the Camera Dock are collected at the end).
+    // HUD exclusion rects for the AR pin labels (and the reserved rects of the hover-card placer).
     std::vector<ArRect> ar_hud;
 
     // ---- 1a. Launch visibility acknowledgement chip (launcher sessions only) ----
     draw_launch_visibility_chip(safe_r);
-
-    // ---- 1b. 3D Projected Leader-Line Hardware Callout ----
-    std::optional<ArRect> hover_card_bounds;
-    draw_hover_leader_callout(vp_r, safe_r, frame, dock_y, &hover_card_bounds);
-    if (hover_card_bounds.has_value()) {
-        ar_hud.push_back(*hover_card_bounds);
-    }
 
     // ---- 1c. First-launch onboarding: rim pulse + Quick-Start strip (interactive sessions only) ----
     const bool quick_start_visible =
@@ -1979,7 +2066,7 @@ void Bench3dApp::draw_viewport_overlays(
         const ImVec2 bp1(bp0.x + bw, bp0.y + bh);
         if (bp0.y > safe_r.y + ui_ctx_.px(8.0f)) {
             ar_hud.push_back({bp0.x, bp0.y, bp1.x, bp1.y});
-            ImDrawList* fg = ImGui::GetForegroundDrawList();
+            ImDrawList* fg = hud_dl_;
             ui::draw_soft_shadow(fg, bp0, bp1, ui_ctx_.px(8.0f), t.shadow_color, ui_ctx_.px(8.0f), ui_ctx_.px(2.0f));
             ui::crisp_frame(fg, ui_ctx_, bp0, bp1, ui::to_imu32(t.hud_glass), ui::to_imu32(t.border), ui_ctx_.px(8.0f));
             fg->AddCircleFilled(
@@ -2011,7 +2098,7 @@ void Bench3dApp::draw_viewport_overlays(
         const ImVec2 hp0(hp1.x - hw, hp1.y - hh);
         if (hp0.x >= dock_right_x + ui_ctx_.px(16.0f)) {
             ar_hud.push_back({hp0.x, hp0.y, hp1.x, hp1.y});
-            ImDrawList* fg = ImGui::GetForegroundDrawList();
+            ImDrawList* fg = hud_dl_;
             ui::crisp_frame(
                 fg, ui_ctx_, hp0, hp1, ui::to_imu32(t.hud_glass.with_alpha(0.86f)), ui::to_imu32(t.border, 0.85f), hh * 0.5f);
             ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
@@ -2052,7 +2139,7 @@ void Bench3dApp::draw_viewport_overlays(
         const ImVec2 tp0(tp1.x - st_sz.x - ui_ctx_.px(18.0f), safe_r.y + ui_ctx_.px(12.0f));
         if (tp0.x > safe_r.x + ui_ctx_.px(10.0f)) {
             ar_hud.push_back({tp0.x, tp0.y, tp1.x, tp1.y});
-            ImDrawList* fg = ImGui::GetForegroundDrawList();
+            ImDrawList* fg = hud_dl_;
             ui::draw_soft_shadow(fg, tp0, tp1, ui_ctx_.px(7.0f), t.shadow_color, ui_ctx_.px(8.0f), ui_ctx_.px(2.0f));
             ui::crisp_frame(fg, ui_ctx_, tp0, tp1, ui::to_imu32(t.hud_glass), ui::to_imu32(t.border), ui_ctx_.px(7.0f));
             fg->AddText(
@@ -2081,7 +2168,7 @@ void Bench3dApp::draw_viewport_overlays(
         const ImVec2 tp0(tp1.x - tw, tp1.y - th);
         ar_hud.push_back({tp0.x, tp0.y, tp1.x, tp1.y});
 
-        ImDrawList* fg = ImGui::GetForegroundDrawList();
+        ImDrawList* fg = hud_dl_;
         ui::draw_soft_shadow(fg, tp0, tp1, ui_ctx_.px(8.0f), t.shadow_color.with_alpha(t.shadow_color.a * alpha), ui_ctx_.px(10.0f), ui_ctx_.px(2.0f));
         const ColorRgba border_col = toast_is_error_ ? t.accent_danger : t.border;
         ui::crisp_frame(
@@ -2110,6 +2197,32 @@ void Bench3dApp::draw_viewport_overlays(
         ImGui::PopFont();
     }
 
+    // ---- 1b. 3D projected leader-line hardware callout: placed last into the free HUD space ----
+    // Suppressed while any popup / palette / help is open (the card would float over it) and the
+    // hover stays valid for --hover-part captures when nothing is open.
+    {
+        const bool blocked = palette_open_ || help_open_ || ui::any_popup_open();
+        bench::d3d::HudRegionAllocator hud_alloc(
+            bench::d3d::HudRect::from_size(safe_r.x, safe_r.y, safe_r.w, safe_r.h), ui_ctx_.px(10.0f));
+        hud_alloc.reserve(bench::d3d::HudRect{
+            safe_r.x, dock_y - ui_ctx_.px(8.0f), dock_right_x + ui_ctx_.px(8.0f), safe_r.y + safe_r.h});
+        for (const ArRect& h : ar_hud) {
+            hud_alloc.reserve(bench::d3d::HudRect{h.x0 - ui_ctx_.px(6.0f), h.y0 - ui_ctx_.px(6.0f), h.x1 + ui_ctx_.px(6.0f), h.y1 + ui_ctx_.px(6.0f)});
+        }
+        for (const char* nm : {"##QuickStartStrip", "##LaunchVisibilityChip"}) {
+            if (const ImGuiWindow* w = ImGui::FindWindowByName(nm); w != nullptr && w->Active && !w->Hidden) {
+                hud_alloc.reserve(bench::d3d::HudRect::from_size(w->Pos.x, w->Pos.y, w->Size.x, w->Size.y));
+            }
+        }
+        std::optional<ArRect> hover_card_bounds;
+        if (!blocked) {
+            draw_hover_leader_callout(vp_r, safe_r, frame, hud_alloc, io.MousePos, &hover_card_bounds);
+        }
+        if (hover_card_bounds.has_value()) {
+            ar_hud.push_back(*hover_card_bounds);
+        }
+    }
+
     // ---- 5. AR pin labels (P): drawn into the 3D viewport window, beneath every HUD element ----
     if (ar_pin_mode_ != ArPinMode::Off && !help_open_ && !palette_open_) {
         const ArRect safe_ar{safe_r.x, safe_r.y, safe_r.x + safe_r.w, safe_r.y + safe_r.h};
@@ -2119,7 +2232,7 @@ void Bench3dApp::draw_viewport_overlays(
                 continue;
             }
             const std::string_view nm(w->Name != nullptr ? w->Name : "");
-            if (nm == "##Viewport3D" || nm.starts_with("Debug##") || (!help_open_ && nm == "##HelpOverlay")) {
+            if (nm == "##Viewport3D" || nm == "##ViewportHUD" || nm.starts_with("Debug##") || (!help_open_ && nm == "##HelpOverlay")) {
                 continue;
             }
             const ArRect wr{w->Pos.x, w->Pos.y, w->Pos.x + w->Size.x, w->Pos.y + w->Size.y};
@@ -2129,6 +2242,8 @@ void Bench3dApp::draw_viewport_overlays(
         }
         draw_ar_pin_layer(vp_r, safe_r, frame, sin, ar_hud);
     }
+
+    hud_dl_ = nullptr;
 }
 
 void Bench3dApp::draw_ar_pin_layer(
@@ -2644,7 +2759,9 @@ void Bench3dApp::draw_help_overlay(
             HelpRow{{"Shift+Click", nullptr}, "Latch a Deck / Inspector button"},
             HelpRow{{"Drag", nullptr}, "Orbit camera"},
             HelpRow{{"Shift+Drag", nullptr}, "Pan camera"},
-            HelpRow{{"Scroll", nullptr}, "Zoom"},
+            HelpRow{{"Middle-drag", nullptr}, "Pan camera"},
+            HelpRow{{"Right-drag", nullptr}, "Orbit camera"},
+            HelpRow{{"Scroll", nullptr}, "Zoom toward the cursor"},
             HelpRow{{"Right-click", nullptr}, "Pmod pin menu (probe, faults)"},
         }});
 
@@ -3051,7 +3168,10 @@ void Bench3dApp::draw_quick_start_strip(const Rect& safe_r) {
     const ImVec2 p0(std::round(x), std::round(safe_r.y + ui_ctx_.px(12.0f)));
     const ImVec2 p1(p0.x + w, p0.y + h);
 
-    const float shadow_pad = ui_ctx_.px(12.0f);
+    const float shadow_pad = ui_ctx_.px(1.0f);
+    ui::draw_soft_shadow(
+        hud_dl_ != nullptr ? hud_dl_ : ImGui::GetBackgroundDrawList(), p0, p1, h * 0.5f, t.shadow_color,
+        ui_ctx_.px(10.0f), ui_ctx_.px(2.0f));
     ImGui::SetNextWindowPos(ImVec2(p0.x - shadow_pad, p0.y - shadow_pad));
     ImGui::SetNextWindowSize(ImVec2(w + shadow_pad * 2.0f, h + shadow_pad * 2.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -3061,7 +3181,6 @@ void Bench3dApp::draw_quick_start_strip(const Rect& safe_r) {
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground |
             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ui::draw_soft_shadow(dl, p0, p1, h * 0.5f, t.shadow_color, ui_ctx_.px(10.0f), ui_ctx_.px(2.0f));
     ui::crisp_frame(dl, ui_ctx_, p0, p1, ui::to_imu32(t.hud_glass.with_alpha(0.96f)), ui::to_imu32(t.border), h * 0.5f);
 
     float cx = p0.x + pad_x;
@@ -3155,7 +3274,7 @@ void Bench3dApp::draw_launch_rim_pulse(const Rect& vp_r, const Rect& safe_r, con
         return;
     }
     static constexpr std::array<uint32_t, 13> kPulseParts{1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 18u, 19u, 20u, 21u, 22u};
-    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    ImDrawList* fg = hud_dl_;
     fg->PushClipRect(ImVec2(safe_r.x, safe_r.y), ImVec2(safe_r.x + safe_r.w, safe_r.y + safe_r.h), true);
     for (const uint32_t id : kPulseParts) {
         const auto a = project_part_top(frame, vp_r, id);

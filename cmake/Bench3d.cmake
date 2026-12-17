@@ -31,7 +31,11 @@ if(BUILD_TESTING)
       probe-mask-sync
       vga-caps-gating
       vga-attach-timeout
-      vga-attach-rejected)
+      vga-attach-rejected
+      camera-zoom
+      top-lighting
+      board-power
+      overlay-zorder)
     add_test(NAME bench3d.${case} COMMAND vzlab-bench3d-tests --case ${case})
     set_tests_properties(bench3d.${case} PROPERTIES TIMEOUT 15)
   endforeach()
@@ -129,7 +133,8 @@ if(VZLAB_BENCH)
   if(BUILD_TESTING)
     add_test(NAME bench3d.process-link-boundary
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bench3d/check_boundary.py"
-        --bin $<TARGET_FILE:vzlab-bench-3d>)
+        --bin $<TARGET_FILE:vzlab-bench-3d>
+        --src "${CMAKE_SOURCE_DIR}/apps/bench3d")
     set_tests_properties(bench3d.process-link-boundary PROPERTIES TIMEOUT 10)
 
     add_test(NAME bench3d.cli-usage

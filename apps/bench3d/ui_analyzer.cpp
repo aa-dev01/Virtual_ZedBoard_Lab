@@ -105,6 +105,35 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const float r_gap = ui_ctx_.px(6.0f);
     const float zoom_btn_w = ui_ctx_.px(32.0f);
 
+    // "= Value" editor (shown only for the value_eq trigger): 1-bit flip pill or hex stepper.
+    // Visibility, width and content are decided ONCE from the trigger state at the top of the
+    // frame and used for both measuring and drawing, so a kind change made by the combo below
+    // can never overlap the right-aligned controls: the editor appears on the next frame.
+    const bool show_value_editor = selected_kind_ == static_cast<int>(TriggerKind::value_eq);
+    const unsigned value_bits = canonical_net_width(selected_net_);
+    const uint64_t value_bus_mask = (1ULL << value_bits) - 1ULL;
+    char value_text[40]{};
+    float value_text_extra_w = 0.0f;
+    if (show_value_editor && value_bits > 1u) {
+        const uint64_t m = workspace_cfg_.trigger.mask;
+        const unsigned long long exp_v =
+            static_cast<unsigned long long>(workspace_cfg_.trigger.expected & value_bus_mask);
+        if (m != 0ULL && (m & ~value_bus_mask) == 0ULL && m != value_bus_mask) {
+            // Partial equality (restored workspace): show the mask that is actually compared.
+            std::snprintf(value_text, sizeof(value_text), "0x%02llX & 0x%02llX", exp_v,
+                          static_cast<unsigned long long>(m));
+        } else {
+            std::snprintf(value_text, sizeof(value_text), "0x%02llX", exp_v);
+        }
+        ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(13));
+        value_text_extra_w =
+            std::max(0.0f, ImGui::CalcTextSize(value_text).x - ImGui::CalcTextSize("0x00").x);
+        ImGui::PopFont();
+    }
+    const float value_editor_w = !show_value_editor
+        ? 0.0f
+        : (value_bits == 1u ? ui_ctx_.px(64.0f) : ui_ctx_.px(150.0f) + value_text_extra_w);
+
     struct ToolbarLayoutMetrics {
         float sig_combo_w{0.0f};
         float edge_combo_w{0.0f};
@@ -130,7 +159,8 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         m.zoom_mid_w = ui_ctx_.px(compact_combos ? 46.0f : 52.0f);
         m.zoom_grp_w = zoom_btn_w * 2.0f + m.zoom_mid_w;
 
-        const float left_single_w = chip_w + l_gap + mode_w + l_gap + arm_w + l_gap + m.trig_pair_w;
+        const float value_slot_w = value_editor_w > 0.0f ? (l_gap + value_editor_w) : 0.0f;
+        const float left_single_w = chip_w + l_gap + mode_w + l_gap + arm_w + l_gap + m.trig_pair_w + value_slot_w;
         m.right_single_w = freeze_w + r_gap + m.zoom_grp_w + r_gap + fit_w + r_gap + clear_w;
         m.single_row = (left_single_w + ui_ctx_.px(10.0f) + m.right_single_w <= avail_w + 0.5f);
         if (m.single_row) {
@@ -151,6 +181,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         sim_next(mode_w, l_gap);
         sim_next(arm_w, l_gap);
         sim_next(m.trig_pair_w, l_gap);
+        if (value_editor_w > 0.0f) {
+            sim_next(value_editor_w, l_gap);
+        }
         if (sim_x > 0.5f && (sim_x + m.right_single_w) > (avail_w + 0.5f)) {
             sim_x = 0.0f;
             ++rows;
@@ -268,7 +301,8 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         ImGui::SetCursorScreenPos(pos);
         if (const int mclk = ui::segmented_pills(
                 ui_ctx_, "##AnMode", kCapModeLabels.data(), 2, is_freerun ? 1 : 0,
-                30.0f, false, false, kCapModeTips.data());
+                30.0f, false, false, kCapModeTips.data(), true, !opts_.demo_mode && !is_live,
+                "Capture mode needs Demo or a live worker");
             mclk >= 0) {
             if (opts_.demo_mode) {
                 demo_freerun_ = (mclk == 1);
@@ -284,6 +318,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
                     pending_arm_deferred_ = false;
+                    pending_configure_only_ = false;
+                    trigger_reconfig_rearm_ = false;
+                    trigger_reconfig_dirty_ = false;
                 } else {
                     status_message_ = "Command queue full: analyzer mode change dropped; retry";
                     status_is_error_ = true;
@@ -316,9 +353,15 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         const ImVec2 pos = flow_next(trig_pair_w, l_gap);
         float cx = pos.x;
         ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
-        ui::studio_combo(
+        bool trigger_cfg_changed = false;
+        // Only an actual net/kind change (not re-picking the same entry, nor the mere presence
+        // of value_eq) re-seeds a full-bus mask.
+        const int prev_net = selected_net_;
+        (void)ui::studio_combo(
             ui_ctx_, "##TrigNet", selected_net_, kCanonicalNetItems, static_cast<int>(std::size(kCanonicalNetItems)),
             sig_combo_w, "Trigger source signal net");
+        const bool net_edited = selected_net_ != prev_net;
+        trigger_cfg_changed |= net_edited;
         cx += sig_combo_w + combo_gap;
 
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
@@ -341,9 +384,79 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         };
         static_assert(std::size(kKindItems) == 7u, "trigger kinds must match ipc::TriggerKind");
         ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
-        ui::studio_combo(
+        const int prev_kind = selected_kind_;
+        (void)ui::studio_combo(
             ui_ctx_, "##TrigKind", selected_kind_, kKindItems, static_cast<int>(std::size(kKindItems)),
             edge_combo_w, "Trigger edge or bus condition");
+        const bool kind_edited = selected_kind_ != prev_kind;
+        trigger_cfg_changed |= kind_edited;
+
+        // "= Value" needs a value: a 0/1 toggle for a 1-bit net, a hex stepper for a bus.
+        if (selected_kind_ == static_cast<int>(TriggerKind::value_eq)) {
+            const unsigned bits = canonical_net_width(selected_net_);
+            const uint64_t bus_mask = (1ULL << bits) - 1ULL;
+            bool val_changed = false;
+            // A restored partial mask (e.g. 0x80/0x80 on switches[7:0]) survives until the user edits
+            // the net, the kind or the value; only an unusable mask is seeded with the full bus.
+            const uint64_t cur_mask = workspace_cfg_.trigger.mask;
+            const bool mask_unusable = cur_mask == 0ULL || (cur_mask & ~bus_mask) != 0ULL;
+            if (net_edited || kind_edited || mask_unusable) {
+                if (cur_mask != bus_mask) {
+                    workspace_cfg_.trigger.mask = bus_mask;
+                    workspace_cfg_.trigger.expected &= bus_mask;
+                    val_changed = true;
+                }
+            }
+            // Drawn only with the state the toolbar was measured for (see show_value_editor);
+            // after a net/kind edit the editor appears on the next frame.
+            if (show_value_editor && !net_edited && !kind_edited) {
+                const float val_w = value_editor_w;
+                const ImVec2 vpos = flow_next(val_w, l_gap);
+                ImGui::SetCursorScreenPos(vpos);
+                if (bits == 1u) {
+                    const bool one = (workspace_cfg_.trigger.expected & 1ULL) != 0ULL;
+                    if (ui::pill_button(ui_ctx_, "##TrigVal", one ? "= 1" : "= 0", one, std::nullopt, false, false,
+                                        "Trigger when the net equals this value (click to flip)", 30.0f)) {
+                        workspace_cfg_.trigger.mask = bus_mask;
+                        workspace_cfg_.trigger.expected = one ? 0ULL : 1ULL;
+                        val_changed = true;
+                    }
+                } else {
+                    const uint64_t cur = workspace_cfg_.trigger.expected & bus_mask;
+                    if (ui::pill_button(ui_ctx_, "##TrigValDn", "\xE2\x88\x92", false, std::nullopt, false, false,
+                                        "Expected value \xE2\x88\x92 1", 30.0f)) {
+                        workspace_cfg_.trigger.mask = bus_mask;
+                        workspace_cfg_.trigger.expected = (cur - 1ULL) & bus_mask;
+                        val_changed = true;
+                    }
+                    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                    ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(13));
+                    const ImVec2 vsz = ImGui::CalcTextSize(value_text);
+                    const ImVec2 tp = ImGui::GetCursorScreenPos();
+                    win_dl->AddText(ImVec2(std::round(tp.x + ui_ctx_.px(4.0f)), std::round(tp.y + (ctrl_h - vsz.y) * 0.5f)),
+                                    ui::to_imu32(t.text_primary), value_text);
+                    ImGui::PopFont();
+                    ImGui::SetCursorScreenPos(ImVec2(tp.x + vsz.x + ui_ctx_.px(14.0f), tp.y));
+                    if (ui::pill_button(ui_ctx_, "##TrigValUp", "+", false, std::nullopt, false, false,
+                                        "Expected value + 1", 30.0f)) {
+                        workspace_cfg_.trigger.mask = bus_mask;
+                        workspace_cfg_.trigger.expected = (cur + 1ULL) & bus_mask;
+                        val_changed = true;
+                    }
+                }
+            }
+            trigger_cfg_changed |= val_changed;
+        }
+        // Leaving "= Value": drop a bus mask/expected pair so edge triggers watch the net itself.
+        if (trigger_cfg_changed && selected_kind_ != static_cast<int>(TriggerKind::value_eq) &&
+            workspace_cfg_.trigger.mask > 1ULL) {
+            workspace_cfg_.trigger.mask = 1ULL;
+            workspace_cfg_.trigger.expected = 1ULL;
+        }
+        // A trigger edit while armed must reach the live worker now, not at the next manual re-arm.
+        if (trigger_cfg_changed && !opts_.demo_mode && is_live && (is_armed || trigger_reconfig_rearm_)) {
+            reconfigure_armed_trigger();
+        }
     }
 
     // ---- Right View Group: Pause | - 100% + | Fit | Clear ----
@@ -402,7 +515,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             win_dl->AddRectFilled(
                 zi0, ImVec2(ui_ctx_.snap(zp0.x + zoom_btn_w), zi1.y),
                 ui::to_imu32(t.surface_hover), std::max(0.0f, zr - zbs), ImDrawFlags_RoundCornersLeft);
-            ui::studio_tooltip(ui_ctx_, "Zoom out (-)");
+            ui::studio_tooltip(ui_ctx_, "Zoom out the time axis");
         }
         if (zout_focus) {
             ui::draw_focus_ring(ui_ctx_, win_dl, zp0, ImVec2(zp0.x + zoom_btn_w, zp1.y), zr);
@@ -444,7 +557,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             win_dl->AddRectFilled(
                 ImVec2(ui_ctx_.snap(pp0.x) + zbs, zi0.y), zi1,
                 ui::to_imu32(t.surface_hover), std::max(0.0f, zr - zbs), ImDrawFlags_RoundCornersRight);
-            ui::studio_tooltip(ui_ctx_, "Zoom in (+)");
+            ui::studio_tooltip(ui_ctx_, "Zoom in the time axis");
         }
         if (zin_focus) {
             ui::draw_focus_ring(ui_ctx_, win_dl, pp0, zp1, zr);
@@ -502,6 +615,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                     pending_arm_req_id_.reset();
                     pending_arm_retrying_ = false;
                     pending_arm_deferred_ = false;
+                    pending_configure_only_ = false;
+                    trigger_reconfig_rearm_ = false;
+                    trigger_reconfig_dirty_ = false;
                 } else {
                     status_message_ = "Command queue full: analyzer clear dropped; retry";
                     status_is_error_ = true;
@@ -1321,6 +1437,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                             pending_arm_req_id_.reset();
                             pending_arm_retrying_ = false;
                             pending_arm_deferred_ = false;
+                            pending_configure_only_ = false;
+                            trigger_reconfig_rearm_ = false;
+                            trigger_reconfig_dirty_ = false;
                         } else {
                             show_toast("Command queue full: capture start dropped; retry", true);
                         }

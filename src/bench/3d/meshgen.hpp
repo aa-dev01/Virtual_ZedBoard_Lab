@@ -1371,7 +1371,7 @@ struct MeshBuilder {
                     {0.65f, 0.64f, 0.9f}, 0.0f, steel, 0.24f, 0.90f, part.id);
             }
         } else {
-            // Static SW8 POWER switch: stamped brushed-steel horizontal bezel + dark-red grooved linear slider
+            // SW8 POWER switch housing: stamped brushed-steel horizontal bezel + recessed dark track
             const float w = part.size_mm.x;
             const float d = part.size_mm.z;
             append_chamfered_box(
@@ -1380,17 +1380,8 @@ struct MeshBuilder {
             append_box(
                 {part.center_mm.x, by + 2.72f, part.center_mm.z},
                 {w - 2.4f, 0.25f, d - 2.0f}, 0.0f, dark_track, 0.76f, 0.02f, part.id);
-            // Dark-red grooved linear actuator slid left (ON)
-            const Vec3 dark_red{0.62f, 0.11f, 0.12f};
-            const float sx = part.center_mm.x - 1.65f;
-            append_chamfered_box(
-                {sx, by + 3.55f, part.center_mm.z},
-                {3.6f, 1.9f, 3.0f}, 0.16f, 0.0f, dark_red, 0.38f, 0.03f, part.id);
-            for (int r = -1; r <= 1; ++r) {
-                append_box(
-                    {sx + static_cast<float>(r) * 0.85f, by + 4.55f, part.center_mm.z},
-                    {0.34f, 0.22f, 2.6f}, 0.0f, dark_red * 0.85f, 0.42f, 0.03f, part.id);
-            }
+            // The dark-red grooved slider is a separate SwitchLever range (see generate_zedboard_mesh)
+            // so the scene can slide it 3.3 mm between ON (left) and OFF (right).
         }
     }
 
@@ -1819,6 +1810,20 @@ inline MeshData generate_zedboard_mesh() {
             }
             mesh.ranges.push_back({SubmeshKind::SwitchLever, offset, static_cast<uint32_t>(mesh.indices.size()) - offset, part.id});
         }
+    }
+
+    // 4b. SW8 POWER slider: dark-red grooved actuator, local origin = slider centre. The scene
+    // translates it to (center.x +/- 1.65 mm, board + 3.55 mm, center.z).
+    if (const PartSpec* pwr = find_part_by_id(kPartIdPowerSwitch)) {
+        const uint32_t offset = static_cast<uint32_t>(mesh.indices.size());
+        const Vec3 dark_red{0.62f, 0.11f, 0.12f};
+        b.append_chamfered_box({0.0f, 0.0f, 0.0f}, {3.6f, 1.9f, 3.0f}, 0.16f, 0.0f, dark_red, 0.38f, 0.03f, pwr->id);
+        for (int r = -1; r <= 1; ++r) {
+            b.append_box(
+                {static_cast<float>(r) * 0.85f, 1.0f, 0.0f},
+                {0.34f, 0.22f, 2.6f}, 0.0f, dark_red * 0.85f, 0.42f, 0.03f, pwr->id);
+        }
+        mesh.ranges.push_back({SubmeshKind::SwitchLever, offset, static_cast<uint32_t>(mesh.indices.size()) - offset, pwr->id});
     }
 
     // 5. ButtonPlunger ranges (9 chamfered circular plungers: matte-black or safety-orange)

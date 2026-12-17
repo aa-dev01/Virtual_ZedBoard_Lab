@@ -5,9 +5,11 @@
 #include "rtl_bindings.hpp"
 
 #include "bench/3d/control_client.hpp"
+#include "bench/3d/board_power.hpp"
 #include "bench/3d/deck_layout.hpp"
 #include "bench/3d/gl_renderer.hpp"
 #include "bench/3d/highlight_bus.hpp"
+#include "bench/3d/hud_layout.hpp"
 #include "bench/3d/keymap.hpp"
 #include "bench/3d/label_layout.hpp"
 #include "bench/3d/math.hpp"
@@ -184,10 +186,20 @@ private:
     void toggle_switch(unsigned bit);
     void press_button(unsigned bit, bool down, ButtonSource src);
     void trigger_reset();
+    // SW8 / PWR_SW: power the board on/off (Pause/Reset over the existing IPC only).
+    void set_board_power(bool on);
+    void toggle_board_power();
+    // PROG (BTN6): replay the cosmetic DONE low->high pulse and reset PL (Demo) / restart (Live).
+    void trigger_prog_reconfigure();
+    // Open the Hardware Inspector on a given tab index (shared by 3D clicks and the Pmod cards).
+    void open_inspector_for_part(uint32_t part_id) noexcept;
     void trigger_step();
     void trigger_run_pause();
     bool request_board_restart(bool preserve_slow_run);
     void trigger_arm_or_disarm();
+    // Armed live trigger edited: disarm and re-send Configure so the worker uses the new condition.
+    void reconfigure_armed_trigger();
+    bool queue_trigger_reconfigure();
     void toggle_pl_pacing();
     // Speed selector: 0.5 / 2 / 10 / 100 Hz slow motion (client-side Op::advance) or 1x RT /
     // Turbo worker pacing. Slow motion works in Demo and Live (PL mode); RT / Turbo are live-only.
@@ -251,7 +263,8 @@ private:
         const bench::d3d::Rect& vp_r,
         const bench::d3d::Rect& safe_r,
         const bench::d3d::SceneFrame& frame,
-        float cam_pill_y,
+        const bench::d3d::HudRegionAllocator& hud_alloc,
+        const ImVec2& cursor_px,
         std::optional<bench::d3d::ArRect>* card_bounds_out = nullptr);
     void draw_viewport_overlays(
         const bench::d3d::Rect& vp_r,
@@ -370,6 +383,12 @@ private:
     bool pending_arm_retrying_{false};
     bool pending_arm_deferred_{false};
     bool pending_arm_deferred_from_preload_{false};
+    // Trigger edits made while a Disarm -> Configure -> Arm reconfiguration is still in flight.
+    bool trigger_reconfig_rearm_{false};
+    bool trigger_reconfig_dirty_{false};
+    // The in-flight Configure came from a live trigger edit: the worker's Analyzer::configure
+    // already arms any non-Off trigger (and disarms Off), so no follow-up Arm is sent.
+    bool pending_configure_only_{false};
     bool front_retry_from_preload_{false};
     std::unordered_set<uint64_t> preload_req_ids_{};
     bool pending_probe_mask_sync_{false};
@@ -381,6 +400,20 @@ private:
     bool demo_freerun_{false};
     uint8_t demo_switches_{0u};
     uint16_t demo_buttons_{0u};
+    // Board power (SW8) + cosmetic FPGA boot (LD13 lit at once, DONE after 600 ms).
+    bool board_power_on_{true};
+    bool power_off_was_running_{false};
+    bool power_off_was_slow_running_{false};
+    // Live power-on hand-off: the cold restart drops the control session, so the run intent and
+    // the physical switch positions are re-applied once the restarted generation is ready.
+    bool power_on_pending_resume_{false};
+    std::optional<uint8_t> power_on_pending_switches_{};
+    // Live switch positions while SW8 is off (the worker is frozen and receives nothing).
+    uint8_t off_switches_{0u};
+    bench::d3d::BoardBootSequence boot_{};
+    // Visible plunger depression for the four aux pushbuttons (bits 5..8: PB1, PB2, PROG, PS-RST)
+    // in Live mode (the 5-bit PL mask in controls_.buttons never carries them).
+    uint16_t aux_buttons_vis_{0u};
     uint8_t demo_press_count_{0u};
     bool demo_eth_link_{false};
     bool demo_eth_act_{false};
@@ -501,6 +534,10 @@ private:
     bool toast_is_error_{false};
     float toast_remaining_s_{0.0f};
     bool external_dirty_{true};
+    // The viewport hover callout is visible this frame (tooltips elsewhere yield to it).
+    bool hover_card_visible_{false};
+    // Draw list of the single "##ViewportHUD" window (valid between its Begin/End in a frame).
+    ImDrawList* hud_dl_{nullptr};
     bool last_scene_wants_redraw_{true};
 
     // Render-on-demand rate telemetry
@@ -522,6 +559,7 @@ private:
     std::optional<bench::d3d::PickHit> pressed_hit_{};
     std::optional<unsigned> held_3d_button_{};
     bool left_dragging_{false};
+    bool orbit_drag_active_{false};
     bool pressed_interactive_part_{false};
     ImVec2 rmb_press_pos_{0.0f, 0.0f};
     std::optional<bench::d3d::PickHit> rmb_press_hit_{};

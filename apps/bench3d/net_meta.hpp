@@ -27,6 +27,18 @@ inline constexpr const char* kCanonicalNetItems[] = {
 };
 static_assert(std::size(kCanonicalNetItems) == 59, "all 59 canonical nets selectable");
 
+// Bit width of canonical net `net_id` (mirrors the worker's net table in src/sim/session.cpp):
+// the 8-bit buses (rom_data, addr, comb, captured, sync_count, SW, LD), the 5-bit BTN bus and
+// the 7-bit segment buses; every other net, plugin signals and Pmod pins included, is one bit.
+constexpr unsigned canonical_net_width(int net_id) noexcept {
+    switch (net_id) {
+    case 2: case 7: case 8: case 9: case 13: case 16: case 18: return 8u;
+    case 17: return 5u;
+    case 19: case 20: return 7u;
+    default: return 1u;
+    }
+}
+
 struct PmodPinMeta {
     uint32_t net_id;
     const char* name;

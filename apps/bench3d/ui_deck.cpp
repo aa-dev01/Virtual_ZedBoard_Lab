@@ -723,7 +723,7 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
             }
         }
 
-        if (hovered && !menu_here) {
+        if (hovered && !menu_here && !clicked) {
             char tip[96];
             if (occ != nullptr) {
                 std::snprintf(tip, sizeof(tip), "%s \xC2\xB7 Pmod %s attached \xC2\xB7 click to change or detach", bay_name, occ);
@@ -777,13 +777,20 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
         ui::section_label(ui_ctx_, title, false);
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
 
-        char why[80];
+        // Menu rows never carry tooltips (they would float over the menu itself); the reason a row
+        // is blocked is a footer line, like the speed menu's.
+        char why_hover[80]{};
+        char why_first[80]{};
         auto item = [&](const char* label, bool selected, const char* blocked_by) -> bool {
             const bool enabled = blocked_by == nullptr;
             const bool hit = ImGui::MenuItem(label, nullptr, selected, enabled);
-            if (!enabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                std::snprintf(why, sizeof(why), "Occupied by Pmod %s \xE2\x80\x94 detach it first", blocked_by);
-                ui::studio_tooltip(ui_ctx_, why);
+            if (!enabled) {
+                if (why_first[0] == '\0') {
+                    std::snprintf(why_first, sizeof(why_first), "Occupied by Pmod %s \xE2\x80\x94 detach it first", blocked_by);
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    std::snprintf(why_hover, sizeof(why_hover), "Occupied by Pmod %s \xE2\x80\x94 detach it first", blocked_by);
+                }
             }
             return hit && enabled;
         };
@@ -814,6 +821,13 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
         ImGui::Separator();
         if (ImGui::MenuItem("Detach", nullptr, false, pmod_bay_occupant(b) != nullptr)) {
             detach_pmod_bay(b);
+        }
+        if (why_first[0] != '\0') {
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ui_ctx_.px(212.0f));
+            ImGui::TextColored(ui::to_imvec4(t.text_secondary), "%s", why_hover[0] != '\0' ? why_hover : why_first);
+            ImGui::PopTextWrapPos();
+            ImGui::PopFont();
         }
         ImGui::PopFont();
         ImGui::EndPopup();

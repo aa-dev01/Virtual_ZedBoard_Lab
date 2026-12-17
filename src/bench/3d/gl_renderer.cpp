@@ -2,6 +2,7 @@
 
 #include "bench/3d/board_model.hpp"
 #include "bench/3d/gl3_procs.hpp"
+#include "bench/3d/lighting.hpp"
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/silkscreen.hpp"
@@ -112,6 +113,7 @@ uniform vec3 u_bg_edge;
 uniform vec3 u_bg_center;
 uniform int u_is_light_theme;
 uniform int u_lighting_rig; // 0=Studio, 1=KeyShot, 2=DarkLab
+uniform float u_top_blend;  // 0 = Hero key light, 1 = plan-view overhead bench lamp
 
 layout(location = 0) out vec4 frag_color;
 layout(location = 1) out uint frag_part_id;
@@ -240,7 +242,7 @@ vec3 eval_studio_env(vec3 dir, float rough, int rig, int is_light) {
     vec3 kl_t1 = normalize(cross(vec3(0.0, 1.0, 0.0), kl_ax));
     vec3 kl_t2 = cross(kl_ax, kl_t1);
     float sb_key_strip = softbox_rect(dir, kl_ax, kl_t1, kl_t2, 0.17, 0.54, rough);
-    env += vec3(3.15, 2.96, 2.66) * sb_key_strip * box_scale;
+    env += vec3(3.15, 2.96, 2.66) * sb_key_strip * box_scale * mix(1.0, 0.35, u_top_blend);
 
     // 3. Crisp Right-Back Cool Rim Strip (+X, -Z) -> separates black silicon & anodized heatsink from backdrop
     vec3 cr_ax = normalize(vec3(0.75, 0.46, -0.47));
@@ -262,7 +264,7 @@ vec3 eval_studio_env(vec3 dir, float rough, int rig, int is_light) {
     vec3 ff_t2 = cross(ff_ax, ff_t1);
     float sb_fill = softbox_rect(dir, ff_ax, ff_t1, ff_t2, 0.52, 0.32, max(rough, 0.35));
     float fill_boost = (is_light != 0) ? 0.55 : 0.30;
-    env += vec3(1.05, 1.08, 1.15) * sb_fill * fill_boost * dome_scale;
+    env += vec3(1.05, 1.08, 1.15) * sb_fill * fill_boost * dome_scale * mix(1.0, 0.35, u_top_blend);
 
     return env;
 }
@@ -271,7 +273,7 @@ vec3 eval_studio_irradiance(vec3 N, int rig, int is_light) {
     float rig_irr = (rig == 2) ? 0.28 : ((rig == 1) ? 0.88 : 1.0);
     vec3 sky_col = (is_light != 0) ? vec3(0.62, 0.61, 0.59) : vec3(0.32, 0.36, 0.42);
     vec3 gnd_col = (is_light != 0) ? vec3(0.30, 0.285, 0.265) : vec3(0.055, 0.062, 0.075);
-    vec3 key_tint = vec3(0.24, 0.23, 0.21) * max(dot(N, normalize(vec3(-0.46, 0.83, 0.32))), 0.0);
+    vec3 key_tint = vec3(0.24, 0.23, 0.21) * max(dot(N, normalize(u_key_light_dir)), 0.0);
     vec3 rim_tint = vec3(0.09, 0.12, 0.17) * max(dot(N, normalize(vec3(0.68, 0.48, -0.55))), 0.0);
     vec3 hemi = mix(gnd_col, sky_col, N.y * 0.5 + 0.5);
     return (hemi + key_tint + rim_tint) * rig_irr;
@@ -329,7 +331,7 @@ void main() {
         vec3 cyc = mix(u_bg_center, u_bg_edge, radial_t);
 
         // Real 2048^2 hardware PCF cast shadow from ZedBoard & tall connectors
-        float cast_vis = sample_shadow_pcf(v_world_pos, vec3(0.0, 1.0, 0.0), u_key_light_dir, 2.35);
+        float cast_vis = sample_shadow_pcf(v_world_pos, vec3(0.0, 1.0, 0.0), u_key_light_dir, mix(2.35, 3.6, u_top_blend));
 
         // Soft rounded-rectangle ambient contact occlusion directly under the 160x134.6 mm PCB
         // plus tight contact shadows directly under the 4 corner brushed-brass hex standoffs
@@ -343,6 +345,7 @@ void main() {
         float shadow_mult = 1.0;
         if (u_is_light_theme != 0) {
             float cast_strength = (u_lighting_rig == 2) ? 0.76 : ((u_lighting_rig == 1) ? 0.48 : 0.54);
+            cast_strength = mix(cast_strength, min(cast_strength + 0.12, 1.0), u_top_blend);
             shadow_mult = mix(cast_strength, 1.0, cast_vis) *
                           mix(0.78, 1.0, penumbra) *
                           mix(0.68, 1.0, contact) *
@@ -350,8 +353,8 @@ void main() {
         } else {
             float cast_strength = (u_lighting_rig == 2) ? 0.50 : ((u_lighting_rig == 1) ? 0.30 : 0.38);
             shadow_mult = mix(cast_strength, 1.0, cast_vis) *
-                          mix(0.54, 1.0, penumbra) *
-                          mix(0.48, 1.0, contact) *
+                          mix(mix(0.54, 0.72, u_top_blend), 1.0, penumbra) *
+                          mix(mix(0.48, 0.62, u_top_blend), 1.0, contact) *
                           mix(0.32, 1.0, foot_ao);
         }
         cyc *= shadow_mult;
@@ -1132,15 +1135,6 @@ std::vector<float> generate_brdf_lut(uint32_t size = 128u) {
     return rg;
 }
 
-Vec3 key_light_direction(LightingRig rig) noexcept {
-    if (rig == LightingRig::KeyShot) {
-        // Dramatic ~46 deg raking upper-front-left studio key light
-        return normalized({-0.58f, 0.72f, 0.38f});
-    }
-    // ~56 deg elevation upper-front-left studio key light
-    return normalized({-0.46f, 0.83f, 0.32f});
-}
-
 struct ShadowFrustum {
     Mat4 light_vp{Mat4::identity()};
     Vec3 light_dir{};
@@ -1149,13 +1143,18 @@ struct ShadowFrustum {
 
 ShadowFrustum compute_board_shadow_frustum(
     LightingRig rig,
+    float cam_yaw_deg,
+    float cam_pitch_deg,
     uint32_t shadow_res,
     bool has_pmod_cards = false,
     bool has_acl_card = false) noexcept {
-    const Vec3 ldir = key_light_direction(rig);
+    const Vec3 ldir = quantized_key_light_direction(rig, cam_yaw_deg, cam_pitch_deg);
     const Vec3 center{0.0f, 4.0f, 0.0f};
     const Vec3 eye = center + ldir * 120.0f;
-    const Mat4 lview = Mat4::look_at(eye, center, {0.0f, 1.0f, 0.0f});
+    // A top-down key light is (anti)parallel to world up: pick a non-collinear up vector so the
+    // light view basis stays well-conditioned for every possible light direction.
+    const Vec3 lup = (std::abs(ldir.y) > 0.99f) ? Vec3{0.0f, 0.0f, -1.0f} : Vec3{0.0f, 1.0f, 0.0f};
+    const Mat4 lview = Mat4::look_at(eye, center, lup);
 
     // Tight 186 x 160 mm footprint covering [-6..+26 mm] vertical board + tall connectors + desk shadow apron
     // Expanded cleanly when snap-on 3D Pmod cards are attached on JA..JD so card shadows never clip.
@@ -1211,6 +1210,12 @@ uint64_t compute_shadow_fingerprint(
     h = fnv1a64_val(shadow_res, h);
     const auto rig_u8 = static_cast<uint8_t>(rig);
     h = fnv1a64_val(rig_u8, h);
+    // The light follows the camera only inside the 62..84 deg pitch blend band; the direction is
+    // derived from 0.25 deg-quantised angles so the shadow map re-renders only on visible change.
+    const Vec3 ldir = quantized_key_light_direction(rig, frame.camera_yaw_deg, frame.camera_pitch_deg);
+    h = fnv1a64_float(ldir.x, h);
+    h = fnv1a64_float(ldir.y, h);
+    h = fnv1a64_float(ldir.z, h);
     const auto count = static_cast<uint64_t>(frame.dynamic_parts.size());
     h = fnv1a64_val(count, h);
     for (const auto& dp : frame.dynamic_parts) {
@@ -1943,6 +1948,7 @@ struct GlRenderer::Impl {
     GLint u_bg_center{-1};
     GLint u_is_light_theme{-1};
     GLint u_lighting_rig{-1};
+    GLint u_top_blend{-1};
 
     ThemeId theme_id{ThemeId::ObsidianStudio};
     LightingRig lighting_rig{LightingRig::Studio};
@@ -2139,6 +2145,7 @@ void GlRenderer::init() {
         impl_->u_bg_center = gl.GetUniformLocation(impl_->scene_prog, "u_bg_center");
         impl_->u_is_light_theme = gl.GetUniformLocation(impl_->scene_prog, "u_is_light_theme");
         impl_->u_lighting_rig = gl.GetUniformLocation(impl_->scene_prog, "u_lighting_rig");
+        impl_->u_top_blend = gl.GetUniformLocation(impl_->scene_prog, "u_top_blend");
 
         impl_->bb_view_proj = gl.GetUniformLocation(impl_->billboard_prog, "u_view_proj");
         impl_->bb_center = gl.GetUniformLocation(impl_->billboard_prog, "u_center");
@@ -2554,7 +2561,8 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
             (frame.pmod_cards.oled_port >= 0 && frame.pmod_cards.oled_port <= 3) ||
             (frame.pmod_cards.ssd_port >= 0 && frame.pmod_cards.ssd_port <= 3);
         impl_->cached_frustum = compute_board_shadow_frustum(
-            impl_->lighting_rig, impl_->shadow_res, has_pmod_cards, has_acl_card);
+            impl_->lighting_rig, frame.camera_yaw_deg, frame.camera_pitch_deg, impl_->shadow_res,
+            has_pmod_cards, has_acl_card);
         impl_->render_shadow_pass(frame, impl_->cached_frustum);
         impl_->last_shadow_hash = shadow_hash;
         impl_->shadow_dirty = false;
@@ -2618,6 +2626,7 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
     gl.Uniform3f(impl_->u_bg_center, bg_center_hdr.x, bg_center_hdr.y, bg_center_hdr.z);
     gl.Uniform1i(impl_->u_is_light_theme, tok.is_dark ? 0 : 1);
     gl.Uniform1i(impl_->u_lighting_rig, static_cast<GLint>(impl_->lighting_rig));
+    gl.Uniform1f(impl_->u_top_blend, top_lamp_blend(quantize_deg(frame.camera_pitch_deg)));
 
     // Bind PBR & Shadow textures
     gl.ActiveTexture(GL_TEXTURE0);

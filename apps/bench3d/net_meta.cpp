@@ -141,7 +141,8 @@ bool is_actionable_hover(const std::optional<bench::d3d::PickHit>& hit) noexcept
     if (part == nullptr) {
         return false;
     }
-    return (part->kind == PartKind::SlideSwitch && part->interactive) ||
+    return part->id == kPartIdPowerSwitch ||
+           (part->kind == PartKind::SlideSwitch && part->interactive) ||
            part->kind == PartKind::TactButton ||
            part->kind == PartKind::OledModule ||
            part->kind == PartKind::VgaPort;

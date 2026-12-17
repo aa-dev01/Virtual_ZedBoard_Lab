@@ -161,9 +161,10 @@ bool Bench3dApp::tick(float dt_s) {
                 snapshot_ = next;
                 has_snapshot_ = true;
                 changed = true;
-                if (slow_resume_after_restart_ && live() &&
+                if (user_restart_in_flight_ && live() &&
                     (!restart_had_snapshot_ || snapshot_.generation != restart_origin_generation_)) {
-                    if (snapshot_.mode == 0u && slow_clock_.active()) {
+                    if (slow_resume_after_restart_ && snapshot_.mode == 0u && slow_clock_.active() &&
+                        board_power_on_) {
                         slow_running_ = true;
                         slow_clock_.reset();
                     }
@@ -178,6 +179,23 @@ bool Bench3dApp::tick(float dt_s) {
                     // Marker baseline: the inputs the worker has actually committed.
                     committed_switches_ = static_cast<uint8_t>(next.signals[16].bits & 0xFFu);
                     committed_buttons_ = static_cast<uint8_t>(next.signals[17].bits & 0x1Fu);
+                }
+                if (live() && !user_restart_in_flight_) {
+                    // Power-on hand-off: re-apply the physical switches and the saved run intent
+                    // once the restarted generation is ready. A full queue keeps the flags armed
+                    // for the next poll.
+                    if (power_on_pending_switches_.has_value()) {
+                        if (!board_power_on_ ||
+                            static_cast<uint32_t>(*power_on_pending_switches_) == controls_.switches ||
+                            controls_.inputs(*power_on_pending_switches_, controls_.buttons)) {
+                            power_on_pending_switches_.reset();
+                        }
+                    }
+                    if (power_on_pending_resume_ && !power_on_pending_switches_.has_value()) {
+                        if (!board_power_on_ || slow_clock_.active() || controls_.command(Op::resume)) {
+                            power_on_pending_resume_ = false;
+                        }
+                    }
                 }
                 if (!opts_.workspace_preload.empty() && !workspace_preloaded_ && live()) {
                     workspace_preloaded_ = true;
@@ -226,6 +244,7 @@ bool Bench3dApp::tick(float dt_s) {
                             pending_arm_req_id_.reset();
                             pending_arm_retrying_ = false;
                             pending_arm_deferred_ = false;
+                            pending_configure_only_ = false;
                         }
                         bool cancelled_deferred_shock = false;
                         if (action.message.op == ipc::kOpPmodAclSet || action.message.op == ipc::kOpPmodSsdSet) {
@@ -322,10 +341,15 @@ bool Bench3dApp::tick(float dt_s) {
                                 }
                             }
                         }
-                        const bool trigger_arm =
+                        const bool configure_ack =
                             pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_;
+                        // A live trigger edit only needs its Configure: the worker arms any
+                        // non-Off trigger itself, and an extra Arm would wipe a fresh trigger
+                        // hit or show an Off trigger as waiting.
+                        const bool trigger_arm = configure_ack && !pending_configure_only_;
                         const bool trigger_arm_from_preload = trigger_arm && is_preload_action;
-                        if (trigger_arm) {
+                        if (configure_ack) {
+                            pending_configure_only_ = false;
                             pending_arm_req_id_.reset();
                             pending_arm_retrying_ = false;
                         }
@@ -447,6 +471,15 @@ bool Bench3dApp::tick(float dt_s) {
                     if (!action.sent) {
                         retry_send_ns_ = now + 10'000'000ULL;
                     }
+                    changed = true;
+                }
+            }
+            if (trigger_reconfig_rearm_ && live() && !has_pending_analyzer_command()) {
+                // The earlier Disarm -> Configure -> Arm settled: apply any edit made meanwhile.
+                if (!trigger_reconfig_dirty_) {
+                    trigger_reconfig_rearm_ = false;
+                } else if (queue_trigger_reconfigure()) {
+                    trigger_reconfig_dirty_ = false;
                     changed = true;
                 }
             }
@@ -1517,6 +1550,9 @@ void Bench3dApp::reset_session_state() noexcept {
     pending_arm_req_id_.reset();
     pending_arm_retrying_ = false;
     pending_arm_deferred_ = false;
+    pending_configure_only_ = false;
+    trigger_reconfig_rearm_ = false;
+    trigger_reconfig_dirty_ = false;
     pending_arm_deferred_from_preload_ = false;
     front_retry_from_preload_ = false;
     preload_req_ids_.clear();
@@ -1571,7 +1607,7 @@ void Bench3dApp::toggle_switch(unsigned bit) {
     note_onboarding_step(0);
     if (opts_.demo_mode) {
         demo_switches_ ^= static_cast<uint8_t>(1u << bit);
-        if (!analyzer_paused_) {
+        if (!analyzer_paused_ && board_power_on_) {
             const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
             demo_time_ps_ += 500'000ULL;
             const uint64_t t_ps = demo_time_ps_;
@@ -1587,6 +1623,13 @@ void Bench3dApp::toggle_switch(unsigned bit) {
         }
         external_dirty_ = true;
     } else if (live()) {
+        if (!board_power_on_) {
+            // SW8 off: the physical switch still moves, but the frozen worker receives nothing
+            // (Op::inputs would advance simulation time); the position is re-applied at power-on.
+            off_switches_ = static_cast<uint8_t>(off_switches_ ^ (1u << bit));
+            external_dirty_ = true;
+            return;
+        }
         controls_.toggle(bit);
     }
 }
@@ -1611,7 +1654,7 @@ void Bench3dApp::press_button(unsigned bit, bool down, ButtonSource src) {
             if (down && !was_down) {
                 demo_buttons_ |= mask;
                 ++demo_press_count_;
-                if (!analyzer_paused_) {
+                if (!analyzer_paused_ && board_power_on_) {
                     const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
                     demo_time_ps_ += 500'000ULL;
                     const uint64_t t_ps = demo_time_ps_;
@@ -1628,7 +1671,7 @@ void Bench3dApp::press_button(unsigned bit, bool down, ButtonSource src) {
                 }
             } else if (!down && was_down) {
                 demo_buttons_ &= static_cast<uint16_t>(~mask);
-                if (!analyzer_paused_) {
+                if (!analyzer_paused_ && board_power_on_) {
                     const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
                     demo_time_ps_ += 500'000ULL;
                     const uint64_t t_ps = demo_time_ps_;
@@ -1644,16 +1687,16 @@ void Bench3dApp::press_button(unsigned bit, bool down, ButtonSource src) {
         } else if (bit < 9u) {
             const uint16_t mask = static_cast<uint16_t>(1u << bit);
             if (down) {
-                demo_buttons_ |= mask;
-                if (bit == 8u) {
-                    demo_switches_ = 0u;
-                    demo_press_count_ = 0u;
-                    demo_armed_ = false;
-                    demo_freerun_ = false;
-                    demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
-                    seed_demo_waveform();
-                    clear_input_markers();
+                const bool fresh = (demo_buttons_ & mask) == 0u;
+                if (fresh && bit == 8u) {
+                    trigger_reset(); // PS-RST: the full board reset (also drops latches / buttons)
+                } else if (fresh && bit == 7u) {
+                    trigger_prog_reconfigure();
+                } else if (fresh && bit >= 5u && bit <= 6u) {
+                    // PB1 / PB2 (MIO50/51): PS-side pushbuttons, visible in the Inspector PS . MIO.
+                    show_toast(std::string("PS MIO") + (bit == 5u ? "50" : "51") + " pressed (PS-side, not wired to PL)", false, 1.4f);
                 }
+                demo_buttons_ |= mask;
             } else {
                 demo_buttons_ &= static_cast<uint16_t>(~mask);
             }
@@ -1665,14 +1708,147 @@ void Bench3dApp::press_button(unsigned bit, bool down, ButtonSource src) {
     if (bit < 5u) {
         const uint32_t prev = src_mask;
         src_mask = down ? (src_mask | (1u << bit)) : (src_mask & ~(1u << bit));
+        if (!board_power_on_) {
+            // Unpowered: keep the held/release bookkeeping (and the plunger) but send nothing to
+            // the frozen worker; the power-on restart clears whatever it still had pressed.
+            external_dirty_ = true;
+            return;
+        }
         if (live() || !down) {
             if (!controls_.button(bit, ((keyboard_mask_ | mouse_mask_ | panel_mask_) >> bit) & 1u)) {
                 src_mask = prev;
             }
         }
-    } else if (bit == 8u && down && client_) {
-        (void)request_board_restart(true);
+    } else if (bit >= 5u && bit < 9u) {
+        // Aux pushbuttons: the plunger always animates; the PL mask never carries these bits.
+        const uint16_t mask = static_cast<uint16_t>(1u << bit);
+        const bool fresh = down && (aux_buttons_vis_ & mask) == 0u;
+        aux_buttons_vis_ = down ? static_cast<uint16_t>(aux_buttons_vis_ | mask)
+                                : static_cast<uint16_t>(aux_buttons_vis_ & ~mask);
+        external_dirty_ = true;
+        if (fresh && bit == 8u) {
+            trigger_reset();
+        } else if (fresh && bit == 7u) {
+            trigger_prog_reconfigure();
+        } else if (fresh) {
+            show_toast(std::string("PS MIO") + (bit == 5u ? "50" : "51") + " \xC2\xB7 ARM/PS mode only (not wired to PL)", false, 1.8f);
+        }
     }
+}
+
+void Bench3dApp::set_board_power(bool on) {
+    if (board_power_on_ == on) {
+        return;
+    }
+    if (!on) {
+        // Power off: freeze the clock. Demo stops its free-run; Live sends the existing Pause.
+        bool live_running = false;
+        if (!opts_.demo_mode && live()) {
+            // The latest run/pause intent wins: start from the worker's reported state, then
+            // replay the queued transport ops in order (a queued Pause beats a running
+            // snapshot; a queued Resume beats a paused one). The Pause below supersedes them.
+            live_running = snapshot_.state == State::running;
+            for (const auto& act : controls_.queue) {
+                if (act.message.op == Op::resume) {
+                    live_running = true;
+                } else if (act.message.op == Op::pause) {
+                    live_running = false;
+                }
+            }
+            // Pause unconditionally while Live so an in-flight Resume cannot outlive power-off;
+            // if the queue refuses it, abort rather than leave the worker running unpowered.
+            if (!controls_.command(Op::pause)) {
+                status_message_ = "Command queue full: power-off dropped; retry";
+                status_is_error_ = true;
+                show_toast(status_message_, true);
+                return;
+            }
+            off_switches_ = static_cast<uint8_t>(controls_.switches & 0xFFu);
+        }
+        board_power_on_ = false;
+        external_dirty_ = true;
+        power_on_pending_resume_ = false;
+        power_on_pending_switches_.reset();
+        power_off_was_running_ = opts_.demo_mode ? demo_running_ : live_running;
+        power_off_was_slow_running_ = slow_running_ && slow_clock_.active();
+        slow_running_ = false;
+        slow_clock_.reset();
+        if (opts_.demo_mode) {
+            demo_running_ = false;
+        }
+        boot_.begin(true);
+        show_toast("Board powered off \xC2\xB7 SW8", false, 1.6f);
+    } else {
+        if (!opts_.demo_mode && live() &&
+            controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) >
+                bench::Controls::capacity) {
+            // The cold restart (plus any latched-button releases) must fit before power is
+            // committed; otherwise stay off and keep the saved run intent for the retry.
+            status_message_ = "Command queue full: power-on dropped; retry";
+            status_is_error_ = true;
+            show_toast(status_message_, true);
+            return;
+        }
+        board_power_on_ = true;
+        external_dirty_ = true;
+        const bool was_running = power_off_was_running_ || power_off_was_slow_running_;
+        const bool slow_selected = slow_clock_.active() && slow_motion_available();
+        // Physical switch positions survive the reset: SW8 is a power rail, not PS-RST.
+        const uint8_t phys_switches = opts_.demo_mode ? demo_switches_ : off_switches_;
+        // Power on: a cold start resets the design; resume only if it was running before.
+        // Run state is restored in the selected clock mode only (slow motion OR free-run), and
+        // before the reset so a Live restart keeps the slow-motion run.
+        if (was_running && slow_selected) {
+            slow_running_ = true;
+        }
+        power_off_was_slow_running_ = false;
+        trigger_reset();
+        boot_.begin(opts_.deterministic);
+        if (opts_.demo_mode) {
+            demo_switches_ = phys_switches;
+            seed_demo_waveform();
+            if (was_running && !slow_selected) {
+                demo_running_ = true;
+            }
+        } else if (live()) {
+            power_on_pending_switches_ = phys_switches;
+            // The restart drops the control session, so a Resume queued behind it would be
+            // lost: it is issued once the restarted generation is ready (see poll_session).
+            power_on_pending_resume_ = was_running && !slow_selected;
+        }
+        power_off_was_running_ = false;
+        show_toast("Board powered on \xC2\xB7 SW8", false, 1.6f);
+    }
+}
+
+void Bench3dApp::toggle_board_power() {
+    set_board_power(!board_power_on_);
+}
+
+void Bench3dApp::trigger_prog_reconfigure() {
+    // PROG_B: the FPGA fabric is reconfigured; DONE drops low and rises again after ~600 ms.
+    bool queued_live = false;
+    if (!opts_.demo_mode && client_) {
+        if (!request_board_restart(true)) {
+            // Refused (queue full): keep the refusal toast and leave the boot animation alone.
+            external_dirty_ = true;
+            return;
+        }
+        queued_live = true;
+    }
+    boot_.begin(opts_.deterministic);
+    if (opts_.demo_mode) {
+        demo_switches_ = 0u;
+        demo_press_count_ = 0u;
+        demo_armed_ = false;
+        demo_freerun_ = false;
+        demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
+        pending_view_range_.reset();
+        clear_input_markers();
+        seed_demo_waveform();
+    }
+    show_toast(queued_live ? "PL reconfigure queued (PROG_B)" : "PL reconfigured (PROG_B)", false, 1.6f);
+    external_dirty_ = true;
 }
 
 bool Bench3dApp::request_board_restart(bool preserve_slow_run) {
@@ -1687,7 +1863,9 @@ bool Bench3dApp::request_board_restart(bool preserve_slow_run) {
     }
     const bool resume = preserve_slow_run && slow_clock_.active() && slow_running_;
     slow_resume_after_restart_ = resume;
-    user_restart_in_flight_ = resume;
+    // The restart drops the control session; keep the restart bookkeeping across the reconnect
+    // so post-restart hand-offs (slow-motion run, power-on resume / switches) can fire.
+    user_restart_in_flight_ = true;
     restart_had_snapshot_ = has_snapshot_;
     restart_origin_generation_ = has_snapshot_ ? snapshot_.generation : 0ULL;
     slow_clock_.reset();
@@ -1717,6 +1895,10 @@ void Bench3dApp::trigger_reset() {
 }
 
 void Bench3dApp::trigger_step() {
+    if (!board_power_on_) {
+        show_toast(bench::d3d::board_power_run_blocked_tooltip(), true, 2.0f);
+        return;
+    }
     note_onboarding_step(2);
     if (opts_.demo_mode) {
         const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
@@ -1733,7 +1915,12 @@ void Bench3dApp::trigger_step() {
 }
 
 void Bench3dApp::trigger_run_pause() {
+    if (!board_power_on_) {
+        show_toast(bench::d3d::board_power_run_blocked_tooltip(), true, 2.0f);
+        return;
+    }
     note_onboarding_step(2);
+    power_on_pending_resume_ = false; // an explicit transport command supersedes the saved intent
     if (slow_clock_.active()) {
         slow_resume_after_restart_ = false;
     }
@@ -1797,7 +1984,8 @@ void Bench3dApp::set_speed_mode(SpeedMode m) {
         if (opts_.demo_mode) {
             demo_running_ = false;
         }
-        slow_running_ = true;
+        // While the board is unpowered the mode is selected but the clock stays frozen.
+        slow_running_ = board_power_on_;
         if (entering) {
             show_toast(std::string("Slow motion ") + speed_mode_short_label(m) + " \xC2\xB7 Space pauses");
         }
@@ -1858,7 +2046,7 @@ void Bench3dApp::set_speed_mode(SpeedMode m) {
 }
 
 bool Bench3dApp::tick_slow_motion(float dt_s) {
-    if (!slow_clock_.active() || opts_.deterministic) {
+    if (!slow_clock_.active() || opts_.deterministic || !board_power_on_) {
         return false;
     }
     if (opts_.demo_mode) {
@@ -1962,6 +2150,54 @@ void Bench3dApp::clear_input_markers() noexcept {
     external_dirty_ = true;
 }
 
+bool Bench3dApp::queue_trigger_reconfigure() {
+    // Disarm + Configure must both fit: a lone Disarm would leave the analyzer disarmed
+    // with the edit silently lost.
+    if (controls_.queue.size() + 2u + static_cast<std::size_t>(std::popcount(controls_.buttons)) >
+        bench::Controls::capacity) {
+        return false;
+    }
+    if (!controls_.command(pack_analyzer_control(AnalyzerSubop::disarm))) {
+        return false;
+    }
+    const TriggerConfig cfg = build_current_trigger_config();
+    Message msg{};
+    pack_analyzer_configure(msg, cfg);
+    msg.request_id = next_req_id_++;
+    if (!controls_.command(msg)) {
+        return false;
+    }
+    // The worker's Configure itself arms a non-Off trigger (and disarms Off), so the ack only
+    // settles the reconfiguration; no redundant Arm follows.
+    pending_arm_req_id_ = msg.request_id;
+    pending_arm_channel_mask_ = cfg.channel_mask;
+    pending_arm_retrying_ = false;
+    pending_arm_deferred_ = false;
+    pending_configure_only_ = true;
+    trigger_reconfig_rearm_ = true;
+    return true;
+}
+
+void Bench3dApp::reconfigure_armed_trigger() {
+    if (opts_.demo_mode || !live()) {
+        return;
+    }
+    if (trigger_reconfig_rearm_) {
+        // A reconfiguration is still in flight: remember the latest edit and resend once it settles.
+        trigger_reconfig_dirty_ = true;
+        return;
+    }
+    const bool is_armed =
+        (analyzer_status_.state == AnalyzerState::armed ||
+         analyzer_status_.state == AnalyzerState::triggered);
+    if (!is_armed) {
+        return;
+    }
+    if (!queue_trigger_reconfigure()) {
+        show_toast("Command queue full: trigger change dropped; retry", true);
+    }
+}
+
 void Bench3dApp::trigger_arm_or_disarm() {
     if (opts_.demo_mode) {
         demo_armed_ = !demo_armed_;
@@ -1981,6 +2217,9 @@ void Bench3dApp::trigger_arm_or_disarm() {
         pending_arm_req_id_.reset();
         pending_arm_retrying_ = false;
         pending_arm_deferred_ = false;
+        pending_configure_only_ = false;
+        trigger_reconfig_rearm_ = false;
+        trigger_reconfig_dirty_ = false;
         controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
         return;
     }
@@ -1993,6 +2232,7 @@ void Bench3dApp::trigger_arm_or_disarm() {
         pending_arm_channel_mask_ = cfg.channel_mask;
         pending_arm_retrying_ = false;
         pending_arm_deferred_ = false;
+        pending_configure_only_ = false;
     }
 }
 
@@ -2050,7 +2290,8 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         cam.transitioning = false;
         cam.yaw_vel_deg_s = 0.0f;
         cam.pitch_vel_deg_s = 0.0f;
-        cam.zoom_vel = 0.0f;
+        cam.cancel_zoom();
+        cam.yaw_magnet_active = false;
         cam.target_dirty = true;
         active_preset_ = std::clamp(ws3d.camera.preset, kCamPresetMin, kCamPresetMax);
 
@@ -2215,6 +2456,9 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         pending_arm_req_id_.reset();
         pending_arm_retrying_ = false;
         pending_arm_deferred_ = false;
+        pending_configure_only_ = false;
+        trigger_reconfig_rearm_ = false;
+        trigger_reconfig_dirty_ = false;
         pending_arm_deferred_from_preload_ = false;
         if (!controls_.inputs(cfg.switches, cfg.buttons)) {
             ++refused_base_cmds;
@@ -2537,7 +2781,9 @@ void Bench3dApp::toggle_probe_net(uint32_t net_id, bool force_enable, bool silen
     const auto it = std::find(probed_pmod_nets_.begin(), probed_pmod_nets_.end(), net_id);
     if (it != probed_pmod_nets_.end()) {
         if (force_enable) {
-            layout_.bottom_open = true;
+            if (!layout_.bottom_open) {
+                set_workspace_mode(WorkspaceMode::Scope);
+            }
             scroll_to_probed_net_ = net_id;
             external_dirty_ = true;
             return;
@@ -2559,7 +2805,9 @@ void Bench3dApp::toggle_probe_net(uint32_t net_id, bool force_enable, bool silen
         return;
     }
     probed_pmod_nets_.push_back(net_id);
-    layout_.bottom_open = true;
+    if (!layout_.bottom_open) {
+        set_workspace_mode(WorkspaceMode::Scope);
+    }
     const float target_bottom = 286.0f + static_cast<float>(std::min<std::size_t>(probed_pmod_nets_.size(), 3u)) * 24.0f;
     if (layout_.bottom_px < target_bottom) {
         layout_.bottom_px = target_bottom;
@@ -2591,12 +2839,15 @@ void Bench3dApp::toggle_probe_net(uint32_t net_id, bool force_enable, bool silen
 void Bench3dApp::inject_pin_fault(uint32_t net_id, FaultKind kind) {
     const PmodPinMeta* meta = find_pmod_pin_meta(net_id);
     if (meta == nullptr) {
+        if (opts_.demo_mode) {
+            show_toast("Demo faults apply to Pmod JA..JD nets (27\xE2\x80\x93" "58)", true);
+        }
         return;
     }
     if (opts_.demo_mode) {
         const std::size_t idx = static_cast<std::size_t>(net_id - ipc::kPmodBaseNetId);
         demo_pmod_faults_[idx] = pmod_pin_fault_from_kind(kind);
-        if (!analyzer_paused_) {
+        if (!analyzer_paused_ && board_power_on_) {
             const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
             demo_time_ps_ += 500'000ULL;
             const uint64_t t_ps = demo_time_ps_;
@@ -2608,6 +2859,10 @@ void Bench3dApp::inject_pin_fault(uint32_t net_id, FaultKind kind) {
         show_toast(std::string("Injected ") + std::string(fault_kind_name(kind)) + " on " + meta->name);
         external_dirty_ = true;
     } else if (live()) {
+        if (!board_power_on_) {
+            show_toast("Board powered off (SW8): power on to inject faults", true);
+            return;
+        }
         if (!controls_.command(pack_fault_inject({net_id, kind, 1ULL}))) {
             show_toast("Command queue full: fault request dropped", true);
         } else {
@@ -2627,7 +2882,7 @@ void Bench3dApp::clear_pin_fault(uint32_t net_id) {
     if (opts_.demo_mode) {
         const std::size_t idx = static_cast<std::size_t>(net_id - ipc::kPmodBaseNetId);
         demo_pmod_faults_[idx] = ipc::PmodPinFault::kNone;
-        if (!analyzer_paused_) {
+        if (!analyzer_paused_ && board_power_on_) {
             const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
             demo_time_ps_ += 500'000ULL;
             const uint64_t t_ps = demo_time_ps_;
@@ -2639,6 +2894,10 @@ void Bench3dApp::clear_pin_fault(uint32_t net_id) {
         show_toast(std::string("Cleared fault on ") + meta->name);
         external_dirty_ = true;
     } else if (live()) {
+        if (!board_power_on_) {
+            show_toast("Board powered off (SW8): power on to clear faults", true);
+            return;
+        }
         if (!controls_.command(pack_fault_clear(net_id))) {
             show_toast("Command queue full: fault request dropped", true);
         } else {

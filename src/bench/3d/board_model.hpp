@@ -14,6 +14,10 @@ inline constexpr float kBoardDepthMm = 134.6f;
 inline constexpr float kBoardThicknessMm = 1.6f;
 inline constexpr float kBoardStandoffHeightMm = 3.6f;
 
+// SW8 / PWR_SW: the board's real power slide switch. It is deliberately *not* `interactive`
+// (that flag means "user slide switch on net 16"); the viewport handles this id explicitly.
+inline constexpr uint32_t kPartIdPowerSwitch = 34u;
+
 constexpr Vec3 mm_from_tl(
     float x_tl,
     float z_tl,

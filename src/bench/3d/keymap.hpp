@@ -13,6 +13,7 @@ namespace vzlab::bench::d3d {
 namespace keycode {
 inline constexpr int kReturn = 0x0000000d;
 inline constexpr int kSpace = 0x00000020;
+inline constexpr int kMinus = 0x0000002d;
 inline constexpr int kSlash = 0x0000002f;
 inline constexpr int k1 = 0x00000031;
 inline constexpr int k2 = 0x00000032;
@@ -22,6 +23,7 @@ inline constexpr int k5 = 0x00000035;
 inline constexpr int k6 = 0x00000036;
 inline constexpr int k7 = 0x00000037;
 inline constexpr int k8 = 0x00000038;
+inline constexpr int kEquals = 0x0000003d;
 inline constexpr int kA = 0x00000061;
 inline constexpr int kF = 0x00000066;
 inline constexpr int kI = 0x00000069;
@@ -35,6 +37,8 @@ inline constexpr int kF2 = 0x4000003b;
 inline constexpr int kF3 = 0x4000003c;
 inline constexpr int kF9 = 0x40000042;
 inline constexpr int kHome = 0x4000004a;
+inline constexpr int kKpMinus = 0x40000056;
+inline constexpr int kKpPlus = 0x40000057;
 inline constexpr int kRight = 0x4000004f;
 inline constexpr int kLeft = 0x40000050;
 inline constexpr int kDown = 0x40000051;
@@ -83,6 +87,8 @@ enum class ShortcutAction : uint8_t {
     TelemetryHud,
     ArmTrigger,
     FitWaveform,
+    ZoomIn,
+    ZoomOut,
     ArPinLabels, // last: tests iterate 0..ArPinLabels
 };
 
@@ -146,6 +152,17 @@ inline constexpr std::array kStudioKeymap{
     KeymapEntry{ShortcutAction::CameraPmod, keycode::k4, ModAlt, "Alt+4", "Pmod headers close-up", kCatCamera},
     KeymapEntry{ShortcutAction::CameraPorts, keycode::k5, ModAlt, "Alt+5", "Ethernet & ports close-up", kCatCamera},
     KeymapEntry{ShortcutAction::ToggleOrtho, keycode::kO, ModNone, "O", "Toggle orthographic", kCatCamera},
+    // Keyboard zoom: two wheel notches about the viewport centre ('+' is Shift+'=' on most layouts).
+    KeymapEntry{ShortcutAction::ZoomIn, keycode::kEquals, ModNone, "=", "Zoom in", kCatCamera,
+                "Zoom in / out", "= \xE2\x80\xA6 -"},
+    KeymapEntry{ShortcutAction::ZoomIn, keycode::kEquals, ModShift, "+", "Zoom in", kCatCamera,
+                "Zoom in / out", "= \xE2\x80\xA6 -"},
+    KeymapEntry{ShortcutAction::ZoomIn, keycode::kKpPlus, ModNone, "Num +", "Zoom in", kCatCamera,
+                "Zoom in / out", "= \xE2\x80\xA6 -"},
+    KeymapEntry{ShortcutAction::ZoomOut, keycode::kMinus, ModNone, "-", "Zoom out", kCatCamera,
+                "Zoom in / out", "= \xE2\x80\xA6 -"},
+    KeymapEntry{ShortcutAction::ZoomOut, keycode::kKpMinus, ModNone, "Num -", "Zoom out", kCatCamera,
+                "Zoom in / out", "= \xE2\x80\xA6 -"},
     // Panels & tools
     KeymapEntry{ShortcutAction::Help, keycode::kF1, ModNone, "F1", "Help & keyboard shortcuts", kCatPanels},
     KeymapEntry{ShortcutAction::Help, keycode::kSlash, ModShift, "?", "Help & keyboard shortcuts", kCatPanels},

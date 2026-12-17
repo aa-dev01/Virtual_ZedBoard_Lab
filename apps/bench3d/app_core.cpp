@@ -32,6 +32,8 @@ static_assert(keycode::kA == static_cast<int>(SDLK_A) && keycode::kF == static_c
 static_assert(keycode::kI == static_cast<int>(SDLK_I) && keycode::kK == static_cast<int>(SDLK_K));
 static_assert(keycode::kO == static_cast<int>(SDLK_O) && keycode::kR == static_cast<int>(SDLK_R));
 static_assert(keycode::kS == static_cast<int>(SDLK_S));
+static_assert(keycode::kEquals == static_cast<int>(SDLK_EQUALS) && keycode::kMinus == static_cast<int>(SDLK_MINUS));
+static_assert(keycode::kKpPlus == static_cast<int>(SDLK_KP_PLUS) && keycode::kKpMinus == static_cast<int>(SDLK_KP_MINUS));
 static_assert(keycode::kP == static_cast<int>(SDLK_P));
 static_assert(keycode::kF1 == static_cast<int>(SDLK_F1) && keycode::kF2 == static_cast<int>(SDLK_F2));
 static_assert(keycode::kF3 == static_cast<int>(SDLK_F3) && keycode::kF9 == static_cast<int>(SDLK_F9));
@@ -506,7 +508,17 @@ bool Bench3dApp::dispatch_shortcut(const KeymapEntry& entry, bool nav_keys_owned
         break;
     case ShortcutAction::TelemetryHud:
         show_telemetry_ = !show_telemetry_;
+        external_dirty_ = true;
         break;
+    case ShortcutAction::ZoomIn:
+    case ShortcutAction::ZoomOut: {
+        // Two notches about the viewport centre (no cursor pivot: keyboard has no cursor anchor).
+        auto_frame_ = false;
+        const float steps = (entry.action == ShortcutAction::ZoomIn) ? 2.0f : -2.0f;
+        scene_.camera().zoom(steps, nullptr, opts_.deterministic);
+        external_dirty_ = true;
+        break;
+    }
     case ShortcutAction::ArmTrigger:
         trigger_arm_or_disarm();
         break;
@@ -787,7 +799,10 @@ HighlightTarget Bench3dApp::deck_ring_target() const noexcept {
 
 bool Bench3dApp::wants_redraw() const noexcept {
     return last_scene_wants_redraw_ ||
+           scene_.wants_redraw() ||
+           boot_.active() ||
            ui_ctx_.any_animating ||
+           ui_ctx_.tooltip_pending ||
            external_dirty_ ||
            scroll_to_probed_net_.has_value() ||
            (!palette_open_ && toast_remaining_s_ > 0.0f) ||
@@ -940,7 +955,9 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
         return;
     }
     if (live()) {
-        if (key == SDLK_F6 && !snapshot_.mode) {
+        if ((key == SDLK_F6 || key == SDLK_F7) && !snapshot_.mode && !board_power_on_) {
+            show_toast(bench::d3d::board_power_run_blocked_tooltip(), true, 2.0f);
+        } else if (key == SDLK_F6 && !snapshot_.mode) {
             controls_.command(Op::advance, 6);
         } else if (key == SDLK_F7 && !snapshot_.mode) {
             controls_.command(Op::step);
@@ -1011,6 +1028,7 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     ui_ctx_.dt_s = dt_s;
     ui_ctx_.deterministic = opts_.deterministic;
     ui_ctx_.any_animating = false;
+    ui_ctx_.tooltip_pending = false;
     ui_ctx_.font_sans = fonts_.sans;
     ui_ctx_.font_semibold = fonts_.semibold;
     ui_ctx_.font_mono = fonts_.mono;
@@ -1073,6 +1091,8 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
         external_dirty_ = true;
     }
 
+    boot_.step(dt_s);
+    ui_ctx_.suppress_tooltips = hover_card_visible_ || palette_open_ || help_open_;
     const SceneInput scene_in = build_scene_input();
     const SceneFrame frame = scene_.step(scene_in, rects.viewport, dt_s, external_dirty_, rects.safe_viewport);
     last_scene_wants_redraw_ = frame.needs_redraw;
@@ -1342,6 +1362,10 @@ bool Bench3dApp::same_rect(const Rect& a, const Rect& b) noexcept {
 
 SceneInput Bench3dApp::build_scene_input() const noexcept {
     SceneInput in{};
+    const auto finish = [this](SceneInput& si) -> SceneInput {
+        bench::d3d::apply_board_power(si, board_power_on_, boot_.done_ready());
+        return si;
+    };
     in.show_pin_overlays = show_pin_overlays_;
     in.probed_pmod_mask = compute_probed_pmod_mask();
     in.cross_highlight_net = hovered_analyzer_net_;
@@ -1410,16 +1434,19 @@ SceneInput Bench3dApp::build_scene_input() const noexcept {
         in.done_led = demo_done_led_;
         in.has_pmod_visual = true;
         in.pmod_pins = synthesize_demo_pmod_pins();
-        return in;
+        return finish(in);
     }
     in.oled_active = oled_.display_on && oled_.vdd_on && oled_.vbat_on;
     if (!has_snapshot_) {
-        return in;
+        return finish(in);
     }
-    in.switches_val = static_cast<uint8_t>(snapshot_.signals[16].bits & 0xFFu);
+    in.switches_val = board_power_on_ ? static_cast<uint8_t>(snapshot_.signals[16].bits & 0xFFu) : off_switches_;
     in.switches_x = static_cast<uint8_t>(snapshot_.signals[16].x & 0xFFu);
     in.switches_z = static_cast<uint8_t>(snapshot_.signals[16].z & 0xFFu);
-    in.buttons_val = static_cast<uint16_t>(controls_.buttons & 0x1Fu);
+    const uint32_t live_buttons = board_power_on_
+        ? controls_.buttons
+        : (keyboard_mask_ | mouse_mask_ | panel_mask_); // unpowered: nothing reaches the worker
+    in.buttons_val = static_cast<uint16_t>((live_buttons & 0x1Fu) | (aux_buttons_vis_ & 0x1E0u));
     in.leds_val = static_cast<uint8_t>(snapshot_.signals[18].bits & 0xFFu);
     in.leds_x = static_cast<uint8_t>(snapshot_.signals[18].x & 0xFFu);
     in.leds_z = static_cast<uint8_t>(snapshot_.signals[18].z & 0xFFu);
@@ -1451,7 +1478,7 @@ SceneInput Bench3dApp::build_scene_input() const noexcept {
         in.eth_link = (snapshot_.mode >= 2u);
         in.eth_act = (snapshot_.mode >= 2u) && ((snapshot_.cycles & 0x10u) != 0u);
     }
-    return in;
+    return finish(in);
 }
 
 void Bench3dApp::update_render_rate(float frame_dt_s, uint64_t now_ns) noexcept {
