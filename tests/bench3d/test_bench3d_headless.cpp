@@ -3,12 +3,15 @@
 #include "rtl_bindings.hpp"
 #include "bench/3d/analyzer_lanes.hpp"
 #include "bench/3d/board_model.hpp"
+#include "bench/3d/board_power.hpp"
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/deck_layout.hpp"
 #include "bench/3d/display_metrics.hpp"
 #include "bench/3d/highlight_bus.hpp"
+#include "bench/3d/hud_layout.hpp"
 #include "bench/3d/keymap.hpp"
 #include "bench/3d/label_layout.hpp"
+#include "bench/3d/lighting.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
 #include "bench/3d/pmod_cards.hpp"
@@ -44,6 +47,7 @@
 #include <optional>
 #include <poll.h>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -208,7 +212,7 @@ void test_meshgen_golden() {
 
     require(board_top_count == 1, "expected 1 BoardTop range");
     require(static_count == 1, "expected 1 StaticParts range");
-    require(switch_count == 8, "expected 8 SwitchLever ranges");
+    require(switch_count == 9, "expected 9 SwitchLever ranges (8 user switches + SW8 power slider)");
     require(button_count == 9, "expected 9 ButtonPlunger ranges");
     require(oled_count == 1, "expected 1 OledGlass range");
     require(desk_count == 1, "expected 1 DeskPlane range");
@@ -217,8 +221,13 @@ void test_meshgen_golden() {
     const MeshData mesh2 = generate_zedboard_mesh();
     const uint64_t h1 = hash_mesh(mesh);
     const uint64_t h2 = hash_mesh(mesh2);
-    constexpr uint64_t kExpectedMeshHash = 0xdfa3b3c378afda0fULL;
-    require(h1 != 0ULL && h1 == h2 && h1 == kExpectedMeshHash, "mesh golden hash mismatch");
+    constexpr uint64_t kExpectedMeshHash = 0x08d2ca433432ce79ULL;
+    if (h1 != kExpectedMeshHash) {
+        std::ostringstream os;
+        os << "mesh golden hash mismatch: got 0x" << std::hex << h1 << ", expected 0x" << kExpectedMeshHash;
+        require(false, os.str());
+    }
+    require(h1 != 0ULL && h1 == h2, "mesh generation must be deterministic");
     std::cout << "PASS bench3d.meshgen-golden (tris=" << mesh.total_triangles()
               << ", hash=" << std::hex << h1 << std::dec << ")\n";
 }
@@ -441,7 +450,7 @@ void test_scene_picking() {
 
     // Step initial settled TopDown frame
     SceneFrame f0 = scene.step(in, vp, 0.016f, false);
-    require(f0.dynamic_parts.size() == 17u, "expected 17 dynamic parts (8 switches + 9 buttons)");
+    require(f0.dynamic_parts.size() == 18u, "expected 18 dynamic parts (8 switches + 9 buttons + SW8 slider)");
     require(f0.leds[kEmissivePower].intensity > 0.9f, "POWER LED should be lit when power_good=true");
 
     // Verify projecting EVERY interactive part center to screen and picking hits exact targets
@@ -454,6 +463,25 @@ void test_scene_picking() {
         const auto hit = scene.pick(sp.x, sp.y, vp);
         require(hit.has_value(), "expected pick hit");
         require(hit->kind == PickHit::Kind::Part && hit->id == part->id, "picked wrong part");
+    }
+
+    // SW8 (PWR_SW) picks as the dedicated power switch: it is NOT one of the 8 net-16 user switches.
+    {
+        const PartSpec* sw8 = find_part_by_name("SW8");
+        require(sw8 != nullptr && sw8->id == kPartIdPowerSwitch, "SW8 must be kPartIdPowerSwitch");
+        require(sw8->kind == PartKind::SlideSwitch && !sw8->interactive && sw8->signal_net_id != 16,
+                "SW8 stays non-interactive (net-16 interactive switch invariant)");
+        const Vec2 sp = project_to_screen(sw8->center_mm, f0.view_proj, vp);
+        const auto hit = scene.pick(sp.x, sp.y, vp);
+        require(hit.has_value() && hit->kind == PickHit::Kind::Part && hit->id == kPartIdPowerSwitch,
+                "SW8 pick must report kPartIdPowerSwitch");
+        int interactive_switches = 0;
+        for (const auto& part : kBoardParts) {
+            if (part.kind == PartKind::SlideSwitch && part.interactive && part.signal_net_id == 16) {
+                ++interactive_switches;
+            }
+        }
+        require(interactive_switches == 8, "still exactly 8 interactive net-16 switches");
     }
 
     // Verify ALL 32 Pmod signal pins (JA..JD, nets 27..58) pick cleanly as PmodPin
@@ -632,6 +660,9 @@ void test_scene_picking() {
         card_in.pmod_cards.oled_valid = true;
         card_in.pmod_cards.oled_display_on = true;
 
+        // The 14 deg plan-view preset is authored for the framing solver (the app always fits it);
+        // fit the board + both cards so every card is inside the viewport.
+        require(scene.frame_board_to_viewport(vp, vp, card_in.pmod_cards, true), "plan view framing");
         SceneFrame card_f = scene.step(card_in, vp, 0.016f, true);
         require(card_f.pmod_cards.oled_port == 1 && card_f.pmod_cards.acl_port == 3,
                 "SceneFrame must carry attached PmodCardsRenderState");
@@ -1243,6 +1274,13 @@ void test_keymap_uniqueness() {
 }
 
 void test_board_framing() {
+    // Plan view: exactly top-down, narrow 14 deg FOV (~30 % less connector splay than 20 deg).
+    {
+        Vec3 tgt{};
+        float yaw{}, pitch{}, dist{}, fov{};
+        OrbitCamera::preset_params(CameraPreset::TopDown, tgt, yaw, pitch, dist, fov);
+        require(approx(pitch, 90.0f) && approx(fov, 14.0f), "Top preset must be pitch 90 / fov 14");
+    }
     // Preset authoring is untouched by framing (scene-picking relies on these values).
     {
         Vec3 tgt{};
@@ -1305,7 +1343,7 @@ void test_board_framing() {
         const std::size_t n = collect_board_framing_points(cards, pts);
         const Rect full{0.0f, 0.0f, 400.0f, 900.0f};
         const FramingSolution sol =
-            OrbitCamera::solve_framing(pts.data(), n, 0.0f, 89.5f, 10.0f, false, full, full, 0.06f, {});
+            OrbitCamera::solve_framing(pts.data(), n, 0.0f, 90.0f, 10.0f, false, full, full, 0.06f, {});
         require(!sol.ok, "framing must fail when the fit needs a distance beyond 1800 mm");
         OrbitCamera cam{};
         cam.fov_deg = 10.0f;
@@ -1316,8 +1354,8 @@ void test_board_framing() {
                 "failed framing must not change the camera");
         // Every successful solve lands inside the distance bounds.
         const FramingSolution ok_sol =
-            OrbitCamera::solve_framing(pts.data(), n, 0.0f, 89.5f, 27.0f, false, full, full, 0.06f, {});
-        require(ok_sol.ok && ok_sol.distance_mm >= 40.0f && ok_sol.distance_mm <= 1800.0f,
+            OrbitCamera::solve_framing(pts.data(), n, 0.0f, 90.0f, 27.0f, false, full, full, 0.06f, {});
+        require(ok_sol.ok && ok_sol.distance_mm >= 40.0f && ok_sol.distance_mm <= 1600.0f,
                 "bounded framing solve should succeed at a normal FOV");
     }
     std::cout << "PASS bench3d.board-framing\n";
@@ -4162,8 +4200,8 @@ void test_pmod_cards_geometry() {
     apply_acl_drag_delta(std::numeric_limits<float>::quiet_NaN(), 10.0f, pitch, roll);
     require(approx(pitch, -85.0f) && approx(roll, -85.0f), "NaN drag must be ignored");
 
-    // 5. Verify golden ZedBoard mesh & silkscreen hashes remain untouched
-    constexpr uint64_t kExpectedMeshHash = 0xdfa3b3c378afda0fULL;
+    // 5. Verify golden ZedBoard mesh (SW8 power-slider split) & silkscreen hashes
+    constexpr uint64_t kExpectedMeshHash = 0x08d2ca433432ce79ULL;
     constexpr uint64_t kExpectedSilk512Hash = 0x844eab783870257dULL;
     require(hash_mesh(generate_zedboard_mesh()) == kExpectedMeshHash,
             "golden ZedBoard mesh hash regressed");
@@ -6431,6 +6469,481 @@ void test_vga_attach_rejected() {
     std::cout << "PASS bench3d.vga-attach-rejected\n";
 }
 
+// ---- Slice A: camera zoom / pan, plan-view lighting, board power, HUD z-order -------------------
+
+Vec2 camera_project(const OrbitCamera& cam, const Vec3& world, const Rect& vp) {
+    Mat4 view{}, proj{};
+    Vec3 eye{};
+    cam.compute_matrices(vp.w / vp.h, view, proj, eye);
+    return project_to_screen(world, proj * view, vp);
+}
+
+void settle_camera(OrbitCamera& cam, float seconds = 2.0f) {
+    for (float t = 0.0f; t < seconds; t += 0.016f) {
+        cam.step(0.016f);
+    }
+}
+
+void test_camera_zoom() {
+    const Rect vp{0.0f, 44.0f, 1440.0f, 856.0f};
+
+    // ~15 % per notch, logarithmic: Hero (474 mm) -> I/O close-up (135 mm) in ~7.7 notches.
+    {
+        OrbitCamera cam{};
+        cam.apply_preset(CameraPreset::IsometricDesk, true);
+        cam.zoom(1.0f, nullptr, true);
+        require(approx(cam.distance_mm, 474.0f * 0.85f, 0.05f), "one wheel notch must zoom in by 15 %");
+        cam.zoom(-1.0f, nullptr, true);
+        require(approx(cam.distance_mm, 474.0f, 0.05f), "zoom out must invert zoom in exactly");
+        cam.zoom(7.7f, nullptr, true);
+        require(approx(cam.distance_mm, 135.0f, 2.0f), "Hero -> I/O close-up must take ~7.7 notches");
+        require(!cam.zoom_tracking && !cam.zoom_has_pivot, "instant zoom leaves no pending animation");
+    }
+
+    // A pivot-less notch must drop the previous notch's pivot (and keep accumulating the goal).
+    {
+        OrbitCamera cam{};
+        cam.apply_preset(CameraPreset::IsometricDesk, true);
+        const Vec3 pivot{10.0f, 0.0f, 10.0f};
+        cam.zoom(1.0f, &pivot, false);
+        require(cam.zoom_has_pivot, "a pivoted notch records its pivot");
+        const float goal_after_first = cam.zoom_goal_mm;
+        cam.zoom(1.0f, nullptr, false);
+        require(!cam.zoom_has_pivot, "a pivot-less notch must clear the stale pivot");
+        require(cam.zoom_goal_mm < goal_after_first, "the zoom goal still accumulates across notches");
+    }
+
+    // Smoothing: a notch eases toward its goal and settles; notches accumulate on the goal.
+    {
+        OrbitCamera cam{};
+        cam.apply_preset(CameraPreset::IsometricDesk, true);
+        cam.zoom(1.0f);
+        cam.zoom(1.0f);
+        require(cam.zoom_tracking && approx(cam.zoom_goal_mm, 474.0f * 0.85f * 0.85f, 0.05f),
+                "queued notches accumulate on the goal distance");
+        cam.step(0.016f);
+        require(cam.distance_mm < 474.0f && cam.distance_mm > cam.zoom_goal_mm, "zoom eases toward its goal");
+        settle_camera(cam);
+        require(approx(cam.distance_mm, 474.0f * 0.85f * 0.85f, 0.05f) && !cam.zoom_tracking,
+                "zoom settles exactly on the goal");
+    }
+
+    // Clamps [40, 1600] mm, instant and smoothed.
+    {
+        OrbitCamera cam{};
+        cam.apply_preset(CameraPreset::IsometricDesk, true);
+        cam.zoom(500.0f, nullptr, true);
+        require(approx(cam.distance_mm, 40.0f, 1e-3f), "zoom-in clamps at 40 mm");
+        cam.zoom(-500.0f, nullptr, true);
+        require(approx(cam.distance_mm, 1600.0f, 1e-3f), "zoom-out clamps at 1600 mm");
+        cam.zoom(500.0f);
+        settle_camera(cam, 3.0f);
+        require(approx(cam.distance_mm, 40.0f, 0.01f), "smoothed zoom-in clamps at 40 mm");
+        require(OrbitCamera::kMinDistanceMm == 40.0f && OrbitCamera::kMaxDistanceMm == 1600.0f,
+                "camera zoom range constants");
+        // solve_framing and the zoom clamp share one range, so a framed shot never snaps inward.
+        std::array<Vec3, kBoardFramingMaxPoints> pts{};
+        const std::size_t n = collect_board_framing_points(PmodCardsRenderState{}, pts);
+        for (const float w : {600.0f, 1440.0f, 2400.0f}) {
+            const Rect full{0.0f, 0.0f, w, 800.0f};
+            const FramingSolution sol =
+                OrbitCamera::solve_framing(pts.data(), n, 26.0f, 35.0f, 27.0f, false, full, full);
+            require(!sol.ok || (sol.distance_mm >= 40.0f && sol.distance_mm <= 1600.0f),
+                    "framing solutions stay inside the zoom range");
+        }
+    }
+
+    // The point under the cursor stays put on screen, in perspective AND ortho, for both the
+    // smoothed and the instant path.
+    for (const bool ortho : {false, true}) {
+        for (const bool instant : {false, true}) {
+            OrbitCamera cam{};
+            cam.apply_preset(CameraPreset::IsometricDesk, true);
+            cam.ortho_mode = ortho;
+            const Vec3 pivot{38.0f, kBoardThicknessMm, -22.0f};
+            const Vec2 before = camera_project(cam, pivot, vp);
+            cam.zoom(4.0f, &pivot, instant);
+            settle_camera(cam);
+            const Vec2 after = camera_project(cam, pivot, vp);
+            require(cam.distance_mm < 474.0f * 0.6f, "pivot zoom must actually zoom");
+            require(std::abs(after.x - before.x) < 0.1f && std::abs(after.y - before.y) < 0.1f,
+                    ortho ? "ortho cursor-pivot zoom must keep the cursor point fixed"
+                          : "perspective cursor-pivot zoom must keep the cursor point fixed");
+            // Zooming back out about the same pivot is also screen-invariant.
+            cam.zoom(-4.0f, &pivot, instant);
+            settle_camera(cam);
+            const Vec2 back = camera_project(cam, pivot, vp);
+            require(std::abs(back.x - before.x) < 0.1f && std::abs(back.y - before.y) < 0.1f,
+                    "cursor-pivot zoom-out must keep the cursor point fixed");
+        }
+    }
+
+    // Cursor pivot: pick hit when over a part, otherwise the PCB plane (y = 1.6 mm).
+    {
+        BenchScene scene;
+        scene.camera().apply_preset(CameraPreset::IsometricDesk, true);
+        SceneInput in{};
+        const SceneFrame f = scene.step(in, vp, 0.0f, true);
+        const PartSpec* sw3 = find_part_by_name("SW3");
+        const Vec2 sp = project_to_screen(sw3->center_mm, f.view_proj, vp);
+        const auto hit_pivot = scene.cursor_pivot(sp.x, sp.y, vp);
+        require(hit_pivot.has_value() && std::abs(hit_pivot->x - sw3->center_mm.x) < 8.0f,
+                "cursor pivot over a part is the pick hit");
+        const Vec2 pcb_sp = project_to_screen({-60.0f, kBoardThicknessMm, 10.0f}, f.view_proj, vp);
+        const auto pcb_pivot = scene.cursor_pivot(pcb_sp.x, pcb_sp.y, vp);
+        require(pcb_pivot.has_value(), "cursor pivot over bare PCB exists");
+        const Vec2 desk_sp = project_to_screen({-150.0f, 0.0f, -120.0f}, f.view_proj, vp);
+        const auto desk_pivot = scene.cursor_pivot(desk_sp.x, desk_sp.y, vp);
+        require(desk_pivot.has_value() && approx(desk_pivot->y, kBoardThicknessMm, 1e-2f),
+                "cursor pivot off the board falls back to the PCB plane y = 1.6");
+        require(!scene.cursor_pivot(vp.x - 10.0f, vp.y - 10.0f, vp).has_value(),
+                "cursor outside the viewport has no pivot");
+    }
+
+    // Grab-hand pan: dragging the cursor moves the board with it ~1:1 (right -> right, DOWN -> down).
+    for (const bool ortho : {false, true}) {
+        for (const CameraPreset preset : {CameraPreset::TopDown, CameraPreset::IsometricDesk}) {
+            OrbitCamera cam{};
+            cam.apply_preset(preset, true);
+            cam.ortho_mode = ortho;
+            const Vec3 p{10.0f, kBoardThicknessMm, 6.0f};
+            const Vec2 s0 = camera_project(cam, p, vp);
+            cam.pan_screen(0.0f, 30.0f, vp.h); // drag DOWN by 30 px
+            const Vec2 s1 = camera_project(cam, p, vp);
+            require(s1.y > s0.y + 20.0f && s1.y < s0.y + 40.0f && std::abs(s1.x - s0.x) < 1.0f,
+                    "dragging down must move the board down ~1:1 (inverted-Y pan fixed)");
+            cam.pan_screen(30.0f, 0.0f, vp.h); // drag RIGHT by 30 px
+            const Vec2 s2 = camera_project(cam, p, vp);
+            require(s2.x > s1.x + 20.0f && s2.x < s1.x + 40.0f && std::abs(s2.y - s1.y) < 1.0f,
+                    "dragging right must move the board right ~1:1");
+        }
+    }
+    {
+        // Exact in the plan ortho view.
+        OrbitCamera cam{};
+        cam.apply_preset(CameraPreset::TopDown, true);
+        cam.ortho_mode = true;
+        const Vec3 p{10.0f, kBoardThicknessMm, 6.0f};
+        const Vec2 s0 = camera_project(cam, p, vp);
+        cam.pan_screen(-12.0f, 18.0f, vp.h);
+        const Vec2 s1 = camera_project(cam, p, vp);
+        require(std::abs((s1.x - s0.x) - (-12.0f)) < 0.5f && std::abs((s1.y - s0.y) - 18.0f) < 0.5f,
+                "plan-view pan is exactly 1:1 with the cursor");
+    }
+
+    // Render-on-demand: camera motion started AFTER a frame's step (wheel / orbit / pan) must keep
+    // the scene asking for frames so SDL never sleeps 100 ms from idle.
+    {
+        BenchScene scene;
+        SceneInput in{};
+        auto settle_scene = [&] {
+            for (int i = 0; i < 600 && scene.wants_redraw(); ++i) {
+                (void)scene.step(in, vp, 0.016f, false);
+            }
+        };
+        settle_scene();
+        require(!scene.wants_redraw(), "idle scene must not want a redraw");
+        scene.camera().zoom(1.0f);
+        require(scene.wants_redraw(), "zoom must request redraw");
+        settle_scene();
+        require(!scene.wants_redraw(), "scene settles after zoom");
+        scene.camera().orbit(2.0f, 1.0f);
+        require(scene.wants_redraw(), "orbit must request redraw");
+        settle_scene();
+        require(!scene.wants_redraw(), "scene settles after orbit glide");
+        scene.camera().pan(5.0f, 5.0f);
+        require(scene.wants_redraw(), "pan must request redraw");
+        settle_scene();
+        require(!scene.wants_redraw(), "scene settles after pan");
+        scene.camera().apply_preset(CameraPreset::PmodEdge, false);
+        require(scene.wants_redraw(), "preset transition must request redraw");
+        settle_scene();
+        require(!scene.wants_redraw(), "scene settles after preset transition");
+    }
+
+    // Singularity-free basis: exactly top-down keeps the yaw and a fixed "north" (screen-up = -Z at yaw 0).
+    {
+        for (const float yaw : {0.0f, 90.0f, 180.0f, 270.0f, 33.0f}) {
+            Vec3 right{}, up{}, fwd{};
+            OrbitCamera::view_basis(yaw, 90.0f, right, up, fwd);
+            require(approx(length(right), 1.0f, 1e-4f) && approx(length(up), 1.0f, 1e-4f) &&
+                        approx(length(fwd), 1.0f, 1e-4f),
+                    "basis vectors must be unit length at pitch 90");
+            require(std::abs(dot(right, up)) < 1e-4f && std::abs(dot(right, fwd)) < 1e-4f &&
+                        std::abs(dot(up, fwd)) < 1e-4f,
+                    "basis must be orthogonal at pitch 90");
+            OrbitCamera cam{};
+            cam.apply_preset(CameraPreset::TopDown, true);
+            cam.yaw_deg = yaw;
+            const Vec2 c = camera_project(cam, cam.target, vp);
+            const Vec2 r = camera_project(cam, cam.target + right * 10.0f, vp);
+            const Vec2 u = camera_project(cam, cam.target + up * 10.0f, vp);
+            require(r.x > c.x + 1.0f && u.y < c.y - 1.0f, "view basis maps right -> screen right, up -> screen up");
+        }
+        Vec3 right{}, up{}, fwd{};
+        OrbitCamera::view_basis(0.0f, 90.0f, right, up, fwd);
+        require(approx(up.z, -1.0f, 1e-4f), "plan view keeps the connector edge (-Z) at the screen top");
+    }
+
+    // Plan-view yaw magnet and slowed horizontal drag.
+    {
+        OrbitCamera cam{};
+        cam.apply_preset(CameraPreset::TopDown, true);
+        cam.yaw_deg = 5.0f;
+        cam.orbit(10.0f, 0.0f);
+        require(approx(cam.yaw_deg, 10.0f, 1e-3f), "horizontal drag is halved in the plan view");
+        cam.yaw_deg = 94.0f;
+        require(cam.release_orbit() && cam.yaw_magnet_active, "yaw within 8 deg of a cardinal engages the magnet");
+        settle_camera(cam, 0.3f);
+        require(approx(cam.yaw_deg, 90.0f, 1e-3f) && !cam.yaw_magnet_active, "magnet settles on the cardinal yaw");
+        cam.yaw_deg = 20.0f;
+        require(!cam.release_orbit(), "yaw outside the capture band is left alone");
+        OrbitCamera hero{};
+        hero.apply_preset(CameraPreset::IsometricDesk, true);
+        hero.yaw_deg = 3.0f;
+        require(!hero.release_orbit(), "no yaw magnet in the Hero view");
+        const float y0 = hero.yaw_deg;
+        hero.orbit(10.0f, 0.0f);
+        require(approx(hero.yaw_deg - y0, 10.0f, 1e-3f), "full-speed horizontal drag below 80 deg pitch");
+    }
+    // Cursor-anchored zoom-out extrapolates away from the pivot: the target must stay inside the pan bounds.
+    {
+        OrbitCamera cam{};
+        cam.apply_preset(CameraPreset::TopDown, true);
+        cam.target = {OrbitCamera::kPanLimitX - 1.0f, cam.target.y, OrbitCamera::kPanLimitZ - 1.0f};
+        const Vec3 pivot{-OrbitCamera::kPanLimitX, kBoardThicknessMm, -OrbitCamera::kPanLimitZ};
+        for (int i = 0; i < 12; ++i) {
+            cam.zoom(-4.0f, &pivot, true);
+            settle_camera(cam);
+            require(std::abs(cam.target.x) <= OrbitCamera::kPanLimitX + 1e-3f &&
+                        std::abs(cam.target.z) <= OrbitCamera::kPanLimitZ + 1e-3f,
+                    "cursor-anchored zoom-out must keep the target within the pan limits");
+        }
+    }
+    std::cout << "PASS bench3d.camera-zoom\n";
+}
+
+void test_top_lighting() {
+    // Hero is bit-identical to the legacy world-fixed key (blend weight 0).
+    require(top_lamp_blend(35.0f) == 0.0f && top_lamp_blend(62.0f) == 0.0f, "no blend below 62 deg");
+    require(top_lamp_blend(84.0f) == 1.0f && top_lamp_blend(90.0f) == 1.0f, "full blend from 84 deg");
+    require(top_lamp_blend(73.0f) > 0.0f && top_lamp_blend(73.0f) < 1.0f, "smooth blend between 62 and 84 deg");
+    float prev = -1.0f;
+    for (float p = 30.0f; p <= 90.0f; p += 1.0f) {
+        const float w = top_lamp_blend(p);
+        require(w >= prev, "blend weight must be monotonic in pitch");
+        prev = w;
+    }
+    for (const float yaw : {0.0f, 26.0f, 90.0f, 180.0f, 270.0f}) {
+        const Vec3 studio_legacy = normalized({-0.46f, 0.83f, 0.32f});
+        const Vec3 keyshot_legacy = normalized({-0.58f, 0.72f, 0.38f});
+        const Vec3 s = key_light_direction(LightingRig::Studio, yaw, 35.0f);
+        const Vec3 k = key_light_direction(LightingRig::KeyShot, yaw, 35.0f);
+        require(s.x == studio_legacy.x && s.y == studio_legacy.y && s.z == studio_legacy.z,
+                "Studio Hero key light must be bit-identical to the legacy direction");
+        require(k.x == keyshot_legacy.x && k.y == keyshot_legacy.y && k.z == keyshot_legacy.z,
+                "KeyShot Hero key light must be bit-identical to the legacy direction");
+    }
+
+    // Plan view: the lamp sits at the screen's upper-left at ANY yaw, ~60 deg above the board.
+    for (const LightingRig rig : {LightingRig::Studio, LightingRig::KeyShot, LightingRig::DarkLab}) {
+        for (const float yaw : {0.0f, 90.0f, 180.0f, 270.0f, 45.0f}) {
+            const Vec3 l = key_light_direction(rig, yaw, 90.0f);
+            Vec3 right{}, up{}, fwd{};
+            OrbitCamera::view_basis(yaw, 90.0f, right, up, fwd);
+            const float sx = dot(l, right); // screen x of the direction TO the light (+ = right)
+            const float sy = dot(l, up);    // screen y (+ = up)
+            require(sx < -0.3f, "plan-view light must come from screen left");
+            require(sy > 0.1f, "plan-view light must come from screen top (shadows fall down)");
+            require(l.y > 0.8f && l.y < 0.95f, "plan-view light elevation ~60 deg");
+            require(approx(length(l), 1.0f, 1e-4f), "light direction is unit length");
+        }
+    }
+    // Quantisation: sub-quarter-degree camera noise never changes the light (no shadow re-render);
+    // outside the blend band the light is constant for every yaw (no per-yaw re-render in Hero).
+    {
+        const Vec3 a = quantized_key_light_direction(LightingRig::Studio, 10.01f, 90.0f);
+        const Vec3 b = quantized_key_light_direction(LightingRig::Studio, 10.05f, 90.0f);
+        const Vec3 c = quantized_key_light_direction(LightingRig::Studio, 10.30f, 90.0f);
+        require(a.x == b.x && a.y == b.y && a.z == b.z, "0.25 deg quantisation absorbs tiny yaw changes");
+        require(!(a.x == c.x && a.z == c.z), "a visible yaw step changes the plan-view light");
+        const Vec3 h0 = quantized_key_light_direction(LightingRig::Studio, 0.0f, 35.0f);
+        const Vec3 h1 = quantized_key_light_direction(LightingRig::Studio, 123.0f, 35.0f);
+        require(h0.x == h1.x && h0.y == h1.y && h0.z == h1.z, "Hero light is yaw-independent");
+    }
+    std::cout << "PASS bench3d.top-lighting\n";
+}
+
+void test_board_power() {
+    SceneInput lit{};
+    lit.leds_val = 0xFFu;
+    lit.leds_x = 0x01u;
+    lit.leds_z = 0x02u;
+    lit.power_good = true;
+    lit.done_led = true;
+    lit.eth_link = true;
+    lit.eth_act = true;
+    lit.oled_active = true;
+    lit.has_visual_state = true;
+    lit.led_duty.fill(1.0f);
+    lit.led_x_mask = 0x0Fu;
+    lit.led_z_mask = 0x30u;
+    lit.led_fault_mask = 0x40u;
+    lit.pmod_cards.oled_valid = true;
+    lit.pmod_cards.oled_display_on = true;
+    lit.pmod_cards.ssd_seg_glow.fill(1.0f);
+    lit.switches_val = 0xA5u;
+
+    SceneInput off = lit;
+    apply_board_power(off, false, true);
+    require(!off.board_power_on && !off.power_good && !off.done_led, "power off: LD13 and LD12 are dark");
+    require(off.leds_val == 0u && off.leds_x == 0u && off.leds_z == 0u, "power off: user LEDs are dark");
+    require(!off.eth_link && !off.eth_act, "power off: Ethernet LEDs are dark");
+    require(!off.oled_active && !off.pmod_cards.oled_display_on, "power off: OLED is blank");
+    for (const float d : off.led_duty) {
+        require(d == 0.0f, "power off: every LED duty is zero");
+    }
+    require(off.led_x_mask == 0u && off.led_z_mask == 0u && off.led_fault_mask == 0u, "power off: X/Z/fault cleared");
+    for (const float g : off.pmod_cards.ssd_seg_glow) {
+        require(g == 0.0f, "power off: SSD segments dark");
+    }
+    require(off.switches_val == 0xA5u, "slide switches stay movable while powered off");
+    require(!vga_signal_visible(false, true) && vga_signal_visible(true, true) && !vga_signal_visible(true, false),
+            "VGA shows 'No signal' while powered off");
+    require(std::string_view(board_power_status_label(false)) == "Powered off", "status text");
+
+    // Power on: LD13 lights immediately; LD12 DONE follows once the boot delay elapsed.
+    SceneInput booting = lit;
+    booting.power_good = false;
+    booting.led_duty[vzlab::ipc::kBoardLedPower] = 0.0f;
+    apply_board_power(booting, true, false);
+    require(booting.board_power_on && booting.power_good && booting.led_duty[vzlab::ipc::kBoardLedPower] >= 1.0f,
+            "power on restores LD13 at once");
+    require(!booting.done_led && booting.led_duty[vzlab::ipc::kBoardLedDone] == 0.0f, "DONE stays dark during boot");
+    SceneInput done = lit;
+    apply_board_power(done, true, true);
+    require(done.power_good && done.done_led && done.led_duty[vzlab::ipc::kBoardLedDone] == 1.0f,
+            "DONE lit once the boot delay elapsed");
+
+    // 600 ms DONE delay (instant in deterministic captures).
+    BoardBootSequence boot;
+    require(boot.done_ready() && !boot.active(), "settled board has DONE up");
+    boot.begin(false);
+    require(!boot.done_ready() && boot.active(), "boot starts with DONE low");
+    boot.step(0.30f);
+    require(!boot.done_ready(), "DONE still low at 300 ms");
+    boot.step(0.29f);
+    require(!boot.done_ready(), "DONE still low at 590 ms");
+    boot.step(0.02f);
+    require(boot.done_ready() && !boot.active(), "DONE rises at 600 ms");
+    boot.begin(true);
+    require(boot.done_ready(), "deterministic boot is instant");
+    boot.begin(false);
+    boot.step(5.0f);
+    require(boot.done_ready(), "large dt clamps");
+
+    // The scene reflects it: LD13 / LD12 emissive state and the SW8 slider (ON left, OFF right).
+    {
+        BenchScene scene;
+        const Rect vp{0.0f, 44.0f, 960.0f, 640.0f};
+        const PartSpec* sw8 = find_part_by_id(kPartIdPowerSwitch);
+        require(sw8 != nullptr, "SW8 part");
+        auto slider_x = [&](const SceneFrame& f) {
+            for (const auto& dp : f.dynamic_parts) {
+                if (dp.part_id == kPartIdPowerSwitch) {
+                    return dp.model.at(0, 3);
+                }
+            }
+            throw std::runtime_error("SW8 slider dynamic part missing");
+        };
+        SceneInput in{};
+        in.done_led = true;
+        SceneFrame f{};
+        for (int i = 0; i < 60; ++i) {
+            f = scene.step(in, vp, 0.016f, false);
+        }
+        require(approx(slider_x(f), sw8->center_mm.x - 1.65f, 0.05f), "SW8 slider rests left when ON");
+        require(f.leds[kEmissivePower].intensity > 0.9f && f.leds[kEmissiveDone].intensity > 0.9f, "LD13 + LD12 lit");
+        SceneInput off_in = in;
+        apply_board_power(off_in, false, true);
+        for (int i = 0; i < 90; ++i) {
+            f = scene.step(off_in, vp, 0.016f, false);
+        }
+        require(approx(slider_x(f), sw8->center_mm.x + 1.65f, 0.05f), "SW8 slider slides right (3.3 mm) when OFF");
+        require(f.leds[kEmissivePower].intensity == 0.0f && f.leds[kEmissiveDone].intensity == 0.0f,
+                "LD13 + LD12 dark when powered off");
+        for (int i = 0; i < 90; ++i) {
+            f = scene.step(in, vp, 0.016f, false);
+        }
+        require(approx(slider_x(f), sw8->center_mm.x - 1.65f, 0.05f), "SW8 slider returns left when switched back ON");
+    }
+    std::cout << "PASS bench3d.board-power\n";
+}
+
+void test_overlay_zorder() {
+    const HudRect safe = HudRect::from_size(0.0f, 44.0f, 1440.0f, 856.0f);
+    for (const HudRect& safe_rect : {safe, HudRect::from_size(0.0f, 44.0f, 880.0f, 676.0f)}) {
+        HudRegionAllocator alloc(safe_rect, 10.0f);
+        // Fixed HUD: camera dock bottom-left, toast + hint bottom-right, telemetry top-right.
+        const HudRect dock = HudRect::from_size(safe_rect.x0 + 12.0f, safe_rect.y1 - 52.0f, 470.0f, 40.0f);
+        const HudRect toast = HudRect::from_size(safe_rect.x1 - 340.0f, safe_rect.y1 - 52.0f, 326.0f, 36.0f);
+        const HudRect hint = HudRect::from_size(safe_rect.x1 - 540.0f, safe_rect.y1 - 96.0f, 526.0f, 28.0f);
+        const HudRect telem = HudRect::from_size(safe_rect.x1 - 420.0f, safe_rect.y0 + 12.0f, 406.0f, 28.0f);
+        for (const HudRect& r : {dock, toast, hint, telem, HudRect{}}) {
+            alloc.reserve(r);
+        }
+        require(alloc.reserved().size() == 4u, "empty rects are never reserved");
+
+        const float card_w = 280.0f;
+        const float card_h = 96.0f;
+        int placed = 0;
+        int total = 0;
+        for (float ay = safe_rect.y0; ay <= safe_rect.y1; ay += 37.0f) {
+            for (float ax = safe_rect.x0; ax <= safe_rect.x1; ax += 53.0f) {
+                for (const float jitter : {0.0f, 9.0f, -14.0f}) {
+                    const HudPoint anchor{ax, ay};
+                    const HudPoint cursor{ax + jitter, ay + jitter * 0.5f};
+                    ++total;
+                    const auto card = alloc.place_card(card_w, card_h, anchor, cursor);
+                    if (!card.has_value()) {
+                        continue;
+                    }
+                    ++placed;
+                    require(!alloc.overlaps_reserved(*card), "hover card must not overlap any reserved HUD rect");
+                    for (const HudRect& r : {dock, toast, hint, telem}) {
+                        require(!card->overlaps(r), "hover card overlaps a fixed HUD element");
+                    }
+                    require(card->x0 >= safe_rect.x0 && card->x1 <= safe_rect.x1 &&
+                                card->y0 >= safe_rect.y0 && card->y1 <= safe_rect.y1,
+                            "hover card must stay inside the safe viewport");
+                    require(approx(card->width(), card_w, 1e-3f) && approx(card->height(), card_h, 1e-3f),
+                            "placed card keeps its size");
+                    require(!card->contains(cursor.x, cursor.y), "hover card must not cover the cursor");
+                    require(!card->contains(anchor.x, anchor.y), "hover card must not cover its own anchor");
+                }
+            }
+        }
+        require(placed * 100 >= total * 95, "the hover card must find room almost everywhere");
+    }
+    {
+        // A card larger than the free area is dropped rather than overlapping something.
+        HudRegionAllocator tiny(HudRect::from_size(0.0f, 0.0f, 100.0f, 80.0f), 10.0f);
+        require(!tiny.place_card(300.0f, 90.0f, {50.0f, 40.0f}, {50.0f, 40.0f}).has_value(),
+                "oversized card is dropped");
+        require(!tiny.place_card(0.0f, 0.0f, {50.0f, 40.0f}, {50.0f, 40.0f}).has_value(), "empty card is dropped");
+    }
+    {
+        // The card moves out of the way when a toast appears where it would have gone.
+        HudRegionAllocator a(HudRect::from_size(0.0f, 0.0f, 800.0f, 600.0f), 10.0f);
+        const auto free_card = a.place_card(200.0f, 80.0f, {300.0f, 300.0f}, {300.0f, 300.0f});
+        require(free_card.has_value(), "free placement");
+        a.reserve(*free_card);
+        const auto moved = a.place_card(200.0f, 80.0f, {300.0f, 300.0f}, {300.0f, 300.0f});
+        require(moved.has_value() && !moved->overlaps(*free_card), "second card avoids the reserved rect");
+    }
+    std::cout << "PASS bench3d.overlay-zorder\n";
+}
+
 } // namespace
 
 int sc_main(int argc, char** argv) {
@@ -6547,6 +7060,18 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "input-markers") {
             test_input_markers();
         }
+        if (selected_case.empty() || selected_case == "camera-zoom") {
+            test_camera_zoom();
+        }
+        if (selected_case.empty() || selected_case == "top-lighting") {
+            test_top_lighting();
+        }
+        if (selected_case.empty() || selected_case == "board-power") {
+            test_board_power();
+        }
+        if (selected_case.empty() || selected_case == "overlay-zorder") {
+            test_overlay_zorder();
+        }
         if (!selected_case.empty() &&
             selected_case != "board-model" &&
             selected_case != "meshgen-golden" &&
@@ -6578,7 +7103,11 @@ int sc_main(int argc, char** argv) {
             selected_case != "rtl-bindings" &&
             selected_case != "highlight-bus" &&
             selected_case != "slow-motion" &&
-            selected_case != "input-markers") {
+            selected_case != "input-markers" &&
+            selected_case != "camera-zoom" &&
+            selected_case != "top-lighting" &&
+            selected_case != "board-power" &&
+            selected_case != "overlay-zorder") {
             std::cerr << "Unknown test case: " << selected_case << "\n";
             return 2;
         }

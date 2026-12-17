@@ -215,7 +215,9 @@ void Bench3dApp::draw_tab_inspector() {
                 ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
                 if (ui::pill_button(ui_ctx_, "##SelPinTrig", "Trigger", selected_net_ == static_cast<int>(pin.net_id), std::nullopt, false, false, "Set as Logic Analyzer trigger net", 26.0f)) {
                     selected_net_ = static_cast<int>(pin.net_id);
-                    layout_.bottom_open = true;
+                    if (!layout_.bottom_open) {
+                        set_workspace_mode(WorkspaceMode::Scope);
+                    }
                     external_dirty_ = true;
                 }
                 ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
@@ -1087,7 +1089,7 @@ void Bench3dApp::draw_tab_inspector() {
 void Bench3dApp::draw_tab_pmod() {
     const ThemeTokens& t = *ui_ctx_.theme;
 
-    ui::section_label(ui_ctx_, "PMOD OLED  DISP1 128x32", false);
+    ui::section_label(ui_ctx_, "Onboard OLED \xC2\xB7 DISP1 128\xC3\x97" "32", false);
     ui::begin_studio_card(ui_ctx_, "##CardOled");
     const bool live_oled_active =
         !opts_.demo_mode && live() && has_visual_state_ &&
@@ -1139,8 +1141,8 @@ void Bench3dApp::draw_tab_pmod() {
     ImGui::PopFont();
     ImGui::EndDisabled();
     ImGui::EndGroup();
-    if (live_oled_active && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip("%s", kLiveOledHint);
+    if (live_oled_active) {
+        ui::studio_tooltip(ui_ctx_, kLiveOledHint);
     }
 
     const float scale = std::max(1.0f, inner_w / static_cast<float>(bench::OledCanvasModel::kWidth));
@@ -1149,9 +1151,7 @@ void Bench3dApp::draw_tab_pmod() {
     const ImVec2 org = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("##OledMini", ImVec2(cw, ch));
     if (live_oled_active) {
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", kLiveOledHint);
-        }
+        ui::studio_tooltip(ui_ctx_, kLiveOledHint);
     } else if (ImGui::IsItemHovered() && (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right))) {
         const ImVec2 mp = ImGui::GetIO().MousePos;
         const int px = static_cast<int>((mp.x - org.x) / scale);
@@ -1191,6 +1191,9 @@ void Bench3dApp::draw_tab_pmod() {
     const float sbox = ui_ctx_.px(116.0f);
     const float rad = ui_ctx_.px(48.0f);
     const ImVec2 sc = ImGui::GetCursorScreenPos();
+    const bool acl_attached = pmod_cards_.acl_port >= 0;
+    const bool acl_live_view = !opts_.demo_mode && acl_attached && has_matching_live_pmod_acl(pmod_cards_.acl_port);
+    ImGui::BeginDisabled(!acl_attached);
     ImGui::InvisibleButton("##AclSphere3D", ImVec2(sbox, sbox));
     if (ImGui::IsItemHovered()) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -1219,7 +1222,14 @@ void Bench3dApp::draw_tab_pmod() {
     ImGui::PopFont();
 
     // Live numeric X / Y / Z (g) readout beside the tilt sphere
-    const bench::Vec3 gvec = acl_.gravity_vector();
+    bench::Vec3 gvec = acl_.gravity_vector();
+    if (acl_live_view) {
+        // Live: show what the worker's ADXL345 model actually reports (LSB = 1/256 g).
+        gvec = bench::Vec3{
+            static_cast<float>(live_pmod_acl_.raw_x) / 256.0f,
+            static_cast<float>(live_pmod_acl_.raw_y) / 256.0f,
+            static_cast<float>(live_pmod_acl_.raw_z) / 256.0f};
+    }
     const float rx = sc.x + sbox + ui_ctx_.px(12.0f);
     const float acl_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
     const float read_w = std::max(ui_ctx_.px(80.0f), acl_w - sbox - ui_ctx_.px(12.0f));
@@ -1265,6 +1275,14 @@ void Bench3dApp::draw_tab_pmod() {
     if (ui::pill_button(ui_ctx_, "##AclReset", "Level", false, std::nullopt, false, false, "Reset accelerometer to flat 1 g Z", 30.0f)) {
         acl_.reset_level();
         pmod_tab_acl_changed = true;
+    }
+    ImGui::EndDisabled();
+    if (!acl_attached) {
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+        ImGui::TextColored(ui::to_imvec4(t.text_muted), "ACL detached \xC2\xB7 attach it to a Pmod header in the Hardware Deck");
+        ImGui::PopFont();
+        pmod_tab_acl_changed = false;
+        pmod_tab_shock = false;
     }
     if (pmod_tab_acl_changed) {
         pmod_cards_.acl_pitch_deg = std::clamp(acl_.pitch_deg, -85.0f, 85.0f);
@@ -1364,20 +1382,31 @@ void Bench3dApp::draw_tab_faults_ws() {
     ui::begin_studio_card(ui_ctx_, "##CardFaults", 12.0f);
     const float fw = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
     const bool is_live = live();
+    // Demo injects into the synthesized Pmod pins (the same model the 3D beads / pin menu use).
+    const bool can_inject = is_live || opts_.demo_mode;
     ui::studio_combo(
         ui_ctx_, "##FaultNet", fault_net_, kCanonicalNetItems, static_cast<int>(std::size(kCanonicalNetItems)),
-        fw, "Target net for pin/protocol fault injection", !is_live, 30.0f);
+        fw, "Target net for pin/protocol fault injection", !can_inject, 30.0f);
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
     static constexpr const char* kFaultKinds[] = {
         "none", "stuck_0", "stuck_1", "force_x", "open_z", "invert"
     };
     ui::studio_combo(
         ui_ctx_, "##FaultKind", fault_kind_, kFaultKinds, static_cast<int>(std::size(kFaultKinds)),
-        fw, "Fault mode to force on target net", !is_live, 30.0f);
+        fw, "Fault mode to force on target net", !can_inject, 30.0f);
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
 
-    if (ui::pill_button(ui_ctx_, "##FaultInj", "Inject Fault", false, std::nullopt, is_live, !is_live, "Inject selected fault into live simulation", 30.0f)) {
-        if (!controls_.command(pack_fault_inject({
+    if (ui::pill_button(ui_ctx_, "##FaultInj", "Inject Fault", false, std::nullopt, can_inject, !can_inject,
+                        opts_.demo_mode ? "Inject selected fault into the Demo Pmod pins (JA..JD)"
+                                        : "Inject selected fault into live simulation", 30.0f)) {
+        if (opts_.demo_mode) {
+            const auto kind = static_cast<FaultKind>(fault_kind_);
+            if (kind == FaultKind::none) {
+                clear_pin_fault(static_cast<uint32_t>(fault_net_));
+            } else {
+                inject_pin_fault(static_cast<uint32_t>(fault_net_), kind);
+            }
+        } else if (!controls_.command(pack_fault_inject({
                 static_cast<uint32_t>(fault_net_),
                 static_cast<FaultKind>(fault_kind_),
                 0xFFFFFFFFFFFFFFFFULL}))) {
@@ -1387,8 +1416,14 @@ void Bench3dApp::draw_tab_faults_ws() {
         }
     }
     ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-    if (ui::pill_button(ui_ctx_, "##FaultClr", "Clear All", false, ui::IconId::Clear, false, !is_live, "Clear all active injected faults", 30.0f)) {
-        if (!controls_.command(pack_fault_clear(0xFFFFFFFFu))) {
+    if (ui::pill_button(ui_ctx_, "##FaultClr", "Clear All", false, ui::IconId::Clear, false, !can_inject, "Clear all active injected faults", 30.0f)) {
+        if (opts_.demo_mode) {
+            for (std::size_t i = 0u; i < demo_pmod_faults_.size(); ++i) {
+                if (demo_pmod_faults_[i] != ipc::PmodPinFault::kNone) {
+                    clear_pin_fault(ipc::kPmodBaseNetId + static_cast<uint32_t>(i));
+                }
+            }
+        } else if (!controls_.command(pack_fault_clear(0xFFFFFFFFu))) {
             status_message_ = "Command queue full: fault clear dropped; retry";
             status_is_error_ = true;
             show_toast(status_message_, true);
@@ -1396,7 +1431,27 @@ void Bench3dApp::draw_tab_faults_ws() {
     }
 
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
-    if (analyzer_status_.active_fault_mask != 0u) {
+    bool demo_fault_listed = false;
+    if (opts_.demo_mode) {
+        ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
+        for (std::size_t i = 0u; i < demo_pmod_faults_.size(); ++i) {
+            if (demo_pmod_faults_[i] != ipc::PmodPinFault::kNone) {
+                const uint32_t nid = ipc::kPmodBaseNetId + static_cast<uint32_t>(i);
+                const PmodPinMeta* pm = find_pmod_pin_meta(nid);
+                ImGui::BulletText("Net %u (%s): %s", nid, pm != nullptr ? pm->name : "Pmod",
+                                  pmod_fault_label(static_cast<uint8_t>(demo_pmod_faults_[i])));
+                demo_fault_listed = true;
+            }
+        }
+        ImGui::PopFont();
+    }
+    if (opts_.demo_mode) {
+        if (!demo_fault_listed) {
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+            ImGui::TextColored(ui::to_imvec4(t.text_secondary), "No active faults \xC2\xB7 Demo faults apply to Pmod JA..JD nets");
+            ImGui::PopFont();
+        }
+    } else if (analyzer_status_.active_fault_mask != 0u) {
         ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
         for (uint32_t i = 0u; i < ipc::analyzer_max_nets; ++i) {
             if (analyzer_status_.active_fault_mask & (1ULL << i)) {
@@ -1601,7 +1656,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         int action_id;
     };
     // Keycaps come straight from the canonical keymap so the palette can never drift from it.
-    static const std::array<CmdItem, 34> kCommands{{
+    static const std::array<CmdItem, 35> kCommands{{
         {"WORKSPACE",   "Bench \xC2\xB7 board only",                   shortcut_keycap(ShortcutAction::WorkspaceBench), 21},
         {"WORKSPACE",   "Scope \xC2\xB7 board + logic analyzer",       shortcut_keycap(ShortcutAction::WorkspaceScope), 22},
         {"WORKSPACE",   "Video \xC2\xB7 board + VGA monitor",          shortcut_keycap(ShortcutAction::WorkspaceVideo), 23},
@@ -1612,6 +1667,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         {"SIMULATION",  "Slow Motion 0.5 Hz \xE2\x80\x94 Watch Counter",   "",                                              31},
         {"SIMULATION",  "Slow Motion 2 Hz",                             "",                                              32},
         {"SIMULATION",  "Slow Motion 10 Hz",                            "",                                              33},
+        {"SIMULATION",  "Slow Motion 100 Hz",                           "",                                              34},
         {"CAMERA",      "Fit Board in View",                            shortcut_keycap(ShortcutAction::FitBoard),       24},
         {"CAMERA",      "Hero 3/4",                                     shortcut_keycap(ShortcutAction::CameraHero),     0},
         {"CAMERA",      "Top-Down",                                     shortcut_keycap(ShortcutAction::CameraTop),      1},
@@ -1695,9 +1751,12 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         case 8: set_lighting_rig(LightingRig::DarkLab); break;
         case 9: set_theme(ThemeId::ObsidianStudio); break;
         case 10: set_theme(ThemeId::PrecisionLab); break;
-        case 11: layout_.bottom_open = !layout_.bottom_open; external_dirty_ = true; break;
+        case 11:
+            // Same path as the top-bar menu: the workspace mode owns the bottom pane / VGA split.
+            set_workspace_mode(layout_.bottom_open ? WorkspaceMode::Bench : WorkspaceMode::Scope);
+            break;
         case 12: layout_.right_open = !layout_.right_open; external_dirty_ = true; break;
-        case 13: show_telemetry_ = !show_telemetry_; break;
+        case 13: show_telemetry_ = !show_telemetry_; external_dirty_ = true; break;
         case 14: trigger_run_pause(); break;
         case 15: trigger_step(); break;
         case 16: trigger_reset(); break;
@@ -1717,6 +1776,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         case 31: set_speed_mode(SpeedMode::Slow0_5Hz); break;
         case 32: set_speed_mode(SpeedMode::Slow2Hz); break;
         case 33: set_speed_mode(SpeedMode::Slow10Hz); break;
+        case 34: set_speed_mode(SpeedMode::Slow100Hz); break;
         case 29:
             if (layout_.vga_popped_out) {
                 layout_.vga_popped_out = false;

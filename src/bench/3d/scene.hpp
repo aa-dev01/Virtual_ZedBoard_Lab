@@ -38,17 +38,44 @@ struct FramingSolution {
 };
 
 struct OrbitCamera {
+    // Zoom range (shared with solve_framing so a framed shot never snaps inward on first scroll).
+    static constexpr float kMinDistanceMm = 40.0f;
+    static constexpr float kMaxDistanceMm = 1600.0f;
+    // Logarithmic zoom: every wheel notch scales the distance by this factor (~15 %).
+    static constexpr float kZoomPerNotch = 0.85f;
+    // Orbit pitch limits; 90 deg is exactly top-down (the view basis is singularity-free there).
+    static constexpr float kMinPitchDeg = 8.0f;
+    static constexpr float kMaxPitchDeg = 90.0f;
+    // Plan-view yaw magnet: slow horizontal drag + settle to the nearest 90 deg.
+    static constexpr float kYawMagnetMinPitchDeg = 80.0f;
+    static constexpr float kYawMagnetCaptureDeg = 8.0f;
+    static constexpr float kYawMagnetDurationS = 0.15f;
+    // Pan clamps (world mm).
+    static constexpr float kPanLimitX = 140.0f;
+    static constexpr float kPanLimitZ = 120.0f;
+
     Vec3 target{0.0f, 2.0f, 0.0f};
     float yaw_deg{0.0f};
-    float pitch_deg{89.5f};
+    float pitch_deg{90.0f};
     float distance_mm{620.0f};
-    float fov_deg{20.0f};
+    float fov_deg{14.0f};
     bool ortho_mode{false};
 
     float yaw_vel_deg_s{0.0f};
     float pitch_vel_deg_s{0.0f};
-    float zoom_vel{0.0f};
     bool target_dirty{false};
+
+    // Cursor-anchored logarithmic zoom.
+    bool zoom_tracking{false};
+    float zoom_goal_mm{620.0f};
+    Vec3 zoom_pivot{};
+    bool zoom_has_pivot{false};
+
+    // Plan-view yaw magnet.
+    bool yaw_magnet_active{false};
+    float yaw_magnet_elapsed{0.0f};
+    float yaw_magnet_start_deg{0.0f};
+    float yaw_magnet_goal_deg{0.0f};
 
     bool transitioning{false};
     float transition_elapsed{0.0f};
@@ -75,9 +102,9 @@ struct OrbitCamera {
         case CameraPreset::TopDown:
             out_target = {0.0f, 2.0f, 0.0f};
             out_yaw = 0.0f;
-            out_pitch = 89.5f;
+            out_pitch = 90.0f;
             out_dist = 620.0f;
-            out_fov = 20.0f;
+            out_fov = 14.0f; // ~30 % less connector splay than the old 20 deg plan view
             break;
         case CameraPreset::IsometricDesk:
             out_target = {0.0f, 3.0f, 4.0f};
@@ -116,7 +143,8 @@ struct OrbitCamera {
         preset_params(preset, gt, gy, gp, gd, gf);
         yaw_vel_deg_s = 0.0f;
         pitch_vel_deg_s = 0.0f;
-        zoom_vel = 0.0f;
+        cancel_zoom();
+        yaw_magnet_active = false;
         if (instant) {
             target = gt;
             yaw_deg = gy;
@@ -145,13 +173,71 @@ struct OrbitCamera {
         transition_elapsed = 0.0f;
     }
 
+    // Singularity-free camera basis: right = (cos y, 0, -sin y), up = right x fwd. Well defined at
+    // exactly pitch = 90 deg, where look_at() with a world-up vector degenerates.
+    static void view_basis(float yaw_deg, float pitch_deg, Vec3& right, Vec3& up, Vec3& fwd) noexcept {
+        const float yr = yaw_deg * kDegToRad;
+        const float pr = std::clamp(pitch_deg, -kMaxPitchDeg, kMaxPitchDeg) * kDegToRad;
+        const Vec3 back{std::cos(pr) * std::sin(yr), std::sin(pr), std::cos(pr) * std::cos(yr)};
+        fwd = back * -1.0f;
+        right = Vec3{std::cos(yr), 0.0f, -std::sin(yr)};
+        up = normalized(cross(right, fwd));
+    }
+
+    static Mat4 view_from_basis(const Vec3& eye, const Vec3& right, const Vec3& up, const Vec3& fwd) noexcept {
+        Mat4 r = Mat4::identity();
+        r.at(0, 0) = right.x;
+        r.at(0, 1) = right.y;
+        r.at(0, 2) = right.z;
+        r.at(1, 0) = up.x;
+        r.at(1, 1) = up.y;
+        r.at(1, 2) = up.z;
+        r.at(2, 0) = -fwd.x;
+        r.at(2, 1) = -fwd.y;
+        r.at(2, 2) = -fwd.z;
+        r.at(0, 3) = -dot(right, eye);
+        r.at(1, 3) = -dot(up, eye);
+        r.at(2, 3) = dot(fwd, eye);
+        return r;
+    }
+
+    // True while the camera still has motion to render (zoom smoothing, yaw magnet, glide, a
+    // preset transition or a pending target / orbit change). Drives render-on-demand wake-ups.
+    bool is_animating() const noexcept {
+        return target_dirty || transitioning || zoom_tracking || yaw_magnet_active ||
+               std::abs(yaw_vel_deg_s) > 0.05f || std::abs(pitch_vel_deg_s) > 0.05f;
+    }
+
     void orbit(float d_yaw_deg, float d_pitch_deg, float dt_hint_s = 0.016f) noexcept {
         transitioning = false;
-        yaw_deg += d_yaw_deg;
-        pitch_deg = std::clamp(pitch_deg + d_pitch_deg, 8.0f, 89.5f);
+        yaw_magnet_active = false;
+        // Near plan view a horizontal drag spins the board in-plane: slow it down.
+        const float d_yaw = d_yaw_deg * ((pitch_deg >= kYawMagnetMinPitchDeg) ? 0.5f : 1.0f);
+        yaw_deg += d_yaw;
+        pitch_deg = std::clamp(pitch_deg + d_pitch_deg, kMinPitchDeg, kMaxPitchDeg);
         const float safe_dt = std::max(dt_hint_s, 1e-3f);
-        yaw_vel_deg_s = std::clamp(d_yaw_deg / safe_dt, -480.0f, 480.0f);
+        yaw_vel_deg_s = std::clamp(d_yaw / safe_dt, -480.0f, 480.0f);
         pitch_vel_deg_s = std::clamp(d_pitch_deg / safe_dt, -480.0f, 480.0f);
+        target_dirty = true;
+    }
+
+    // Drag released. In the plan view a yaw within 8 deg of a cardinal direction springs to it
+    // over 150 ms. Returns true when the magnet engaged (callers skip it in deterministic runs).
+    bool release_orbit() noexcept {
+        if (pitch_deg < kYawMagnetMinPitchDeg) {
+            return false;
+        }
+        const float goal = std::round(yaw_deg / 90.0f) * 90.0f;
+        if (std::abs(goal - yaw_deg) >= kYawMagnetCaptureDeg) {
+            return false;
+        }
+        yaw_vel_deg_s = 0.0f;
+        yaw_magnet_active = true;
+        yaw_magnet_elapsed = 0.0f;
+        yaw_magnet_start_deg = yaw_deg;
+        yaw_magnet_goal_deg = goal;
+        target_dirty = true;
+        return true;
     }
 
     void pan(float dx_right_mm, float dz_forward_mm) noexcept {
@@ -161,8 +247,8 @@ struct OrbitCamera {
         const Vec3 right{std::cos(yr), 0.0f, -std::sin(yr)};
         const Vec3 forward{-std::sin(yr), 0.0f, -std::cos(yr)};
         target += right * dx_right_mm + forward * dz_forward_mm;
-        target.x = std::clamp(target.x, -140.0f, 140.0f);
-        target.z = std::clamp(target.z, -120.0f, 120.0f);
+        target.x = std::clamp(target.x, -kPanLimitX, kPanLimitX);
+        target.z = std::clamp(target.z, -kPanLimitZ, kPanLimitZ);
         if (std::abs(target.x - prev_target.x) > 1e-6f ||
             std::abs(target.y - prev_target.y) > 1e-6f ||
             std::abs(target.z - prev_target.z) > 1e-6f) {
@@ -170,9 +256,48 @@ struct OrbitCamera {
         }
     }
 
-    void zoom(float wheel_steps) noexcept {
+    // World mm per screen pixel at the target depth (perspective and ortho share this scale).
+    float mm_per_pixel(float viewport_h_px) const noexcept {
+        return 2.0f * distance_mm * std::tan(fov_deg * 0.5f * kDegToRad) / std::max(viewport_h_px, 1.0f);
+    }
+
+    // Grab-hand pan: the board follows the cursor ~1:1 on both axes. Dragging right moves the
+    // board right; dragging down moves the board down (the ground plane is foreshortened by
+    // sin(pitch) vertically, so the forward travel is compensated).
+    void pan_screen(float drag_dx_px, float drag_dy_px, float viewport_h_px) noexcept {
+        const float mm_px = mm_per_pixel(viewport_h_px);
+        const float sin_p = std::max(std::sin(std::clamp(pitch_deg, 0.0f, 90.0f) * kDegToRad), 0.25f);
+        pan(-drag_dx_px * mm_px, drag_dy_px * mm_px / sin_p);
+    }
+
+    void cancel_zoom() noexcept {
+        zoom_tracking = false;
+        zoom_has_pivot = false;
+        zoom_goal_mm = distance_mm;
+    }
+
+    // Logarithmic zoom: `wheel_steps` > 0 zooms in (~15 % per notch). With a world `pivot` (the
+    // point under the cursor) the camera also moves toward it so that point stays put on screen,
+    // in perspective and in ortho alike. `instant` (deterministic runs) skips the smoothing.
+    void zoom(float wheel_steps, const Vec3* pivot = nullptr, bool instant = false) noexcept {
         transitioning = false;
-        zoom_vel += -wheel_steps * 40.0f;
+        const float base = zoom_tracking ? zoom_goal_mm : distance_mm;
+        zoom_goal_mm = std::clamp(base * std::pow(kZoomPerNotch, wheel_steps), kMinDistanceMm, kMaxDistanceMm);
+        zoom_tracking = true;
+        // The latest wheel event decides: a notch with no cursor pivot must not keep steering
+        // the in-flight zoom toward the previous event's stale pivot.
+        zoom_has_pivot = (pivot != nullptr);
+        if (pivot != nullptr) {
+            zoom_pivot = {
+                std::clamp(pivot->x, -kPanLimitX, kPanLimitX),
+                std::clamp(pivot->y, -20.0f, 80.0f),
+                std::clamp(pivot->z, -kPanLimitZ, kPanLimitZ),
+            };
+        }
+        if (instant) {
+            apply_zoom_distance(zoom_goal_mm);
+            cancel_zoom();
+        }
     }
 
     Vec3 position() const noexcept {
@@ -190,7 +315,9 @@ struct OrbitCamera {
     void compute_matrices(float aspect, Mat4& out_view, Mat4& out_proj, Vec3& out_eye) const noexcept {
         const float safe_aspect = (aspect > 1e-4f) ? aspect : 1.0f;
         out_eye = position();
-        out_view = Mat4::look_at(out_eye, target, {0.0f, 1.0f, 0.0f});
+        Vec3 right{}, up{}, fwd{};
+        view_basis(yaw_deg, pitch_deg, right, up, fwd);
+        out_view = view_from_basis(out_eye, right, up, fwd);
         if (ortho_mode) {
             const float half_h = distance_mm * std::tan(fov_deg * 0.5f * kDegToRad);
             const float half_w = half_h * safe_aspect;
@@ -233,12 +360,8 @@ struct OrbitCamera {
             return out;
         }
 
-        const float yr = yaw * kDegToRad;
-        const float pr = std::clamp(pitch, -89.9f, 89.9f) * kDegToRad;
-        const Vec3 back{std::cos(pr) * std::sin(yr), std::sin(pr), std::cos(pr) * std::cos(yr)};
-        const Vec3 fwd = back * -1.0f;
-        const Vec3 right = normalized(Vec3{std::cos(yr), 0.0f, -std::sin(yr)});
-        const Vec3 up = cross(right, fwd);
+        Vec3 right{}, up{}, fwd{};
+        view_basis(yaw, pitch, right, up, fwd);
         const float tan_half = std::tan(fov * 0.5f * kDegToRad);
         const float aspect = vp.w / vp.h;
         const float half_w_px = vp.w * 0.5f;
@@ -282,8 +405,8 @@ struct OrbitCamera {
 
         // Distance bounds are enforced during the solve (not clamped afterwards), so a returned
         // solution is always one that was verified to fit.
-        constexpr float kMinDist = 40.0f;
-        constexpr float kMaxDist = 1800.0f;
+        constexpr float kMinDist = kMinDistanceMm;
+        constexpr float kMaxDist = kMaxDistanceMm;
         float dist = 400.0f;
         for (int outer = 0; outer < 8; ++outer) {
             float d_lo = kMinDist;
@@ -352,7 +475,8 @@ struct OrbitCamera {
         }
         yaw_vel_deg_s = 0.0f;
         pitch_vel_deg_s = 0.0f;
-        zoom_vel = 0.0f;
+        cancel_zoom();
+        yaw_magnet_active = false;
         if (instant) {
             target = sol.target;
             yaw_deg = yaw;
@@ -385,9 +509,10 @@ struct OrbitCamera {
         if (dt_s <= 0.0f) {
             return was_target_dirty ||
                    transitioning ||
+                   zoom_tracking ||
+                   yaw_magnet_active ||
                    std::abs(yaw_vel_deg_s) > 0.05f ||
-                   std::abs(pitch_vel_deg_s) > 0.05f ||
-                   std::abs(zoom_vel) > 0.05f;
+                   std::abs(pitch_vel_deg_s) > 0.05f;
         }
         const float dt = std::min(dt_s, 0.25f);
         bool moving = was_target_dirty;
@@ -409,7 +534,7 @@ struct OrbitCamera {
 
         if (std::abs(yaw_vel_deg_s) > 0.05f || std::abs(pitch_vel_deg_s) > 0.05f) {
             yaw_deg += yaw_vel_deg_s * dt;
-            pitch_deg = std::clamp(pitch_deg + pitch_vel_deg_s * dt, 8.0f, 89.5f);
+            pitch_deg = std::clamp(pitch_deg + pitch_vel_deg_s * dt, kMinPitchDeg, kMaxPitchDeg);
             const float damp = std::exp(-11.0f * dt);
             yaw_vel_deg_s *= damp;
             pitch_vel_deg_s *= damp;
@@ -422,16 +547,50 @@ struct OrbitCamera {
             moving = true;
         }
 
-        if (std::abs(zoom_vel) > 0.05f) {
-            distance_mm = std::clamp(distance_mm + zoom_vel * dt, 55.0f, 800.0f);
-            zoom_vel *= std::exp(-12.0f * dt);
-            if (std::abs(zoom_vel) <= 0.05f) {
-                zoom_vel = 0.0f;
+        if (yaw_magnet_active) {
+            yaw_magnet_elapsed += dt;
+            const float raw = std::clamp(yaw_magnet_elapsed / kYawMagnetDurationS, 0.0f, 1.0f);
+            const float t = raw * raw * (3.0f - 2.0f * raw);
+            yaw_deg = yaw_magnet_start_deg + (yaw_magnet_goal_deg - yaw_magnet_start_deg) * t;
+            if (raw >= 1.0f) {
+                yaw_deg = yaw_magnet_goal_deg;
+                yaw_magnet_active = false;
+            }
+            moving = true;
+        }
+
+        if (zoom_tracking) {
+            const float k = 1.0f - std::exp(-20.0f * dt); // 50 ms time constant
+            float next = std::exp(std::lerp(
+                std::log(std::max(distance_mm, 1.0f)), std::log(std::max(zoom_goal_mm, 1.0f)), k));
+            const bool done = std::abs(std::log(next / zoom_goal_mm)) < 1e-3f;
+            if (done) {
+                next = zoom_goal_mm;
+            }
+            apply_zoom_distance(next);
+            if (done) {
+                zoom_tracking = false;
+                zoom_has_pivot = false;
             }
             moving = true;
         }
 
         return moving;
+    }
+
+private:
+    // Set the zoom distance and, when a pivot is active, move the camera toward it by the same
+    // fraction so the pivot's projected position is unchanged (homothety about the pivot).
+    void apply_zoom_distance(float new_distance_mm) noexcept {
+        const float prev = distance_mm;
+        distance_mm = new_distance_mm;
+        if (zoom_has_pivot && prev > 1e-3f) {
+            target += (zoom_pivot - target) * (1.0f - new_distance_mm / prev);
+            // Zooming out extrapolates away from the pivot: keep the target inside the pan bounds.
+            target.x = std::clamp(target.x, -kPanLimitX, kPanLimitX);
+            target.z = std::clamp(target.z, -kPanLimitZ, kPanLimitZ);
+            target_dirty = true;
+        }
     }
 };
 
@@ -535,6 +694,9 @@ struct SceneInput {
     bool eth_act{false};
     bool power_good{true};
     bool done_led{false};
+    // SW8 (PWR_SW) slider position. Off dims the board (see board_power.hpp) and slides the
+    // red actuator right; the other fields above are already zeroed by apply_board_power.
+    bool board_power_on{true};
     bool has_visual_state{false};
     std::array<float, 12> led_duty{};
     uint16_t led_x_mask{0u};
@@ -574,6 +736,9 @@ struct SceneFrame {
     PmodCardsRenderState pmod_cards{};
     bool ortho_mode{false};
     bool needs_redraw{false};
+    // Camera yaw / pitch of this frame (degrees): the renderer derives the pitch-aware key light.
+    float camera_yaw_deg{0.0f};
+    float camera_pitch_deg{35.0f};
 };
 
 class BenchScene {
@@ -587,6 +752,47 @@ public:
             b.pos = 0.0f;
             b.vel = 0.0f;
         }
+        power_spring_.pos = kPowerSliderOnMm;
+        power_spring_.vel = 0.0f;
+    }
+
+    // SW8 actuator travel: ON = left (matches the "ON | SW8 | OFF" silkscreen), OFF = right.
+    static constexpr float kPowerSliderOnMm = -1.65f;
+    static constexpr float kPowerSliderOffMm = 1.65f;
+
+    // True while anything in the scene still needs frames (camera glide / zoom, switch & plunger
+    // springs, a pending invalidation). Lets the app wake the event loop for camera motion that
+    // was started *after* this frame's step (wheel, orbit, pan) instead of sleeping 100 ms.
+    bool wants_redraw() const noexcept {
+        return dirty_ || springs_moving_ || camera_.is_animating();
+    }
+
+    // World point under the cursor: the pick hit when there is one, otherwise the ray's
+    // intersection with the PCB plane (y = 1.6 mm). Used as the cursor-anchored zoom pivot.
+    std::optional<Vec3> cursor_pivot(
+        float mouse_x,
+        float mouse_y,
+        const Rect& vp,
+        std::optional<Rect> safe_vp = std::nullopt) const noexcept {
+        if (vp.w <= 1e-4f || vp.h <= 1e-4f || !vp.contains(mouse_x, mouse_y)) {
+            return std::nullopt;
+        }
+        if (const auto hit = pick(mouse_x, mouse_y, vp, safe_vp)) {
+            return hit->hit_mm;
+        }
+        Mat4 view{}, proj{};
+        Vec3 eye{};
+        camera_.compute_matrices(vp.w / vp.h, view, proj, eye);
+        proj = apply_safe_viewport_offset(proj, vp, safe_vp);
+        const Ray ray = screen_to_ray(mouse_x, mouse_y, vp.x, vp.y, vp.w, vp.h, Mat4::inverse(proj * view));
+        if (std::abs(ray.dir.y) < 1e-5f) {
+            return std::nullopt;
+        }
+        const float t = (kBoardThicknessMm - ray.origin.y) / ray.dir.y;
+        if (!(t > 0.0f)) {
+            return std::nullopt;
+        }
+        return ray.origin + ray.dir * t;
     }
 
     OrbitCamera& camera() noexcept { return camera_; }
@@ -740,7 +946,9 @@ public:
         frame.selected = selected_;
 
         bool springs_moving = false;
-        frame.dynamic_parts.reserve(17u);
+        frame.dynamic_parts.reserve(18u);
+        frame.camera_yaw_deg = camera_.yaw_deg;
+        frame.camera_pitch_deg = camera_.pitch_deg;
 
         // Step 8 linear slide switch actuator springs (+2.1 mm OFF toward +Z edge, -2.1 mm ON toward -Z)
         for (const auto& part : kBoardParts) {
@@ -760,6 +968,19 @@ public:
                 });
                 frame.dynamic_parts.push_back({part.id, model});
             }
+        }
+
+        // SW8 POWER slide switch actuator (red slider; ON = left, OFF = right).
+        if (const PartSpec* pwr = find_part_by_id(kPartIdPowerSwitch)) {
+            const float target_x_mm = in.board_power_on ? kPowerSliderOnMm : kPowerSliderOffMm;
+            power_spring_.step(target_x_mm, dt_s, 46.0f);
+            if (!power_spring_.settled(target_x_mm)) {
+                springs_moving = true;
+            }
+            frame.dynamic_parts.push_back({
+                pwr->id,
+                Mat4::translate({pwr->center_mm.x + power_spring_.pos, kBoardThicknessMm + 3.55f, pwr->center_mm.z}),
+            });
         }
 
         // Step 9 tact button plunger springs (0..0.75 mm depression)
@@ -889,6 +1110,7 @@ public:
         const bool input_changed = !(in == last_input_);
         last_input_ = in;
 
+        springs_moving_ = springs_moving;
         frame.needs_redraw = external_dirty || dirty_ || cam_moving || springs_moving || input_changed;
         dirty_ = false;
         return frame;
@@ -924,6 +1146,8 @@ private:
     OrbitCamera camera_{};
     std::array<CriticallyDampedSpring, 8> switch_springs_{};
     std::array<CriticallyDampedSpring, 9> button_springs_{};
+    CriticallyDampedSpring power_spring_{};
+    bool springs_moving_{false};
     std::optional<PickHit> hovered_{};
     std::optional<PickHit> selected_{};
     SceneInput last_input_{};

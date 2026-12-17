@@ -69,6 +69,12 @@ inline void apply_studio_theme(const ThemeTokens& t, float dpi_scale) {
     style.ButtonTextAlign = ImVec2(0.5f, 0.5f);
     style.AntiAliasedLines = true;
     style.AntiAliasedFill = true;
+    // Tooltips appear only after a deliberate, stationary hover (never while sweeping a toolbar).
+    style.HoverStationaryDelay = 0.12f;
+    style.HoverDelayShort = 0.15f;
+    style.HoverDelayNormal = 0.45f;
+    style.HoverFlagsForTooltipMouse =
+        ImGuiHoveredFlags_Stationary | ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled;
 
     auto& c = style.Colors;
     const ImVec4 clear{0.0f, 0.0f, 0.0f, 0.0f};
@@ -434,6 +440,12 @@ struct StudioUiContext {
     float dt_s{0.016f};
     bool deterministic{false};
     bool any_animating{false};
+    // An eligible item is hovered but its tooltip delay has not elapsed yet: the app keeps
+    // frames coming until the tooltip opens or the hover ends (cleared every frame).
+    bool tooltip_pending{false};
+    // Set by the app each frame while a transient floating element owns the cursor area (the 3D
+    // hover card, the command palette, the help overlay): item tooltips stay off.
+    bool suppress_tooltips{false};
 
     ImFont* font_sans{nullptr};
     ImFont* font_semibold{nullptr};
@@ -654,22 +666,107 @@ inline void active_indicator_bar(ImDrawList* dl, const StudioUiContext& ctx, ImV
         bar_h * 0.5f);
 }
 
-inline void studio_tooltip(StudioUiContext& ctx, const char* text) {
+// True while any popup / menu / combo list / context menu is open. Tooltips, the 3D hover card and
+// stale board hover state must stay off then (L4 popovers own the cursor area).
+inline bool any_popup_open() noexcept {
+    return ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+}
+
+// Where an item tooltip of size `tip` goes: centred below the item (never covering the item or
+// its neighbours), flipped above when it would leave the display, clamped to the display.
+inline ImVec2 anchored_tooltip_pos(
+    const ImVec2& item_min,
+    const ImVec2& item_max,
+    const ImVec2& tip,
+    const ImVec2& display,
+    float gap,
+    float margin) noexcept {
+    float x = (item_min.x + item_max.x) * 0.5f - tip.x * 0.5f;
+    x = std::clamp(x, margin, std::max(margin, display.x - tip.x - margin));
+    float y = item_max.y + gap;
+    if (y + tip.y > display.y - margin) {
+        y = item_min.y - gap - tip.y;
+    }
+    y = std::clamp(y, margin, std::max(margin, display.y - tip.y - margin));
+    return ImVec2(x, y);
+}
+
+// Delayed, anchored item tooltip for the item submitted last. `shortcut` (optional) is drawn on
+// the right in mono tertiary text, without a keycap box. Gated on ImGuiHoveredFlags_ForTooltip
+// (stationary + delay; bypassed in deterministic runs) and suppressed while any popup is open,
+// while another transient (hover card / palette / help) is up, and while a mouse button is
+// pressed or was just released -- so clicking to open a menu never flashes a tooltip over it.
+inline void studio_tooltip(StudioUiContext& ctx, const char* text, const char* shortcut = nullptr) {
     if (text == nullptr || text[0] == '\0') {
         return;
     }
+    if (ctx.suppress_tooltips || any_popup_open()) {
+        return;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2] || ImGui::IsMouseReleased(ImGuiMouseButton_Left) ||
+        ImGui::IsItemActive()) {
+        return;
+    }
+    const ImGuiHoveredFlags hover_flags = ctx.deterministic
+        ? ImGuiHoveredFlags_AllowWhenDisabled
+        : (ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled);
+    if (!ImGui::IsItemHovered(hover_flags)) {
+        if (!ctx.deterministic && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ctx.tooltip_pending = true; // waiting on HoverDelayNormal: keep redrawing
+        }
+        return;
+    }
     const ThemeTokens& t = *ctx.theme;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ctx.px(10.0f), ctx.px(6.0f)));
+    const bool has_shortcut = shortcut != nullptr && shortcut[0] != '\0';
+    const float pad_x = ctx.px(10.0f);
+    const float pad_y = ctx.px(6.0f);
+    const float gap_cols = ctx.px(14.0f);
+
+    ImVec2 key_sz(0.0f, 0.0f);
+    if (has_shortcut) {
+        ImGui::PushFont(ctx.font_mono, ctx.font_mono_px(12));
+        key_sz = ImGui::CalcTextSize(shortcut);
+        ImGui::PopFont();
+    }
+    // Long strings (e.g. design names) wrap instead of running past the display edge.
+    const float edge_margin = ctx.px(12.0f);
+    const float max_tip_w = std::max(ctx.px(120.0f), io.DisplaySize.x - 2.0f * edge_margin);
+    const float key_block_w = has_shortcut ? gap_cols + key_sz.x : 0.0f;
+    const float wrap_w = std::max(ctx.px(60.0f), std::min(ctx.px(360.0f), max_tip_w - 2.0f * pad_x - key_block_w));
+    ImGui::PushFont(ctx.font_sans, ctx.font_px(13));
+    const ImVec2 text_sz = ImGui::CalcTextSize(text, nullptr, false, wrap_w);
+    ImGui::PopFont();
+    const ImVec2 tip(
+        pad_x * 2.0f + text_sz.x + (has_shortcut ? gap_cols + key_sz.x : 0.0f),
+        pad_y * 2.0f + std::max(text_sz.y, key_sz.y));
+    const ImVec2 pos = anchored_tooltip_pos(
+        ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), tip, io.DisplaySize, ctx.px(6.0f), ctx.px(6.0f));
+
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(tip);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad_x, pad_y));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ctx.px(6.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, ctx.stroke(1.0f));
     ImGui::PushStyleColor(ImGuiCol_PopupBg, to_imvec4(t.surface2, 0.98f));
     ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(t.border));
     ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(t.text_primary));
-    ImGui::PushFont(ctx.font_sans, ctx.font_px(13));
-    ImGui::BeginTooltip();
-    ImGui::TextUnformatted(text);
-    ImGui::EndTooltip();
-    ImGui::PopFont();
+    if (ImGui::BeginTooltip()) {
+        ImGui::PushFont(ctx.font_sans, ctx.font_px(13));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap_w);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
+        if (has_shortcut) {
+            ImGui::SameLine(0.0f, gap_cols);
+            ImGui::PushFont(ctx.font_mono, ctx.font_mono_px(12));
+            ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(t.text_muted));
+            ImGui::TextUnformatted(shortcut);
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+        }
+        ImGui::EndTooltip();
+    }
     ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(3);
 }
@@ -1419,13 +1516,17 @@ inline bool studio_combo(
         ctx.px(12.0f),
         to_imu32(disabled ? t.text_disabled : t.text_secondary));
 
-    if (hovered && !popup_open && tooltip != nullptr && tooltip[0] != '\0') {
+    if (hovered && !popup_open && !clicked && tooltip != nullptr && tooltip[0] != '\0') {
         studio_tooltip(ctx, tooltip);
     }
 
     bool changed = false;
     const float disp_h = ImGui::GetIO().DisplaySize.y;
-    const bool open_above = (disp_h > 0.0f) && ((disp_h - p1.y) < ctx.px(200.0f)) && (p0.y > (disp_h - p1.y));
+    // Compare the REAL popup height (rows + padding, capped at 280 pt) with the room below.
+    const float popup_h = ctx.px(std::min(static_cast<float>(item_count) * 24.0f + 12.0f, 280.0f));
+    const float space_below = disp_h - p1.y - ctx.px(3.0f);
+    const float space_above = p0.y - ctx.px(3.0f);
+    const bool open_above = (disp_h > 0.0f) && (popup_h > space_below) && (space_above > space_below);
     if (open_above) {
         ImGui::SetNextWindowPos(ImVec2(p0.x, p0.y - ctx.px(3.0f)), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     } else {
