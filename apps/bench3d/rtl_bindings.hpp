@@ -7,6 +7,7 @@
 //
 //   # vzlab-rtl-bindings v1 top=counter_top
 //   ball  signal  index  port_orig  port_bit  direction  inverted
+//   # range<TAB>sw<TAB>to   (optional vector direction, to or downto)
 //   F22   switches 0     en         0         INPUT      0
 //
 // `ball` is "-" when the bit is bound by naming convention instead of an explicit XDC ball.
@@ -35,7 +36,8 @@ struct RtlPinBinding {
     std::string signal{}; // switches | leds | buttons | pmod | vga_r/g/b/hs/vs | clk | reset_n
     int index{0};
     std::string port{}; // RTL port name (port_orig)
-    int port_bit{0};
+    int port_bit{0}; // Declared RTL index
+    bench::d3d::ArRange range{bench::d3d::ArRange::Unspecified};
     bool output{false};
     bool inverted{false};
     bool on_board{false}; // false for signals without a board pin (reset_n)

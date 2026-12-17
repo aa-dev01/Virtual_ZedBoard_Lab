@@ -33,13 +33,14 @@ struct Peer {
     std::deque<Message> output;
     std::deque<HeldAck> held_acks;
     size_t pending{};
+    uint64_t source_event_ordinal{};
     uint64_t relayed_status_seq{0};
     VisualMapping visual_shared;
     bool visual_attached{false};
     uint64_t last_visual_epoch{0};
     bool vga_attached{false};
 };
-struct Pending { uint64_t id{},request{}; size_t peer{}; Op op{}; };
+struct Pending { uint64_t id{},request{}; size_t peer{}; Op op{}; bool clears_events{}; };
 class Supervisor {
 public:
     Supervisor(std::filesystem::path path,std::filesystem::path worker,std::filesystem::path model,const ArmConfig& arm)
@@ -459,6 +460,21 @@ private:
             }
         }
     }
+    void relay_events(Peer& peer, bool cleared = false) {
+        const uint64_t end = load(shared_.region().analyzer.write_cursor);
+        auto& next = peer.source_event_ordinal;
+        // A late peer's local cursor counts only copies, never worker ordinals.
+        if(cleared || end < next || end - next > analyzer_capacity) {
+            clear_analyzer_events(peer.shared.region());
+            next = end > analyzer_capacity ? end - analyzer_capacity : 0;
+        }
+        while(next < end) {
+            EventSlot copy;
+            if(!read_analyzer_slot(next, copy)) break; // retry this ordinal next pass
+            append_analyzer_event(peer.shared.region(), copy);
+            ++next;
+        }
+    }
     void accept_peer() {
         Fd socket(accept4(listener_.value,nullptr,nullptr,SOCK_CLOEXEC|SOCK_NONBLOCK)); if(!socket) return;
         size_t index=0; while(index<peers_.size() && peers_[index]) ++index;
@@ -466,7 +482,11 @@ private:
         Peer peer; peer.socket=std::move(socket); peer.shared=create_shared(generation_,2);
         if(pid_<0) store(peer.shared.region().alive,0);
         Message hello; hello.kind=Kind::hello; hello.generation=generation_; hello.value=pid_>0?pid_:0;
-        if(!ipc::send(peer.socket.value,hello,{peer.shared.memory.value,peer.shared.notify.value})) return;
+        try {
+            if(!ipc::send(peer.socket.value,hello,{peer.shared.memory.value,peer.shared.notify.value})) return;
+        } catch(const PeerDisconnected&) {
+            return; // Local RAII owners discard only this unfinished handshake.
+        }
         publish(peer.shared.region(),snapshot_);
         if(pid_>0 && shared_.memory) {
             AnalyzerStatus ast{};
@@ -478,14 +498,7 @@ private:
                 publish_analyzer_status(peer.shared.region(),analyzer_status_);
                 peer.relayed_status_seq = analyzer_status_.status_seq;
             }
-            const uint64_t w_cursor = load(shared_.region().analyzer.write_cursor);
-            const uint64_t start = w_cursor > analyzer_capacity ? (w_cursor - analyzer_capacity) : 0;
-            for(uint64_t ord = start; ord < w_cursor; ++ord) {
-                EventSlot copy;
-                if(read_analyzer_slot(ord, copy)) {
-                    append_analyzer_event(peer.shared.region(), copy);
-                }
-            }
+            relay_events(peer);
         }
         notify(peer.shared.notify.value); peers_[index]=std::move(peer);
     }
@@ -549,7 +562,10 @@ private:
                 }
                 request.command_id=next_id_++; request.generation=generation_;
                 if(!push(shared_.region().commands,request)) throw Error("reserved command capacity changed");
-                *slot=Pending{request.command_id,request.request_id,n,request.op}; ++peers_[n]->pending;
+                const bool clears_events = request.op == Op::analyzer_control &&
+                    unpack_analyzer_control(request).first == AnalyzerSubop::clear;
+                *slot=Pending{request.command_id,request.request_id,n,request.op,clears_events};
+                ++peers_[n]->pending;
                 reply.kind=Kind::accepted; reply.command_id=request.command_id; notify(shared_.notify.value);
             }
         }
@@ -564,12 +580,15 @@ private:
         // queue them in per-peer FIFO held_acks with ack.extra stripped, relay
         // worker publications to the peer regions, and only release held acks
         // once relayed_status_seq >= required_status_seq.
+        bool events_cleared = false;
         Message ack;
         while(pop(shared_.region().acks,ack)) {
             if(ack.generation!=generation_) throw Error("stale worker acknowledgement");
             auto it=std::find_if(pending_.begin(),pending_.end(),[&](auto& p){return p && p->id==ack.command_id;});
             if(it==pending_.end()) throw Error("unknown worker acknowledgement");
             const auto p=**it; it->reset();
+            // The ring may already have refilled past its old cursor.
+            if(p.clears_events && ack.status == Status::ok) events_cleared = true;
             if(p.peer<peers_.size() && peers_[p.peer]) {
                 auto& peer=*peers_[p.peer]; --peer.pending; ack.request_id=p.request;
                 const uint64_t required_status_seq = ack.extra;
@@ -594,21 +613,7 @@ private:
         if(latest_analyzer_status(shared_.region(),generation_,ast)) {
             relay_analyzer_status(ast);
         }
-        const uint64_t w_cursor = load(shared_.region().analyzer.write_cursor);
-        for(auto& peer:peers_) if(peer) {
-            const uint64_t p_cursor = load(peer->shared.region().analyzer.write_cursor);
-            if(w_cursor < p_cursor) {
-                clear_analyzer_events(peer->shared.region());
-            } else if(w_cursor > p_cursor) {
-                uint64_t start = (w_cursor - p_cursor > analyzer_capacity) ? (w_cursor - analyzer_capacity) : p_cursor;
-                for(uint64_t ord = start; ord < w_cursor; ++ord) {
-                    EventSlot copy;
-                    if(read_analyzer_slot(ord, copy)) {
-                        append_analyzer_event(peer->shared.region(), copy);
-                    }
-                }
-            }
-        }
+        for(auto& peer:peers_) if(peer) relay_events(*peer, events_cleared);
         if(worker_visual_.region!=nullptr) {
             const uint64_t w_epoch=worker_visual_.region->published_epoch.load(std::memory_order_acquire);
             if(w_epoch!=0u && w_epoch!=last_worker_visual_epoch_) {

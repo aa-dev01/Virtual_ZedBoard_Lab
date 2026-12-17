@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Launch one owned Virtual ZedBoard session; no simulator/kernel calls here."""
-import argparse,ctypes,errno,hashlib,json,math,os,platform,re,secrets,select,selectors,shlex,signal,stat,subprocess,sys,tempfile,time
+import argparse,ctypes,errno,hashlib,json,math,os,platform,re,secrets,select,selectors,shlex,signal,socket,stat,struct,subprocess,sys,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 PROFILES=('pl','bare','linux','dma','smp','spi','i2c','gem')
@@ -248,6 +248,7 @@ class Run:
     except UserRtlError as e:
      raise Failure(str(e))from e
     self.data['user_rtl']=user_rtl_res.to_manifest_dict()
+    if user_rtl_res.binding_report:self.emit(user_rtl_res.binding_report)
     self.emit(f"Custom RTL ({rtl_mode}) {'cached' if user_rtl_res.cache_hit else 'compiled'}: top={user_rtl_res.top_module} cache={user_rtl_res.cache_key[:12]} bindings={len(user_rtl_res.bindings)}")
     self.save();self.check()
    if getattr(self.args,'firmware',None):
@@ -332,10 +333,16 @@ class Run:
      status=os.waitid(os.P_PID,gui.pid,os.WEXITED|os.WNOWAIT|os.WNOHANG)
      if status.si_status:raise Failure('GUI failed: '+self.logs['gui'].last.decode(errors='backslashreplace'))
      break
-    if self.args.duration and time.monotonic()-started>=self.args.duration:reason='requested duration completed';break
-    if time.monotonic()<next_status:continue
+    finished=self.args.duration and time.monotonic()-started>=self.args.duration
+    if finished and gui:reason='requested duration completed';break
+    if not finished and time.monotonic()<next_status:continue
     next_status=time.monotonic()+1
     rc,text,snap=self.status()
+    if self.args.duration and self.args.headless:
+     if snap and snap['state']in(3,4):
+      raise Failure(('FAULTED'if snap['state']==3 else'SESSION LOST')+': '+snap['diagnostic'])
+     if finished and (rc or not snap or snap['reply_status'] or not snap['boundary'] or snap['state']not in(1,2)):
+      raise Failure('Final control status unavailable: '+text[-2048:])
     if not snap:
      if time.monotonic()-good>8:raise Failure('Control status unavailable; no pending command replayed. '+text[-2048:])
      continue
@@ -350,6 +357,12 @@ class Run:
     if current=='FAIL'and not any(x['generation']==snap['generation']for x in self.data['guest_failures']):
      self.data['guest_failures'].append(dict(generation=snap['generation'],diagnostic=snap['diagnostic']));self.data['guest_failures']=self.data['guest_failures'][-16:]
     self.data['guest_verdict']=current or 'pending'if self.args.profile!='pl'else'not applicable'
+    if finished:
+     if any(x['generation']==snap['generation']for x in self.data['guest_failures']):
+      self.data['guest_verdict']='FAIL'
+      raise Failure('Guest failure retained for final generation')
+     reason='requested duration completed'
+     break
     if gui:
      try:report=json.loads(self.report.read_text())
      except(OSError,ValueError):report={}
@@ -428,6 +441,42 @@ class Run:
    for p in self.runtime.iterdir():p.unlink()
    self.runtime.rmdir()
 
+def inspect_report(d,build):
+ if not isinstance(d,dict) or type(d.get('schema'))is not int or d['schema']!=1:
+  raise Failure('Expected a schema 1 session report')
+ print(json.dumps(d,indent=2))
+ if build is None:return 0
+ # The report selects neither the executable nor the installation for a live probe.
+ ctl=build.resolve(strict=True)/'vzlabctl'
+ children=d.get('children')
+ supervisor=children.get('supervisor')if isinstance(children,dict)else None
+ pid=supervisor.get('pid')if isinstance(supervisor,dict)else None
+ launcher=d.get('launcher_pid');start=d.get('launcher_start')
+ if (d.get('phase')!='active' or d.get('profile')not in PROFILES or
+     type(pid)is not int or pid<=0 or type(launcher)is not int or launcher<=0 or
+     not isinstance(start,str) or not re.fullmatch(r'[0-9]+',start) or
+     not isinstance(d.get('runtime'),str) or not isinstance(d.get('socket'),str) or
+     not isinstance(d.get('run_id'),str) or not re.fullmatch(r'[0-9a-f]{12}',d['run_id'])):
+  raise Failure('Invalid or inactive live session report')
+ if process_start(launcher)!=start:raise Failure('Launcher identity unavailable or stale')
+ runtime=Path(d['runtime']);endpoint=runtime/'control'
+ if (not runtime.is_absolute() or runtime.resolve(strict=True)!=runtime or
+     not runtime.name.startswith('vzlab-launch-') or str(endpoint)!=d['socket']):
+  raise Failure('Invalid runtime or control socket path')
+ directory=runtime.lstat();sock=endpoint.lstat()
+ if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid!=os.geteuid() or directory.st_mode&0o077 or
+     not stat.S_ISSOCK(sock.st_mode) or sock.st_uid!=os.geteuid() or sock.st_mode&0o077):
+  raise Failure('Untrusted control endpoint permissions')
+ with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET)as probe:
+  probe.settimeout(1);probe.connect(str(endpoint))
+  peer,uid,_=struct.unpack('3i',probe.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,struct.calcsize('3i')))
+  if peer!=pid or uid!=os.geteuid():raise Failure('Control endpoint owner mismatch')
+  proc=Path('/proc')/str(peer)
+  parent=int((proc/'stat').read_text().rsplit(')',1)[1].split()[1])
+  if parent!=launcher or not (proc/'exe').samefile(ctl) or process_start(launcher)!=start:
+   raise Failure('Supervisor does not belong to this launcher and trusted build')
+ rc,text=capture([ctl,'--socket',endpoint,'status']);print(text);return rc
+
 def main():
  if len(sys.argv)>1 and sys.argv[1]=='_exec':
   try:owned_exec(int(sys.argv[2]),sys.argv[3:])
@@ -435,10 +484,10 @@ def main():
  if sys.platform!='linux':raise Failure('Launcher requires the existing Linux pidfd process-ownership profile')
  prctl(36,1) # This process adopts only its own descendants, never sibling agents.
  if len(sys.argv)>1 and sys.argv[1]=='status':
-  p=argparse.ArgumentParser();p.add_argument('status');p.add_argument('manifest',type=Path);a=p.parse_args();d=json.loads(a.manifest.read_text());print(json.dumps(d,indent=2))
-  if d.get('phase')in('finished','failed','cancelled'):return 0
-  if process_start(d['launcher_pid'])!=d['launcher_start']:print('Launcher no longer owns this run; retained record is stale. No takeover attempted.');return 1
-  rc,text=capture([Path(d['build'])/'vzlabctl','--socket',d['socket'],'status']);print(text);return rc
+  p=argparse.ArgumentParser();p.add_argument('status');p.add_argument('manifest',type=Path)
+  p.add_argument('--build',type=Path,help='trusted local installation for live interrogation (default: offline)')
+  a=p.parse_args()
+  return inspect_report(json.loads(a.manifest.read_text()),a.build)
  doctor=len(sys.argv)>1 and sys.argv[1]=='doctor'
  if doctor:sys.argv.pop(1)
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--profile',choices=PROFILES,default='pl');p.add_argument('--headless',action='store_true');p.add_argument('--legacy-2d',action='store_true',help='launch legacy 2D bench (vzlab-bench) instead of default 3D Studio bench (vzlab-bench-3d)');p.add_argument('--paused',action='store_true');p.add_argument('--output',type=Path);p.add_argument('--backend',choices=['auto','x11','wayland'],default='auto');p.add_argument('--software',action='store_true');p.add_argument('--init-zero',action='store_true',help='initialize PL registers/memories to deterministic 0 instead of hostile-init 1');p.add_argument('--pacing',choices=['auto','realtime','max'],default='auto',help='PL simulation pacing (auto=realtime in interactive PL GUI, max otherwise)');p.add_argument('--gpu',choices=['auto','nvidia','amd'],default='auto',help='GPU offload preference for interactive 3D bench (auto|nvidia|amd)');p.add_argument('--capture',action='store_true');p.add_argument('--duration',type=float,default=0);p.add_argument('--startup-timeout',type=float,default=12);p.add_argument('--frame-timeout',type=float,default=10);p.add_argument('--control-timeout',type=float,default=3);p.add_argument('--probe',action='store_true',help='doctor only: render a brief owned bench window, without simulation');p.add_argument('--rtl',type=Path,help='custom Verilog/SystemVerilog/VHDL file or directory');p.add_argument('--top',help='top module or entity name for --rtl');p.add_argument('--xdc',type=Path,help='Digilent ZedBoard Rev D.2 .xdc constraint file for --rtl');p.add_argument('--vhdl-std',choices=('08','93','93c'),default='08',help='VHDL standard for --rtl (08|93|93c)');p.add_argument('--firmware',type=Path,help='custom bare-metal ARM ELF, C/ASM source, or directory for --profile bare');p.add_argument('--linux-app',type=Path,help='custom Linux user-space self-contained C file or non-PIE static ARM32 ET_EXEC ELF for --profile linux');p.add_argument('--rebuild',action='store_true',help='bypass user RTL/firmware/Linux overlay caches and recompile');a=p.parse_args()

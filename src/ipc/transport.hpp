@@ -9,6 +9,7 @@
 #include <vector>
 
 namespace vzlab::ipc {
+struct PeerDisconnected : Error { using Error::Error; };
 struct Fd {
     int value{-1};
     Fd()=default; explicit Fd(int fd):value(fd){}

@@ -181,6 +181,106 @@ Snapshot confirmed(vzlab::control::Client& client,uint64_t boundary=0,uint64_t s
 Message completed(vzlab::control::Client& client,Op op,uint64_t value=0,uint64_t extra=0) {
     auto reply=client.command(op,value,extra); check(reply.status==ok,"functional command status "+std::to_string(reply.status)); return reply;
 }
+void test_late_history(const std::filesystem::path& build) {
+    Server server(build);
+    vzlab::control::Client owner(server.path);
+    confirmed(owner);
+    check(owner.command(pack_analyzer_control(AnalyzerSubop::freerun, 1)).status == ok, "clock only");
+    for (unsigned cycles = 4500; cycles; ) {
+        const auto n = std::min(cycles, 250u);
+        check(owner.command(Op::advance, n).status == ok, "capture clock edges");
+        cycles -= n;
+    }
+    check(owner.command(pack_analyzer_control(AnalyzerSubop::disarm)).status == ok, "freeze");
+    check(load(owner.region().analyzer.write_cursor) == 9000, "9000 source events");
+    vzlab::control::Client late(server.path);
+    std::vector<EventSlot> expected, actual;
+    check(read_analyzer_events(owner.region(), expected, analyzer_capacity) == analyzer_capacity, "wrapped");
+    for (int pass = 0; pass < 5; ++pass) {
+        check(late.command(Op::status).status == ok, "late status");
+        check(load(late.region().analyzer.write_cursor) == analyzer_capacity, "no duplicate appends");
+        check(read_analyzer_events(late.region(), actual, analyzer_capacity) == expected.size(), "retained count");
+        for (size_t i = 0; i < actual.size(); ++i) {
+            check(actual[i].sequence == expected[i].sequence && actual[i].time_ps == expected[i].time_ps,
+                  "retained event identity");
+            if (i) check(actual[i].sequence > actual[i-1].sequence && actual[i].time_ps > actual[i-1].time_ps,
+                         "strictly increasing history");
+        }
+    }
+    check(owner.command(pack_analyzer_control(AnalyzerSubop::clear)).status == ok, "clear history");
+    check(owner.command(pack_analyzer_control(AnalyzerSubop::freerun, 1)).status == ok, "rearm");
+    check(owner.command(Op::advance, 1).status == ok, "new history");
+    check(read_analyzer_events(late.region(), actual, analyzer_capacity) == 2, "only new history");
+    server.stop();
+}
+
+void test_hello_disconnect(const std::filesystem::path& build) {
+    Server server(build);
+    vzlab::control::Client owner(server.path);
+    const auto initial = confirmed(owner);
+    check(owner.command(Op::resume).status == ok, "resume");
+    check(kill(server.pid, SIGSTOP) == 0, "hold accept");
+    int status{};
+    check(waitpid(server.pid, &status, WUNTRACED) == server.pid && WIFSTOPPED(status), "accept held");
+    // Queue and close before the supervisor can send its descriptor-bearing hello.
+    { auto gone = vzlab::ipc::connect(server.path); }
+    check(kill(server.pid, SIGCONT) == 0, "release accept");
+    vzlab::control::Client fresh(server.path);
+    check(fresh.generation() == initial.generation, "generation preserved");
+    const auto reply = owner.command(Op::status);
+    check(reply.status == ok, "owner still responsive");
+    const auto current = confirmed(owner, reply.boundary, reply.value);
+    check(current.worker_pid == initial.worker_pid && current.state == State::running, "worker uninterrupted");
+    check(owner.command(Op::pause).status == ok, "owner retains control");
+    server.stop();
+}
+
+void test_command_pause(const std::filesystem::path& build) {
+    Server server(build);
+    vzlab::control::Client client(server.path);
+    confirmed(client);
+    const auto edge = client.command(Op::step);
+    check(edge.time_ps == 5000 && confirmed(client, edge.boundary, edge.value).cycles == 0, "first half period");
+    const auto period = client.command(Op::advance, 1);
+    check(period.time_ps == edge.time_ps + 10000 &&
+          confirmed(client, period.boundary, period.value).cycles == 1, "one completed period");
+    for (const auto op : {Op::inputs, Op::sda_drive}) {
+        for (const auto post : {0u, 32u}) {
+            const bool sda = op == Op::sda_drive;
+            check(client.command(op, sda ? 3 : 0).status == ok, "restore idle input");
+            TriggerConfig cfg{};
+            cfg.kind = TriggerKind::any_edge;
+            cfg.net_id = sda ? 6 : 16;
+            cfg.channel_mask = 1ULL << cfg.net_id;
+            cfg.post_trigger_limit = post;
+            cfg.pause_on_trigger = 1;
+            check(client.command(pack_analyzer_configure(cfg)).status == ok, "arm manual trigger");
+            check(client.command(Op::resume).status == ok, "resume before manual trigger");
+            const auto hit = client.command(op, sda ? 0 : 1);
+            check(hit.status == ok, "manual drive");
+            const auto snap = confirmed(client, hit.boundary, hit.value);
+            const auto st = latest_analyzer_status(client.region());
+            check(st.pause_triggered && st.trigger_time_ps == hit.time_ps, "trigger at drive boundary");
+            check(st.state == (post ? AnalyzerState::triggered : AnalyzerState::captured), "post-trigger state");
+            check(snap.state == State::paused && snap.time_ps == hit.time_ps, "paused by acknowledgment");
+            check(client.command(Op::status).time_ps == hit.time_ps, "time stays frozen");
+        }
+    }
+    server.stop();
+}
+
+void test_full_listener(const std::filesystem::path& build) {
+    const auto path = build / ("ipc-backlog-" + std::to_string(getpid()) + ".sock");
+    auto listener = vzlab::ipc::listen(path);
+    std::vector<Fd> clients;
+    const auto start = monotonic_ns();
+    rejects([&]{
+        for (int i = 0; i < 16; ++i) clients.push_back(vzlab::ipc::connect(path));
+    }, "full listener returns an error");
+    std::filesystem::remove(path);
+    check(!clients.empty() && monotonic_ns() - start < 2'000'000'000ULL, "bounded connect");
+}
+
 void functional(const std::filesystem::path& build,const std::string& test) {
     Server server(build);
     vzlab::control::Client client(server.path); auto first=completed(client,Op::status);
@@ -362,6 +462,10 @@ int main(int argc,char** argv) {
         if(test=="atomic") atomic_handoff(); else if(test=="ownership" || test=="broken-ownership") ownership(test=="broken-ownership");
         else if(test=="malformed") malformed(); else if(test=="ack-pressure") acknowledgement_pressure(argv[2]);
         else if(test=="startup-failure") startup_failure(argv[2]);
+        else if(test=="late-history") test_late_history(argv[2]);
+        else if(test=="hello-disconnect") test_hello_disconnect(argv[2]);
+        else if(test=="command-pause") test_command_pause(argv[2]);
+        else if(test=="full-listener") test_full_listener(argv[2]);
         else functional(argv[2],test);
         std::cout<<"PASS cross-process IPC "<<test<<'\n'; return 0;
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }

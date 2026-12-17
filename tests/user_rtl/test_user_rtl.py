@@ -21,6 +21,7 @@ from tools.user_rtl import (
     PinBinding,
     UserRtlError,
     _compute_effective_sources,
+    _run,
     build_user_rtl,
     render_bindings_tsv,
 )
@@ -145,6 +146,7 @@ set_property PACKAGE_PIN P16 [get_ports btnc]
             encoding="utf-8",
         )
         res = parse_xdc(valid)
+        assert res.ignored_clocks == 1
         assert res.pmod_ssd_hint is None
         by_ball = {b.ball: b for b in res.bindings}
         assert len(by_ball) == 9
@@ -581,33 +583,40 @@ endmodule
         inc_res2 = build_user_rtl(inc_sv, cache_build)
         assert not inc_res2.cache_hit and inc_res2.cache_key != inc_res1.cache_key
 
-        # Verify ascending range [0:1] maps endpoint bits correctly and build inside RTL dir ignores cache
+        # Sparse ascending and nonzero descending ports use declared bits in labels only.
         asc_dir = d / "asc_proj"
         asc_dir.mkdir()
         asc_sv = asc_dir / "asc_top.sv"
         asc_sv.write_text(
-            "module asc_top(input logic [0:1] sw, output logic [0:1] led);\n"
-            "  assign led[0] = sw[0];\n"
-            "  assign led[1] = ~sw[1];\n"
+            "module asc_top(input logic [0:7] sw, input logic clk_100, output logic [15:8] led);\n"
+            "  assign led = {sw[0], 6\'b0, ~sw[7]};\n"
             "endmodule\n",
             encoding="utf-8",
         )
         asc_xdc = d / "asc.xdc"
         asc_xdc.write_text(
+            "create_clock -period 8.0 [get_ports clk_100]\n"
             "set_property PACKAGE_PIN F22 [get_ports {sw[0]}]\n"
-            "set_property PACKAGE_PIN G22 [get_ports {sw[1]}]\n"
-            "set_property PACKAGE_PIN T22 [get_ports {led[0]}]\n"
-            "set_property PACKAGE_PIN T21 [get_ports {led[1]}]\n",
+            "set_property PACKAGE_PIN G22 [get_ports {sw[7]}]\n"
+            "set_property PACKAGE_PIN T22 [get_ports {led[15]}]\n"
+            "set_property PACKAGE_PIN T21 [get_ports {led[8]}]\n",
             encoding="utf-8",
         )
         asc_res1 = build_user_rtl(asc_dir, asc_dir / "build", xdc_path=asc_xdc)
         asc_res2 = build_user_rtl(asc_dir, asc_dir / "build", xdc_path=asc_xdc)
         assert asc_res2.cache_hit and asc_res2.cache_key == asc_res1.cache_key
+        assert [(b.source_bit, b.port_bit) for b in asc_res2.bindings] == [(0, 7), (7, 0), (15, 7), (8, 0)]
+        exported = asc_res2.bindings_tsv_path.read_text().splitlines()
+        assert "# range\tsw\tto" in exported and "# range\tled\tdownto" in exported
+        assert "F22\tswitches\t0\tsw\t0\tINPUT\t0" in exported and "G22\tswitches\t1\tsw\t7\tINPUT\t0" in exported
+        assert "T22\tleds\t0\tled\t15\tOUTPUT\t0" in exported and "T21\tleds\t1\tled\t8\tOUTPUT\t0" in exported
+        report = asc_res2.binding_report
+        assert report == asc_res1.binding_report and "sw[0]<-F22" in report and "sw[6]" in report
+        assert "probable dead clock: clk_100" in report and "create_clock" in report and "100 MHz" in report
         with LiveSession(build_dir, asc_res1.so_path, d) as asc_sess:
-            # sw=0x01 (sw[0]=1, sw[1]=0) -> led[0]=1, led[1]=1 -> leds=0x03
+            # Physical switches 0 and 1 map to sw[0] and sw[7].
             st_a = asc_sess.probe("inputs", "0x01", "0")
             assert st_a["leds"] == 0x03, st_a
-            # sw=0x00 (sw[0]=0, sw[1]=0) -> led[0]=0, led[1]=1 -> leds=0x02
             st_b = asc_sess.probe("inputs", "0x00", "0")
             assert st_b["leds"] == 0x02, st_b
 
@@ -796,8 +805,8 @@ entity blinky08 is
   port (
     clk   : in  std_logic;
     rst   : in  std_logic;
-    sw    : in  std_logic_vector(7 downto 0);
-    led   : out std_logic_vector(7 downto 0)
+    sw    : in  std_logic_vector(0 to 7);
+    led   : out std_logic_vector(15 downto 8)
   );
 end entity;
 
@@ -821,12 +830,12 @@ end architecture;
         xdc.write_text(
             "set_property PACKAGE_PIN Y9 [get_ports clk]\n"
             + "\n".join(
-                f"set_property PACKAGE_PIN {ball} [get_ports {{sw[{i}]}}]"
+                f"set_property PACKAGE_PIN {ball} [get_ports {{sw[{7-i}]}}]"
                 for i, ball in enumerate(["F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"])
             )
             + "\n"
             + "\n".join(
-                f"set_property PACKAGE_PIN {ball} [get_ports {{led[{i}]}}]"
+                f"set_property PACKAGE_PIN {ball} [get_ports {{led[{i+8}]}}]"
                 for i, ball in enumerate(["T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"])
             )
             + "\n",
@@ -834,12 +843,32 @@ end architecture;
         )
         res = build_user_rtl(vhd, d / "cache_build", xdc_path=xdc, vhdl_std="08")
         assert res.language == "vhdl" and res.vhdl_std == "08" and res.top_module == "blinky08"
+        assert "# range\tsw\tto" in res.bindings_tsv_path.read_text()
+        assert "T22\tleds\t0\tled\t8\tOUTPUT\t0" in res.bindings_tsv_path.read_text()
         with LiveSession(build_dir, res.so_path, d) as sess:
             st0 = sess.probe("status")
             assert st0["leds"] == 0x5A, f"expected active-high rst auto-inversion -> 0x5A, got {st0['leds']:#x}"
             sess.probe("inputs", "0x29", "0")
             st1 = sess.probe("advance", "2")
             assert st1["leds"] == 0x2A, f"expected sw+1 = 0x2A, got {st1['leds']:#x}"
+
+        # Omitted VHDL port mode defaults to `in`: identical bindings/report to explicit `in`.
+        omit_dir = d / "vhdl_omitted_mode"
+        omit_dir.mkdir()
+        omit_vhd = omit_dir / "blinky08.vhd"
+        omit_vhd.write_text(
+            vhd.read_text(encoding="utf-8").replace(
+                "sw    : in  std_logic_vector(0 to 7)", "sw    : std_logic_vector(0 to 7)"
+            ),
+            encoding="utf-8",
+        )
+        assert "sw    : std_logic_vector(0 to 7)" in omit_vhd.read_text(encoding="utf-8")
+        omit_res = build_user_rtl(omit_vhd, d / "cache_omit", xdc_path=xdc, vhdl_std="08")
+        assert omit_res.bindings_tsv_path.read_text() == res.bindings_tsv_path.read_text(), (
+            "omitted-mode and explicit-in VHDL ports must yield identical bindings.tsv"
+        )
+        assert omit_res.bindings == res.bindings
+        assert omit_res.binding_report == res.binding_report
 
         # Verify multi-file VHDL package dependency order even when alphabetical order is reversed
         pkg_dir = d / "vhdl_pkg_order"
@@ -920,6 +949,39 @@ end rtl;
 
 
 def case_error_diagnostics(build_dir: Path | None = None) -> None:
+    env = os.environ.copy()
+    noisy = [sys.executable, "-c", "import sys; print('a'*1000000); print('b'*1000000,file=sys.stderr)"]
+    output = _run(noisy, "bounded", env)
+    assert len(output.stdout) == len(output.stderr) == 8192
+    with tempfile.TemporaryDirectory() as td:
+        target = Path(td) / "synthesis.v"
+        _run(noisy, "stream", env, stdout_path=target)
+        assert target.stat().st_size == 1000001
+        for cancel in (False, True):
+            pid_file = Path(td) / f"descendant-{cancel}"
+            command = [sys.executable, "-c", "import os,time,sys; pid=os.fork(); "
+                       "pid and open(sys.argv[1],'w').write(str(pid)); time.sleep(20)", str(pid_file)]
+
+            def check_cancel() -> None:
+                if cancel and pid_file.exists() and pid_file.stat().st_size:
+                    raise UserRtlError("cancelled")
+
+            try:
+                _run(command, "owned", env, timeout=0.5, cancel_check=check_cancel)
+                raise AssertionError("compiler unexpectedly completed")
+            except UserRtlError as exc:
+                assert ("cancelled" if cancel else "timed out") in str(exc)
+            status = Path("/proc") / pid_file.read_text() / "stat"
+            for _ in range(100):
+                try:
+                    if status.read_text().split()[2] == "Z":
+                        break
+                except FileNotFoundError:
+                    break
+                time.sleep(0.01)
+            else:
+                raise AssertionError("compiler descendant survived")
+
     with tempfile.TemporaryDirectory(prefix="vzlab-user-err-") as td:
         d = Path(td)
         cache_build = d / "cache_build"

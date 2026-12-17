@@ -6151,6 +6151,17 @@ void test_rtl_bindings() {
         "\n";
     RtlBindings rb;
     std::string err;
+    const std::string declared =
+        "ball\tsignal\tindex\tport_orig\tport_bit\tdirection\tinverted\n"
+        "# range\tsw\tto\n# range\thigh\tdownto\n# range\tsparse\tto\n"
+        "-\tswitches\t0\tsw\t0\tINPUT\t0\n-\tswitches\t1\tsw\t1\tINPUT\t0\n"
+        "-\tswitches\t2\thigh\t15\tINPUT\t0\n-\tswitches\t3\thigh\t14\tINPUT\t0\n"
+        "-\tswitches\t4\thigh\t8\tINPUT\t0\n-\tswitches\t5\tsparse\t0\tINPUT\t0\n";
+    require(RtlBindings::parse(declared, rb, err) && rb.size() == 6u, "declared vector rows");
+    require(rb.bit_label(*rb.switch_bit(0)) == "sw(0)" && rb.bit_label(*rb.switch_bit(2)) == "high(15)" &&
+                rb.bit_label(*rb.switch_bit(5)) == "sparse(0)", "declared indices including singleton bit zero");
+    require(ar_labels_of(infer_ar_bus_runs(rb.pin_bits(false))) ==
+                "sw(0:1) | high(15:14) | high(8) | sparse(0)", "range direction and sparse labels");
     require(RtlBindings::parse(good, rb, err), "parse failed: " + err);
     require(rb.top_module() == "counter_top", "top module from the comment header");
     require(rb.size() == 10u && rb.skipped_rows() == 7u,

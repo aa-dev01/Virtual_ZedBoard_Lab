@@ -456,11 +456,16 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     uint32_t led_edges_in_window = 0u;
     bool led_pwm_coalesce = false;
     auto publish=[&](bool force_visual=false) {
+        // Settlement may have moved the analyzer straight to captured (post=0).
+        if(analyzer.consume_pause_trigger()) {
+            running=false;
+            pacing_anchor_valid=false;
+        }
         const uint64_t pub_now_ns = ipc::monotonic_ns();
         if(vga_capture!=nullptr) vga_capture->poll(pub_now_ns);
         snapshot.serial=++serial; snapshot.time_ps=boundary.stamp.time_ps; snapshot.delta=boundary.stamp.local_delta;
         snapshot.boundary=boundary.boundary; snapshot.state=session.faulted()?ipc::State::faulted:running?ipc::State::running:ipc::State::paused;
-        snapshot.wall_ns=pub_now_ns-start; snapshot.cycles=(snapshot.time_ps+5000)/10000;
+        snapshot.wall_ns=pub_now_ns-start; snapshot.cycles=snapshot.time_ps/(2 * config.half_period_ps);
         snapshot.telemetry=session.devices().publications().size();
         snapshot.sda_o=boundary.sda_o; snapshot.sda_oe=boundary.sda_oe;
         static_assert(net_count==ipc::signal_count);
@@ -913,9 +918,6 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
             } else if(analyzer.pause_on_trigger_armed()) {
                 try { boundary=session.step_edge(); }
                 catch(const std::exception& e) { session.fail(e.what()); running=false; }
-                if(analyzer.consume_pause_trigger()) {
-                    running=false;
-                }
                 publish();
             } else {
                 try { boundary=session.run_until(now_ps()+320000); }

@@ -62,6 +62,33 @@ struct SupervisorTest {
         host.ack_delivered_hook_=&SupervisorTest::on_ack_delivered;
         AnalyzerStatus drained{};
 
+        // A transiently unstable ordinal must not be skipped, even if later slots are stable.
+        auto& source = host.shared_.region();
+        auto& destination = host.peers_[0]->shared.region();
+        auto emit = [&](uint64_t time) {
+            EventSlot event{};
+            event.time_ps = time;
+            append_analyzer_event(source, event);
+        };
+        emit(1); emit(2); emit(3);
+        auto writing_seq = std::atomic_ref<uint64_t>(source.analyzer.events[1].write_seq);
+        writing_seq.store(3);
+        collect_once(host);
+        check(load(destination.analyzer.write_cursor)==1, "stop at unstable slot");
+        writing_seq.store(4);
+        collect_once(host);
+        check(load(destination.analyzer.write_cursor)==3, "retry missing slot");
+        clear_analyzer_events(source);
+        emit(4); emit(5);
+        collect_once(host);
+        std::vector<EventSlot> history;
+        check(read_analyzer_events(destination,history,analyzer_capacity)==2 &&
+              history.front().time_ps==4 && history.back().time_ps==5, "clear and refill in one pass");
+        for(uint64_t i=0; i<=analyzer_capacity; ++i) emit(6+i);
+        collect_once(host);
+        check(read_analyzer_events(destination,history,analyzer_capacity)==analyzer_capacity &&
+              history.front().time_ps==7 && history.back().time_ps==6+analyzer_capacity, "resync after overrun");
+
         // 1. Worker order: status published, then ack pushed; one collect()
         //    pass sees both. The client's first post-ack poll must find it.
         worker_status(host,5,11); worker_ack(host,1,100,5);

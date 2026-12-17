@@ -4,6 +4,12 @@ Welcome to `Virtual_ZedBoard_Lab`. This document serves as the primary technical
 
 ---
 
+## PR 3a integration notes
+
+PL snapshots count completed 100 MHz periods with integer division `time_ps / 10000`. The control operation `advance(1)` adds 10,000 ps at any phase. Low-level `step` advances to the next edge. Each supervisor peer tracks its next worker event ordinal independently of its local IPC v12 ring cursor.
+
+For custom RTL, `PinBinding.port_bit` remains the packed model offset. The v1 TSV `port_bit` column carries the declared source index. Optional tab-separated `# range` comments supply the port name and `to` or `downto` for Studio labels.
+
 ## 1. System Status & Verification Baseline
 
 - **Integration Baseline:** `stable` branch at commit `190265cc` (PRs #46–#50 merging Phase 7.5 `perf/phase75-realtime-100mhz-pl` and Studio UI Slices 1–4 on top of Phase 7 M4c `7a1ce32e` / PR #45, Phase 6 M4 `0d0ac3f6` / PR #30, and Phase 1A–5C `adb773ad` / PR #21).

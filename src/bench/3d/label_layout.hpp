@@ -30,6 +30,8 @@ enum class ArPinGroup : uint8_t {
     Clock = 5,  // pos = 0 (GCLK Y9)
 };
 
+enum class ArRange { Unspecified, To, Downto };
+
 // One board pin, optionally bound to one bit of a student RTL port.
 struct ArPinBit {
     ArPinGroup group{ArPinGroup::Switch};
@@ -38,6 +40,7 @@ struct ArPinBit {
     int port_bit{0};
     bool output{false};
     bool vga_sync{false}; // VGA hsync / vsync (not a colour bit)
+    ArRange range{ArRange::Unspecified};
 };
 
 // A label: one pin, one collapsed bus, or one aggregated callout (Pmod bay, VGA).
@@ -90,8 +93,9 @@ inline std::string range_label(const std::string& port, int hi, int lo) {
 
 // Concise label of one bound bit: the bare port name when it is a 1-bit port, otherwise
 // "port(bit)". `port_bits_total` = how many board pins this port drives in total.
-inline std::string ar_bit_label(const std::string& port, int port_bit, int port_bits_total) {
-    if (port_bits_total <= 1 && port_bit == 0) {
+inline std::string ar_bit_label(const std::string& port, int port_bit, int port_bits_total,
+                                ArRange range = ArRange::Unspecified) {
+    if (range == ArRange::Unspecified && port_bits_total <= 1 && port_bit == 0) {
         return port;
     }
     return port + "(" + std::to_string(port_bit) + ")";
@@ -137,6 +141,10 @@ inline std::vector<ArBusRun> infer_ar_bus_runs(std::vector<ArPinBit> bits) {
         run.pos_lo = run.pos_hi = first.pos;
         run.bit_lo = run.bit_hi = first.port_bit;
         run.count = 1;
+        const auto bus_label = [&] {
+            return first.range == ArRange::To ? range_label(run.port, run.bit_lo, run.bit_hi)
+                                              : range_label(run.port, run.bit_hi, run.bit_lo);
+        };
         run.output = first.output;
         std::size_t j = i + 1;
 
@@ -181,9 +189,9 @@ inline std::vector<ArBusRun> infer_ar_bus_runs(std::vector<ArPinBit> bits) {
             } else if (ports.size() == 1u) {
                 run.port = ports.front();
                 if (run.count == 1) {
-                    run.label = ar_bit_label(run.port, run.bit_lo, port_total(run.port));
+                    run.label = ar_bit_label(run.port, run.bit_lo, port_total(run.port), first.range);
                 } else if (contiguous_one_port) {
-                    run.label = range_label(run.port, hi, lo);
+                    run.label = bus_label();
                 } else {
                     run.label = run.port + " \xC2\xB7 " + std::to_string(run.count) + " pins";
                 }
@@ -228,9 +236,9 @@ inline std::vector<ArBusRun> infer_ar_bus_runs(std::vector<ArPinBit> bits) {
                 ? board_pin_name(run.group, run.pos_hi) + kEnDash + board_pin_name(run.group, run.pos_lo)
                 : board_pin_name(run.group, run.pos_lo);
         } else if (run.count >= 2) {
-            run.label = range_label(run.port, run.bit_hi, run.bit_lo);
+            run.label = bus_label();
         } else {
-            run.label = ar_bit_label(run.port, run.bit_lo, port_total(run.port));
+            run.label = ar_bit_label(run.port, run.bit_lo, port_total(run.port), first.range);
         }
         runs.push_back(std::move(run));
         i = j;

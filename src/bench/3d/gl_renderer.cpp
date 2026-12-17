@@ -1000,19 +1000,20 @@ GLuint compile_shader(const Gl3Procs& gl, GLenum type, const char* src) {
 }
 
 GLuint link_program(const Gl3Procs& gl, const char* vs_src, const char* fs_src) {
-    const GLuint vs = compile_shader(gl, GL_VERTEX_SHADER, vs_src);
-    const GLuint fs = compile_shader(gl, GL_FRAGMENT_SHADER, fs_src);
+    struct Shader {
+        const Gl3Procs& gl;
+        GLuint id;
+        ~Shader() { gl.DeleteShader(id); }
+    };
+    const Shader vs{gl, compile_shader(gl, GL_VERTEX_SHADER, vs_src)};
+    const Shader fs{gl, compile_shader(gl, GL_FRAGMENT_SHADER, fs_src)};
     const GLuint prog = gl.CreateProgram();
     if (prog == 0u) {
-        gl.DeleteShader(vs);
-        gl.DeleteShader(fs);
         throw std::runtime_error("glCreateProgram failed");
     }
-    gl.AttachShader(prog, vs);
-    gl.AttachShader(prog, fs);
+    gl.AttachShader(prog, vs.id);
+    gl.AttachShader(prog, fs.id);
     gl.LinkProgram(prog);
-    gl.DeleteShader(vs);
-    gl.DeleteShader(fs);
 
     GLint ok = 0;
     gl.GetProgramiv(prog, GL_LINK_STATUS, &ok);

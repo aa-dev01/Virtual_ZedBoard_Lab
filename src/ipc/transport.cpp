@@ -125,6 +125,8 @@ bool send(int fd,const Message& message,const std::vector<int>& descriptors) {
     }
     const auto n=sendmsg(fd,&packet,MSG_DONTWAIT|MSG_NOSIGNAL);
     if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) return false;
+    if(n<0 && (errno==EPIPE || errno==ECONNRESET || errno==ENOTCONN))
+        throw PeerDisconnected(std::string("sendmsg: ")+std::strerror(errno));
     if(n!=sizeof(message)) failed("sendmsg");
     return true;
 }
@@ -165,9 +167,27 @@ void drain(int fd) { uint64_t count; while(::read(fd,&count,8)==8) {} if(errno!=
 bool wait(int fd,int timeout) { pollfd p{fd,POLLIN,0}; int r; do { r=poll(&p,1,timeout); } while(r<0 && errno==EINTR); if(r<0) failed("poll"); return r>0; }
 void nonblocking(int fd) { if(fcntl(fd,F_SETFL,fcntl(fd,F_GETFL)|O_NONBLOCK)<0) failed("nonblocking socket"); }
 Fd connect(const std::filesystem::path& path) {
-    Fd fd(socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0)); const auto addr=address(path);
-    if(!fd || ::connect(fd.value,reinterpret_cast<const sockaddr*>(&addr),sizeof(addr))<0) failed("connect supervisor");
-    nonblocking(fd.value); return fd;
+    Fd fd(socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0));
+    if(!fd) failed("socket supervisor");
+    const auto addr=address(path);
+    const auto deadline=monotonic_ns()+1'000'000'000ULL;
+    if(::connect(fd.value,reinterpret_cast<const sockaddr*>(&addr),sizeof(addr))==0) return fd;
+    // Linux AF_UNIX reports a full listen queue as EAGAIN (no pending connection).
+    if(errno!=EINPROGRESS) failed("connect supervisor");
+    pollfd p{fd.value,POLLOUT,0};
+    for(;;) {
+        const auto now=monotonic_ns();
+        if(now>=deadline) throw Error("connect supervisor: timed out");
+        const int rc=poll(&p,1,static_cast<int>((deadline-now+999999)/1000000));
+        if(rc<0 && errno==EINTR) continue;
+        if(rc<0) failed("poll supervisor");
+        if(!rc) throw Error("connect supervisor: timed out");
+        int error=0;
+        socklen_t size=sizeof(error);
+        if(getsockopt(fd.value,SOL_SOCKET,SO_ERROR,&error,&size)<0) failed("supervisor SO_ERROR");
+        if(error) { errno=error; failed("connect supervisor"); }
+        return fd;
+    }
 }
 Fd listen(const std::filesystem::path& path) {
     Fd fd(socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0)); const auto addr=address(path);
