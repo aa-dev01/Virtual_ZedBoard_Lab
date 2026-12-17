@@ -132,7 +132,7 @@ struct WorkbenchLayoutState {
     bool vga_popped_out{false};
     float bottom_px{286.0f};
     float right_px{360.0f};
-    float top_bar_px{44.0f};
+    float top_bar_px{48.0f};
     float deck_px{124.0f};
     float side_stage_px{560.0f};
 };
@@ -159,10 +159,10 @@ inline constexpr float kDeckCompactBreakpointPt = 1360.0f;
 inline constexpr float kDeckCompactPx = 112.0f;
 
 // Shortest window (logical pt) where Scope still shows the analyzer at its 100 pt minimum:
-// default 44 pt top bar + 220 pt board + 5 pt splitter + 100 pt drawer. The app keeps
+// default 48 pt top bar + 220 pt board + 5 pt splitter + 100 pt drawer. The app keeps
 // resizable windows at least this tall (x UI scale).
 inline constexpr float workbench_min_scope_height_pt() noexcept {
-    return 44.0f + 220.0f + 5.0f + 100.0f;
+    return 48.0f + 220.0f + 5.0f + 100.0f;
 }
 
 inline constexpr bool rects_overlap(const Rect& a, const Rect& b) noexcept {

@@ -11,8 +11,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 namespace vzlab::bench3d_app {
 
@@ -114,25 +116,51 @@ StudioFonts load_studio_fonts(float ui_scale, bool builtin_font) {
             return cfg;
         };
 
-        auto load_first = [&](const auto& paths, float sz) -> ImFont* {
+        auto try_load = [&](const std::string& path, float sz) -> ImFont* {
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(path, ec) &&
+                std::ifstream(path, std::ios::binary).good()) {
+                ImFontConfig cfg = make_font_cfg();
+                cfg.Flags |= ImFontFlags_NoLoadError;
+                return io.Fonts->AddFontFromFileTTF(path.c_str(), sz, &cfg);
+            }
+            return nullptr;
+        };
+
+        // Bundled OFL fonts take precedence so the UI renders identically on
+        // every host: <exe_dir>/assets/fonts, then the source tree's
+        // assets/fonts, then the system font paths below.
+        std::vector<std::filesystem::path> bundled_dirs;
+        {
+            std::error_code ec;
+            const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+            if (!ec && exe.has_parent_path()) {
+                bundled_dirs.push_back(exe.parent_path() / "assets" / "fonts");
+            }
+#ifdef VZLAB_BENCH3D_SOURCE_FONTS_DIR
+            bundled_dirs.emplace_back(VZLAB_BENCH3D_SOURCE_FONTS_DIR);
+#endif
+        }
+
+        auto load_first = [&](std::string_view bundled_name, const auto& paths,
+                              float sz) -> ImFont* {
+            for (const auto& dir : bundled_dirs) {
+                if (ImFont* f = try_load((dir / bundled_name).string(), sz)) {
+                    return f;
+                }
+            }
             for (const char* path : paths) {
-                std::error_code ec;
-                if (std::filesystem::exists(path, ec) &&
-                    std::ifstream(path, std::ios::binary).good()) {
-                    ImFontConfig cfg = make_font_cfg();
-                    cfg.Flags |= ImFontFlags_NoLoadError;
-                    if (ImFont* f = io.Fonts->AddFontFromFileTTF(path, sz, &cfg)) {
-                        return f;
-                    }
+                if (ImFont* f = try_load(path, sz)) {
+                    return f;
                 }
             }
             return nullptr;
         };
 
-        out.sans = load_first(kSansPaths, base_px);
-        out.semibold = load_first(kSemiboldPaths, base_px);
-        out.mono = load_first(kMonoPaths, base_px);
-        out.mono_bold = load_first(kMonoBoldPaths, base_px);
+        out.sans = load_first("Inter-Regular.ttf", kSansPaths, base_px);
+        out.semibold = load_first("Inter-SemiBold.ttf", kSemiboldPaths, base_px);
+        out.mono = load_first("AdwaitaMono-Regular.ttf", kMonoPaths, base_px);
+        out.mono_bold = load_first("AdwaitaMono-Bold.ttf", kMonoBoldPaths, base_px);
         if (out.sans != nullptr) {
             if (out.semibold == nullptr) out.semibold = out.sans;
             if (out.mono == nullptr) out.mono = out.sans;

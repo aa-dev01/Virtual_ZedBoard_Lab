@@ -3119,9 +3119,10 @@ void GlRenderer::render(const SceneFrame& frame, uint32_t vp_w, uint32_t vp_h) {
     gl.Uniform1ui(impl_->cmp_cross_id_min, cross_mrt_min);
     gl.Uniform1ui(impl_->cmp_cross_id_max, cross_mrt_max);
 
+    // v2: hover is the `signal` blue (probe / selection language); amber is reserved for warnings.
     const ColorRgba hover_outline = tok.is_dark
-        ? ColorRgba::from_hex_string("#FFB547")
-        : ColorRgba::from_hex_string("#D97706");
+        ? ColorRgba::from_hex_string("#5CC8FF")
+        : ColorRgba::from_hex_string("#0A6E9E");
     const ColorRgba select_outline = tok.is_dark
         ? ColorRgba::from_hex_string("#3DDC97")
         : ColorRgba::from_hex_string("#047857");

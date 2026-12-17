@@ -14,6 +14,7 @@
 #include "bench/3d/lighting.hpp"
 #include "bench/3d/math.hpp"
 #include "bench/3d/meshgen.hpp"
+#include "bench/3d/onboarding.hpp"
 #include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/png_writer.hpp"
 #include "bench/3d/probe_mask_sync.hpp"
@@ -727,27 +728,27 @@ void test_workbench_layout() {
     require(workspace_mode_from_int(2) == WorkspaceMode::Video && workspace_mode_from_int(9) == WorkspaceMode::Bench,
             "workspace_mode_from_int must clamp unknown values to Bench");
 
-    // Board-first defaults: Bench + Hardware Deck, every drawer closed, 44 pt top bar, docked VGA.
+    // Board-first defaults: Bench + Hardware Deck, every drawer closed, 48 pt top bar, docked VGA.
     {
         const WorkbenchLayoutState st{};
         require(st.mode == WorkspaceMode::Bench && !st.bottom_open && !st.right_open && st.deck_open &&
                 !st.vga_popped_out, "board-first defaults: Bench + Hardware Deck with all drawers closed");
-        require(approx(st.top_bar_px, 44.0f) && approx(st.deck_px, 124.0f) && approx(st.side_stage_px, 560.0f),
+        require(approx(st.top_bar_px, 48.0f) && approx(st.deck_px, 124.0f) && approx(st.side_stage_px, 560.0f),
                 "default top_bar/deck/side_stage preferences");
     }
 
-    // Desktop 1920x1080 Bench: full-bleed board under a 44 pt bar, 124 pt Hardware Deck beneath it
+    // Desktop 1920x1080 Bench: full-bleed board under a 48 pt bar, 124 pt Hardware Deck beneath it
     {
         WorkbenchLayoutState st{};
         const WorkbenchRects r = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
-        require(approx(r.top_bar.h, 44.0f), "default top_bar height should be 44px at 1.0x");
+        require(approx(r.top_bar.h, 48.0f), "default top_bar height should be 48px at 1.0x");
         require(approx(r.viewport.x, 0.0f) && approx(r.viewport.y, 0.0f) &&
                 approx(r.viewport.w, 1920.0f) && approx(r.viewport.h, 1080.0f),
                 "full_bleed viewport must span entire window");
         require(approx(r.deck.h, 124.0f, 0.5f) && approx(r.deck.w, 1920.0f, 0.5f) &&
                 approx(r.deck.y + r.deck.h, 1080.0f, 0.5f),
                 "Bench deck must be a 124 pt strip along the bottom edge");
-        require(approx(r.safe_viewport.w, 1920.0f) && approx(r.safe_viewport.h, 1036.0f - 124.0f, 0.5f) &&
+        require(approx(r.safe_viewport.w, 1920.0f) && approx(r.safe_viewport.h, 1032.0f - 124.0f, 0.5f) &&
                 approx(r.safe_viewport.y + r.safe_viewport.h, r.deck.y, 0.5f),
                 "Bench safe_viewport must end directly above the deck");
         require(r.top_bar.contains(100.0f, 10.0f) && !r.safe_viewport.contains(100.0f, 10.0f),
@@ -756,7 +757,7 @@ void test_workbench_layout() {
                 "Bench must not reserve drawers or side stage");
         st.deck_open = false;
         const WorkbenchRects bare = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
-        require(bare.deck.h == 0.0f && approx(bare.safe_viewport.h, 1036.0f),
+        require(bare.deck.h == 0.0f && approx(bare.safe_viewport.h, 1032.0f),
                 "closing the deck must give the board everything below the top bar");
     }
 
@@ -908,7 +909,7 @@ void test_workbench_layout() {
         const float w = 1920.0f * scale;
         const float h = 1080.0f * scale;
         const WorkbenchRects r = compute_workbench_rects(st, w, h, scale);
-        require(approx(r.top_bar.h, 44.0f * scale, 0.5f), "top_bar did not scale with dpi_scale");
+        require(approx(r.top_bar.h, 48.0f * scale, 0.5f), "top_bar did not scale with dpi_scale");
         require(approx(r.right_splitter.w, 5.0f * scale, 0.5f), "right_splitter did not scale with dpi_scale");
         require(approx(r.bottom_splitter.h, 5.0f * scale, 0.5f), "bottom_splitter did not scale with dpi_scale");
         require(approx(r.right_drawer.w, 360.0f * scale, 1.0f), "right_drawer did not scale with dpi_scale");
@@ -1121,92 +1122,139 @@ void test_analyzer_lanes() {
 
 void test_top_bar_plan() {
     auto tier0 = [](const TopBarPlan& p) {
-        return p.show_logo && p.show_run_pause && p.show_step && p.show_reset && p.show_clock &&
-               p.show_workspace_switcher && p.show_help && p.show_overflow;
+        return p.show_mark && p.show_tabs && p.show_run_pause && p.show_step && p.show_reset && p.show_clock &&
+               p.show_inspector && p.show_theme && p.show_overflow;
     };
+    const TopBarMetrics m{};
 
-    // Tier selection + expected compaction at the reference widths (1.0x).
+    // The 1-click Theme icon is part of the right-zone budget: status + gap + search + Inspector,
+    // Theme and ••• (3 x 32 pt icons, 4 pt gaps) + edge pad.
     {
-        const TopBarPlan p = plan_top_bar(1920.0f, 1.0f, true);
-        require(p.tier == TopBarTier::Full && p.search_field && p.inline_keycaps && p.show_wordmark && p.pacing_inline &&
-                p.clock_dual_unit && p.inspector_label, "1920: full bar with search field + keycaps");
+        const TopBarPlan p = plan_top_bar(1440.0f, 1.0f, m);
+        const float expected_right = m.status_full + m.status_gap + m.icon_btn + m.icon_gap +
+                                     3.0f * m.icon_btn + 2.0f * m.icon_gap + p.edge_pad;
+        require(p.show_theme && p.show_search && !p.search_field && p.status_text && p.show_design_name,
+                "1440: full status text + search icon + Theme");
+        require(approx(p.right_w, expected_right, 0.01f), "1440: right zone must budget the Theme icon + gap");
+        TopBarMetrics wider = m;
+        wider.icon_btn += 10.0f;
+        require(plan_top_bar(1440.0f, 1.0f, wider).right_w > p.right_w + 39.0f,
+                "icon_btn must scale all four right-zone icons (search, Inspector, Theme, •••)");
+        require(p.free_w >= 0.30f * p.effective_w, "1440: at least 30% of the bar must stay free whitespace");
+        require(p.tier == TopBarTier::Full && p.run_label && p.tabs_full && p.show_cycles && p.speed_text,
+                "1440: Full tier keeps every readout");
+        require(!p.show_wordmark, "1440: wordmark only at >= 1920");
     }
     {
-        const TopBarPlan p = plan_top_bar(1440.0f, 1.0f, false);
-        require(p.tier == TopBarTier::Full && p.inline_keycaps && p.show_wordmark && !p.search_field &&
-                p.show_search_button && p.pacing_inline && p.clock_dual_unit, "1440: keycaps inline, compact search");
+        const TopBarPlan p = plan_top_bar(1920.0f, 1.0f, m);
+        require(p.tier == TopBarTier::Wide && p.search_field && p.show_wordmark && p.edge_pad == m.edge_pad_wide,
+                "1920: Wide tier with 220 pt search field + wordmark");
+        require(p.free_w >= 0.25f * p.effective_w, "1920: comfortable whitespace");
     }
     {
-        const TopBarPlan p = plan_top_bar(1360.0f, 1.0f, false);
-        require(p.tier == TopBarTier::Full && !p.inline_keycaps && p.show_wordmark && p.pacing_inline,
-                "1360: keycaps are the first thing to go");
+        const TopBarPlan p = plan_top_bar(1280.0f, 1.0f, m);
+        require(p.tier == TopBarTier::Medium && !p.show_design_name && p.show_cycles && p.speed_text,
+                "1280: design name is the first readout to go");
     }
     {
-        const TopBarPlan p = plan_top_bar(1200.0f, 1.0f, false);
-        require(p.tier == TopBarTier::Medium && !p.show_wordmark && p.show_status_chip && !p.status_compact &&
-                p.pacing_inline && p.workspace_full_labels && p.inspector_label, "1200: Medium tier");
-    }
-    {
-        const TopBarPlan p = plan_top_bar(1000.0f, 1.0f, false);
-        require(p.tier == TopBarTier::Compact && p.status_compact && !p.pacing_inline && p.clock_dual_unit &&
-                !p.workspace_full_labels && p.show_inspector, "1000: Compact tier");
-    }
-    {
-        const TopBarPlan p = plan_top_bar(1120.0f, 1.0f, false);
-        require(p.tier == TopBarTier::Compact && p.pacing_inline && p.inspector_label &&
-                p.est_total_w + 24.0f <= p.effective_w, "1120: Compact tier spends spare room on pacing + Inspector");
-    }
-    {
-        const TopBarPlan p = plan_top_bar(768.0f, 1.0f, false);
-        require(p.tier == TopBarTier::Ultra && !p.show_status_chip && !p.clock_dual_unit && !p.show_theme_button,
-                "768: Ultra tier");
+        const TopBarPlan p = plan_top_bar(900.0f, 1.0f, m);
+        require(p.tier == TopBarTier::Ultra && !p.run_label, "below 960 Run is icon-only");
     }
     // HiDPI: tiers follow the effective (logical / scale) width.
-    require(plan_top_bar(2880.0f, 2.0f, false).tier == TopBarTier::Full, "2880 @ 2x is Full");
-    require(plan_top_bar(2400.0f, 2.0f, false).tier == TopBarTier::Medium, "2400 @ 2x is Medium");
-    require(plan_top_bar(1440.0f, 1.5f, false).tier == TopBarTier::Compact, "1440 @ 1.5x is Compact");
-    require(plan_top_bar(1400.0f, 1.5f, false).tier == TopBarTier::Ultra, "1400 @ 1.5x is Ultra");
+    require(plan_top_bar(3840.0f, 2.0f, m).tier == TopBarTier::Wide, "3840 @ 2x is Wide");
+    require(plan_top_bar(2880.0f, 2.0f, m).tier == TopBarTier::Full, "2880 @ 2x is Full");
+    require(plan_top_bar(1440.0f, 1.5f, m).tier == TopBarTier::Compact, "1440 @ 1.5x is Compact");
+    require(plan_top_bar(1400.0f, 1.5f, m).tier == TopBarTier::Ultra, "1400 @ 1.5x is Ultra");
 
-    // Overflow badge only when non-default pacing hides inside •••.
-    require(plan_top_bar(1000.0f, 1.0f, true, true).overflow_badge, "hidden 1x RT pacing must badge •••");
-    require(!plan_top_bar(1000.0f, 1.0f, true, false).overflow_badge, "default Turbo must not badge •••");
-    require(!plan_top_bar(1440.0f, 1.0f, true, true).overflow_badge, "inline pacing must not badge •••");
+    // Zero overlap: place the zones exactly as draw_top_bar does (left flush, right flush, centre
+    // clamped between them with zone_gap whitespace) and check every zone boundary.
+    auto zones_overlap = [&](const TopBarPlan& p) {
+        const float left_end = p.left_w;
+        const float right_start = std::max(p.effective_w - p.right_w, left_end + 2.0f * m.zone_gap + p.center_w);
+        const float lo = left_end + m.zone_gap;
+        const float hi = right_start - m.zone_gap - p.center_w;
+        const float cx = (hi >= lo) ? std::clamp((p.effective_w - p.center_w) * 0.5f, lo, hi) : lo;
+        return cx < left_end + m.zone_gap - 0.01f || cx + p.center_w > right_start - m.zone_gap + 0.01f ||
+               right_start + p.right_w > p.effective_w + 0.01f;
+    };
 
-    // Sweep: Tier 0 never dropped, the plan fits whenever it can, tiers are monotonic and the
-    // bar never reflows between Demo (no pacing) and Live (pacing).
+    // Deterministic ladder: a later step never drops while an earlier one in its group survives.
+    auto ladder_ok = [](const TopBarPlan& p) {
+        // Steps 3..6 start enabled at every width: the dropped ones always form a prefix.
+        const std::array<bool, 4> soft{p.show_design_name, p.show_cycles, p.speed_text, p.status_text};
+        bool seen_kept = false;
+        for (const bool kept : soft) {
+            if (kept) {
+                seen_kept = true;
+            } else if (seen_kept) {
+                return false;
+            }
+        }
+        // Wide-only extras are shed before any readout.
+        if (!p.show_design_name && (p.search_field || p.show_wordmark)) {
+            return false;
+        }
+        // Overlap steps 8..9 only after every comfort step (7 may be width-forced below 960).
+        if ((!p.tabs_full || !p.show_search) && p.status_text) {
+            return false;
+        }
+        if (!p.show_search && p.tabs_full) {
+            return false;
+        }
+        return true;
+    };
+
     for (const float scale : {1.0f, 1.25f, 1.5f, 2.0f}) {
-        TopBarTier prev = TopBarTier::Ultra;
+        TopBarTier prev_tier = TopBarTier::Ultra;
+        TopBarPlan prev{};
+        bool have_prev = false;
         for (float eff = 560.0f; eff <= 2560.0f; eff += 8.0f) {
             const float w = eff * scale;
-            const TopBarPlan demo = plan_top_bar(w, scale, false);
-            const TopBarPlan live = plan_top_bar(w, scale, true);
-            require(tier0(demo) && tier0(live), "Tier 0 control dropped");
-            require(demo.tier >= prev, "tier must be monotonic in width");
-            prev = demo.tier;
-            if (eff >= 640.0f) {
-                require(demo.est_total_w <= demo.effective_w + 0.01f, "top bar plan overflows the window");
+            const TopBarPlan p = plan_top_bar(w, scale, m);
+            require(tier0(p), "Tier 0 control dropped");
+            require(p.tier >= prev_tier, "tier must be monotonic in width");
+            prev_tier = p.tier;
+            require(p.fits == (p.est_total_w <= p.effective_w + 0.01f), "plan.fits must match the estimate");
+            require(approx(p.free_w, p.effective_w - (p.left_w + p.center_w + p.right_w), 0.01f),
+                    "free_w must be the whitespace left by the three zones");
+            if (eff >= top_bar_min_width(m)) {
+                require(p.fits, "top bar plan overflows the window above the minimum");
+                require(!zones_overlap(p), "top bar zones overlap");
             }
-            require(demo.fits == (demo.est_total_w <= demo.effective_w + 0.01f), "plan.fits must match the estimate");
-            require(demo.est_total_w == live.est_total_w && demo.pacing_inline == live.pacing_inline &&
-                    demo.inline_keycaps == live.inline_keycaps && demo.search_field == live.search_field,
-                    "top bar must not reflow between Demo and Live sessions");
+            require(ladder_ok(p), "degrade ladder order violated");
+            if (have_prev && p.tier == prev.tier) {
+                // Within a tier, growing the window never drops an optional slot.
+                require((p.show_design_name || !prev.show_design_name) && (p.show_cycles || !prev.show_cycles) &&
+                            (p.speed_text || !prev.speed_text) && (p.status_text || !prev.status_text) &&
+                            (p.run_label || !prev.run_label) && (p.tabs_full || !prev.tabs_full) &&
+                            (p.show_search || !prev.show_search),
+                        "optional slots must be monotonic in width");
+            }
+            prev = p;
+            have_prev = true;
+            // Pure function of (width, scale, metrics): Demo and Live sessions share one layout.
+            const TopBarPlan again = plan_top_bar(w, scale, m);
+            require(again.est_total_w == p.est_total_w && again.show_cycles == p.show_cycles &&
+                        again.speed_text == p.speed_text && again.status_text == p.status_text &&
+                        again.search_field == p.search_field && again.run_label == p.run_label,
+                    "top bar plan must be deterministic (Demo/Live parity)");
         }
     }
 
     // The minimum width the app enforces on resizable windows (x ui scale): the fully degraded
-    // plan fits exactly there and every Tier 0 control stays laid out. 960 window units at a
-    // UI scale of 2-3 (320-480 pt) is below it, so the window minimum must grow with the scale.
+    // plan fits exactly there and every Tier 0 control stays laid out.
     {
-        const float min_pt = top_bar_min_width();
+        const float min_pt = top_bar_min_width(m);
         require(min_pt > 480.0f && min_pt < 700.0f, "top bar minimum width out of the calibrated range");
-        const TopBarPlan at_min = plan_top_bar(min_pt, 1.0f, true);
-        require(at_min.fits && tier0(at_min), "fully degraded plan must fit at top_bar_min_width()");
-        const TopBarPlan below = plan_top_bar(min_pt - 8.0f, 1.0f, true);
+        const TopBarPlan at_min = plan_top_bar(min_pt, 1.0f, m);
+        require(at_min.fits && tier0(at_min) && !zones_overlap(at_min), "fully degraded plan must fit at the minimum");
+        const TopBarPlan below = plan_top_bar(min_pt - 8.0f, 1.0f, m);
         require(!below.fits && tier0(below), "plan below the minimum must report !fits and keep Tier 0");
-        require(!plan_top_bar(960.0f, 3.0f, true).fits, "960 units at 3x is below the minimum (window must grow)");
+        require(!plan_top_bar(960.0f, 3.0f, m).fits, "960 units at 3x is below the minimum (window must grow)");
         require(std::ceil(min_pt * 3.0f) > 960.0f && std::ceil(min_pt * 1.5f) <= 960.0f,
                 "scale-aware window minimum must only exceed 960 units above ~1.5x");
     }
+    require(kTopBarHeightPt == 48.0f, "v2 top bar is 48 pt");
     std::cout << "PASS bench3d.top-bar-plan\n";
 }
 
@@ -1296,11 +1344,11 @@ void test_board_framing() {
         Rect safe;
     };
     const std::array<Case, 5> cases{{
-        {"bench 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 1440.0f, 856.0f}},
-        {"scope 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 1440.0f, 565.0f}},
-        {"video 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 880.0f, 856.0f}},
-        {"bench 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 44.0f, 1280.0f, 676.0f}},
-        {"video 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 44.0f, 782.0f, 676.0f}},
+        {"bench 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 48.0f, 1440.0f, 852.0f}},
+        {"scope 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 48.0f, 1440.0f, 561.0f}},
+        {"video 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 48.0f, 880.0f, 852.0f}},
+        {"bench 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 48.0f, 1280.0f, 672.0f}},
+        {"video 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 48.0f, 782.0f, 672.0f}},
     }};
     for (const bool with_cards : {false, true}) {
         PmodCardsRenderState cards{};
@@ -1368,53 +1416,63 @@ void test_theme_contrast() {
     require(approx(relative_luminance(black), 0.0f, 1e-4f), "black luminance != 0");
     require(approx(relative_luminance(white), 1.0f, 1e-4f), "white luminance != 1");
     require(approx(contrast_ratio(black, white), 21.0f, 0.05f), "black/white contrast != 21");
+    {
+        const ColorRgba half = composite_over(ColorRgba{1.0f, 1.0f, 1.0f, 0.5f}, black);
+        require(approx(half.r, 0.5f, 1e-4f) && approx(half.a, 1.0f, 1e-4f), "composite_over must blend straight alpha");
+    }
 
     for (ThemeId id : {ThemeId::ObsidianStudio, ThemeId::PrecisionLab}) {
         const ThemeTokens& t = theme_tokens(id);
+        const std::string tn = id == ThemeId::ObsidianStudio ? "dark: " : "light: ";
         require(t.id == id, "theme token id mismatch");
 
-        const std::array<ColorRgba, 4> surfaces{t.surface0, t.surface1, t.surface2, t.surface3};
-        for (const auto& s : surfaces) {
-            require(contrast_ratio(t.text_primary, s) >= 7.0f, "text_primary failed WCAG AAA 7.0:1 on surface");
-            require(contrast_ratio(t.text_secondary, s) >= 4.5f, "text_secondary failed WCAG 4.5:1 on surface");
+        // Translucent v2 state fills are always judged composited over the chrome they sit on.
+        const ColorRgba hover_bg = composite_over(t.hover, t.chrome);
+        const ColorRgba pressed_bg = composite_over(t.pressed, t.chrome);
+        const ColorRgba selected_bg = composite_over(t.selected, t.chrome);
+
+        // Body text (WCAG 1.4.3 AA 4.5:1; primary AAA 7:1).
+        for (const ColorRgba& s : {t.chrome, t.raised, t.well, hover_bg, selected_bg}) {
+            require(contrast_ratio(t.text_primary, s) >= 7.0f, tn + "text_primary failed 7:1");
         }
-        require(contrast_ratio(t.text_muted, t.surface1) >= 4.5f, "text_muted failed WCAG 4.5:1 on surface1");
-        require(contrast_ratio(t.text_muted, t.surface2) >= 4.5f, "text_muted failed WCAG 4.5:1 on surface2");
-        require(contrast_ratio(t.text_muted, t.surface3) >= 4.5f, "text_muted failed WCAG 4.5:1 on surface3");
-        require(contrast_ratio(t.amber_tint_text, t.amber_tint) >= 4.5f, "amber_tint_text failed WCAG 4.5:1 on amber_tint");
+        // Secondary text + ghost icons: 4.5:1 on chrome and on their hover / pressed fill.
+        require(contrast_ratio(t.text_secondary, t.chrome) >= 4.5f, tn + "text_secondary failed 4.5:1 on chrome");
+        require(contrast_ratio(t.text_secondary, hover_bg) >= 4.5f, tn + "text_secondary/icons failed 4.5:1 on hover");
+        require(contrast_ratio(t.text_secondary, pressed_bg) >= 4.5f, tn + "text_secondary/icons failed 4.5:1 on pressed");
+        require(contrast_ratio(t.text_secondary, t.raised) >= 4.5f, tn + "text_secondary failed 4.5:1 on raised");
+        // Tertiary legends / hints (11 px minimum) still meet 4.5:1 on chrome and floating cards.
+        require(contrast_ratio(t.text_tertiary, t.chrome) >= 4.5f, tn + "text_tertiary failed 4.5:1 on chrome");
 
-        // Accents on primary surfaces (surface0 / surface1)
-        require(contrast_ratio(t.accent_primary, t.surface0) >= 4.5f, "accent_primary failed WCAG 4.5:1 on surface0");
-        require(contrast_ratio(t.accent_primary, t.surface1) >= 4.5f, "accent_primary failed WCAG 4.5:1 on surface1");
-        require(contrast_ratio(t.accent_live, t.surface0) >= 4.5f, "accent_live failed WCAG 4.5:1 on surface0");
-        require(contrast_ratio(t.accent_live, t.surface1) >= 4.5f, "accent_live failed WCAG 4.5:1 on surface1");
-        require(contrast_ratio(t.accent_danger, t.surface0) >= 4.5f, "accent_danger failed WCAG 4.5:1 on surface0");
-        require(contrast_ratio(t.accent_danger, t.surface1) >= 4.5f, "accent_danger failed WCAG 4.5:1 on surface1");
+        // WCAG 1.4.11 non-text 3:1: the selected indicator (2 px text_primary underline / dot) and the
+        // keyboard focus ring on chrome and on the 3D canvas.
+        require(contrast_ratio(t.text_primary, t.chrome) >= 3.0f, tn + "selected indicator failed 3:1 on chrome");
+        require(contrast_ratio(t.text_primary, selected_bg) >= 3.0f, tn + "selected indicator failed 3:1 on selected");
+        require(contrast_ratio(t.focus, t.chrome) >= 3.0f, tn + "focus failed 3:1 on chrome");
+        require(contrast_ratio(t.focus, t.raised) >= 3.0f, tn + "focus failed 3:1 on raised");
+        require(contrast_ratio(t.focus, t.canvas_center) >= 3.0f, tn + "focus failed 3:1 on canvas centre");
+        require(contrast_ratio(t.focus, t.canvas_edge) >= 3.0f, tn + "focus failed 3:1 on canvas edge");
 
-        // Text-on-accent contrast for filled badges & buttons
-        require(contrast_ratio(t.text_on_accent, t.accent_primary) >= 4.5f, "text_on_accent failed WCAG 4.5:1");
-        require(contrast_ratio(t.text_on_live, t.accent_live) >= 4.5f, "text_on_live failed WCAG 4.5:1");
-        require(contrast_ratio(t.text_on_danger, t.accent_danger) >= 4.5f, "text_on_danger failed WCAG 4.5:1");
+        // The one filled control: Run.
+        require(contrast_ratio(t.run_text, t.run_fill) >= 4.5f, tn + "run_text failed 4.5:1 on run_fill");
+        require(contrast_ratio(t.run_fill, t.chrome) >= 3.0f, tn + "run_fill failed 3:1 against chrome");
 
-        // WCAG 2.1 SC 1.4.11 non-text contrast (>= 3.0:1) for control boundaries & states
-        require(contrast_ratio(t.border_control, t.surface1) >= 3.0f, "border_control failed WCAG 1.4.11 3.0:1 on surface1");
-        require(contrast_ratio(t.border_control, t.surface2) >= 3.0f, "border_control failed WCAG 1.4.11 3.0:1 on surface2");
-        require(contrast_ratio(t.border_control, t.surface_well) >= 3.0f, "border_control failed WCAG 1.4.11 3.0:1 on surface_well");
-        require(contrast_ratio(t.led_off_ring, t.surface2) >= 3.0f, "led_off_ring failed WCAG 1.4.11 3.0:1 on surface2");
-        require(contrast_ratio(t.text_disabled, t.surface3) >= 3.0f, "text_disabled failed 3.0:1 on surface3");
+        // Semantic status text (plain text, no chips) on chrome and floating cards.
+        for (const ColorRgba& c : {t.live, t.signal, t.fault, t.warn}) {
+            require(contrast_ratio(c, t.chrome) >= 4.5f, tn + "semantic accent failed 4.5:1 on chrome");
+            require(contrast_ratio(c, t.raised) >= 3.0f, tn + "semantic accent failed 3:1 on raised");
+        }
 
-        // Readout wells & signal/focus accents
-        require(contrast_ratio(t.text_primary, t.surface_well) >= 7.0f, "text_primary failed WCAG AAA 7.0:1 on surface_well");
-        require(contrast_ratio(t.text_muted, t.surface_well) >= 4.5f, "text_muted failed WCAG 4.5:1 on surface_well");
-        require(contrast_ratio(t.accent_live, t.surface_well) >= 4.5f, "accent_live (LD readout) failed WCAG 4.5:1 on surface_well");
-        require(contrast_ratio(t.accent_signal, t.surface1) >= 4.5f, "accent_signal failed WCAG 4.5:1 on surface1");
-        require(contrast_ratio(t.focus_ring, t.surface1) >= 4.5f, "focus_ring failed WCAG 4.5:1 on surface1");
+        // Legacy aliases still consumed by the deck / scope / video / inspector panels.
+        require(contrast_ratio(t.text_on_live, t.accent_live) >= 4.5f, tn + "text_on_live failed 4.5:1");
+        require(contrast_ratio(t.amber_tint_text, t.amber_tint) >= 4.5f, tn + "amber_tint_text failed 4.5:1");
+        require(contrast_ratio(t.text_muted, t.surface1) >= 4.5f, tn + "text_muted failed 4.5:1 on surface1");
+        require(contrast_ratio(t.accent_live, t.surface_well) >= 4.5f, tn + "LD readout failed 4.5:1 on well");
+        require(contrast_ratio(t.focus_ring, t.surface1) >= 3.0f, tn + "focus_ring failed 3:1 on surface1");
 
-        // Readout wells must read as recessed (darker than cards / drawers) in both themes.
-        require(relative_luminance(t.surface_well) < relative_luminance(t.surface2), "surface_well must be recessed below surface2");
-        require(relative_luminance(t.surface_well) < relative_luminance(t.surface1), "surface_well must be recessed below surface1");
-        // Cards (surface2) must be distinguishable from drawers (surface1).
-        require(contrast_ratio(t.surface1, t.surface2) >= 1.05f, "surface2 card indistinguishable from surface1 drawer");
+        // Wells read as recessed below floating surfaces; floating surfaces lift off the chrome.
+        require(relative_luminance(t.well) < relative_luminance(t.raised), tn + "well must be recessed below raised");
+        require(contrast_ratio(t.raised, t.chrome) >= 1.05f, tn + "raised indistinguishable from chrome");
+        require(t.hover.a > 0.0f && t.hover.a < t.pressed.a, tn + "pressed must be a stronger tonal fill than hover");
     }
 
     // gl_smoke dark-desk heuristic depends on a genuinely dark Obsidian cyclorama.
@@ -3222,6 +3280,41 @@ void test_onboarding_state() {
     require(!write_private_state_file(state, std::string(5000u, 'x')), "oversized state write must be refused");
     require(!read_private_state_file("relative.state").has_value() && !write_private_state_file("relative.state", body1),
             "relative state paths must be refused");
+
+    // Viewport hint: dismissed permanently only after BOTH the first orbit and the first part click.
+    {
+        OnboardingState s{};
+        require(!s.viewport_hint_dismissed(), "fresh state must show the viewport hint");
+        require(s.note_orbit() && !s.note_orbit(), "note_orbit must report a change exactly once");
+        require(!s.viewport_hint_dismissed(), "an orbit alone must not dismiss the hint");
+        require(s.note_part_click() && !s.note_part_click(), "note_part_click must report a change exactly once");
+        require(s.viewport_hint_dismissed(), "first orbit + first part click must dismiss the hint");
+        OnboardingState click_only{};
+        click_only.note_part_click();
+        require(!click_only.viewport_hint_dismissed(), "a part click alone must not dismiss the hint");
+
+        // Persisted round trip (with the quick-start fields) survives a restart.
+        s.quick_start_dismissed = true;
+        s.quick_start_done = {true, false, true};
+        const std::string body = serialize_onboarding_state(s);
+        require(body.rfind("version=1\n", 0) == 0u, "serialized state must lead with version=1");
+        const OnboardingState back = parse_onboarding_state(body);
+        require(back.orbited && back.part_clicked && back.viewport_hint_dismissed() && back.quick_start_dismissed &&
+                    back.quick_start_done == s.quick_start_done,
+                "onboarding state round trip mismatch");
+        require(write_private_state_file(state, body) &&
+                    parse_onboarding_state(read_private_state_file(state).value_or("")).viewport_hint_dismissed(),
+                "persisted hint dismissal must survive a reload");
+
+        // Legacy files (pre-v2: no orbit/click keys), CRLF endings and unknown keys.
+        const OnboardingState legacy = parse_onboarding_state("version=1\r\ndismissed=1\r\nsteps=7\r\nfuture=9\r\n");
+        require(legacy.quick_start_dismissed && legacy.quick_start_done == std::array<bool, 3>{true, true, true} &&
+                    !legacy.orbited && !legacy.part_clicked,
+                "legacy onboarding file must parse with the hint still pending");
+        const OnboardingState half = parse_onboarding_state("orbited=1\n");
+        require(half.orbited && !half.part_clicked && !half.viewport_hint_dismissed(), "partial hint progress must persist");
+        require(!parse_onboarding_state("").viewport_hint_dismissed(), "empty file shows the hint");
+    }
 
     std::error_code ec;
     fs::remove_all(root, ec);
@@ -5775,10 +5868,10 @@ void test_ar_label_layout() {
         CameraPreset preset;
     };
     const std::array<Case, 4> cases{{
-        {"hero 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 1440.0f, 856.0f}, CameraPreset::IsometricDesk},
-        {"hero 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 44.0f, 1280.0f, 676.0f}, CameraPreset::IsometricDesk},
-        {"top 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 44.0f, 1440.0f, 856.0f}, CameraPreset::TopDown},
-        {"top 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 44.0f, 1280.0f, 676.0f}, CameraPreset::TopDown},
+        {"hero 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 48.0f, 1440.0f, 852.0f}, CameraPreset::IsometricDesk},
+        {"hero 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 48.0f, 1280.0f, 672.0f}, CameraPreset::IsometricDesk},
+        {"top 1440x900", {0.0f, 0.0f, 1440.0f, 900.0f}, {0.0f, 48.0f, 1440.0f, 852.0f}, CameraPreset::TopDown},
+        {"top 1280x720", {0.0f, 0.0f, 1280.0f, 720.0f}, {0.0f, 48.0f, 1280.0f, 672.0f}, CameraPreset::TopDown},
     }};
     const std::array<const char*, 8> sw_ports{"en", "dir", "load", "clear", "mode", "speed", "hold", "test"};
     const std::array<const char*, 8> ld_ports{"q0", "q1", "q2", "q3", "q4", "q5", "busy", "done"};
@@ -5882,6 +5975,152 @@ void test_ar_label_layout() {
         require(empty_p.size() == many.size() &&
                     std::none_of(empty_p.begin(), empty_p.end(), [](const ArLabelPlacement& a) { return a.visible; }),
                 "empty safe rect hides all");
+    }
+
+    // 3. Datasheet margin callouts: gutters strictly outside the board bbox, sorted by anchor y,
+    //    >= 4 pt apart, HUD-free, inside the safe rect; greedy fallback when a gutter is < 120 pt.
+    {
+        const ArRect safe{0.0f, 48.0f, 1440.0f, 852.0f};
+        const ArRect board{420.0f, 200.0f, 1020.0f, 700.0f};
+        const std::vector<ArRect> hud{{0.0f, 780.0f, 1440.0f, 852.0f}, {1360.0f, 64.0f, 1424.0f, 128.0f}};
+        std::vector<ArMarginRequest> reqs;
+        for (uint32_t i = 0; i < 16u; ++i) {
+            ArMarginRequest q{};
+            q.id = i;
+            q.ax = (i % 2u == 0u) ? 460.0f + 10.0f * static_cast<float>(i) : 980.0f - 10.0f * static_cast<float>(i);
+            q.ay = 660.0f - 28.0f * static_cast<float>(i); // deliberately reverse-sorted input
+            q.w = 96.0f;
+            q.h = 26.0f;
+            q.priority = static_cast<int>(i);
+            q.part = {q.ax - 6.0f, q.ay - 6.0f, q.ax + 6.0f, q.ay + 6.0f};
+            reqs.push_back(q);
+        }
+        const ArMarginParams mp{};
+        const auto out = solve_ar_margin_labels(reqs, safe, board, hud, mp);
+        require(out.size() == reqs.size(), "margin solve must return one placement per request");
+        for (const ArSide side : {ArSide::Left, ArSide::Right}) {
+            std::vector<std::pair<float, ArRect>> col; // (anchor y, rect)
+            for (std::size_t i = 0; i < out.size(); ++i) {
+                const ArMarginPlacement& o = out[i];
+                if (!o.visible || o.side != side) {
+                    continue;
+                }
+                require(o.margin, "a 420 pt gutter must place margin callouts, not the fallback");
+                require(safe.contains(o.rect), "margin callout leaves the safe rect");
+                require(side == ArSide::Left ? o.rect.x1 <= board.x0 - mp.gap + 0.01f
+                                             : o.rect.x0 >= board.x1 + mp.gap - 0.01f,
+                        "margin callout must sit in the gutter outside the board bbox");
+                require(side == ArSide::Left ? reqs[i].ax < 0.5f * (board.x0 + board.x1)
+                                             : reqs[i].ax >= 0.5f * (board.x0 + board.x1),
+                        "callout must use the gutter on its anchor's side");
+                for (const ArRect& h : hud) {
+                    require(!o.rect.overlaps(h), "margin callout overlaps a HUD rect");
+                }
+                require(std::isfinite(o.elbow_x) && std::isfinite(o.attach_x), "leader geometry must be finite");
+                col.emplace_back(reqs[i].ay, o.rect);
+            }
+            require(col.size() >= 6u, "each gutter must hold its labels");
+            std::sort(col.begin(), col.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (std::size_t k = 1; k < col.size(); ++k) {
+                require(col[k].second.y0 >= col[k - 1].second.y1 + mp.spacing - 0.01f,
+                        "margin callouts must stack in anchor-y order with >= 4 pt spacing");
+            }
+        }
+        const auto vis = std::count_if(out.begin(), out.end(), [](const ArMarginPlacement& a) { return a.visible; });
+        require(vis == 16, "every request fits the 1440x900 gutters");
+
+        // Overflow keeps the highest-priority (lowest value) labels.
+        std::vector<ArMarginRequest> crowd;
+        for (uint32_t i = 0; i < 40u; ++i) {
+            ArMarginRequest q{};
+            q.id = i;
+            q.ax = 500.0f;
+            q.ay = 300.0f + static_cast<float>(i);
+            q.w = 96.0f;
+            q.h = 26.0f;
+            q.priority = static_cast<int>(i);
+            crowd.push_back(q);
+        }
+        const auto crowd_out = solve_ar_margin_labels(crowd, safe, board, {}, mp);
+        const auto crowd_vis =
+            std::count_if(crowd_out.begin(), crowd_out.end(), [](const ArMarginPlacement& a) { return a.visible; });
+        require(crowd_vis > 0 && crowd_vis < 40, "a single overfull gutter must hide some labels");
+        require(crowd_out[0].visible, "the top-priority label must survive gutter overflow");
+
+        // Narrow gutters (< 120 pt on both sides): greedy fallback that never covers a part bbox.
+        const ArRect tight_board{100.0f, 120.0f, 1340.0f, 780.0f};
+        std::vector<ArMarginRequest> fb;
+        for (uint32_t i = 0; i < 6u; ++i) {
+            ArMarginRequest q{};
+            q.id = i;
+            q.ax = 300.0f + 150.0f * static_cast<float>(i);
+            q.ay = 450.0f;
+            q.span_x0 = q.span_x1 = q.ax;
+            q.w = 80.0f;
+            q.h = 22.0f;
+            q.part = {q.ax - 30.0f, q.ay - 30.0f, q.ax + 30.0f, q.ay + 30.0f};
+            fb.push_back(q);
+        }
+        const auto fb_out = solve_ar_margin_labels(fb, safe, tight_board, {}, mp);
+        bool any_fb = false;
+        for (const ArMarginPlacement& o : fb_out) {
+            if (!o.visible) {
+                continue;
+            }
+            any_fb = true;
+            require(!o.margin, "gutters < 120 pt must use the greedy fallback");
+            require(safe.contains(o.rect), "fallback label leaves the safe rect");
+            for (const ArMarginRequest& q : fb) {
+                require(!o.rect.overlaps(q.part), "fallback label covers a part bounding box");
+            }
+        }
+        require(any_fb, "fallback must still place labels");
+
+        // A label wider than its (usable, 130 pt) gutter must land via the greedy fallback --
+        // never silently dropped -- while narrow neighbours keep their gutter slots, and the
+        // fallback pill avoids the HUD, the placed gutter labels and every anchor / part box.
+        {
+            const ArRect narrow_board{150.0f, 200.0f, 1290.0f, 700.0f};
+            const std::vector<ArRect> wide_hud{{600.0f, 60.0f, 700.0f, 100.0f}};
+            std::vector<ArMarginRequest> wr;
+            ArMarginRequest narrow{};
+            narrow.id = 0;
+            narrow.ax = 300.0f;
+            narrow.ay = 300.0f;
+            narrow.span_x0 = narrow.span_x1 = narrow.ax;
+            narrow.w = 90.0f;
+            narrow.h = 22.0f;
+            narrow.part = {narrow.ax - 8.0f, narrow.ay - 8.0f, narrow.ax + 8.0f, narrow.ay + 8.0f};
+            wr.push_back(narrow);
+            ArMarginRequest wide{};
+            wide.id = 1;
+            wide.ax = 320.0f;
+            wide.ay = 450.0f;
+            wide.span_x0 = wide.span_x1 = wide.ax;
+            wide.w = 220.0f; // wider than the 130 pt gutter
+            wide.h = 22.0f;
+            wide.prefer = ArSide::Above;
+            wide.part = {wide.ax - 20.0f, wide.ay - 20.0f, wide.ax + 20.0f, wide.ay + 20.0f};
+            wr.push_back(wide);
+            const auto wo = solve_ar_margin_labels(wr, safe, narrow_board, wide_hud, mp);
+            require(wo.size() == 2u, "wide-label solve returns one placement per request");
+            require(wo[0].visible && wo[0].margin, "a narrow label still uses the 130 pt gutter");
+            require(wo[1].visible, "a label wider than its gutter must be placed by the fallback, not dropped");
+            require(!wo[1].margin, "a gutter-overflow label is a fallback pill (margin = false)");
+            require(safe.contains(wo[1].rect), "fallback pill leaves the safe rect");
+            require(!wo[1].rect.overlaps(wide_hud[0]), "fallback pill overlaps a HUD rect");
+            require(!wo[1].rect.overlaps(wo[0].rect), "fallback pill overlaps a placed gutter label");
+            require(!wo[1].rect.overlaps(wr[0].part) && !wo[1].rect.overlaps(wr[1].part),
+                    "fallback pill covers an anchor's part box");
+            require(!wo[1].rect.contains_point(wr[0].ax, wr[0].ay) && !wo[1].rect.contains_point(wr[1].ax, wr[1].ay),
+                    "fallback pill covers an anchor dot");
+        }
+
+        // Degenerate safe rect hides everything.
+        const auto none = solve_ar_margin_labels(reqs, {0.0f, 0.0f, 0.0f, 0.0f}, board, {}, mp);
+        require(none.size() == reqs.size() &&
+                    std::none_of(none.begin(), none.end(), [](const ArMarginPlacement& a) { return a.visible; }),
+                "empty safe rect hides every margin callout");
     }
     std::cout << "PASS bench3d.ar-label-layout\n";
 }
