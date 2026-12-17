@@ -112,6 +112,21 @@ if(VZLAB_BENCH)
     vzlab_bench_3d_gl
     vzlab_common)
 
+  # Bundled OFL UI fonts (Inter + Adwaita Mono). fonts.cpp probes
+  # <exe_dir>/assets/fonts first, then the source tree, then system paths.
+  set(vzlab_bench3d_font_dir "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts")
+  target_compile_definitions(vzlab-bench-3d PRIVATE
+    VZLAB_BENCH3D_SOURCE_FONTS_DIR="${vzlab_bench3d_font_dir}")
+  file(GLOB vzlab_bench3d_font_files CONFIGURE_DEPENDS
+    "${vzlab_bench3d_font_dir}/*.ttf" "${vzlab_bench3d_font_dir}/LICENSE-*.txt")
+  if(vzlab_bench3d_font_files)
+    add_custom_command(TARGET vzlab-bench-3d POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:vzlab-bench-3d>/assets/fonts"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${vzlab_bench3d_font_files}
+        "$<TARGET_FILE_DIR:vzlab-bench-3d>/assets/fonts/"
+      VERBATIM)
+  endif()
+
   find_package(Freetype QUIET)
   set(vzlab_bench3d_imgui_dir "${imgui}")
   if(NOT vzlab_bench3d_imgui_dir AND EXISTS "${CMAKE_SOURCE_DIR}/desktop-dependencies.lock.json")

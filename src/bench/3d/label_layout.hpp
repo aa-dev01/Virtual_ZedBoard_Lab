@@ -494,4 +494,343 @@ inline std::vector<ArLabelPlacement> solve_ar_labels(
     return out;
 }
 
+// ---- Datasheet margin callouts ----
+//
+// solve_ar_margin_labels() stacks text-only callouts in the left and right gutters OUTSIDE the
+// board's projected screen bounding box (like a datasheet margin): labels are sorted by anchor y,
+// kept >= `spacing` apart, never overlap a HUD rect and never leave the safe viewport. Inside the
+// board silhouette there are only the anchor dots and the leaders, which run orthogonally out of
+// the label and then bend at 45 degrees onto the anchor.
+//
+// When a usable gutter is narrower than `min_gutter` (or no gutter can hold a label) the requests
+// fall back to the greedy solve_ar_labels() placement, with every anchor's own projected part
+// bounding box added as a keep-out so a label never covers the part it names.
+
+struct ArMarginRequest {
+    uint32_t id{0};
+    float ax{0.0f}; // anchor (bus: bracket midpoint)
+    float ay{0.0f};
+    float w{0.0f}; // label size
+    float h{0.0f};
+    int priority{0};      // lower values are placed first when a gutter overflows
+    ArRect part{};        // projected bounding box of the anchor's own part (w()<=0 = unknown)
+    ArSide prefer{ArSide::Above}; // fallback-solver preference
+    bool is_bus{false};
+    float span_x0{0.0f};
+    float span_x1{0.0f};
+    float span_y0{std::numeric_limits<float>::quiet_NaN()};
+    float span_y1{std::numeric_limits<float>::quiet_NaN()};
+};
+
+struct ArMarginPlacement {
+    uint32_t id{0};
+    bool visible{false};
+    bool margin{false}; // true = gutter callout, false = fallback greedy pill
+    ArRect rect{};
+    ArSide side{ArSide::Left};
+    float attach_x{0.0f}; // leader start on the label edge
+    float attach_y{0.0f};
+    float elbow_x{0.0f};  // orthogonal run ends here, then 45 degrees onto the anchor
+    float elbow_y{0.0f};
+};
+
+struct ArMarginParams {
+    float gap{16.0f};       // board bbox -> gutter label clearance
+    float spacing{4.0f};    // minimum vertical spacing between stacked labels
+    float min_gutter{120.0f};
+    float lead_pad{4.0f};   // label edge -> leader start
+    std::size_t max_visible{24u};
+    ArLayoutParams fallback{};
+};
+
+namespace detail_ar {
+
+inline void finish_margin_leader(ArMarginPlacement& o, const ArMarginRequest& q, float lead_pad) noexcept {
+    const bool left = (o.side == ArSide::Left);
+    o.attach_x = left ? o.rect.x1 + lead_pad : o.rect.x0 - lead_pad;
+    o.attach_y = (o.rect.y0 + o.rect.y1) * 0.5f;
+    const float dy = std::fabs(q.ay - o.attach_y);
+    // Orthogonal run out of the gutter, then a 45 degree bend that lands exactly on the anchor;
+    // when the anchor is too close horizontally the bend starts at the label (steeper leader).
+    float ex = left ? q.ax - dy : q.ax + dy;
+    ex = left ? std::max(ex, o.attach_x) : std::min(ex, o.attach_x);
+    o.elbow_x = ex;
+    o.elbow_y = o.attach_y;
+}
+
+// Stacks one gutter column. `order` lists request indices sorted by anchor y. Returns the indices
+// that did not fit (their placements stay invisible).
+inline std::vector<std::size_t> stack_gutter(
+    const std::vector<ArMarginRequest>& reqs,
+    const std::vector<std::size_t>& order,
+    ArSide side,
+    float col_x0,
+    float col_x1,
+    const ArRect& safe,
+    const std::vector<ArRect>& hud,
+    const ArMarginParams& p,
+    std::vector<ArMarginPlacement>& out,
+    std::size_t& visible) {
+    std::vector<std::size_t> overflow;
+    std::vector<std::size_t> placed_idx;
+    float cursor_y = safe.y0;
+    for (const std::size_t idx : order) {
+        const ArMarginRequest& q = reqs[idx];
+        if (visible >= p.max_visible || q.w > col_x1 - col_x0 + 0.01f || q.h > safe.h()) {
+            overflow.push_back(idx);
+            continue;
+        }
+        const float x0 = (side == ArSide::Left) ? col_x1 - q.w : col_x0;
+        float y = std::max(q.ay - q.h * 0.5f, cursor_y);
+        // Skip past HUD rects that block this column.
+        for (int guard = 0; guard < 16; ++guard) {
+            const ArRect r{x0, y, x0 + q.w, y + q.h};
+            bool moved = false;
+            for (const ArRect& hr : hud) {
+                if (r.overlaps(hr, p.spacing)) {
+                    y = hr.y1 + p.spacing;
+                    moved = true;
+                }
+            }
+            if (!moved) {
+                break;
+            }
+        }
+        if (y + q.h > safe.y1 + 0.01f) {
+            overflow.push_back(idx);
+            continue;
+        }
+        ArMarginPlacement& o = out[idx];
+        o.visible = true;
+        o.margin = true;
+        o.side = side;
+        o.rect = {x0, y, x0 + q.w, y + q.h};
+        cursor_y = y + q.h + p.spacing;
+        placed_idx.push_back(idx);
+        ++visible;
+    }
+    // Pull a column that ran into the bottom edge back up towards its anchors (bottom-up pass):
+    // a label may only move up while it stays below its predecessor and clear of HUD rects.
+    for (std::size_t k = placed_idx.size(); k-- > 0;) {
+        ArMarginPlacement& o = out[placed_idx[k]];
+        const ArMarginRequest& q = reqs[placed_idx[k]];
+        const float want_y0 = std::max(safe.y0, q.ay - q.h * 0.5f);
+        if (o.rect.y0 <= want_y0 + 0.01f) {
+            continue;
+        }
+        const float floor_y0 = (k == 0) ? safe.y0 : out[placed_idx[k - 1]].rect.y1 + p.spacing;
+        const float new_y0 = std::max(want_y0, floor_y0);
+        const ArRect r{o.rect.x0, new_y0, o.rect.x1, new_y0 + q.h};
+        bool clash = false;
+        for (const ArRect& hr : hud) {
+            clash = clash || r.overlaps(hr, p.spacing);
+        }
+        if (!clash && new_y0 < o.rect.y0) {
+            o.rect = r;
+        }
+    }
+    return overflow;
+}
+
+// Greedy fallback pills (margin = false) for the requests listed in `idxs`. `obstacles` are
+// fixed keep-outs (HUD rects, already placed gutter labels, other anchors); each requested
+// anchor's own projected part box is added so a pill never covers the part it names.
+inline void place_fallback_pills(
+    const std::vector<ArMarginRequest>& reqs,
+    const std::vector<std::size_t>& idxs,
+    const ArRect& safe,
+    std::vector<ArRect> obstacles,
+    const ArMarginParams& p,
+    std::size_t max_visible,
+    std::vector<ArMarginPlacement>& out) {
+    if (idxs.empty() || max_visible == 0u) {
+        return;
+    }
+    std::vector<ArLabelRequest> fb;
+    fb.reserve(idxs.size());
+    for (const std::size_t i : idxs) {
+        const ArMarginRequest& q = reqs[i];
+        ArLabelRequest r{};
+        r.id = q.id;
+        r.ax = q.ax;
+        r.ay = q.ay;
+        r.w = q.w;
+        r.h = q.h;
+        r.prefer = q.prefer;
+        r.priority = q.priority;
+        r.is_bus = q.is_bus;
+        r.span_x0 = q.is_bus ? q.span_x0 : q.ax;
+        r.span_x1 = q.is_bus ? q.span_x1 : q.ax;
+        r.span_y0 = q.span_y0;
+        r.span_y1 = q.span_y1;
+        fb.push_back(r);
+        if (q.part.w() > 0.0f && q.part.h() > 0.0f) {
+            obstacles.push_back(q.part);
+        }
+    }
+    ArLayoutParams lp = p.fallback;
+    lp.max_visible = std::min(lp.max_visible, max_visible);
+    const std::vector<ArLabelPlacement> placed = solve_ar_labels(fb, safe, obstacles, lp);
+    for (std::size_t k = 0; k < placed.size(); ++k) {
+        ArMarginPlacement& o = out[idxs[k]];
+        o.visible = placed[k].visible;
+        o.margin = false;
+        o.rect = placed[k].rect;
+        o.side = placed[k].side;
+        o.attach_x = placed[k].attach_x;
+        o.attach_y = placed[k].attach_y;
+        o.elbow_x = placed[k].attach_x;
+        o.elbow_y = placed[k].attach_y;
+    }
+}
+
+} // namespace detail_ar
+
+inline std::vector<ArMarginPlacement> solve_ar_margin_labels(
+    const std::vector<ArMarginRequest>& reqs,
+    const ArRect& safe,
+    const ArRect& board,
+    const std::vector<ArRect>& hud,
+    const ArMarginParams& p = {}) {
+    std::vector<ArMarginPlacement> out(reqs.size());
+    for (std::size_t i = 0; i < reqs.size(); ++i) {
+        out[i].id = reqs[i].id;
+    }
+    if (reqs.empty() || safe.w() <= 1.0f || safe.h() <= 1.0f) {
+        return out;
+    }
+
+    // Gutters between the safe viewport edges and the board's screen bounding box.
+    const float left_x0 = safe.x0;
+    const float left_x1 = std::min(safe.x1, board.x0 - p.gap);
+    const float right_x0 = std::max(safe.x0, board.x1 + p.gap);
+    const float right_x1 = safe.x1;
+    const bool left_ok = (left_x1 - left_x0) >= p.min_gutter;
+    const bool right_ok = (right_x1 - right_x0) >= p.min_gutter;
+
+    std::vector<std::size_t> fallback;
+    if (left_ok || right_ok) {
+        // Left of the board centre -> left gutter, else right (or everything into the one usable
+        // gutter). Within a gutter: sorted by anchor y, ties by priority then id.
+        const float mid_x = (board.x0 + board.x1) * 0.5f;
+        std::vector<std::size_t> left_order;
+        std::vector<std::size_t> right_order;
+        for (std::size_t i = 0; i < reqs.size(); ++i) {
+            const ArMarginRequest& q = reqs[i];
+            if (!(q.w > 0.0f) || !(q.h > 0.0f) || !std::isfinite(q.ax) || !std::isfinite(q.ay)) {
+                continue;
+            }
+            const bool want_left = q.ax < mid_x;
+            if ((want_left && left_ok) || !right_ok) {
+                left_order.push_back(i);
+            } else {
+                right_order.push_back(i);
+            }
+        }
+        auto by_y = [&](std::size_t a, std::size_t b) {
+            if (reqs[a].ay != reqs[b].ay) {
+                return reqs[a].ay < reqs[b].ay;
+            }
+            if (reqs[a].priority != reqs[b].priority) {
+                return reqs[a].priority < reqs[b].priority;
+            }
+            return reqs[a].id < reqs[b].id;
+        };
+        // Overflowing gutters drop their least important labels first: place by priority, then
+        // re-stack the survivors in y order.
+        auto run_side = [&](std::vector<std::size_t>& order, ArSide side, float x0, float x1, std::size_t& vis) {
+            std::stable_sort(order.begin(), order.end(), by_y);
+            std::vector<std::size_t> spill = detail_ar::stack_gutter(reqs, order, side, x0, x1, safe, hud, p, out, vis);
+            if (!spill.empty()) {
+                // Retry: keep the highest-priority labels only.
+                for (const std::size_t idx : order) {
+                    if (out[idx].visible) {
+                        out[idx].visible = false;
+                        --vis;
+                    }
+                }
+                std::vector<std::size_t> pri = order;
+                std::stable_sort(pri.begin(), pri.end(), [&](std::size_t a, std::size_t b) {
+                    return reqs[a].priority < reqs[b].priority;
+                });
+                std::vector<std::size_t> keep;
+                float budget = safe.h();
+                for (const std::size_t idx : pri) {
+                    const float need = reqs[idx].h + p.spacing;
+                    if (need <= budget) {
+                        keep.push_back(idx);
+                        budget -= need;
+                    }
+                }
+                std::stable_sort(keep.begin(), keep.end(), by_y);
+                spill = detail_ar::stack_gutter(reqs, keep, side, x0, x1, safe, hud, p, out, vis);
+                for (const std::size_t idx : order) {
+                    if (!out[idx].visible) {
+                        spill.push_back(idx);
+                    }
+                }
+                std::sort(spill.begin(), spill.end());
+                spill.erase(std::unique(spill.begin(), spill.end()), spill.end());
+            }
+            return spill;
+        };
+        std::size_t vis = 0;
+        std::vector<std::size_t> spill_l;
+        std::vector<std::size_t> spill_r;
+        if (left_ok) {
+            spill_l = run_side(left_order, ArSide::Left, left_x0, left_x1, vis);
+        }
+        if (right_ok) {
+            spill_r = run_side(right_order, ArSide::Right, right_x0, right_x1, vis);
+        }
+        for (std::size_t i = 0; i < reqs.size(); ++i) {
+            if (out[i].visible) {
+                detail_ar::finish_margin_leader(out[i], reqs[i], p.lead_pad);
+            }
+        }
+        // Labels that fit in no gutter (wider than the gutter or out of vertical room) are routed
+        // through the greedy fallback instead of being dropped. Placed gutter labels, HUD rects and
+        // every other anchor / bus bracket are fixed obstacles; the pills are margin = false.
+        std::vector<std::size_t> spilled;
+        spilled.insert(spilled.end(), spill_l.begin(), spill_l.end());
+        spilled.insert(spilled.end(), spill_r.begin(), spill_r.end());
+        std::sort(spilled.begin(), spilled.end());
+        spilled.erase(std::unique(spilled.begin(), spilled.end()), spilled.end());
+        if (!spilled.empty() && vis < p.max_visible) {
+            std::vector<ArRect> obstacles = hud;
+            for (std::size_t i = 0; i < reqs.size(); ++i) {
+                if (out[i].visible) {
+                    obstacles.push_back(out[i].rect);
+                }
+            }
+            for (std::size_t i = 0; i < reqs.size(); ++i) {
+                if (std::binary_search(spilled.begin(), spilled.end(), i)) {
+                    continue; // the fallback adds the spilled requests' own anchors itself
+                }
+                const ArMarginRequest& q = reqs[i];
+                if (!std::isfinite(q.ax) || !std::isfinite(q.ay)) {
+                    continue;
+                }
+                if (q.is_bus) {
+                    const float y0 = std::isfinite(q.span_y0) ? std::min(q.span_y0, q.ay) : q.ay;
+                    const float y1 = std::isfinite(q.span_y1) ? std::max(q.span_y1, q.ay) : q.ay;
+                    obstacles.push_back({q.span_x0 - p.fallback.anchor_r, y0 - p.fallback.bracket_h,
+                                         q.span_x1 + p.fallback.anchor_r, y1 + p.fallback.bracket_h});
+                } else {
+                    obstacles.push_back({q.ax - p.fallback.anchor_r, q.ay - p.fallback.anchor_r,
+                                         q.ax + p.fallback.anchor_r, q.ay + p.fallback.anchor_r});
+                }
+            }
+            detail_ar::place_fallback_pills(reqs, spilled, safe, std::move(obstacles), p, p.max_visible - vis, out);
+        }
+        return out;
+    }
+
+    // Fallback: greedy pills around the anchors, never covering any anchor's own part.
+    std::vector<std::size_t> all(reqs.size());
+    std::iota(all.begin(), all.end(), std::size_t{0});
+    detail_ar::place_fallback_pills(reqs, all, safe, hud, p, p.max_visible, out);
+    return out;
+}
+
 } // namespace vzlab::bench::d3d

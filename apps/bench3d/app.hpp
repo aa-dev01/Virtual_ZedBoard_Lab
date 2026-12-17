@@ -13,6 +13,7 @@
 #include "bench/3d/keymap.hpp"
 #include "bench/3d/label_layout.hpp"
 #include "bench/3d/math.hpp"
+#include "bench/3d/onboarding.hpp"
 #include "bench/3d/pmod_cards.hpp"
 #include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
@@ -309,8 +310,20 @@ private:
     void load_onboarding_state();
     void save_onboarding_state();
     void note_onboarding_step(int step);
+    // First-run viewport hint ("Drag to orbit · Scroll to zoom · F1"): permanently dismissed after
+    // the first orbit AND the first part click (persisted with the onboarding state).
+    void note_hint_orbit();
+    void note_hint_part_click();
+    bool viewport_hint_dismissed() const noexcept;
     void draw_launch_visibility_chip(const bench::d3d::Rect& safe_r);
-    float draw_camera_dock(const bench::d3d::Rect& safe_r, const ImGuiIO& io, float& dock_right_x);
+    // Viewport bottom strip: 72 pt scrim + borderless camera presets + Fit / Ortho ghost icons.
+    // Returns the strip's top edge; `strip_right_x` = right edge of its interactive controls.
+    float draw_camera_strip(const bench::d3d::Rect& safe_r, float& strip_right_x);
+    // 56 x 56 live orientation puck (top-right): click toggles Top / Hero, drag orbits.
+    bench::d3d::HudRect draw_orientation_puck(const bench::d3d::Rect& safe_r, const ImGuiIO& io);
+    // Alt-hold Shortcut X-ray (badges over controls; never on the foreground draw list).
+    bool shortcut_xray_active() const noexcept;
+    bool shortcut_xray_pending() const noexcept;
     void draw_vga_monitor(const bench::d3d::WorkbenchRects& rects, float win_w, float win_h);
     void draw_vga_docked(const bench::d3d::Rect& stage);
     void draw_vga_floating(const bench::d3d::Rect& safe_r, float win_w, float win_h);
@@ -508,6 +521,19 @@ private:
     bool quick_start_dismissed_{true};
     bool onboarding_loaded_{false};
     float launch_pulse_t_{0.0f};
+    bool hint_orbited_{false};
+    bool hint_part_clicked_{false};
+    float hint_alpha_{1.0f};
+    // Alt-hold Shortcut X-ray: Alt pressed alone arms it; any other key (e.g. an Alt+1..5 camera
+    // chord) disarms it for the rest of the hold and blocks re-arming for 400 ms.
+    bool alt_xray_armed_{false};
+    uint64_t alt_down_ns_{0u};
+    uint64_t alt_chord_ns_{0u};
+    // Orientation puck drag state + 250 ms hover-card dwell.
+    bool puck_dragged_{false};
+    std::optional<bench::d3d::PickHit> hover_card_hit_{};
+    float hover_card_dwell_s_{0.0f};
+    bool hover_card_pending_{false};
     uint8_t last_seen_leds_{0u};
     bool has_last_seen_leds_{false};
     // VGA screen size from the last frame (decides whether integer 1:1 can fit).

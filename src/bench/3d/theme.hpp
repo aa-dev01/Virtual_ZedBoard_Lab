@@ -96,39 +96,69 @@ struct ColorRgba {
     constexpr bool operator==(const ColorRgba&) const noexcept = default;
 };
 
+// Design System v2 "Precision Lab Instrument" (Obsidian Lab dark / Drafting Vellum light).
+//
+// The board is the only hero: docked chrome is one flat tonal `chrome` surface, buttons are
+// ghosts (transparent at rest, `hover` / `pressed` fills), selection is a tonal `selected` fill,
+// and a stroke exists only on floating surfaces (`hairline_float`) or as the keyboard `focus`
+// ring. Colour is semantic only: `live` (running / logic 1), `run_fill` (the one filled button),
+// `signal` (probe, AR, hardware selection), `warn` (armed trigger, X state, warnings -- never UI
+// selection) and `fault` (fault, offline, powered off). Translucent tokens (hover, pressed,
+// selected, hairlines) are composited over their surface with composite_over().
+//
+// The legacy fields below the v2 block keep the not-yet-restyled panels (Hardware Deck, Scope,
+// Video, Inspector) compiling; their values are derived from the v2 palette so every surface
+// shares one tonal family until those panels move to the v2 tokens.
 struct ThemeTokens {
     ThemeId id{ThemeId::ObsidianStudio};
-    std::string_view name{"Obsidian Studio"};
+    std::string_view name{"Obsidian Lab"};
     bool is_dark{true};
 
+    // ---- v2 surfaces & elevation ----
+    ColorRgba canvas_center{};  // 3D cyclorama centre
+    ColorRgba canvas_edge{};    // 3D cyclorama edge / viewport scrim base
+    ColorRgba chrome{};         // ALL docked chrome (top bar, deck, drawers)
+    ColorRgba raised{};         // floating surfaces only (popovers, menus, tooltips, HUD cards)
+    ColorRgba well{};           // waveform canvas, VGA bezel, text fields
+    ColorRgba hover{};          // ghost-control hover fill (translucent)
+    ColorRgba pressed{};        // ghost-control pressed fill (translucent)
+    ColorRgba selected{};       // active segment / toggled control (tonal, translucent)
+    ColorRgba hairline{};       // zone dividers only (translucent)
+    ColorRgba hairline_float{}; // 1 px edge on floating surfaces (translucent)
+    ColorRgba shadow_float{};   // floating-surface shadow colour
+    float shadow_float_y{8.0f};
+    float shadow_float_blur{24.0f};
+
+    // ---- v2 text & semantic accents ----
+    ColorRgba text_primary{};
+    ColorRgba text_secondary{};
+    ColorRgba text_tertiary{}; // legends & hints (11 px minimum)
+    ColorRgba live{};
+    ColorRgba run_fill{};
+    ColorRgba run_text{};
+    ColorRgba signal{};
+    ColorRgba warn{};
+    ColorRgba fault{};
+    ColorRgba focus{};
+
+    // ---- Legacy aliases (derived from the v2 palette) ----
     ColorRgba surface0{};
     ColorRgba surface1{};
     ColorRgba surface2{};
     ColorRgba surface3{};
     ColorRgba surface_hover{};
-    // Recessed inset well for read-only live readouts (sim clock, SW/LD hex).
-    // Darker than surface1/surface2 so displays never read as raised buttons.
     ColorRgba surface_well{};
-    // Passive structural hairline (cards, drawers, dividers). Intentionally soft.
     ColorRgba border{};
-    // Interactive control boundary: >= 3.0:1 (WCAG 2.1 SC 1.4.11) against
-    // surface1, surface2 and surface_well.
     ColorRgba border_control{};
-
-    ColorRgba text_primary{};
-    ColorRgba text_secondary{};
     ColorRgba text_muted{};
     ColorRgba text_disabled{};
     ColorRgba text_on_accent{};
     ColorRgba text_on_live{};
     ColorRgba text_on_danger{};
-
-    ColorRgba accent_primary{};
+    ColorRgba accent_primary{}; // amber == warn (armed trigger / warnings only)
     ColorRgba accent_live{};
     ColorRgba accent_danger{};
-    // Live probe / signal highlight, distinct from amber selection.
     ColorRgba accent_signal{};
-    // Keyboard / component focus indicator.
     ColorRgba focus_ring{};
     ColorRgba amber_tint{};
     ColorRgba amber_tint_text{};
@@ -145,25 +175,58 @@ struct ThemeTokens {
     ColorRgba shadow_color{};
 };
 
+// Source-over composite of a (possibly translucent) colour onto an opaque background.
+inline constexpr ColorRgba composite_over(ColorRgba fg, ColorRgba bg) noexcept {
+    const float a = std::clamp(fg.a, 0.0f, 1.0f);
+    return {
+        fg.r * a + bg.r * (1.0f - a),
+        fg.g * a + bg.g * (1.0f - a),
+        fg.b * a + bg.b * (1.0f - a),
+        1.0f,
+    };
+}
+
 inline const ThemeTokens& theme_tokens(ThemeId id) noexcept {
     static constexpr ThemeTokens kObsidian{
         .id = ThemeId::ObsidianStudio,
-        .name = "Obsidian Studio",
+        .name = "Obsidian Lab",
         .is_dark = true,
-        .surface0 = ColorRgba::from_hex_string("#0E1013"),
-        .surface1 = ColorRgba::from_hex_string("#15181C"),
-        .surface2 = ColorRgba::from_hex_string("#1E2228"),
-        .surface3 = ColorRgba::from_hex_string("#292E36"),
-        .surface_hover = ColorRgba::from_hex_string("#343B44"),
-        .surface_well = ColorRgba::from_hex_string("#0B0D10"),
-        .border = ColorRgba::from_hex_string("#363D47"),
-        .border_control = ColorRgba::from_hex_string("#727B88"),
-        .text_primary = ColorRgba::from_hex_string("#E8EBEF"),
-        .text_secondary = ColorRgba::from_hex_string("#B9BFC8"),
-        .text_muted = ColorRgba::from_hex_string("#969EA9"),
-        .text_disabled = ColorRgba::from_hex_string("#79818C"),
+        .canvas_center = ColorRgba::from_hex_string("#1A1D22"),
+        .canvas_edge = ColorRgba::from_hex_string("#0C0E11"),
+        .chrome = ColorRgba::from_hex_string("#111316"),
+        .raised = ColorRgba::from_hex_string("#1A1D21"),
+        .well = ColorRgba::from_hex_string("#0A0B0D"),
+        .hover = ColorRgba::from_hex(0xFFFFFF, 0.06f),
+        .pressed = ColorRgba::from_hex(0xFFFFFF, 0.10f),
+        .selected = ColorRgba::from_hex(0xFFFFFF, 0.08f),
+        .hairline = ColorRgba::from_hex(0xFFFFFF, 0.07f),
+        .hairline_float = ColorRgba::from_hex(0xFFFFFF, 0.12f),
+        .shadow_float = ColorRgba::from_hex(0x000000, 0.45f),
+        .shadow_float_y = 8.0f,
+        .shadow_float_blur = 24.0f,
+        .text_primary = ColorRgba::from_hex_string("#E7E9EC"),
+        .text_secondary = ColorRgba::from_hex_string("#A1A7AF"),
+        .text_tertiary = ColorRgba::from_hex_string("#7D848D"),
+        .live = ColorRgba::from_hex_string("#3DDC97"),
+        .run_fill = ColorRgba::from_hex_string("#2C9C6A"),
+        .run_text = ColorRgba::from_hex_string("#06140D"),
+        .signal = ColorRgba::from_hex_string("#5CC8FF"),
+        .warn = ColorRgba::from_hex_string("#F5A524"),
+        .fault = ColorRgba::from_hex_string("#F25F5C"),
+        .focus = ColorRgba::from_hex_string("#7CC4FF"),
+        // Legacy aliases.
+        .surface0 = ColorRgba::from_hex_string("#0C0E11"),
+        .surface1 = ColorRgba::from_hex_string("#111316"),
+        .surface2 = ColorRgba::from_hex_string("#1A1D21"),
+        .surface3 = ColorRgba::from_hex_string("#1F2226"),
+        .surface_hover = ColorRgba::from_hex_string("#272A2E"),
+        .surface_well = ColorRgba::from_hex_string("#0A0B0D"),
+        .border = ColorRgba::from_hex_string("#2E2F32"),
+        .border_control = ColorRgba::from_hex_string("#3A3E44"),
+        .text_muted = ColorRgba::from_hex_string("#7D848D"),
+        .text_disabled = ColorRgba::from_hex_string("#5F656D"),
         .text_on_accent = ColorRgba::from_hex_string("#121417"),
-        .text_on_live = ColorRgba::from_hex_string("#0B120E"),
+        .text_on_live = ColorRgba::from_hex_string("#06140D"),
         .text_on_danger = ColorRgba::from_hex_string("#121417"),
         .accent_primary = ColorRgba::from_hex_string("#F5A524"),
         .accent_live = ColorRgba::from_hex_string("#3DDC97"),
@@ -177,37 +240,57 @@ inline const ThemeTokens& theme_tokens(ThemeId id) noexcept {
         .wave_accent = ColorRgba::from_hex_string("#4ADE9A"),
         .wave_grid = ColorRgba::from_hex_string("#22272E"),
         .wave_stripe = ColorRgba::from_hex_string("#171A1E"),
-        .cyclorama_edge = ColorRgba::from_hex_string("#0E1013"),
-        .cyclorama_center = ColorRgba::from_hex_string("#1A1E24"),
-        .hud_glass = ColorRgba::from_rgba(21u, 24u, 28u, 0.90f),
-        .shadow_color = ColorRgba::from_rgba(0u, 0u, 0u, 0.50f),
+        .cyclorama_edge = ColorRgba::from_hex_string("#0C0E11"),
+        .cyclorama_center = ColorRgba::from_hex_string("#1A1D22"),
+        .hud_glass = ColorRgba::from_rgba(26u, 29u, 33u, 0.96f),
+        .shadow_color = ColorRgba::from_rgba(0u, 0u, 0u, 0.45f),
     };
 
     static constexpr ThemeTokens kPrecision{
         .id = ThemeId::PrecisionLab,
-        .name = "Precision Lab",
+        .name = "Drafting Vellum",
         .is_dark = false,
-        .surface0 = ColorRgba::from_hex_string("#ECE9E3"),
-        .surface1 = ColorRgba::from_hex_string("#F8F6F2"),
+        .canvas_center = ColorRgba::from_hex_string("#F7F6F3"),
+        .canvas_edge = ColorRgba::from_hex_string("#E6E4DF"),
+        .chrome = ColorRgba::from_hex_string("#F3F2EE"),
+        .raised = ColorRgba::from_hex_string("#FFFFFF"),
+        .well = ColorRgba::from_hex_string("#E9E7E2"),
+        .hover = ColorRgba::from_hex(0x000000, 0.045f),
+        .pressed = ColorRgba::from_hex(0x000000, 0.08f),
+        .selected = ColorRgba::from_hex(0x000000, 0.06f),
+        .hairline = ColorRgba::from_hex(0x000000, 0.08f),
+        .hairline_float = ColorRgba::from_hex(0x000000, 0.12f),
+        .shadow_float = ColorRgba::from_hex(0x14161A, 0.12f),
+        .shadow_float_y = 6.0f,
+        .shadow_float_blur = 20.0f,
+        .text_primary = ColorRgba::from_hex_string("#15171A"),
+        .text_secondary = ColorRgba::from_hex_string("#4B515A"),
+        .text_tertiary = ColorRgba::from_hex_string("#656B74"),
+        .live = ColorRgba::from_hex_string("#0B7A4D"),
+        .run_fill = ColorRgba::from_hex_string("#0B7A4D"),
+        .run_text = ColorRgba::from_hex_string("#FFFFFF"),
+        .signal = ColorRgba::from_hex_string("#0A6E9E"),
+        .warn = ColorRgba::from_hex_string("#A35A00"),
+        .fault = ColorRgba::from_hex_string("#C42B2B"),
+        .focus = ColorRgba::from_hex_string("#1A63D6"),
+        // Legacy aliases.
+        .surface0 = ColorRgba::from_hex_string("#E6E4DF"),
+        .surface1 = ColorRgba::from_hex_string("#F3F2EE"),
         .surface2 = ColorRgba::from_hex_string("#FFFFFF"),
-        .surface3 = ColorRgba::from_hex_string("#EEEAE3"),
-        .surface_hover = ColorRgba::from_hex_string("#E3DED4"),
-        .surface_well = ColorRgba::from_hex_string("#E5E1D9"),
-        .border = ColorRgba::from_hex_string("#D2CBBE"),
-        .border_control = ColorRgba::from_hex_string("#7C7569"),
-        .text_primary = ColorRgba::from_hex_string("#1B1E23"),
-        .text_secondary = ColorRgba::from_hex_string("#3E4550"),
-        .text_muted = ColorRgba::from_hex_string("#555D68"),
-        .text_disabled = ColorRgba::from_hex_string("#7B818A"),
+        .surface3 = ColorRgba::from_hex_string("#EAE9E5"),
+        .surface_hover = ColorRgba::from_hex_string("#E0DFDB"),
+        .surface_well = ColorRgba::from_hex_string("#E9E7E2"),
+        .border = ColorRgba::from_hex_string("#D6D5D1"),
+        .border_control = ColorRgba::from_hex_string("#BDBAB3"),
+        .text_muted = ColorRgba::from_hex_string("#656B74"),
+        .text_disabled = ColorRgba::from_hex_string("#8A8F96"),
         .text_on_accent = ColorRgba::from_hex_string("#FFFFFF"),
         .text_on_live = ColorRgba::from_hex_string("#FFFFFF"),
         .text_on_danger = ColorRgba::from_hex_string("#FFFFFF"),
-        .accent_primary = ColorRgba::from_hex_string("#9E5600"),
-        // WCAG >= 5.0:1 on surface0, >= 4.6:1 on surface_well (LD readout) & >= 6.0:1 with #FFFFFF
-        .accent_live = ColorRgba::from_hex_string("#097147"),
-        // WCAG >= 4.7:1 on surface0 & >= 5.7:1 with #FFFFFF
-        .accent_danger = ColorRgba::from_hex_string("#C52222"),
-        .accent_signal = ColorRgba::from_hex_string("#0B6E99"),
+        .accent_primary = ColorRgba::from_hex_string("#A35A00"),
+        .accent_live = ColorRgba::from_hex_string("#097147"), // legacy LD readout: >= 4.6:1 on the well
+        .accent_danger = ColorRgba::from_hex_string("#C42B2B"),
+        .accent_signal = ColorRgba::from_hex_string("#0A6E9E"),
         .focus_ring = ColorRgba::from_hex_string("#1A63D6"),
         .amber_tint = ColorRgba::from_hex_string("#FBEBCF"),
         .amber_tint_text = ColorRgba::from_hex_string("#8A4C00"),
@@ -216,10 +299,10 @@ inline const ThemeTokens& theme_tokens(ThemeId id) noexcept {
         .wave_accent = ColorRgba::from_hex_string("#0B7A4D"),
         .wave_grid = ColorRgba::from_hex_string("#E4DFD6"),
         .wave_stripe = ColorRgba::from_hex_string("#F3F0EA"),
-        .cyclorama_edge = ColorRgba::from_hex_string("#ECE9E3"),
-        .cyclorama_center = ColorRgba::from_hex_string("#F7F5F1"),
-        .hud_glass = ColorRgba::from_rgba(248u, 246u, 242u, 0.92f),
-        .shadow_color = ColorRgba::from_rgba(24u, 26u, 31u, 0.16f),
+        .cyclorama_edge = ColorRgba::from_hex_string("#E6E4DF"),
+        .cyclorama_center = ColorRgba::from_hex_string("#F7F6F3"),
+        .hud_glass = ColorRgba::from_rgba(255u, 255u, 255u, 0.97f),
+        .shadow_color = ColorRgba::from_rgba(20u, 22u, 26u, 0.12f),
     };
 
     return (id == ThemeId::PrecisionLab) ? kPrecision : kObsidian;

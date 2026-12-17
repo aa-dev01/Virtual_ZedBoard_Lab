@@ -209,18 +209,12 @@ void Bench3dApp::load_onboarding_state() {
     if (!text.has_value()) {
         return;
     }
-    std::istringstream in(*text);
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line == "dismissed=1") {
-            quick_start_dismissed_ = true;
-        } else if (line.rfind("steps=", 0) == 0 && line.size() == 7u && line[6] >= '0' && line[6] <= '7') {
-            const unsigned mask = static_cast<unsigned>(line[6] - '0');
-            for (std::size_t i = 0u; i < quick_start_done_.size(); ++i) {
-                quick_start_done_[i] = ((mask >> i) & 1u) != 0u;
-            }
-        }
-    }
+    const bench::d3d::OnboardingState st = bench::d3d::parse_onboarding_state(*text);
+    quick_start_dismissed_ = st.quick_start_dismissed;
+    quick_start_done_ = st.quick_start_done;
+    hint_orbited_ = st.orbited;
+    hint_part_clicked_ = st.part_clicked;
+    hint_alpha_ = st.viewport_hint_dismissed() ? 0.0f : 1.0f;
 }
 
 void Bench3dApp::save_onboarding_state() {
@@ -231,14 +225,51 @@ void Bench3dApp::save_onboarding_state() {
     if (path.empty()) {
         return;
     }
-    unsigned mask = 0u;
-    for (std::size_t i = 0u; i < quick_start_done_.size(); ++i) {
-        mask |= (quick_start_done_[i] ? 1u : 0u) << i;
+    bench::d3d::OnboardingState st{};
+    st.quick_start_dismissed = quick_start_dismissed_;
+    st.quick_start_done = quick_start_done_;
+    st.orbited = hint_orbited_;
+    st.part_clicked = hint_part_clicked_;
+    (void)write_private_state_file(path, bench::d3d::serialize_onboarding_state(st));
+}
+
+bool Bench3dApp::viewport_hint_dismissed() const noexcept {
+    return hint_orbited_ && hint_part_clicked_;
+}
+
+void Bench3dApp::note_hint_orbit() {
+    if (hint_orbited_) {
+        return;
     }
-    std::string body = "version=1\n";
-    body += quick_start_dismissed_ ? "dismissed=1\n" : "dismissed=0\n";
-    body += "steps=" + std::to_string(mask) + "\n";
-    (void)write_private_state_file(path, body);
+    hint_orbited_ = true;
+    external_dirty_ = true;
+    save_onboarding_state();
+}
+
+void Bench3dApp::note_hint_part_click() {
+    if (hint_part_clicked_) {
+        return;
+    }
+    hint_part_clicked_ = true;
+    external_dirty_ = true;
+    save_onboarding_state();
+}
+
+bool Bench3dApp::shortcut_xray_active() const noexcept {
+    if (!alt_xray_armed_) {
+        return false;
+    }
+    if (opts_.deterministic) {
+        return true; // timers are bypassed in deterministic runs
+    }
+    constexpr uint64_t kHoldNs = 400'000'000ULL;
+    const uint64_t now = monotonic_ns();
+    const uint64_t since = std::max(alt_down_ns_, alt_chord_ns_);
+    return now >= since && (now - since) >= kHoldNs;
+}
+
+bool Bench3dApp::shortcut_xray_pending() const noexcept {
+    return alt_xray_armed_ && !shortcut_xray_active();
 }
 
 void Bench3dApp::note_onboarding_step(int step) {
@@ -803,6 +834,9 @@ bool Bench3dApp::wants_redraw() const noexcept {
            boot_.active() ||
            ui_ctx_.any_animating ||
            ui_ctx_.tooltip_pending ||
+           shortcut_xray_pending() ||
+           hover_card_pending_ ||
+           (viewport_hint_dismissed() && hint_alpha_ > 0.0f) ||
            external_dirty_ ||
            scroll_to_probed_net_.has_value() ||
            (!palette_open_ && toast_remaining_s_ > 0.0f) ||
@@ -835,6 +869,10 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
     if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         // Momentary holds end with focus; Shift+Click latches are hands-free and survive.
         release_ui_held_buttons();
+        if (alt_xray_armed_) {
+            alt_xray_armed_ = false;
+            external_dirty_ = true;
+        }
         keyboard_mask_ = 0u;
         mouse_mask_ = 0u;
         accepted_key_buttons_.fill(false);
@@ -881,6 +919,30 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
     }
     if (ev.type != SDL_EVENT_KEY_DOWN && ev.type != SDL_EVENT_KEY_UP) {
         return;
+    }
+    // Alt-hold Shortcut X-ray: Alt alone arms it (badges after 400 ms); releasing Alt or pressing
+    // any other key hides it at once, and a chord (Alt+1..5 camera preset) blocks it for 400 ms.
+    {
+        const bool is_alt_key = (ev.key.key == SDLK_LALT || ev.key.key == SDLK_RALT);
+        if (is_alt_key) {
+            if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat && !alt_xray_armed_) {
+                const bool other_mods = (ev.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_GUI)) != 0;
+                if (!other_mods) {
+                    alt_xray_armed_ = true;
+                    alt_down_ns_ = monotonic_ns();
+                    external_dirty_ = true;
+                }
+            } else if (ev.type == SDL_EVENT_KEY_UP) {
+                alt_xray_armed_ = false;
+                external_dirty_ = true;
+            }
+            return;
+        }
+        if (ev.type == SDL_EVENT_KEY_DOWN && (alt_xray_armed_ || (ev.key.mod & SDL_KMOD_ALT) != 0)) {
+            alt_xray_armed_ = false;
+            alt_chord_ns_ = monotonic_ns();
+            external_dirty_ = true;
+        }
     }
     if (ev.key.repeat) {
         return;
@@ -1028,6 +1090,7 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     ui_ctx_.dt_s = dt_s;
     ui_ctx_.deterministic = opts_.deterministic;
     ui_ctx_.any_animating = false;
+    ui_ctx_.shortcut_xray = shortcut_xray_active();
     ui_ctx_.tooltip_pending = false;
     ui_ctx_.font_sans = fonts_.sans;
     ui_ctx_.font_semibold = fonts_.semibold;

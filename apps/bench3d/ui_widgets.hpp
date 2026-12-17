@@ -34,6 +34,8 @@ inline ImU32 lerp_imu32(ColorRgba a, ColorRgba b, float t, float alpha_mul = 1.0
     return to_imu32(lerp_rgba(a, b, t), alpha_mul);
 }
 
+// Design System v2 ImGui style: ghost buttons, tonal selection, flat docked chrome, and strokes
+// only on floating surfaces (popups / tooltips) or as the keyboard focus ring.
 inline void apply_studio_theme(const ThemeTokens& t, float dpi_scale) {
     const float s = std::clamp(dpi_scale, 0.75f, 3.0f);
     ImGuiStyle& style = ImGui::GetStyle();
@@ -42,26 +44,26 @@ inline void apply_studio_theme(const ThemeTokens& t, float dpi_scale) {
     style.WindowBorderSize = 0.0f;
     style.ChildBorderSize = 0.0f;
     style.PopupBorderSize = 1.0f;
-    style.FrameBorderSize = 1.0f;
+    style.FrameBorderSize = 0.0f;
     style.TabBorderSize = 0.0f;
     style.TabBarBorderSize = 0.0f;
     style.TabBarOverlineSize = 0.0f;
     style.ImageBorderSize = 0.0f;
     style.SeparatorTextBorderSize = 0.0f;
 
-    style.WindowRounding = 8.0f * s;
-    style.ChildRounding = 8.0f * s;
-    style.PopupRounding = 8.0f * s;
+    style.WindowRounding = 0.0f;
+    style.ChildRounding = 6.0f * s;
+    style.PopupRounding = 10.0f * s;
     style.FrameRounding = 6.0f * s;
     style.GrabRounding = 6.0f * s;
     style.TabRounding = 6.0f * s;
-    style.ScrollbarSize = 6.0f * s;
+    style.ScrollbarSize = 8.0f * s;
     style.ScrollbarRounding = 4.0f * s;
     style.ScrollbarPadding = 2.0f * s;
 
-    style.WindowPadding = ImVec2(12.0f * s, 12.0f * s);
+    style.WindowPadding = ImVec2(16.0f * s, 16.0f * s);
     style.FramePadding = ImVec2(10.0f * s, 6.0f * s);
-    style.ItemSpacing = ImVec2(8.0f * s, 8.0f * s);
+    style.ItemSpacing = ImVec2(12.0f * s, 8.0f * s);
     style.ItemInnerSpacing = ImVec2(6.0f * s, 4.0f * s);
     style.CellPadding = ImVec2(8.0f * s, 5.0f * s);
     style.WindowMinSize = ImVec2(24.0f * s, 20.0f * s);
@@ -76,53 +78,60 @@ inline void apply_studio_theme(const ThemeTokens& t, float dpi_scale) {
     style.HoverFlagsForTooltipMouse =
         ImGuiHoveredFlags_Stationary | ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled;
 
+    // Translucent v2 fills composited onto the surfaces they sit on (ImGui draws them opaque-safe).
+    const ColorRgba hover_on_chrome = composite_over(t.hover, t.chrome);
+    const ColorRgba pressed_on_chrome = composite_over(t.pressed, t.chrome);
+    const ColorRgba selected_on_chrome = composite_over(t.selected, t.chrome);
+    const ColorRgba hover_on_raised = composite_over(t.hover, t.raised);
+    const ColorRgba selected_on_raised = composite_over(t.selected, t.raised);
+
     auto& c = style.Colors;
     const ImVec4 clear{0.0f, 0.0f, 0.0f, 0.0f};
     c[ImGuiCol_Text]                 = to_imvec4(t.text_primary);
     c[ImGuiCol_TextDisabled]         = to_imvec4(t.text_disabled);
-    c[ImGuiCol_WindowBg]             = to_imvec4(t.surface1);
-    c[ImGuiCol_ChildBg]              = to_imvec4(t.surface2);
-    c[ImGuiCol_PopupBg]              = to_imvec4(t.surface2, 0.99f);
-    c[ImGuiCol_Border]               = to_imvec4(t.border);
+    c[ImGuiCol_WindowBg]             = to_imvec4(t.chrome);
+    c[ImGuiCol_ChildBg]              = clear;
+    c[ImGuiCol_PopupBg]              = to_imvec4(t.raised);
+    c[ImGuiCol_Border]               = to_imvec4(t.hairline_float);
     c[ImGuiCol_BorderShadow]         = clear;
-    c[ImGuiCol_FrameBg]              = to_imvec4(t.surface3);
-    c[ImGuiCol_FrameBgHovered]       = to_imvec4(t.surface_hover);
-    c[ImGuiCol_FrameBgActive]        = to_imvec4(t.surface_hover);
-    c[ImGuiCol_TitleBg]              = to_imvec4(t.surface1);
-    c[ImGuiCol_TitleBgActive]        = to_imvec4(t.surface1);
-    c[ImGuiCol_TitleBgCollapsed]     = to_imvec4(t.surface1);
-    c[ImGuiCol_MenuBarBg]            = to_imvec4(t.surface1);
+    c[ImGuiCol_FrameBg]              = to_imvec4(t.well);
+    c[ImGuiCol_FrameBgHovered]       = to_imvec4(composite_over(t.hover, t.well));
+    c[ImGuiCol_FrameBgActive]        = to_imvec4(composite_over(t.pressed, t.well));
+    c[ImGuiCol_TitleBg]              = to_imvec4(t.chrome);
+    c[ImGuiCol_TitleBgActive]        = to_imvec4(t.chrome);
+    c[ImGuiCol_TitleBgCollapsed]     = to_imvec4(t.chrome);
+    c[ImGuiCol_MenuBarBg]            = to_imvec4(t.chrome);
     c[ImGuiCol_ScrollbarBg]          = clear;
-    c[ImGuiCol_ScrollbarGrab]        = to_imvec4(t.text_muted, 0.40f);
+    c[ImGuiCol_ScrollbarGrab]        = to_imvec4(t.text_tertiary, 0.40f);
     c[ImGuiCol_ScrollbarGrabHovered] = to_imvec4(t.text_secondary, 0.70f);
     c[ImGuiCol_ScrollbarGrabActive]  = to_imvec4(t.text_primary, 0.88f);
-    c[ImGuiCol_CheckMark]            = to_imvec4(t.accent_primary);
-    c[ImGuiCol_SliderGrab]           = to_imvec4(t.accent_primary);
-    c[ImGuiCol_SliderGrabActive]     = to_imvec4(t.accent_primary);
-    c[ImGuiCol_Button]               = to_imvec4(t.surface3);
-    c[ImGuiCol_ButtonHovered]        = to_imvec4(t.surface_hover);
-    c[ImGuiCol_ButtonActive]         = to_imvec4(t.amber_tint);
-    c[ImGuiCol_Header]               = to_imvec4(t.surface3);
-    c[ImGuiCol_HeaderHovered]        = to_imvec4(t.surface_hover);
-    c[ImGuiCol_HeaderActive]         = to_imvec4(t.amber_tint);
-    c[ImGuiCol_Separator]            = to_imvec4(t.border);
-    c[ImGuiCol_SeparatorHovered]     = to_imvec4(t.accent_primary, 0.70f);
-    c[ImGuiCol_SeparatorActive]      = to_imvec4(t.accent_primary);
+    c[ImGuiCol_CheckMark]            = to_imvec4(t.text_primary);
+    c[ImGuiCol_SliderGrab]           = to_imvec4(t.text_primary);
+    c[ImGuiCol_SliderGrabActive]     = to_imvec4(t.text_primary);
+    c[ImGuiCol_Button]               = clear;
+    c[ImGuiCol_ButtonHovered]        = to_imvec4(hover_on_chrome);
+    c[ImGuiCol_ButtonActive]         = to_imvec4(pressed_on_chrome);
+    c[ImGuiCol_Header]               = to_imvec4(selected_on_raised);
+    c[ImGuiCol_HeaderHovered]        = to_imvec4(hover_on_raised);
+    c[ImGuiCol_HeaderActive]         = to_imvec4(composite_over(t.pressed, t.raised));
+    c[ImGuiCol_Separator]            = to_imvec4(t.hairline);
+    c[ImGuiCol_SeparatorHovered]     = to_imvec4(t.focus, 0.70f);
+    c[ImGuiCol_SeparatorActive]      = to_imvec4(t.focus);
     c[ImGuiCol_ResizeGrip]           = clear;
     c[ImGuiCol_ResizeGripHovered]    = clear;
     c[ImGuiCol_ResizeGripActive]     = clear;
-    c[ImGuiCol_Tab]                  = to_imvec4(t.surface2);
-    c[ImGuiCol_TabHovered]           = to_imvec4(t.surface_hover);
-    c[ImGuiCol_TabSelected]          = to_imvec4(t.surface3);
-    c[ImGuiCol_TabDimmed]            = to_imvec4(t.surface1);
-    c[ImGuiCol_TabDimmedSelected]    = to_imvec4(t.surface2);
-    c[ImGuiCol_TableHeaderBg]        = to_imvec4(t.surface3);
-    c[ImGuiCol_TableBorderStrong]    = to_imvec4(t.border);
-    c[ImGuiCol_TableBorderLight]     = to_imvec4(t.border, 0.65f);
+    c[ImGuiCol_Tab]                  = clear;
+    c[ImGuiCol_TabHovered]           = to_imvec4(hover_on_chrome);
+    c[ImGuiCol_TabSelected]          = to_imvec4(selected_on_chrome);
+    c[ImGuiCol_TabDimmed]            = clear;
+    c[ImGuiCol_TabDimmedSelected]    = to_imvec4(selected_on_chrome);
+    c[ImGuiCol_TableHeaderBg]        = to_imvec4(selected_on_chrome);
+    c[ImGuiCol_TableBorderStrong]    = to_imvec4(t.hairline_float);
+    c[ImGuiCol_TableBorderLight]     = to_imvec4(t.hairline);
     c[ImGuiCol_TableRowBg]           = clear;
     c[ImGuiCol_TableRowBgAlt]        = to_imvec4(t.wave_stripe, 0.80f);
-    c[ImGuiCol_TextSelectedBg]       = to_imvec4(t.accent_primary, 0.28f);
-    c[ImGuiCol_NavCursor]            = to_imvec4(t.focus_ring);
+    c[ImGuiCol_TextSelectedBg]       = to_imvec4(t.focus, 0.28f);
+    c[ImGuiCol_NavCursor]            = to_imvec4(t.focus);
 }
 
 enum class IconId : uint8_t {
@@ -145,6 +154,8 @@ enum class IconId : uint8_t {
     Clear,
     Close,
     PopOut,
+    Fit,   // four outward corner brackets (fit board in view)
+    Ortho, // split frame (orthographic projection)
 };
 
 inline void draw_soft_shadow(
@@ -255,14 +266,18 @@ inline void draw_vector_icon(ImDrawList* dl, IconId icon, ImVec2 c, float size, 
         break;
     }
     case IconId::Sun: {
-        dl->AddCircleFilled(c, r * 0.34f, col, 16);
+        // Sun: small central disc + 8 crisp radial rays (AddLine). The ray gap/length is sized so
+        // it never collapses into a dotted ring (gear/spinner) at 1x scale.
+        dl->AddCircleFilled(c, r * 0.32f, col, 16);
         for (int i = 0; i < 8; ++i) {
             const float a = static_cast<float>(i) * (3.14159265f * 0.25f);
             const float ca = std::cos(a);
             const float sa = std::sin(a);
+            const float r_in = r * 0.60f;
+            const float r_out = r * ((i % 2 == 0) ? 0.98f : 0.88f);
             dl->AddLine(
-                ImVec2(c.x + ca * r * 0.56f, c.y + sa * r * 0.56f),
-                ImVec2(c.x + ca * r * 0.86f, c.y + sa * r * 0.86f),
+                ImVec2(c.x + ca * r_in, c.y + sa * r_in),
+                ImVec2(c.x + ca * r_out, c.y + sa * r_out),
                 col, stroke);
         }
         break;
@@ -420,6 +435,30 @@ inline void draw_vector_icon(ImDrawList* dl, IconId icon, ImVec2 c, float size, 
         dl->AddLine(ImVec2(tip.x, tip.y + r * 0.48f), tip, col, stroke);
         break;
     }
+    case IconId::Fit: {
+        // Four corner brackets framing the view.
+        const float o = r * 0.78f;
+        const float a = r * 0.42f;
+        for (const float sx : {-1.0f, 1.0f}) {
+            for (const float sy : {-1.0f, 1.0f}) {
+                const ImVec2 corner(c.x + sx * o, c.y + sy * o);
+                const ImVec2 pts[3]{
+                    {corner.x, corner.y - sy * a},
+                    corner,
+                    {corner.x - sx * a, corner.y},
+                };
+                dl->AddPolyline(pts, 3, col, ImDrawFlags_None, stroke);
+            }
+        }
+        break;
+    }
+    case IconId::Ortho: {
+        // Square frame split down the middle (parallel projection).
+        const float o = r * 0.74f;
+        dl->AddRect(ImVec2(c.x - o, c.y - o), ImVec2(c.x + o, c.y + o), col, r * 0.12f, ImDrawFlags_None, stroke);
+        dl->AddLine(ImVec2(c.x, c.y - o), ImVec2(c.x, c.y + o), col, stroke);
+        break;
+    }
     }
 }
 
@@ -446,6 +485,9 @@ struct StudioUiContext {
     // Set by the app each frame while a transient floating element owns the cursor area (the 3D
     // hover card, the command palette, the help overlay): item tooltips stay off.
     bool suppress_tooltips{false};
+    // Alt-hold "Shortcut X-ray": while set, controls that know their shortcut draw a compact mono
+    // badge over themselves (into their own window draw list, never the foreground list).
+    bool shortcut_xray{false};
 
     ImFont* font_sans{nullptr};
     ImFont* font_semibold{nullptr};
@@ -491,6 +533,12 @@ struct StudioUiContext {
     // Strict integer pixel type scale (12 px minimum everywhere)
     float font_px(int logical_px) const noexcept {
         const int clamped = std::max(12, logical_px);
+        return std::round(static_cast<float>(clamped) * dpi_scale);
+    }
+
+    // Caps section labels (tracked +0.6 px) are the only sans text allowed at 11 px.
+    float font_label_px(int logical_px) const noexcept {
+        const int clamped = std::max(11, logical_px);
         return std::round(static_cast<float>(clamped) * dpi_scale);
     }
 
@@ -719,9 +767,9 @@ inline void studio_tooltip(StudioUiContext& ctx, const char* text, const char* s
     }
     const ThemeTokens& t = *ctx.theme;
     const bool has_shortcut = shortcut != nullptr && shortcut[0] != '\0';
-    const float pad_x = ctx.px(10.0f);
-    const float pad_y = ctx.px(6.0f);
-    const float gap_cols = ctx.px(14.0f);
+    const float pad_x = ctx.px(12.0f);
+    const float pad_y = ctx.px(7.0f);
+    const float gap_cols = ctx.px(16.0f);
 
     ImVec2 key_sz(0.0f, 0.0f);
     if (has_shortcut) {
@@ -746,10 +794,10 @@ inline void studio_tooltip(StudioUiContext& ctx, const char* text, const char* s
     ImGui::SetNextWindowPos(pos);
     ImGui::SetNextWindowSize(tip);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad_x, pad_y));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ctx.px(6.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ctx.px(10.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, ctx.stroke(1.0f));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, to_imvec4(t.surface2, 0.98f));
-    ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(t.border));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, to_imvec4(t.raised));
+    ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(t.hairline_float));
     ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(t.text_primary));
     if (ImGui::BeginTooltip()) {
         ImGui::PushFont(ctx.font_sans, ctx.font_px(13));
@@ -760,7 +808,8 @@ inline void studio_tooltip(StudioUiContext& ctx, const char* text, const char* s
         if (has_shortcut) {
             ImGui::SameLine(0.0f, gap_cols);
             ImGui::PushFont(ctx.font_mono, ctx.font_mono_px(12));
-            ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(t.text_muted));
+            // text_secondary (not tertiary): keeps >= 7:1 on the raised tooltip surface.
+            ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(t.text_secondary));
             ImGui::TextUnformatted(shortcut);
             ImGui::PopStyleColor();
             ImGui::PopFont();
@@ -769,6 +818,12 @@ inline void studio_tooltip(StudioUiContext& ctx, const char* text, const char* s
     }
     ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(3);
+}
+
+// Design System v2 name for the delayed, anchored item tooltip: label left, shortcut right in mono
+// text_secondary (no keycap box).
+inline void item_tooltip(StudioUiContext& ctx, const char* text, const char* shortcut = nullptr) {
+    studio_tooltip(ctx, text, shortcut);
 }
 
 inline void status_chip(
@@ -826,7 +881,7 @@ inline void draw_focus_ring(
         ImVec2(p0.x - outset, p0.y - outset),
         ImVec2(p1.x + outset, p1.y + outset),
         IM_COL32(0, 0, 0, 0),
-        to_imu32(t.focus_ring),
+        to_imu32(t.focus),
         rounding + outset,
         std::max(2.0f, ctx.px(2.0f)));
 }
@@ -864,7 +919,7 @@ inline bool icon_button(
     if (disabled) {
         crisp_frame(dl, ctx, p0, p1, to_imu32(t.surface2), to_imu32(t.border_control, 0.55f), radius);
     } else if (active) {
-        crisp_frame(dl, ctx, p0, p1, to_imu32(t.amber_tint), to_imu32(t.accent_primary, 0.90f), radius);
+        crisp_frame(dl, ctx, p0, p1, to_imu32(composite_over(t.selected, t.surface3)), IM_COL32(0, 0, 0, 0), radius);
     } else {
         const ColorRgba fill = held ? t.surface2 : lerp_rgba(t.surface3, t.surface_hover, hover_t);
         crisp_frame(dl, ctx, p0, p1, to_imu32(fill), to_imu32(t.border_control), radius);
@@ -878,7 +933,7 @@ inline bool icon_button(
 
     const ColorRgba base_fg = disabled
         ? t.text_disabled
-        : (active ? t.amber_tint_text : lerp_rgba(t.text_secondary, t.text_primary, std::max(hover_t, 0.55f)));
+        : (active ? t.text_primary : lerp_rgba(t.text_secondary, t.text_primary, std::max(hover_t, 0.55f)));
     draw_vector_icon(dl, icon, ctx.snap(ImVec2(p0.x + sz * 0.5f, p0.y + sz * 0.5f)), ctx.px(16.0f), to_imu32(base_fg));
 
     if (hovered && tooltip != nullptr && tooltip[0] != '\0') {
@@ -958,8 +1013,8 @@ inline bool pill_button(
         }
         fg = live_fill ? t.text_on_live : t.text_on_accent;
     } else if (active) {
-        crisp_frame(dl, ctx, p0, p1, to_imu32(t.amber_tint), to_imu32(t.accent_primary, 0.90f), radius);
-        fg = t.amber_tint_text;
+        crisp_frame(dl, ctx, p0, p1, to_imu32(composite_over(t.selected, t.surface3)), IM_COL32(0, 0, 0, 0), radius);
+        fg = t.text_primary;
     } else if (ghost) {
         // Ghost action: never invisible at rest -- a quiet outline that firms up on hover.
         const ImU32 fill = (hover_t > 0.01f) ? to_imu32(t.surface3, hover_t) : IM_COL32(0, 0, 0, 0);
@@ -991,6 +1046,405 @@ inline bool pill_button(
     if (hovered && tooltip != nullptr && tooltip[0] != '\0') {
         studio_tooltip(ctx, tooltip);
     }
+    return clicked;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Design System v2 quiet-chrome primitives.
+//
+//   ghost_button / ghost_icon_button  transparent at rest, `hover` fill on hover, `pressed` fill
+//                                     while held; zero border, zero bevel. GhostTone::Selected is
+//                                     the tonal "on" state, GhostTone::Run the one filled button.
+//   tonal_segment                     segmented choice: active = `selected` fill + text_primary,
+//                                     inactive = text_secondary; no track, border or underline.
+//   nav_tabs                          top-level text tabs with a crisp 2 px underline sitting flush
+//                                     on the bar's bottom hairline; no box fill.
+//   hairline / draw_tracked_text      zone dividers and +0.6 px tracked 11 px caps labels.
+//   draw_xray_badge                   compact mono shortcut badge for the Alt-hold Shortcut X-ray.
+// ---------------------------------------------------------------------------------------------
+
+// One-physical-pixel divider in the `hairline` token (horizontal when a.y == b.y, else vertical).
+inline void hairline(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 a, ImVec2 b, std::optional<ColorRgba> col = std::nullopt) {
+    if (dl == nullptr) {
+        return;
+    }
+    const ImU32 c = to_imu32(col.value_or(ctx.theme->hairline));
+    if (std::abs(a.y - b.y) < 0.5f) {
+        crisp_hline(dl, ctx, std::min(a.x, b.x), std::max(a.x, b.x), a.y, c);
+    } else {
+        crisp_vline(dl, ctx, a.x, std::min(a.y, b.y), std::max(a.y, b.y), c);
+    }
+}
+
+// Byte length of the UTF-8 sequence starting at `p` (never steps past a NUL terminator).
+inline int utf8_step(const char* p) noexcept {
+    const auto c = static_cast<unsigned char>(*p);
+    int n = 1;
+    if ((c & 0xE0u) == 0xC0u) {
+        n = 2;
+    } else if ((c & 0xF0u) == 0xE0u) {
+        n = 3;
+    } else if ((c & 0xF8u) == 0xF0u) {
+        n = 4;
+    }
+    for (int i = 1; i < n; ++i) {
+        if (p[i] == '\0') {
+            return i;
+        }
+    }
+    return n;
+}
+
+// Width of `text` in the current font with `tracking` extra logical units between glyphs.
+inline float tracked_text_width(const char* text, float tracking) {
+    if (text == nullptr || text[0] == '\0') {
+        return 0.0f;
+    }
+    float w = 0.0f;
+    int glyphs = 0;
+    const char* p = text;
+    while (*p != '\0') {
+        const int n = utf8_step(p);
+        w += ImGui::CalcTextSize(p, p + n).x;
+        ++glyphs;
+        p += n;
+    }
+    return w + tracking * static_cast<float>(std::max(0, glyphs - 1));
+}
+
+// Draws `text` glyph by glyph with `tracking` extra space (current font); returns the width.
+inline float draw_tracked_text(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 pos, ImU32 col, const char* text, float tracking) {
+    if (dl == nullptr || text == nullptr) {
+        return 0.0f;
+    }
+    float x = ctx.snap(pos.x);
+    const float y = ctx.snap(pos.y);
+    const char* p = text;
+    while (*p != '\0') {
+        const int n = utf8_step(p);
+        dl->AddText(ImVec2(x, y), col, p, p + n);
+        x += ImGui::CalcTextSize(p, p + n).x + tracking;
+        p += n;
+    }
+    return std::max(0.0f, x - tracking - ctx.snap(pos.x));
+}
+
+// Compact Shortcut X-ray badge centred on `center`: mono 11 px on the raised surface with the
+// floating hairline (it floats over the control it labels).
+inline void draw_xray_badge(ImDrawList* dl, StudioUiContext& ctx, ImVec2 center, const char* text) {
+    if (dl == nullptr || text == nullptr || text[0] == '\0') {
+        return;
+    }
+    const ThemeTokens& t = *ctx.theme;
+    ImGui::PushFont(ctx.font_mono ? ctx.font_mono : ctx.font_sans, ctx.font_mono_px(11));
+    const ImVec2 ts = ImGui::CalcTextSize(text);
+    const float h = std::round(ts.y + ctx.px(4.0f));
+    const float w = std::round(std::max(h, ts.x + ctx.px(10.0f)));
+    const ImVec2 p0 = ctx.snap(ImVec2(center.x - w * 0.5f, center.y - h * 0.5f));
+    const ImVec2 p1(p0.x + w, p0.y + h);
+    draw_soft_shadow(dl, p0, p1, ctx.px(4.0f), t.shadow_float.with_alpha(t.shadow_float.a * 0.6f), ctx.px(4.0f), ctx.px(1.0f));
+    crisp_frame(dl, ctx, p0, p1, to_imu32(t.raised), to_imu32(composite_over(t.hairline_float, t.raised)), ctx.px(4.0f));
+    dl->AddText(ImVec2(ctx.snap(p0.x + (w - ts.x) * 0.5f), ctx.snap(p0.y + (h - ts.y) * 0.5f)), to_imu32(t.text_primary), text);
+    ImGui::PopFont();
+}
+
+// X-ray badge over the last submitted item (bottom-centre, inside the item) when the X-ray is on.
+inline void xray_last_item(StudioUiContext& ctx, const char* shortcut) {
+    if (!ctx.shortcut_xray || shortcut == nullptr || shortcut[0] == '\0') {
+        return;
+    }
+    const ImVec2 a = ImGui::GetItemRectMin();
+    const ImVec2 b = ImGui::GetItemRectMax();
+    const float bh = ctx.px(17.0f);
+    draw_xray_badge(ImGui::GetWindowDrawList(), ctx, ImVec2((a.x + b.x) * 0.5f, std::max(a.y + bh * 0.5f, b.y - bh * 0.5f)), shortcut);
+}
+
+enum class GhostTone : uint8_t {
+    Ghost = 0,    // transparent at rest
+    Selected = 1, // tonal "on" fill (toggled drawer, running Pause)
+    Run = 2,      // the one filled control per region (run_fill / run_text)
+};
+
+inline float ghost_button_width(StudioUiContext& ctx, std::optional<IconId> icon, const char* label, float min_w_logical, float icon_px = 15.0f) {
+    const bool has_label = label != nullptr && label[0] != '\0';
+    float content = icon.has_value() ? ctx.px(icon_px) : 0.0f;
+    if (has_label) {
+        ImGui::PushFont(ctx.font_semibold ? ctx.font_semibold : ctx.font_sans, ctx.font_px(13));
+        content += (icon.has_value() ? ctx.px(6.0f) : 0.0f) + ImGui::CalcTextSize(label).x;
+        ImGui::PopFont();
+    }
+    const float pad = has_label ? ctx.px(12.0f) : 0.0f;
+    return std::round(std::max(ctx.px(min_w_logical), content + pad * 2.0f));
+}
+
+// Ghost action button (icon and/or label). `shortcut` goes into the delayed tooltip (plain mono,
+// no keycap) and into the Alt-hold Shortcut X-ray badge; it is never drawn inline.
+inline bool ghost_button(
+    StudioUiContext& ctx,
+    const char* id_str,
+    std::optional<IconId> icon,
+    const char* label,
+    const char* tooltip,
+    const char* shortcut,
+    float height_logical,
+    float min_w_logical,
+    GhostTone tone = GhostTone::Ghost,
+    bool disabled = false,
+    float icon_px = 15.0f) {
+    const ThemeTokens& t = *ctx.theme;
+    const bool has_label = label != nullptr && label[0] != '\0';
+    const float h = ctx.px(height_logical);
+    const float w = ghost_button_width(ctx, icon, label, min_w_logical, icon_px);
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const ImVec2 p1(p0.x + w, p0.y + h);
+    bool clicked = false;
+    if (!disabled) {
+        clicked = ImGui::InvisibleButton(id_str, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+    } else {
+        ImGui::Dummy(ImVec2(w, h));
+    }
+    const ImGuiID id = ImGui::GetID(id_str);
+    const bool hovered = !disabled && ImGui::IsItemHovered();
+    const bool held = !disabled && ImGui::IsItemActive();
+    const bool focus_ring = !disabled && show_keyboard_focus_ring();
+    if (hovered) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+    const float hover_t = ctx.animate_id(id, hovered || focus_ring, 0.12f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float radius = ctx.px(6.0f);
+    const ImU32 none = IM_COL32(0, 0, 0, 0);
+
+    ColorRgba fg = lerp_rgba(t.text_secondary, t.text_primary, hover_t);
+    if (disabled) {
+        fg = t.text_disabled;
+        if (tone == GhostTone::Run) {
+            crisp_frame(dl, ctx, p0, p1, to_imu32(t.selected), none, radius);
+        }
+    } else if (tone == GhostTone::Run) {
+        ColorRgba bg = t.run_fill;
+        const ColorRgba toward = t.is_dark ? ColorRgba(1.0f, 1.0f, 1.0f, 1.0f) : ColorRgba(0.0f, 0.0f, 0.0f, 1.0f);
+        bg = lerp_rgba(bg, toward, hover_t * 0.08f);
+        if (held) {
+            bg = lerp_rgba(t.run_fill, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), 0.12f);
+        }
+        crisp_frame(dl, ctx, p0, p1, to_imu32(bg), none, radius);
+        fg = t.run_text;
+    } else {
+        ColorRgba fill = ColorRgba(0.0f, 0.0f, 0.0f, 0.0f);
+        if (tone == GhostTone::Selected) {
+            fill = t.selected;
+            fg = t.text_primary;
+        }
+        if (held) {
+            fill = t.pressed;
+        } else if (hover_t > 0.01f) {
+            fill = (tone == GhostTone::Selected) ? t.pressed : t.hover.with_alpha(t.hover.a * hover_t);
+        }
+        if (fill.a > 0.001f) {
+            crisp_frame(dl, ctx, p0, p1, to_imu32(fill), none, radius);
+        }
+    }
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, p0, p1, radius);
+    }
+
+    const float icon_w = icon.has_value() ? ctx.px(icon_px) : 0.0f;
+    ImGui::PushFont(ctx.font_semibold ? ctx.font_semibold : ctx.font_sans, ctx.font_px(13));
+    const ImVec2 ts = has_label ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
+    const float content = icon_w + (has_label ? (icon_w > 0.0f ? ctx.px(6.0f) : 0.0f) + ts.x : 0.0f);
+    float cx = p0.x + (w - content) * 0.5f;
+    const float mid_y = p0.y + h * 0.5f;
+    if (icon.has_value()) {
+        draw_vector_icon(dl, *icon, ctx.snap(ImVec2(cx + icon_w * 0.5f, mid_y)), icon_w, to_imu32(fg));
+        cx += icon_w + (has_label ? ctx.px(6.0f) : 0.0f);
+    }
+    if (has_label) {
+        dl->AddText(ImVec2(ctx.snap(cx), ctx.snap(mid_y - ts.y * 0.5f)), to_imu32(fg), label);
+    }
+    ImGui::PopFont();
+
+    if (tooltip != nullptr && tooltip[0] != '\0' && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        studio_tooltip(ctx, tooltip, shortcut);
+    }
+    xray_last_item(ctx, shortcut);
+    return clicked;
+}
+
+// Square ghost icon button (top bar right cluster, viewport Fit / Ortho).
+inline bool ghost_icon_button(
+    StudioUiContext& ctx,
+    const char* id_str,
+    IconId icon,
+    const char* tooltip,
+    const char* shortcut,
+    float size_logical = 32.0f,
+    bool active = false,
+    bool disabled = false) {
+    return ghost_button(
+        ctx, id_str, icon, nullptr, tooltip, shortcut, size_logical, size_logical,
+        active ? GhostTone::Selected : GhostTone::Ghost, disabled, 16.0f);
+}
+
+inline float tonal_segment_width(StudioUiContext& ctx, const char* const* labels, int count, float item_pad_logical, float gap_logical = 2.0f) {
+    ImGui::PushFont(ctx.font_semibold ? ctx.font_semibold : ctx.font_sans, ctx.font_px(13));
+    float w = 0.0f;
+    for (int i = 0; i < count; ++i) {
+        w += std::round(ImGui::CalcTextSize(labels[i]).x + ctx.px(item_pad_logical) * 2.0f);
+    }
+    ImGui::PopFont();
+    return w + ctx.px(gap_logical) * static_cast<float>(std::max(0, count - 1));
+}
+
+// Segmented choice with a tonal active fill. Returns the clicked index (or -1).
+inline int tonal_segment(
+    StudioUiContext& ctx,
+    const char* id_prefix,
+    const char* const* labels,
+    int count,
+    int active_idx,
+    float height_logical = 28.0f,
+    float item_pad_logical = 10.0f,
+    const char* const* tooltips = nullptr,
+    const char* const* shortcuts = nullptr,
+    float gap_logical = 2.0f) {
+    const ThemeTokens& t = *ctx.theme;
+    const float h = ctx.px(height_logical);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    const ImVec2 start = pos;
+    int clicked = -1;
+    ImFont* f_semi = ctx.font_semibold ? ctx.font_semibold : ctx.font_sans;
+    for (int i = 0; i < count; ++i) {
+        ImGui::PushFont(f_semi, ctx.font_px(13));
+        const ImVec2 ts = ImGui::CalcTextSize(labels[i]);
+        ImGui::PopFont();
+        const float w = std::round(ts.x + ctx.px(item_pad_logical) * 2.0f);
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::PushID(id_prefix);
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##seg", ImVec2(w, h), ImGuiButtonFlags_EnableNav)) {
+            clicked = i;
+        }
+        const ImGuiID id = ImGui::GetItemID();
+        ImGui::PopID();
+        ImGui::PopID();
+        const bool active = (i == active_idx);
+        const bool hovered = ImGui::IsItemHovered();
+        const bool held = ImGui::IsItemActive();
+        const bool focus_ring = show_keyboard_focus_ring();
+        if (hovered) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        const float hover_t = ctx.animate_id(id, hovered || focus_ring, 0.12f);
+        const ImVec2 p0 = pos;
+        const ImVec2 p1(pos.x + w, pos.y + h);
+        ColorRgba fill = active ? t.selected : t.hover.with_alpha(t.hover.a * hover_t);
+        if (held) {
+            fill = t.pressed;
+        }
+        if (fill.a > 0.001f) {
+            crisp_frame(dl, ctx, p0, p1, to_imu32(fill), IM_COL32(0, 0, 0, 0), ctx.px(6.0f));
+        }
+        if (focus_ring) {
+            draw_focus_ring(ctx, dl, p0, p1, ctx.px(6.0f));
+        }
+        const ColorRgba fg = active ? t.text_primary : lerp_rgba(t.text_secondary, t.text_primary, hover_t);
+        ImGui::PushFont(f_semi, ctx.font_px(13));
+        dl->AddText(ImVec2(ctx.snap(p0.x + (w - ts.x) * 0.5f), ctx.snap(p0.y + (h - ts.y) * 0.5f)), to_imu32(fg), labels[i]);
+        ImGui::PopFont();
+        if (tooltips != nullptr && tooltips[i] != nullptr && hovered) {
+            studio_tooltip(ctx, tooltips[i], shortcuts != nullptr ? shortcuts[i] : nullptr);
+        }
+        if (shortcuts != nullptr) {
+            xray_last_item(ctx, shortcuts[i]);
+        }
+        pos.x += w + ctx.px(gap_logical);
+    }
+    ImGui::SetCursorScreenPos(ImVec2(pos.x - ctx.px(gap_logical), start.y));
+    ImGui::Dummy(ImVec2(0.0f, h));
+    return clicked;
+}
+
+inline float nav_tabs_width(StudioUiContext& ctx, const char* const* labels, int count, float item_pad_logical) {
+    ImGui::PushFont(ctx.font_semibold ? ctx.font_semibold : ctx.font_sans, ctx.font_px(13));
+    float w = 0.0f;
+    for (int i = 0; i < count; ++i) {
+        w += std::round(ImGui::CalcTextSize(labels[i]).x + ctx.px(item_pad_logical) * 2.0f);
+    }
+    ImGui::PopFont();
+    return w;
+}
+
+// Borderless top-level text tabs spanning [bar_top, bar_bottom): the active tab gets text_primary
+// and a crisp 2 px underline flush on top of the bar's bottom hairline (`hairline_px` thick).
+inline int nav_tabs(
+    StudioUiContext& ctx,
+    const char* id_prefix,
+    const char* const* labels,
+    int count,
+    int active_idx,
+    float bar_top,
+    float bar_bottom,
+    float hairline_px,
+    float item_pad_logical = 12.0f,
+    const char* const* tooltips = nullptr,
+    const char* const* shortcuts = nullptr) {
+    const ThemeTokens& t = *ctx.theme;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float x_start = ImGui::GetCursorScreenPos().x;
+    float x = x_start;
+    const float h = std::max(1.0f, bar_bottom - bar_top);
+    const float mid_y = (bar_top + bar_bottom) * 0.5f;
+    int clicked = -1;
+    ImFont* f_semi = ctx.font_semibold ? ctx.font_semibold : ctx.font_sans;
+    for (int i = 0; i < count; ++i) {
+        ImGui::PushFont(f_semi, ctx.font_px(13));
+        const ImVec2 ts = ImGui::CalcTextSize(labels[i]);
+        ImGui::PopFont();
+        const float w = std::round(ts.x + ctx.px(item_pad_logical) * 2.0f);
+        ImGui::SetCursorScreenPos(ImVec2(x, bar_top));
+        ImGui::PushID(id_prefix);
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##tab", ImVec2(w, h), ImGuiButtonFlags_EnableNav)) {
+            clicked = i;
+        }
+        const ImGuiID id = ImGui::GetItemID();
+        ImGui::PopID();
+        ImGui::PopID();
+        const bool active = (i == active_idx);
+        const bool hovered = ImGui::IsItemHovered();
+        const bool focus_ring = show_keyboard_focus_ring();
+        if (hovered) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        const float hover_t = ctx.animate_id(id, hovered || focus_ring, 0.12f);
+        const ColorRgba fg = active ? t.text_primary : lerp_rgba(t.text_secondary, t.text_primary, hover_t);
+        ImGui::PushFont(f_semi, ctx.font_px(13));
+        dl->AddText(ImVec2(ctx.snap(x + (w - ts.x) * 0.5f), ctx.snap(mid_y - ts.y * 0.5f)), to_imu32(fg), labels[i]);
+        ImGui::PopFont();
+        if (active) {
+            const float ul_h = ctx.stroke(2.0f);
+            const float y1 = ctx.snap(bar_bottom) - hairline_px;
+            const float inset = ctx.px(item_pad_logical) - ctx.px(2.0f);
+            dl->AddRectFilled(
+                ImVec2(ctx.snap(x + inset), y1 - ul_h), ImVec2(ctx.snap(x + w - inset), y1), to_imu32(t.text_primary));
+        }
+        if (focus_ring) {
+            const float fy0 = mid_y - ts.y * 0.5f - ctx.px(5.0f);
+            draw_focus_ring(ctx, dl, ImVec2(x + ctx.px(4.0f), fy0), ImVec2(x + w - ctx.px(4.0f), fy0 + ts.y + ctx.px(10.0f)), ctx.px(6.0f));
+        }
+        if (tooltips != nullptr && tooltips[i] != nullptr && hovered) {
+            studio_tooltip(ctx, tooltips[i], shortcuts != nullptr ? shortcuts[i] : nullptr);
+        }
+        if (shortcuts != nullptr && ctx.shortcut_xray) {
+            const float bh = ctx.px(17.0f);
+            draw_xray_badge(dl, ctx, ImVec2(x + w * 0.5f, bar_bottom - bh * 0.5f - ctx.px(4.0f)), shortcuts[i]);
+        }
+        x += w;
+    }
+    ImGui::SetCursorScreenPos(ImVec2(x, bar_top));
+    ImGui::Dummy(ImVec2(0.0f, h));
     return clicked;
 }
 
@@ -1197,7 +1651,7 @@ inline void segmented_active_face(
         crisp_frame(dl, ctx, sp0, sp1, to_imu32(face), to_imu32(t.border_control, t.is_dark ? 0.70f : 0.80f), r);
         top_bevel(dl, ctx, sp0, sp1, raised_bevel_col(t), r);
     }
-    active_indicator_bar(dl, ctx, sp0, sp1, t.accent_primary);
+    active_indicator_bar(dl, ctx, sp0, sp1, t.text_primary);
 }
 
 inline int segmented_pills(
@@ -1650,9 +2104,14 @@ inline void section_label(StudioUiContext& ctx, const char* title, bool top_spac
     if (top_space) {
         ImGui::Dummy(ImVec2(0.0f, ctx.px(8.0f)));
     }
+    // v2 section label: Inter SemiBold 11 px caps, +0.6 px tracking, text_tertiary.
     ImFont* f = ctx.font_semibold ? ctx.font_semibold : ctx.font_sans;
-    ImGui::PushFont(f, ctx.font_px(12));
-    ImGui::TextColored(to_imvec4(t.text_secondary), "%s", title);
+    ImGui::PushFont(f, ctx.font_label_px(11));
+    const float tracking = ctx.px(0.6f);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float w = tracked_text_width(title, tracking);
+    draw_tracked_text(ImGui::GetWindowDrawList(), ctx, pos, to_imu32(t.text_tertiary), title, tracking);
+    ImGui::Dummy(ImVec2(w, ImGui::GetTextLineHeight()));
     ImGui::PopFont();
 }
 
