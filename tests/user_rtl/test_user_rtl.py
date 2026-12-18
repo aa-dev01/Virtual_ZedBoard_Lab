@@ -1845,12 +1845,195 @@ endmodule
     print("PASS user_rtl.fast-path-vga-pmod-parity")
 
 
+def case_vivado(build: Path) -> None:
+    from unittest.mock import patch
+    import zipfile
+    from tools.user_rtl import build_vivado_rtl
+    from tools.vivado_xpr import open_vivado_project
+
+    with tempfile.TemporaryDirectory(prefix="vzlab-xpr-") as tmp:
+        d = Path(tmp)
+        project = d / "demo.xpr"
+        archive = d / "demo.xpr.zip"
+        design = d / "demo.srcs"
+        design.mkdir()
+        (design / "demo.vhd").write_text("""library ieee;
+use ieee.std_logic_1164.all;
+entity demo is port (button : in std_logic; lamp : out std_logic); end entity;
+architecture rtl of demo is begin
+  process(all) begin lamp <= button; end process;
+end architecture;
+""")
+        (d / "a.xdc").write_text("set_property PACKAGE_PIN F22 [get_ports button]\n")
+        (d / "b.xdc").write_text("set_property PACKAGE_PIN T22 [get_ports lamp]\n")
+        xml = r"""<Project><FileSets>
+<FileSet Name="rtl" Type="DesignSrcs">
+<File Path="$PSRCDIR\demo.vhd"><FileInfo>
+<Attr Name="FileType" Val="VHDL 2008"/><Attr Name="Library" Val="my_lib"/>
+</FileInfo></File>
+<File Path="disabled.vhd"><FileInfo><Attr Name="IsEnabled" Val="0"/></FileInfo></File>
+<File Path="sim.v"><FileInfo><Attr Name="UsedIn" Val="simulation"/></FileInfo></File>
+<File Path="archive_project_summary.txt"/>
+<Config><Option Name="TopModule" Val="demo"/></Config></FileSet>
+<FileSet Name="sim_1" Type="SimulationSrcs"><File Path="tb.vhd"/></FileSet>
+<FileSet Name="pins" Type="Constrs"><File Path="$PPRDIR/a.xdc"/>
+<File Path="b.xdc"><FileInfo><Attr Name="UsedIn" Val="implementation"/></FileInfo></File>
+</FileSet></FileSets><Runs><Run Id="synth_1"/>
+<Run Type="Ft3:Synth" State="current" SrcSet="rtl" ConstrsSet="pins"/></Runs></Project>"""
+        project.write_text(xml)
+        with open_vivado_project(project) as parsed:
+            assert len(parsed.sources) == 1 and parsed.sources[0].vhdl_2008
+            assert parsed.sources[0].library == "my_lib"
+            assert parsed.constraints == [d / "a.xdc", d / "b.xdc"]
+        result = build_vivado_rtl(project, build)
+        assert result.top_module == "demo" and result.vhdl_std == "08"
+        assert len(result.bindings) == 2
+        with LiveSession(build, result.so_path, d) as sess:
+            sess.probe("inputs", "1", "0")
+            assert sess.probe("status")["leds"] == 1
+        with zipfile.ZipFile(archive, "w") as out:
+            for file in [project, design / "demo.vhd", d / "a.xdc", d / "b.xdc"]:
+                out.write(file, "nested/" + str(file.relative_to(d)))
+        with open_vivado_project(archive) as parsed:
+            extracted = parsed.path
+        assert not extracted.exists()
+        launch = [sys.executable, str(ROOT / "scripts/lab.py"), "--build", str(build),
+                  "--profile", "pl", "--xpr", str(archive), "--headless", "--duration", "1"]
+        subprocess.run(launch, check=True, timeout=60)
+        assert build_vivado_rtl(archive, build).cache_hit
+        (d / "disabled.vhd").write_text("package extra is end package;\n")
+        project.write_text(xml.replace('Val="0"', 'Val="1"'))
+        assert build_vivado_rtl(project, build).cache_key != result.cache_key
+
+        project.write_text(xml.replace('Val="demo"', 'Val="bad_top"').replace("a.xdc", "missing.xdc"))
+        override = d / "override.xdc"
+        override.write_text((d / "a.xdc").read_text() + (d / "b.xdc").read_text())
+        cli = [sys.executable, str(ROOT / "tools/user_rtl.py"), "--build", str(build),
+               "--xpr", str(project), "--top", "demo", "--xdc", str(override)]
+        assert json.loads(subprocess.check_output(cli, timeout=60))["top_module"] == "demo"
+        for cmd in (cli, launch):
+            bad = subprocess.run([*cmd, "--rtl", str(design)], capture_output=True, text=True, timeout=10)
+            assert bad.returncode == 2 and "--xpr" in bad.stderr and "--rtl" in bad.stderr
+
+        board = (design / "demo.vhd").read_text().replace("demo", "board")
+        (d / "a.vhd").write_text(board)
+        (d / "b.vhd").write_text(board.replace("<= button", "<= not button"))
+        qualified = """<Project><FileSets><FileSet Name="sources_1" Type="DesignSrcs">
+<File Path="core.xci"><FileInfo><Attr Name="UsedIn" Val="synthesis"/>
+<Attr Name="AutoDisabled" Val="1"/></FileInfo></File>
+<File Path="a.vhd"><FileInfo SFType="VHDL2008"><Attr Name="Library" Val="lib_a"/></FileInfo></File>
+<File Path="b.vhd"><FileInfo SFType="VHDL 2008"><Attr Name="Library" Val="lib_b"/></FileInfo></File>
+<Config><Option Name="TopModule" Val="board"/><Option Name="TopLib" Val="lib_a"/></Config>
+</FileSet></FileSets></Project>"""
+        for lib, expected in (("lib_a", 1), ("lib_b", 0)):
+            project.write_text(qualified.replace('Name="TopLib" Val="lib_a"', f'Name="TopLib" Val="{lib}"'))
+            with open_vivado_project(project) as parsed:
+                assert parsed.top_lib == lib and len(parsed.sources) == 2
+                assert all(source.vhdl_2008 for source in parsed.sources)
+            model = build_vivado_rtl(project, build, xdc_path=override)
+            with LiveSession(build, model.so_path, d) as sess:
+                sess.probe("inputs", "1", "0")
+                assert sess.probe("status")["leds"] == expected
+
+        vector = board.replace("button : in std_logic", "sw : in std_logic_vector(7 downto 0)").replace(
+            "<= button", "<= sw(0)")
+        (d / "a.vhd").write_text(vector)
+        (d / "b.vhd").write_text(vector.replace("7 downto 0", "0 to 7"))
+        vector_xdc = d / "vector.xdc"
+        balls = ["F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"]
+        vector_xdc.write_text("".join(
+            f"set_property PACKAGE_PIN {ball} [get_ports {{sw[{7-i}]}}]\n"
+            for i, ball in enumerate(balls)
+        ) + (d / "b.xdc").read_text())
+        a, b = [line for line in qualified.splitlines() if 'Path="a.vhd"' in line or 'Path="b.vhd"' in line]
+        for xml_order in (qualified, qualified.replace(f"{a}\n{b}", f"{b}\n{a}")):
+            project.write_text(xml_order)
+            model = build_vivado_rtl(project, build, xdc_path=vector_xdc)
+            rows = model.bindings_tsv_path.read_text().splitlines()
+            assert "# range\tsw\tdownto" in rows
+            switches = {b.ball: (b.source_bit, b.port_bit) for b in model.bindings if b.port_orig == "sw"}
+            for i, ball in enumerate(balls):
+                assert switches[ball] == (7 - i, 7 - i)
+                assert f"{ball}\tswitches\t{i}\tsw\t{7-i}\tINPUT\t0" in rows
+
+        project.write_text("""<Project><FileSets><FileSet Name="sources_1" Type="DesignSrcs">
+<File Path="demo.v"/><Config><Option Name="TopModule" Val="demo"/></Config>
+</FileSet></FileSets></Project>""")
+        optional = """`ifdef OPTIONAL
+`include "missing_optional.vh"
+`endif
+module demo(input button, output lamp);
+assign lamp = button;
+endmodule
+"""
+        (d / "demo.v").write_text(optional)
+        assert json.loads(subprocess.check_output(cli, timeout=60))["top_module"] == "demo"
+        for name in ("missing_optional.vh", "../escape.vh"):
+            with zipfile.ZipFile(archive, "w") as out:
+                out.write(project, project.name)
+                out.writestr("demo.v", optional.replace("missing_optional.vh", name))
+            if name.startswith(".."):
+                try:
+                    build_vivado_rtl(archive, build, xdc_path=override)
+                except UserRtlError as exc:
+                    assert "unsafe archive include" in str(exc)
+                else:
+                    raise AssertionError("accepted escaping archive include")
+            else:
+                assert build_vivado_rtl(archive, build, xdc_path=override).top_module == "demo"
+
+        caller = d / "caller"
+        caller.mkdir()
+        (caller / "defs.vh").write_text("`define VALUE button\n")
+        with zipfile.ZipFile(archive, "w") as out:
+            out.write(project, project.name)
+            out.writestr("demo.v", """`include "defs.vh"
+module demo(input button, output lamp);
+assign lamp = `VALUE;
+endmodule
+""")
+        archive_cli = [str(archive) if arg == str(project) else arg for arg in cli]
+        missing = subprocess.run(archive_cli, cwd=caller, capture_output=True, text=True, timeout=60)
+        assert missing.returncode != 0 and "verilator-ast" in missing.stderr and "defs.vh" in missing.stderr, missing
+
+        def reject(path, reason):
+            try:
+                with open_vivado_project(path):
+                    raise AssertionError(f"accepted invalid project: {reason}")
+            except ValueError as exc:
+                assert reason in str(exc), exc
+
+        for ext in ("bd", "xci", "xcix"):
+            project.write_text(xml.replace("archive_project_summary.txt", "core." + ext))
+            reject(project, "core." + ext)
+        with patch("tools.vivado_xpr.MAX_BYTES", 10):
+            reject(archive, "size limit")
+        with patch("tools.vivado_xpr.MAX_ENTRIES", 1):
+            reject(archive, "too many")
+        for filename in ("../evil.vhd", "C:\\evil.vhd", "/evil", "link"):
+            with zipfile.ZipFile(archive, "w") as out:
+                info = zipfile.ZipInfo(filename)
+                if filename == "link":
+                    info.external_attr = 0o120777 << 16
+                out.writestr(info, "target")
+            reject(archive, "unsafe")
+        with zipfile.ZipFile(archive, "w") as out:
+            out.writestr("a.xpr", xml.replace("$PSRCDIR", ".."))
+        reject(archive, "escapes")
+        with zipfile.ZipFile(archive, "a") as out:
+            out.writestr("b.xpr", xml)
+        reject(archive, "exactly one")
+        archive.write_bytes(b"bad")
+        reject(archive, "cannot read")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--case",
         required=True,
         choices=[
+            "vivado",
             "xdc-parser",
             "verilog-e2e",
             "mixed-e2e",
@@ -1874,7 +2057,9 @@ def main() -> int:
         if not args.build:
             parser.error("--build is required for live e2e cases")
         b = args.build.resolve()
-        if args.case == "verilog-e2e":
+        if args.case == "vivado":
+            case_vivado(b)
+        elif args.case == "verilog-e2e":
             case_verilog_e2e(b)
         elif args.case == "mixed-e2e":
             case_mixed_e2e(b)

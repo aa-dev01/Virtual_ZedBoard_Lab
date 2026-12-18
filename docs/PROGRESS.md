@@ -1,5 +1,9 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
+## Vivado project import in progress
+
+The launcher and user RTL builder accept unpacked and archived Vivado projects. The `user_rtl.vivado` regression uses temporary projects to cover source selection, library handling, XDC merging, cache invalidation, archive rejection and a headless PL session.
+
 ## PR 3a in progress
 
 The core instrumentation branch separates worker event ordinals from peer ring positions, consumes manual trigger pauses before acknowledgment, and isolates failed client handshakes. Regression coverage lives in the IPC, launcher, user RTL and Studio binding suites. The Phase 4 analyzer fixture remains sealed. Studio cycle-step controls are deferred to PR 3b.
