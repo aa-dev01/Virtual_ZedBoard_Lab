@@ -2,7 +2,7 @@
 
 // Pure, SDL/ImGui-free layout plan for the 48 pt Studio top bar (Design System v2).
 //
-//   ├pad┤Z├gap┤ Bench  Scope  Video ├─ flex ─┤▶ Run│⏭│↺├gap┤64.000 µs  6,400 cyc  Turbo ▾├─ flex ─┤zed_demo · Paused ●├gap┤⌕ ▤ ☀ ⋯├pad┤
+//   ├pad┤Z├gap┤ Bench  Scope  Video ├─ flex ─┤▶ Run│⏭│↺├gap┤64.000 µs  6,400 cyc  Turbo ▾├─ flex ─┤zed_demo · Demo · Paused ●├gap┤⌕ ▤ ☀ ⋯├pad┤
 //
 // Tier 0 controls -- the Z mark, the Bench|Scope|Video nav tabs, Run/Pause, Step, Reset, the sim
 // clock, the Inspector toggle, the 1-click Theme toggle and the ••• overflow -- are ALWAYS planned.
@@ -10,18 +10,22 @@
 //
 //   1. search field -> search icon        4. cycle count -> clock tooltip
 //   2. wordmark                           5. speed text  -> speed glyph
-//   3. design name in the status text     6. status text -> status dot
+//   3. design name in the status text     6. state word -> source label + dot ("Demo ●")
 //   7. Run label -> icon (always below 960 pt; earlier only if nothing else fits)
 //   8. compact nav-tab padding            9. search icon (Ctrl+K and ••• still reach the palette)
+//  10. source label -> status dot (only when nothing else fits)
 //
-// Steps 1-6 run until the bar keeps a comfortable share of free whitespace (kTopBarComfortFrac),
-// steps 7-9 only when the bar would otherwise not fit. The plan never depends on the session kind,
+// The session source ("Demo", "PL", "ARM", "Offline") is persistent: it survives every comfort
+// step and yields only at step 10. Steps 1-6 run until the bar keeps a comfortable share of free
+// whitespace (kTopBarComfortFrac), steps 7-10 only when the bar would otherwise not fit. The plan never depends on the session kind,
 // so Demo and Live sessions share one layout (the app measures the widest status / speed strings
 // of every session into the metrics).
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
+#include <string_view>
 
 namespace vzlab::bench::d3d {
 
@@ -60,8 +64,9 @@ struct TopBarMetrics {
     float speed{70.0f};         // "Turbo ▾" text dropdown
     float speed_glyph{28.0f};   // bolt / clock glyph + chevron
     float readout_inner_gap{12.0f};
-    float status_full{160.0f};  // "zed_demo · Paused ●"
-    float status_short{96.0f};  // "Paused ●"
+    float status_full{196.0f};  // "zed_demo · Demo · Paused ●"
+    float status_short{132.0f}; // "Demo · Paused ●"
+    float status_source{56.0f}; // "Demo ●" / "Offline ●"
     float status_dot{12.0f};
     float status_gap{16.0f};    // status -> icon cluster
     float icon_btn{32.0f};      // search / Inspector / Theme / •••
@@ -91,10 +96,11 @@ struct TopBarPlan {
     bool show_design_name{true};  // 3. "zed_demo · " prefix of the status text
     bool show_cycles{true};       // 4.
     bool speed_text{true};        // 5. "Turbo ▾" (else glyph + chevron)
-    bool status_text{true};       // 6. (else the semantic dot only)
+    bool status_text{true};       // 6. "Demo · Paused" (else the source label + dot)
     bool run_label{true};         // 7. "▶ Run" (else icon only)
     bool tabs_full{true};         // 8.
     bool show_search{true};       // 9.
+    bool show_source{true};       // 10. persistent source label (else the semantic dot only)
 
     // Planned widths (logical points at ui_scale 1.0); the zone gaps are excluded from the three
     // zone widths and included in est_total_w.
@@ -110,7 +116,7 @@ namespace detail_topbar {
 
 inline float status_width(const TopBarPlan& p, const TopBarMetrics& m) noexcept {
     if (!p.status_text) {
-        return m.status_dot;
+        return p.show_source ? m.status_source : m.status_dot;
     }
     return p.show_design_name ? m.status_full : m.status_short;
 }
@@ -157,6 +163,7 @@ inline TopBarPlan fully_degraded(float eff, const TopBarMetrics& m) noexcept {
     p.run_label = false;
     p.tabs_full = false;
     p.show_search = false;
+    p.show_source = false;
     measure(p, m);
     return p;
 }
@@ -215,13 +222,47 @@ inline TopBarPlan plan_top_bar(float logical_w, float ui_scale, const TopBarMetr
     step(p.show_cycles, comfortable());
     step(p.speed_text, comfortable());
     step(p.status_text, comfortable());
-    // Steps 7-9: only to avoid overlap.
+    // Steps 7-10: only to avoid overlap.
     step(p.run_label, fits());
     step(p.tabs_full, fits());
     step(p.show_search, fits());
+    step(p.show_source, fits());
 
     p.fits = fits();
     return p;
+}
+
+// ---- Persistent session source label ----
+
+enum class SessionSource : uint8_t { Demo = 0, Pl, Arm, Offline };
+
+inline constexpr std::string_view session_source_label(SessionSource src) noexcept {
+    switch (src) {
+    case SessionSource::Demo: return "Demo";
+    case SessionSource::Pl: return "PL";
+    case SessionSource::Arm: return "ARM";
+    case SessionSource::Offline: return "Offline";
+    }
+    return "Offline";
+}
+
+// Status text for the right zone: "zed_demo · Demo · Paused", "PL · Running", "ARM · Paused",
+// "Offline". The source is never omitted; Offline carries no separate state word. With
+// `with_state == false` only the source remains ("Demo"), the dot then carries the state.
+inline std::string top_bar_status_text(SessionSource src, std::string_view state, std::string_view design,
+                                       bool show_design, bool with_state = true) {
+    constexpr std::string_view kSep = " \xC2\xB7 ";
+    std::string out;
+    if (show_design && !design.empty() && src != SessionSource::Offline) {
+        out.append(design);
+        out.append(kSep);
+    }
+    out.append(session_source_label(src));
+    if (with_state && src != SessionSource::Offline && !state.empty()) {
+        out.append(kSep);
+        out.append(state);
+    }
+    return out;
 }
 
 } // namespace vzlab::bench::d3d

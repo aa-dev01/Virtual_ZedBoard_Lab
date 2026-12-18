@@ -288,17 +288,74 @@ bool latest_analyzer_status(Region& r, uint64_t gen, AnalyzerStatus& out) {
     return found;
 }
 
+namespace {
+
+// Event-slot payload protocol (a seqlock over the untouched v12 EventSlot layout): the writer
+// publishes an odd write_seq, writes every payload word with relaxed atomic stores, then
+// publishes the even completed seq with release. Readers copy the same words with relaxed
+// atomic loads framed by an acquire load of write_seq before and an acquire fence + re-load
+// after. Every concurrent access is therefore atomic (no C++ data race), and a reader that
+// overlapped a writer lap rejects the copy because the two sequence loads disagree.
+template <typename T>
+void relaxed_store(T& field, T v) noexcept {
+    std::atomic_ref<T>(field).store(v, std::memory_order_relaxed);
+}
+template <typename T>
+T relaxed_load(const T& field) noexcept {
+    return std::atomic_ref<T>(const_cast<T&>(field)).load(std::memory_order_relaxed);
+}
+
+// Copies slot (ordinal `ord`) into `copy`; false if the slot is not (or no longer) the
+// completed event for `ord`. `seq_seen` reports the stable sequence observed (0 if unstable).
+bool read_event_slot(const EventSlot& slot, uint64_t ord, EventSlot& copy, uint64_t* seq_seen = nullptr) noexcept {
+    std::atomic_ref<uint64_t> seq(const_cast<uint64_t&>(slot.write_seq));
+    const uint64_t seq1 = seq.load(std::memory_order_acquire);
+    copy.write_seq = seq1;
+    copy.time_ps = relaxed_load(slot.time_ps);
+    copy.local_delta = relaxed_load(slot.local_delta);
+    copy.sequence = relaxed_load(slot.sequence);
+    copy.net_id = relaxed_load(slot.net_id);
+    copy.flags = relaxed_load(slot.flags);
+    copy.value.bits = relaxed_load(slot.value.bits);
+    copy.value.x = relaxed_load(slot.value.x);
+    copy.value.z = relaxed_load(slot.value.z);
+    copy.value.width = relaxed_load(slot.value.width);
+    copy.value.reserved = relaxed_load(slot.value.reserved);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    const uint64_t seq2 = seq.load(std::memory_order_relaxed);
+    if(seq_seen != nullptr) *seq_seen = (seq1 == seq2) ? seq1 : 0u;
+    return seq1 == seq2 && seq1 == 2 * (ord + 1);
+}
+
+bool same_event(const AnalyzerReadCursor& c, const EventSlot& e) noexcept {
+    return c.last_time_ps == e.time_ps && c.last_sequence == e.sequence && c.last_net_id == e.net_id;
+}
+
+void remember_last(AnalyzerReadCursor& c, const EventSlot& e) noexcept {
+    c.has_last = true;
+    c.last_time_ps = e.time_ps;
+    c.last_sequence = e.sequence;
+    c.last_net_id = e.net_id;
+}
+
+} // namespace
+
 void append_analyzer_event(Region& r, const EventSlot& slot) {
     const uint64_t ord = load(r.analyzer.write_cursor);
     auto& target = r.analyzer.events[ord % analyzer_capacity];
     std::atomic_ref<uint64_t> seq(target.write_seq);
-    seq.store(2 * ord + 1, std::memory_order_release);
-    target.time_ps = slot.time_ps;
-    target.local_delta = slot.local_delta;
-    target.sequence = slot.sequence;
-    target.net_id = slot.net_id;
-    target.flags = slot.flags;
-    target.value = slot.value;
+    seq.store(2 * ord + 1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_release); // odd seq is visible before the payload
+    relaxed_store(target.time_ps, slot.time_ps);
+    relaxed_store(target.local_delta, slot.local_delta);
+    relaxed_store(target.sequence, slot.sequence);
+    relaxed_store(target.net_id, slot.net_id);
+    relaxed_store(target.flags, slot.flags);
+    relaxed_store(target.value.bits, slot.value.bits);
+    relaxed_store(target.value.x, slot.value.x);
+    relaxed_store(target.value.z, slot.value.z);
+    relaxed_store(target.value.width, slot.value.width);
+    relaxed_store(target.value.reserved, slot.value.reserved);
     seq.store(2 * (ord + 1), std::memory_order_release);
     store(r.analyzer.write_cursor, ord + 1);
 }
@@ -311,23 +368,83 @@ size_t read_analyzer_events(Region& r, std::vector<EventSlot>& out, size_t max_c
     if(cursor - start > max_count) start = cursor - max_count;
     out.reserve(cursor - start);
     for(uint64_t ord = start; ord < cursor; ++ord) {
-        auto& slot = r.analyzer.events[ord % analyzer_capacity];
-        std::atomic_ref<uint64_t> seq(const_cast<uint64_t&>(slot.write_seq));
-        const uint64_t seq1 = seq.load(std::memory_order_acquire);
         EventSlot copy;
-        copy.write_seq = seq1;
-        copy.time_ps = slot.time_ps;
-        copy.local_delta = slot.local_delta;
-        copy.sequence = slot.sequence;
-        copy.net_id = slot.net_id;
-        copy.flags = slot.flags;
-        copy.value = slot.value;
-        const uint64_t seq2 = seq.load(std::memory_order_acquire);
-        if(seq1 == seq2 && seq1 == 2 * (ord + 1)) {
+        if(read_event_slot(r.analyzer.events[ord % analyzer_capacity], ord, copy)) {
             out.push_back(copy);
         }
     }
     return out.size();
+}
+
+size_t read_analyzer_events_since(Region& r, AnalyzerReadCursor& cur, std::vector<EventSlot>& out, size_t keep_max) {
+    const uint64_t cursor = load(r.analyzer.write_cursor);
+    bool restarted = cursor < cur.next_ord; // the ring restarted (Clear / new worker generation)
+    if(!restarted && cur.next_ord > 0u && cur.has_last) {
+        // Continuity probe: the slot of the last event already consumed must still hold it.
+        // After a Clear / worker restart refills the ring past our cursor, the same ordinal holds
+        // a different event (or a reset slot), which the ordinal counter alone cannot reveal.
+        const uint64_t last_ord = cur.next_ord - 1u;
+        const uint64_t ring_start_now = cursor > analyzer_capacity ? (cursor - analyzer_capacity) : 0;
+        if(last_ord >= ring_start_now) {
+            EventSlot probe;
+            uint64_t seq_seen = 0u;
+            const bool ok = read_event_slot(r.analyzer.events[last_ord % analyzer_capacity], last_ord, probe, &seq_seen);
+            if(ok) {
+                restarted = !same_event(cur, probe);
+            } else if(seq_seen != 0u && seq_seen < 2 * (last_ord + 1)) {
+                restarted = true; // reset (0) or older-ordinal slot: not the history we consumed
+            }
+            // seq_seen > expected / unstable: the writer is lapping that slot -> already consumed.
+        }
+    }
+    if(restarted) {
+        out.clear();
+        cur.reset();
+    }
+    const uint64_t ring_start = cursor > analyzer_capacity ? (cursor - analyzer_capacity) : 0;
+    if(cur.next_ord < ring_start) {
+        // Overwritten while unread: ordinals [next_ord, ring_start) are gone, so everything we
+        // retained now has a hole after it. Drop the stale prefix instead of stitching across it.
+        out.clear();
+        cur.next_ord = ring_start;
+    }
+    size_t appended = 0;
+    bool lost = false;
+    for(uint64_t ord = cur.next_ord; ord < cursor; ++ord) {
+        EventSlot copy;
+        if(read_event_slot(r.analyzer.events[ord % analyzer_capacity], ord, copy)) {
+            out.push_back(copy);
+            ++appended;
+        } else {
+            lost = true;
+            // The cursor is published after the slot completes, so a mismatch means the writer
+            // already lapped this ordinal: it (and everything before it) is no longer retained.
+            out.clear();
+            appended = 0u;
+        }
+    }
+    cur.next_ord = cursor;
+    if(appended > 0u) {
+        remember_last(cur, out.back());
+    } else if(lost) {
+        cur.has_last = false; // nothing verifiable survived; the next call re-syncs via the gap path
+    }
+    const size_t cap = keep_max == 0 ? analyzer_capacity : keep_max;
+    if(out.size() > cap) out.erase(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(out.size() - cap));
+    return appended;
+}
+
+void skip_analyzer_history(Region& r, AnalyzerReadCursor& cur, std::vector<EventSlot>& out) {
+    out.clear();
+    cur.reset();
+    const uint64_t cursor = load(r.analyzer.write_cursor);
+    cur.next_ord = cursor;
+    if(cursor > 0u) {
+        EventSlot probe;
+        if(read_event_slot(r.analyzer.events[(cursor - 1u) % analyzer_capacity], cursor - 1u, probe)) {
+            remember_last(cur, probe);
+        }
+    }
 }
 
 void VisualMapping::reset() noexcept {

@@ -1098,7 +1098,16 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     ui_ctx_.font_mono_bold = fonts_.mono_bold;
 
     sync_workspace_mode_from_layout();
-    const WorkbenchRects rects = compute_workbench_rects(layout_, logical_w, logical_h, dpi_scale);
+    if (opts_.demo_mode) {
+        demo_poll_clock_trigger();
+    }
+    // Scope drawer auto-size: never taller than its lanes need (no dead canvas) unless the user
+    // dragged it taller; the user's height still caps it.
+    WorkbenchLayoutState eff_layout = layout_;
+    if (!scope_drawer_user_sized_ && scope_content_h_pt_ > 0.0f) {
+        eff_layout.bottom_px = std::min(layout_.bottom_px, std::max(160.0f, scope_content_h_pt_));
+    }
+    const WorkbenchRects rects = compute_workbench_rects(eff_layout, logical_w, logical_h, dpi_scale);
     if (!same_rect(rects.safe_viewport, last_safe_viewport_)) {
         last_safe_viewport_ = rects.safe_viewport;
         external_dirty_ = true;
@@ -1423,6 +1432,17 @@ bool Bench3dApp::same_rect(const Rect& a, const Rect& b) noexcept {
            std::abs(a.h - b.h) < 0.5f;
 }
 
+uint8_t Bench3dApp::physical_switches() const noexcept {
+    if (opts_.demo_mode) {
+        return demo_switches_;
+    }
+    if (!board_power_on_) {
+        // SW8 off: the slide switches still move, but the frozen worker never sees them.
+        return off_switches_;
+    }
+    return has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[16].bits & 0xFFu) : 0u;
+}
+
 SceneInput Bench3dApp::build_scene_input() const noexcept {
     SceneInput in{};
     const auto finish = [this](SceneInput& si) -> SceneInput {
@@ -1503,7 +1523,7 @@ SceneInput Bench3dApp::build_scene_input() const noexcept {
     if (!has_snapshot_) {
         return finish(in);
     }
-    in.switches_val = board_power_on_ ? static_cast<uint8_t>(snapshot_.signals[16].bits & 0xFFu) : off_switches_;
+    in.switches_val = physical_switches();
     in.switches_x = static_cast<uint8_t>(snapshot_.signals[16].x & 0xFFu);
     in.switches_z = static_cast<uint8_t>(snapshot_.signals[16].z & 0xFFu);
     const uint32_t live_buttons = board_power_on_

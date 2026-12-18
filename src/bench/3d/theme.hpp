@@ -141,6 +141,13 @@ struct ThemeTokens {
     ColorRgba fault{};
     ColorRgba focus{};
 
+    // ---- v2 hardware faceplate (deck slide switches) ----
+    // The actuator's position is the switch state, so actuator vs recess must read >= 3:1 (and
+    // the engraved position ridge >= 3:1 on the actuator) in both themes and in grayscale.
+    ColorRgba switch_recess{};
+    ColorRgba switch_actuator{};
+    ColorRgba switch_marker{};
+
     // ---- Legacy aliases (derived from the v2 palette) ----
     ColorRgba surface0{};
     ColorRgba surface1{};
@@ -214,6 +221,9 @@ inline const ThemeTokens& theme_tokens(ThemeId id) noexcept {
         .warn = ColorRgba::from_hex_string("#F5A524"),
         .fault = ColorRgba::from_hex_string("#F25F5C"),
         .focus = ColorRgba::from_hex_string("#7CC4FF"),
+        .switch_recess = ColorRgba::from_hex_string("#0A0B0D"),
+        .switch_actuator = ColorRgba::from_hex_string("#6E747D"),
+        .switch_marker = ColorRgba::from_hex_string("#0A0B0D"),
         // Legacy aliases.
         .surface0 = ColorRgba::from_hex_string("#0C0E11"),
         .surface1 = ColorRgba::from_hex_string("#111316"),
@@ -273,6 +283,9 @@ inline const ThemeTokens& theme_tokens(ThemeId id) noexcept {
         .warn = ColorRgba::from_hex_string("#A35A00"),
         .fault = ColorRgba::from_hex_string("#C42B2B"),
         .focus = ColorRgba::from_hex_string("#1A63D6"),
+        .switch_recess = ColorRgba::from_hex_string("#7E838B"),
+        .switch_actuator = ColorRgba::from_hex_string("#FFFFFF"),
+        .switch_marker = ColorRgba::from_hex_string("#4B515A"),
         // Legacy aliases.
         .surface0 = ColorRgba::from_hex_string("#E6E4DF"),
         .surface1 = ColorRgba::from_hex_string("#F3F2EE"),
@@ -288,7 +301,7 @@ inline const ThemeTokens& theme_tokens(ThemeId id) noexcept {
         .text_on_live = ColorRgba::from_hex_string("#FFFFFF"),
         .text_on_danger = ColorRgba::from_hex_string("#FFFFFF"),
         .accent_primary = ColorRgba::from_hex_string("#A35A00"),
-        .accent_live = ColorRgba::from_hex_string("#097147"), // legacy LD readout: >= 4.6:1 on the well
+        .accent_live = ColorRgba::from_hex_string("#0B7A4D"),
         .accent_danger = ColorRgba::from_hex_string("#C42B2B"),
         .accent_signal = ColorRgba::from_hex_string("#0A6E9E"),
         .focus_ring = ColorRgba::from_hex_string("#1A63D6"),

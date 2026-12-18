@@ -2,6 +2,7 @@
 #include "net_meta.hpp"
 
 #include "bench/3d/analyzer_lanes.hpp"
+#include "bench/3d/scope_truth.hpp"
 #include "bench/waveform.hpp"
 #include "trace/analyzer.hpp"
 
@@ -23,189 +24,260 @@ namespace vzlab::bench3d_app {
 using namespace vzlab::ipc;
 using namespace vzlab::bench::d3d;
 
+namespace {
+
+// Subtle hatched band: this net has no retained sample here, so its level is unknown (never an
+// invented 0 or a back-filled future value).
+void draw_unavailable_band(ImDrawList* dl, const ui::StudioUiContext& ctx, const ThemeTokens& t, ImVec2 a, ImVec2 b) {
+    if (b.x - a.x < 1.0f || b.y - a.y < 1.0f) {
+        return;
+    }
+    dl->AddRectFilled(a, b, ui::to_imu32(t.text_tertiary, t.is_dark ? 0.06f : 0.07f));
+    dl->PushClipRect(a, b, true);
+    const float h = b.y - a.y;
+    const float step = std::max(4.0f, ctx.px(6.0f));
+    const ImU32 hc = ui::to_imu32(t.text_tertiary, t.is_dark ? 0.24f : 0.28f);
+    for (float x = a.x - h; x < b.x; x += step) {
+        dl->AddLine(ImVec2(x, b.y), ImVec2(x + h, a.y), hc, std::max(1.0f, ctx.hairline()));
+    }
+    dl->PopClipRect();
+}
+
+// Plain status line: a 6 pt semantic dot + text (no chip).
+float status_line_width(const char* text) {
+    return ImGui::CalcTextSize(text).x;
+}
+
+} // namespace
+
 void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const ThemeTokens& t = *ui_ctx_.theme;
-    if (ImDrawList* bg_dl = ImGui::GetBackgroundDrawList()) {
-        ui::draw_soft_shadow(
-            bg_dl,
-            ImVec2(r.x, r.y),
-            ImVec2(r.x + r.w, r.y + r.h),
-            0.0f,
-            t.shadow_color,
-            ui_ctx_.px(12.0f),
-            -ui_ctx_.px(2.0f));
-    }
-
     const float pad = ui_ctx_.px(12.0f);
-    const float tb_h = ui_ctx_.px(36.0f);
-    const float ctrl_h = ui_ctx_.px(30.0f);
+    const float tb_h = ui_ctx_.px(44.0f);
+    const float ctrl_h = ui_ctx_.px(28.0f);
     const float row_step = ui_ctx_.px(36.0f);
-    const float tb_mid_offset = tb_h * 0.5f;
     const float ruler_h = ui_ctx_.px(24.0f);
+    const float lane_h = ui_ctx_.px(28.0f);
     const float min_wave_h = ruler_h + ui_ctx_.px(96.0f);
+    const ImU32 none = IM_COL32(0, 0, 0, 0);
 
     const bool is_live = live();
+    const bool offline = !opts_.demo_mode && !is_live;
     const bool is_armed = opts_.demo_mode
         ? demo_armed_
         : (is_live && (analyzer_status_.state == AnalyzerState::armed || analyzer_status_.state == AnalyzerState::triggered));
+    const bool is_triggered = !opts_.demo_mode && is_live && analyzer_status_.state == AnalyzerState::triggered;
     const bool is_freerun = opts_.demo_mode
         ? demo_freerun_
         : (is_live && analyzer_status_.state == AnalyzerState::freerun);
-
-    // Plain-language status (protocol states unchanged underneath).
-    const char* st_badge = opts_.demo_mode ? (demo_armed_ ? "Waiting" : "Capture") : "Offline";
-    ColorRgba st_dot = t.text_muted;
-    if (opts_.demo_mode) {
-        st_dot = demo_armed_ ? t.accent_primary : t.accent_live;
-    } else if (!has_snapshot_) {
-        st_badge = "Offline";
-        st_dot = t.accent_danger;
-    } else {
-        switch (analyzer_status_.state) {
-        case AnalyzerState::disarmed:  st_badge = "Idle"; st_dot = t.text_muted; break;
-        case AnalyzerState::freerun:   st_badge = "Capturing"; st_dot = t.accent_live; break;
-        case AnalyzerState::armed:     st_badge = "Waiting"; st_dot = t.accent_primary; break;
-        case AnalyzerState::triggered: st_badge = "Triggered"; st_dot = t.accent_primary; break;
-        case AnalyzerState::captured:  st_badge = "Captured"; st_dot = t.accent_live; break;
-        }
+    const bool is_captured = opts_.demo_mode
+        ? (!demo_armed_ && demo_trigger_ps_.has_value())
+        : (is_live && analyzer_status_.state == AnalyzerState::captured);
+    if (is_freerun) {
+        scope_continuous_ = true;
     }
+    const auto& events = opts_.demo_mode ? demo_events_ : analyzer_events_;
 
-    static constexpr std::array<const char*, 2> kCapModeLabels{"One-shot", "Continuous"};
-    static constexpr std::array<const char*, 2> kCapModeTips{
-        "Capture once, when the trigger condition happens",
-        "Keep capturing the waveform continuously",
-    };
-    const char* arm_lbl = is_armed ? "Waiting \xC2\xB7 Cancel" : "Wait for trigger";
-    const char* arm_tip = is_armed ? "Stop waiting for the trigger (A)" : "Capture when the trigger condition happens (A)";
+    if (opts_.demo_mode) {
+        demo_poll_clock_trigger();
+    }
+    // The Scope's "now": nothing is drawn (or probed) past it, so every lane ends at the same
+    // instant as the clock. Demo: the running Demo time, or the frozen acquisition end. Live: the
+    // worker's simulation time, or the last retained event once the capture has completed.
+    const uint64_t last_event_ps = events.empty() ? 0ULL : events.back().time_ps;
+    const uint64_t scope_now_ps = opts_.demo_mode
+        ? demo_scope_now_ps()
+        : ((has_snapshot_ && !is_captured && !analyzer_paused_) ? std::max(snapshot_.time_ps, last_event_ps)
+                                                                : last_event_ps);
 
-    // Measure trigger-group and view-group controls accurately so narrow drawers never clip
+    // Retained trigger (P0.5): the trigger is "overwritten" when it fell out of the retained ring.
+    const std::optional<uint64_t> trig_now = analyzer_paused_
+        ? frozen_trigger_ps_
+        : (opts_.demo_mode ? demo_trigger_ps_
+                           : (analyzer_status_.trigger_hit ? std::make_optional(analyzer_status_.trigger_time_ps)
+                                                           : std::nullopt));
+    const bool trigger_overwritten = trig_now.has_value() && !events.empty() &&
+                                     !trigger_retained(*trig_now, events.front().time_ps);
+
+    // ---- Toolbar items (measured once; drawn in the same order) ----
+    ImFont* f_sans = fonts_.sans;
     ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
-    ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
-    const float chip_w = ui_ctx_.px(18.0f + 6.4f + 6.0f) + ImGui::CalcTextSize(st_badge).x;
-    ImGui::PopFont();
+    ImFont* f_mono = fonts_.mono ? fonts_.mono : fonts_.sans;
+    const float dot_r = ui_ctx_.px(3.0f);
+    const float dot_slot = ui_ctx_.px(12.0f);
+
+    // Primary slot: the one filled control (Capture), or the calm acquisition status.
+    const char* status_ghost = nullptr; // clickable status (stop / cancel)
+    ColorRgba status_dot = t.text_tertiary;
+    const char* status_tip = nullptr;
+    if (is_triggered) {
+        status_ghost = "Triggered \xC2\xB7 acquiring";
+        status_dot = t.warn;
+        status_tip = "Trigger hit \xC2\xB7 collecting post-trigger events \xC2\xB7 click to stop (A)";
+    } else if (is_armed) {
+        status_ghost = "\xE2\x97\x8C Armed \xC2\xB7 waiting for trigger";
+        status_dot = t.warn;
+        status_tip = "Waiting for the trigger condition \xC2\xB7 click to stop waiting (A)";
+    } else if (is_freerun) {
+        status_ghost = "Capturing";
+        status_dot = t.live;
+        status_tip = "Capturing continuously \xC2\xB7 click to stop";
+    }
+    const char* status_text = nullptr; // passive status after Capture
+    ColorRgba status_text_dot = t.text_tertiary;
+    std::string status_text_s;
+    if (offline) {
+        status_text = "Offline";
+        status_text_dot = t.fault;
+    } else if (is_captured) {
+        status_text_s = "Captured";
+        if (trig_now.has_value()) {
+            status_text_s += trigger_overwritten ? " \xC2\xB7 trigger overwritten" : " \xC2\xB7 trigger @ " + format_time_ps(*trig_now);
+        }
+        status_text = status_text_s.c_str();
+        status_text_dot = trigger_overwritten ? t.warn : t.live;
+    }
+    const TriggerKind cur_kind = static_cast<TriggerKind>(std::clamp(selected_kind_, 0, 6));
+    const bool one_shot_needs_trigger = !scope_continuous_ && cur_kind == TriggerKind::none;
+    const bool capture_disabled = offline || one_shot_needs_trigger;
+    const char* capture_tip = offline ? "Capture needs Demo or a live worker"
+        : (one_shot_needs_trigger ? "Choose a trigger condition first (Trigger on \xE2\x80\xA6)"
+                                  : (scope_continuous_ ? "Capture continuously" : "Capture once, when the trigger condition happens (A)"));
 
     ImGui::PushFont(f_semi, ui_ctx_.font_px(13));
-    const float mode_w = ui_ctx_.px(6.0f) +
-                         (ImGui::CalcTextSize(kCapModeLabels[0]).x + ui_ctx_.px(24.0f)) +
-                         (ImGui::CalcTextSize(kCapModeLabels[1]).x + ui_ctx_.px(24.0f));
-    const float arm_w = ui_ctx_.px(24.0f) + ImGui::CalcTextSize(arm_lbl).x;
+    const float capture_w = ui::ghost_button_width(ui_ctx_, ui::IconId::Record, "Capture", 0.0f, 12.0f);
+    const float status_ghost_w = status_ghost != nullptr
+        ? std::round(ui_ctx_.px(10.0f) + dot_slot + status_line_width(status_ghost) + ui_ctx_.px(10.0f))
+        : 0.0f;
+    ImGui::PopFont();
+    const float primary_w = status_ghost != nullptr ? status_ghost_w : capture_w;
+    ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
+    const float status_text_w = status_text != nullptr ? std::round(dot_slot + status_line_width(status_text)) : 0.0f;
+    static constexpr std::array<const char*, 2> kModeItems{"One-shot", "Continuous"};
+    const float mode_w = std::round(ImGui::CalcTextSize(kModeItems[scope_continuous_ ? 1 : 0]).x + ui_ctx_.px(8.0f + 20.0f));
+    const ImVec2 on_sz = ImGui::CalcTextSize("Trigger on");
+    const float net_w = std::round(
+        ImGui::CalcTextSize(kCanonicalNetItems[std::clamp(selected_net_, 0, static_cast<int>(std::size(kCanonicalNetItems)) - 1)]).x +
+        ui_ctx_.px(28.0f));
+    static constexpr const char* kKindItems[] = {
+        "Off",
+        "\xE2\x86\x91 rising",
+        "\xE2\x86\x93 falling",
+        "\xE2\x86\x95 any edge",
+        "= value",
+        "has X",
+        "has Z",
+    };
+    static_assert(std::size(kKindItems) == 7u, "trigger kinds must match ipc::TriggerKind");
+    const float kind_w = std::round(ImGui::CalcTextSize(kKindItems[static_cast<int>(cur_kind)]).x + ui_ctx_.px(28.0f));
     ImGui::PopFont();
 
-    const char* freeze_lbl = analyzer_paused_ ? "Holding" : "Hold view";
-    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-    const ImVec2 on_sz = ImGui::CalcTextSize("on");
-    const float freeze_w = ui_ctx_.px(24.0f + 14.0f + 6.0f) + ImGui::CalcTextSize(freeze_lbl).x;
-    const float fit_w = ui_ctx_.px(24.0f) + ImGui::CalcTextSize("Fit").x;
-    const float clear_w = ui_ctx_.px(24.0f + 14.0f + 6.0f) + ImGui::CalcTextSize("Clear").x;
-    ImGui::PopFont();
-
-    const float combo_gap = ui_ctx_.px(7.0f);
-    const float on_block_w = combo_gap + on_sz.x + combo_gap;
-    const float l_gap = ui_ctx_.px(8.0f);
-    const float r_gap = ui_ctx_.px(6.0f);
-    const float zoom_btn_w = ui_ctx_.px(32.0f);
-
-    // "= Value" editor (shown only for the value_eq trigger): 1-bit flip pill or hex stepper.
-    // Visibility, width and content are decided ONCE from the trigger state at the top of the
-    // frame and used for both measuring and drawing, so a kind change made by the combo below
-    // can never overlap the right-aligned controls: the editor appears on the next frame.
-    const bool show_value_editor = selected_kind_ == static_cast<int>(TriggerKind::value_eq);
-    const unsigned value_bits = canonical_net_width(selected_net_);
-    const uint64_t value_bus_mask = (1ULL << value_bits) - 1ULL;
-    char value_text[40]{};
-    float value_text_extra_w = 0.0f;
-    if (show_value_editor && value_bits > 1u) {
-        const uint64_t m = workspace_cfg_.trigger.mask;
-        const unsigned long long exp_v =
-            static_cast<unsigned long long>(workspace_cfg_.trigger.expected & value_bus_mask);
-        if (m != 0ULL && (m & ~value_bus_mask) == 0ULL && m != value_bus_mask) {
-            // Partial equality (restored workspace): show the mask that is actually compared.
-            std::snprintf(value_text, sizeof(value_text), "0x%02llX & 0x%02llX", exp_v,
-                          static_cast<unsigned long long>(m));
-        } else {
-            std::snprintf(value_text, sizeof(value_text), "0x%02llX", exp_v);
+    // Bit selector for Rising / Falling on a bus (SW[7:0] rising watches ONE bit, shown here).
+    const unsigned net_bits = canonical_net_width(selected_net_);
+    const bool show_bit_sel = trigger_needs_bit_selector(cur_kind, net_bits);
+    std::vector<std::string> bit_names;
+    if (show_bit_sel) {
+        static constexpr std::array<const char*, 5> kBtn{"BTNC", "BTND", "BTNL", "BTNR", "BTNU"};
+        for (unsigned b = 0; b < net_bits; ++b) {
+            char nb[16];
+            if (selected_net_ == static_cast<int>(kLaneNetSwitches)) {
+                std::snprintf(nb, sizeof(nb), "SW%u", b);
+            } else if (selected_net_ == static_cast<int>(kLaneNetLeds)) {
+                std::snprintf(nb, sizeof(nb), "LD%u", b);
+            } else if (selected_net_ == 17 && b < kBtn.size()) {
+                std::snprintf(nb, sizeof(nb), "%s", kBtn[b]);
+            } else {
+                std::snprintf(nb, sizeof(nb), "bit %u", b);
+            }
+            bit_names.emplace_back(nb);
         }
-        ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(13));
-        value_text_extra_w =
-            std::max(0.0f, ImGui::CalcTextSize(value_text).x - ImGui::CalcTextSize("0x00").x);
+    }
+    int sel_bit = std::clamp(trigger_selected_bit(workspace_cfg_.trigger.mask & net_bus_mask(net_bits)), 0,
+                             static_cast<int>(std::max(1u, net_bits)) - 1);
+    float bit_w = 0.0f;
+    float bit_lbl_w = 0.0f; // the quiet "bit" prefix that names the third dropdown
+    if (show_bit_sel) {
+        ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
+        bit_w = std::round(ImGui::CalcTextSize(bit_names[static_cast<std::size_t>(sel_bit)].c_str()).x + ui_ctx_.px(28.0f));
+        bit_lbl_w = std::round(ImGui::CalcTextSize("bit").x + ui_ctx_.px(2.0f));
         ImGui::PopFont();
     }
-    const float value_editor_w = !show_value_editor
-        ? 0.0f
-        : (value_bits == 1u ? ui_ctx_.px(64.0f) : ui_ctx_.px(150.0f) + value_text_extra_w);
 
-    struct ToolbarLayoutMetrics {
-        float sig_combo_w{0.0f};
-        float edge_combo_w{0.0f};
-        float trig_pair_w{0.0f};
-        float zoom_mid_w{0.0f};
-        float zoom_grp_w{0.0f};
-        float right_single_w{0.0f};
-        bool single_row{false};
-        int row_count{1};
-    };
-    auto measure_toolbar_layout = [&](float avail_w) -> ToolbarLayoutMetrics {
-        ToolbarLayoutMetrics m{};
-        const bool compact_combos = (avail_w < ui_ctx_.px(980.0f));
-        m.sig_combo_w = ui_ctx_.px(compact_combos ? 132.0f : 180.0f);
-        m.edge_combo_w = ui_ctx_.px(compact_combos ? 100.0f : 130.0f);
-        if (m.sig_combo_w + on_block_w + m.edge_combo_w > avail_w) {
-            const float budget = std::max(ui_ctx_.px(128.0f), avail_w - on_block_w);
-            const float min_combo = ui_ctx_.px(64.0f);
-            m.sig_combo_w = std::max(min_combo, std::min(std::floor(budget * 0.56f), budget - min_combo));
-            m.edge_combo_w = budget - m.sig_combo_w;
+    // "= Value" editor: unframed "= 0x3C" between ghost - / +, or a ghost "= 1" flip for 1-bit.
+    const bool show_value_editor = cur_kind == TriggerKind::value_eq;
+    const uint64_t value_bus_mask = net_bus_mask(net_bits);
+    char value_text[40]{};
+    if (show_value_editor) {
+        const uint64_t m = workspace_cfg_.trigger.mask;
+        const unsigned long long exp_v = static_cast<unsigned long long>(workspace_cfg_.trigger.expected & value_bus_mask);
+        if (net_bits == 1u) {
+            std::snprintf(value_text, sizeof(value_text), "= %llu", exp_v & 1ULL);
+        } else if (m != 0ULL && (m & ~value_bus_mask) == 0ULL && m != value_bus_mask) {
+            std::snprintf(value_text, sizeof(value_text), "= 0x%02llX & 0x%02llX", exp_v, static_cast<unsigned long long>(m));
+        } else {
+            std::snprintf(value_text, sizeof(value_text), "= 0x%02llX", exp_v);
         }
-        m.trig_pair_w = m.sig_combo_w + on_block_w + m.edge_combo_w;
-        m.zoom_mid_w = ui_ctx_.px(compact_combos ? 46.0f : 52.0f);
-        m.zoom_grp_w = zoom_btn_w * 2.0f + m.zoom_mid_w;
+    }
+    float value_text_w = 0.0f;
+    if (show_value_editor) {
+        ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : f_mono, ui_ctx_.font_px(13));
+        value_text_w = ImGui::CalcTextSize(value_text).x;
+        ImGui::PopFont();
+    }
+    const float icon_btn = ui_ctx_.px(28.0f);
+    const float value_w = !show_value_editor ? 0.0f
+        : (net_bits == 1u ? std::round(value_text_w + ui_ctx_.px(20.0f))
+                          : std::round(icon_btn * 2.0f + value_text_w + ui_ctx_.px(12.0f)));
 
-        const float value_slot_w = value_editor_w > 0.0f ? (l_gap + value_editor_w) : 0.0f;
-        const float left_single_w = chip_w + l_gap + mode_w + l_gap + arm_w + l_gap + m.trig_pair_w + value_slot_w;
-        m.right_single_w = freeze_w + r_gap + m.zoom_grp_w + r_gap + fit_w + r_gap + clear_w;
-        m.single_row = (left_single_w + ui_ctx_.px(10.0f) + m.right_single_w <= avail_w + 0.5f);
-        if (m.single_row) {
-            m.row_count = 1;
-            return m;
+    // Right cluster: - 100% +  Fit  Hold  Clear (borderless ghost icons).
+    const float pct_w = ui_ctx_.px(46.0f);
+    const float r_gap = ui_ctx_.px(4.0f);
+    const float right_w = icon_btn + pct_w + icon_btn + r_gap * 2.0f + icon_btn + r_gap + icon_btn + r_gap + icon_btn;
+    const float l_gap = ui_ctx_.px(8.0f);
+    const float on_gap = ui_ctx_.px(4.0f);
+
+    std::vector<float> left_items;
+    left_items.push_back(primary_w);
+    if (status_text != nullptr) {
+        left_items.push_back(status_text_w);
+    }
+    left_items.push_back(mode_w);
+    left_items.push_back(on_sz.x + on_gap + net_w + on_gap + kind_w + (show_bit_sel ? on_gap + bit_lbl_w + bit_w : 0.0f));
+    if (show_value_editor) {
+        left_items.push_back(value_w);
+    }
+    auto simulate_rows = [&](float avail_w, bool& single_row_out) {
+        float left_total = 0.0f;
+        for (float w : left_items) {
+            left_total += w + l_gap;
         }
-
-        float sim_x = 0.0f;
+        single_row_out = left_total + ui_ctx_.px(16.0f) + right_w <= avail_w + 0.5f;
+        if (single_row_out) {
+            return 1;
+        }
         int rows = 1;
-        auto sim_next = [&](float item_w, float item_gap) {
-            if (sim_x > 0.5f && (sim_x + item_w) > (avail_w + 0.5f)) {
-                sim_x = 0.0f;
+        float x = 0.0f;
+        for (float w : left_items) {
+            if (x > 0.5f && x + w > avail_w + 0.5f) {
+                x = 0.0f;
                 ++rows;
             }
-            sim_x += item_w + item_gap;
-        };
-        sim_next(chip_w, l_gap);
-        sim_next(mode_w, l_gap);
-        sim_next(arm_w, l_gap);
-        sim_next(m.trig_pair_w, l_gap);
-        if (value_editor_w > 0.0f) {
-            sim_next(value_editor_w, l_gap);
+            x += w + l_gap;
         }
-        if (sim_x > 0.5f && (sim_x + m.right_single_w) > (avail_w + 0.5f)) {
-            sim_x = 0.0f;
+        if (x > 0.5f && x + right_w > avail_w + 0.5f) {
             ++rows;
         }
-        sim_next(freeze_w, r_gap);
-        sim_next(m.zoom_grp_w, r_gap);
-        sim_next(fit_w, r_gap);
-        sim_next(clear_w, 0.0f);
-        m.row_count = rows;
-        return m;
+        return rows;
     };
 
     const float inner_h = r.h - 2.0f * pad;
-    const float no_sb_tb_w = std::max(ui_ctx_.px(160.0f), r.w - 2.0f * pad);
-    const ToolbarLayoutMetrics est_tb = measure_toolbar_layout(no_sb_tb_w);
-    const float est_toolbar_h = ui_ctx_.px(44.0f) + static_cast<float>(est_tb.row_count - 1) * row_step;
+    bool est_single = false;
+    const int est_rows = simulate_rows(std::max(ui_ctx_.px(160.0f), r.w - 2.0f * pad), est_single);
+    const float est_toolbar_h = tb_h + static_cast<float>(est_rows - 1) * row_step;
     const bool drawer_cramped = (inner_h - est_toolbar_h) < min_wave_h;
 
     ImGuiWindowFlags drawer_flags =
-        ImGuiWindowFlags_NoDecoration |
-        ImGuiWindowFlags_NoMove |
-        ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_NoScrollWithMouse;
     if (!drawer_cramped) {
         drawer_flags |= ImGuiWindowFlags_NoScrollbar;
@@ -214,21 +286,16 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
     ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 0.98f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.chrome));
     ImGui::Begin("##BottomAnalyzer", nullptr, drawer_flags);
     if (!drawer_cramped && ImGui::GetScrollY() != 0.0f) {
         ImGui::SetScrollY(0.0f);
     }
 
     ImDrawList* win_dl = ImGui::GetWindowDrawList();
-    // Crisp structural top & right hairlines flush to viewport and right sidebar
-    ui::crisp_hline(win_dl, ui_ctx_, r.x, r.x + r.w, r.y, ui::to_imu32(t.border));
-    if (layout_.right_open) {
-        ui::crisp_vline(win_dl, ui_ctx_, r.x + r.w - ui_ctx_.stroke(1.0f), r.y, r.y + r.h, ui::to_imu32(t.border));
-    }
-
-    const auto& events = opts_.demo_mode ? demo_events_ : analyzer_events_;
+    // Docked chrome: one flat tone and a single top hairline (no shadow, no frame).
+    ui::hairline(win_dl, ui_ctx_, ImVec2(r.x, r.y), ImVec2(r.x + r.w, r.y));
 
     constexpr uint64_t kMaxViewSpanPs = 100'000'000'000'000ULL;
     constexpr uint64_t kMaxU64 = std::numeric_limits<uint64_t>::max();
@@ -239,12 +306,22 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     };
 
     auto fit_waveform = [&]() {
-        if (!events.empty()) {
+        if (events.empty() && opts_.demo_mode && demo_time_ps_ > 0u) {
+            apply_view_range(0u, std::max<uint64_t>(100'000ULL, demo_time_ps_));
+            base_span_ps_ = std::max<uint64_t>(1000ULL, view_end_ps_ - view_start_ps_);
+        } else if (!events.empty()) {
             uint64_t mn = events.front().time_ps;
             uint64_t mx = events.back().time_ps;
             for (const auto& ev : events) {
                 mn = std::min(mn, ev.time_ps);
                 mx = std::max(mx, ev.time_ps);
+            }
+            // Fit always includes the triggering event whenever it is still retained.
+            if (trig_now.has_value() && trigger_retained(*trig_now, mn)) {
+                mx = std::max(mx, *trig_now);
+            }
+            if (opts_.demo_mode) {
+                mx = std::max(mx, demo_scope_now_ps()); // the analytic clock runs up to "now"
             }
             const uint64_t raw_span = (mx > mn) ? (mx - mn) : 100'000ULL;
             const uint64_t fitted_span = std::clamp<uint64_t>(raw_span, 100'000ULL, kMaxViewSpanPs);
@@ -261,205 +338,256 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         fit_waveform_requested_ = false;
     }
 
-    // ---- 44 px Logic Analyzer Toolbar (Left: Trigger Group | Right: View Group, responsive flow-wrap) ----
+    auto clear_pending_arm = [&]() {
+        pending_arm_req_id_.reset();
+        pending_arm_retrying_ = false;
+        pending_arm_deferred_ = false;
+        pending_configure_only_ = false;
+        trigger_reconfig_rearm_ = false;
+        trigger_reconfig_dirty_ = false;
+    };
+    auto stop_capture = [&]() {
+        if (opts_.demo_mode) {
+            // Stop ends acquisition: the retained samples and the analytic clock freeze here
+            // while the Demo board itself keeps running.
+            demo_armed_ = false;
+            demo_freerun_ = false;
+            demo_end_acquisition(demo_time_ps_);
+            external_dirty_ = true;
+        } else if (is_live) {
+            if (controls_.command(pack_analyzer_control(AnalyzerSubop::disarm))) {
+                clear_pending_arm();
+            } else {
+                show_toast("Command queue full: stop dropped; retry", true);
+            }
+        }
+    };
+    auto start_capture = [&]() {
+        if (scope_continuous_) {
+            if (opts_.demo_mode) {
+                demo_begin_acquisition();
+                demo_freerun_ = true;
+                demo_armed_ = false;
+                external_dirty_ = true;
+            } else if (is_live) {
+                if (controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_))) {
+                    clear_pending_arm();
+                } else {
+                    show_toast("Command queue full: capture start dropped; retry", true);
+                }
+            }
+        } else {
+            trigger_arm_or_disarm(); // Configure = the one arming transaction
+        }
+    };
+
+    // ---- Toolbar (44 pt row, flow-wraps when narrow) ----
     const ImVec2 tb_org = ImGui::GetCursorScreenPos();
     const float tb_w = std::max(ui_ctx_.px(160.0f), ImGui::GetContentRegionAvail().x);
-    const float ctrl_y0 = std::round(tb_org.y + tb_mid_offset - ctrl_h * 0.5f);
-    const ToolbarLayoutMetrics tb_m = measure_toolbar_layout(tb_w);
-    const float sig_combo_w = tb_m.sig_combo_w;
-    const float edge_combo_w = tb_m.edge_combo_w;
-    const float trig_pair_w = tb_m.trig_pair_w;
-    const float zoom_mid_w = tb_m.zoom_mid_w;
-    const float zoom_grp_w = tb_m.zoom_grp_w;
-    const float right_single_w = tb_m.right_single_w;
-    const bool single_row = tb_m.single_row;
-
+    bool single_row = false;
+    int row_count = simulate_rows(tb_w, single_row);
+    (void)row_count;
+    const float ctrl_y0 = std::round(tb_org.y + (tb_h - ctrl_h) * 0.5f);
     float fx = tb_org.x;
     float fy = ctrl_y0;
-    int row_count = 1;
+    int rows_used = 1;
     auto flow_next = [&](float item_w, float item_gap) -> ImVec2 {
         if (!single_row && fx > tb_org.x + 0.5f && (fx + item_w) > (tb_org.x + tb_w + 0.5f)) {
             fx = tb_org.x;
             fy += row_step;
-            ++row_count;
+            ++rows_used;
         }
         const ImVec2 pos(fx, fy);
         fx += item_w + item_gap;
         return pos;
     };
+    auto draw_dot_text = [&](ImVec2 pos, ColorRgba dot, const char* text, ColorRgba fg) {
+        win_dl->AddCircleFilled(ui_ctx_.snap(ImVec2(pos.x + dot_r, pos.y + ctrl_h * 0.5f)), dot_r, ui::to_imu32(dot), 12);
+        const ImVec2 ts = ImGui::CalcTextSize(text);
+        win_dl->AddText(ImVec2(ui_ctx_.snap(pos.x + dot_slot), ui_ctx_.snap(pos.y + (ctrl_h - ts.y) * 0.5f)), ui::to_imu32(fg), text);
+    };
 
-    // 1. Status chip
+    // 1. Capture (the only filled control) or the clickable acquisition status.
     {
-        const ImVec2 pos = flow_next(chip_w, l_gap);
-        ImGui::SetCursorScreenPos(ImVec2(pos.x, std::round(pos.y + (ctrl_h - ui_ctx_.px(22.0f)) * 0.5f)));
-        ui::status_chip(ui_ctx_, st_badge, st_dot);
+        const ImVec2 pos = flow_next(primary_w, l_gap);
+        ImGui::SetCursorScreenPos(pos);
+        if (status_ghost != nullptr) {
+            const bool clicked = ImGui::InvisibleButton("##AnStatus", ImVec2(status_ghost_w, ctrl_h), ImGuiButtonFlags_EnableNav);
+            const bool hov = ImGui::IsItemHovered();
+            if (hov || ImGui::IsItemActive()) {
+                ui::crisp_frame(win_dl, ui_ctx_, pos, ImVec2(pos.x + status_ghost_w, pos.y + ctrl_h),
+                                ui::to_imu32(ImGui::IsItemActive() ? t.pressed : t.hover), none, ui_ctx_.px(6.0f));
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ui::studio_tooltip(ui_ctx_, status_tip, "A");
+            }
+            if (ui::show_keyboard_focus_ring()) {
+                ui::draw_focus_ring(ui_ctx_, win_dl, pos, ImVec2(pos.x + status_ghost_w, pos.y + ctrl_h), ui_ctx_.px(6.0f));
+            }
+            ImGui::PushFont(f_semi, ui_ctx_.font_px(13));
+            draw_dot_text(ImVec2(pos.x + ui_ctx_.px(10.0f), pos.y), status_dot, status_ghost, hov ? t.text_primary : t.text_secondary);
+            ImGui::PopFont();
+            if (clicked) {
+                stop_capture();
+            }
+        } else if (ui::ghost_button(ui_ctx_, "##AnCapture", ui::IconId::Record, "Capture", capture_tip, "A", 28.0f, 0.0f,
+                                    ui::GhostTone::Run, capture_disabled, 12.0f)) {
+            if (opts_.demo_mode) {
+                demo_trigger_ps_.reset();
+            }
+            start_capture();
+        }
     }
-
-    // 2. Single | Free-run segmented toggle
+    // 2. Passive status (Captured / Offline).
+    if (status_text != nullptr) {
+        const ImVec2 pos = flow_next(status_text_w, l_gap);
+        ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
+        draw_dot_text(pos, status_text_dot, status_text, t.text_secondary);
+        ImGui::PopFont();
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::Dummy(ImVec2(status_text_w, ctrl_h));
+        if (trigger_overwritten && ImGui::IsItemHovered()) {
+            ui::studio_tooltip(ui_ctx_, "The triggering event fell out of the retained 8,192-event history");
+        }
+    }
+    // 3. Mode: borderless text dropdown.
     {
         const ImVec2 pos = flow_next(mode_w, l_gap);
         ImGui::SetCursorScreenPos(pos);
-        if (const int mclk = ui::segmented_pills(
-                ui_ctx_, "##AnMode", kCapModeLabels.data(), 2, is_freerun ? 1 : 0,
-                30.0f, false, false, kCapModeTips.data(), true, !opts_.demo_mode && !is_live,
-                "Capture mode needs Demo or a live worker");
-            mclk >= 0) {
-            if (opts_.demo_mode) {
-                demo_freerun_ = (mclk == 1);
-                if (demo_freerun_) {
-                    demo_armed_ = false;
+        int mode_idx = scope_continuous_ ? 1 : 0;
+        if (ui::studio_combo(ui_ctx_, "##AnMode", mode_idx, kModeItems.data(), 2, mode_w,
+                             "One-shot: capture once at the trigger \xC2\xB7 Continuous: keep capturing", offline, 28.0f, true)) {
+            const bool want_cont = mode_idx == 1;
+            if (want_cont != scope_continuous_) {
+                if (is_freerun || is_armed) {
+                    stop_capture();
                 }
-                external_dirty_ = true;
-            } else if (is_live) {
-                const bool ok = (mclk == 1)
-                    ? controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_))
-                    : controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
-                if (ok) {
-                    pending_arm_req_id_.reset();
-                    pending_arm_retrying_ = false;
-                    pending_arm_deferred_ = false;
-                    pending_configure_only_ = false;
-                    trigger_reconfig_rearm_ = false;
-                    trigger_reconfig_dirty_ = false;
-                } else {
-                    status_message_ = "Command queue full: analyzer mode change dropped; retry";
-                    status_is_error_ = true;
-                    show_toast(status_message_, true);
-                }
+                scope_continuous_ = want_cont;
             }
         }
     }
-
-    // 3. Arm / Armed · Disarm primary button
+    // 4. "Trigger on  SW[7:0] v  ↑ rising v  [SW0 v]" -- one borderless condition group.
     {
-        const ImVec2 pos = flow_next(arm_w, l_gap);
-        ImGui::SetCursorScreenPos(pos);
-        if (ui::pill_button(
-                ui_ctx_,
-                "##AnArm",
-                arm_lbl,
-                is_armed,
-                std::nullopt,
-                !is_armed,
-                !opts_.demo_mode && !is_live,
-                arm_tip,
-                30.0f)) {
-            trigger_arm_or_disarm();
-        }
-    }
-
-    // 4. Signal combo + "on" + Edge combo (cohesive condition group, reflows cleanly when narrow)
-    {
-        const ImVec2 pos = flow_next(trig_pair_w, l_gap);
+        const float grp_w = on_sz.x + on_gap + net_w + on_gap + kind_w + (show_bit_sel ? on_gap + bit_lbl_w + bit_w : 0.0f);
+        const ImVec2 pos = flow_next(grp_w, l_gap);
         float cx = pos.x;
-        ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
+        ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
+        win_dl->AddText(ImVec2(ui_ctx_.snap(cx), ui_ctx_.snap(pos.y + (ctrl_h - on_sz.y) * 0.5f)), ui::to_imu32(t.text_tertiary),
+                        "Trigger on");
+        ImGui::PopFont();
+        cx += on_sz.x + on_gap;
         bool trigger_cfg_changed = false;
-        // Only an actual net/kind change (not re-picking the same entry, nor the mere presence
-        // of value_eq) re-seeds a full-bus mask.
         const int prev_net = selected_net_;
-        (void)ui::studio_combo(
-            ui_ctx_, "##TrigNet", selected_net_, kCanonicalNetItems, static_cast<int>(std::size(kCanonicalNetItems)),
-            sig_combo_w, "Trigger source signal net");
+        ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
+        (void)ui::studio_combo(ui_ctx_, "##TrigNet", selected_net_, kCanonicalNetItems,
+                               static_cast<int>(std::size(kCanonicalNetItems)), net_w, "Trigger source net", false, 28.0f, true);
         const bool net_edited = selected_net_ != prev_net;
         trigger_cfg_changed |= net_edited;
-        cx += sig_combo_w + combo_gap;
-
-        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-        win_dl->AddText(
-            ImVec2(std::round(cx), std::round(pos.y + (ctrl_h - on_sz.y) * 0.5f)),
-            ui::to_imu32(t.text_secondary),
-            "on");
-        ImGui::PopFont();
-        cx += on_sz.x + combo_gap;
-
-        // Plain-language trigger conditions; indices stay 1:1 with ipc::TriggerKind.
-        static constexpr const char* kKindItems[] = {
-            "Off",
-            "\xE2\x86\x91 Rising",
-            "\xE2\x86\x93 Falling",
-            "\xE2\x86\x95 Any edge",
-            "= Value",
-            "Has X (unknown)",
-            "Has Z (floating)",
-        };
-        static_assert(std::size(kKindItems) == 7u, "trigger kinds must match ipc::TriggerKind");
-        ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
+        cx += net_w + on_gap;
         const int prev_kind = selected_kind_;
-        (void)ui::studio_combo(
-            ui_ctx_, "##TrigKind", selected_kind_, kKindItems, static_cast<int>(std::size(kKindItems)),
-            edge_combo_w, "Trigger edge or bus condition");
+        ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
+        (void)ui::studio_combo(ui_ctx_, "##TrigKind", selected_kind_, kKindItems, static_cast<int>(std::size(kKindItems)),
+                               kind_w, "Trigger edge or bus condition", false, 28.0f, true);
         const bool kind_edited = selected_kind_ != prev_kind;
         trigger_cfg_changed |= kind_edited;
-
-        // "= Value" needs a value: a 0/1 toggle for a 1-bit net, a hex stepper for a bus.
-        if (selected_kind_ == static_cast<int>(TriggerKind::value_eq)) {
-            const unsigned bits = canonical_net_width(selected_net_);
-            const uint64_t bus_mask = (1ULL << bits) - 1ULL;
-            bool val_changed = false;
-            // A restored partial mask (e.g. 0x80/0x80 on switches[7:0]) survives until the user edits
-            // the net, the kind or the value; only an unusable mask is seeded with the full bus.
-            const uint64_t cur_mask = workspace_cfg_.trigger.mask;
-            const bool mask_unusable = cur_mask == 0ULL || (cur_mask & ~bus_mask) != 0ULL;
-            if (net_edited || kind_edited || mask_unusable) {
-                if (cur_mask != bus_mask) {
-                    workspace_cfg_.trigger.mask = bus_mask;
-                    workspace_cfg_.trigger.expected &= bus_mask;
-                    val_changed = true;
-                }
+        cx += kind_w + on_gap;
+        const auto new_kind = static_cast<TriggerKind>(std::clamp(selected_kind_, 0, 6));
+        const unsigned new_bits = canonical_net_width(selected_net_);
+        if (show_bit_sel && !net_edited && !kind_edited) {
+            ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
+            win_dl->AddText(ImVec2(ui_ctx_.snap(cx), ui_ctx_.snap(pos.y + (ctrl_h - on_sz.y) * 0.5f)),
+                            ui::to_imu32(t.text_tertiary), "bit");
+            ImGui::PopFont();
+            cx += bit_lbl_w;
+            ImGui::SetCursorScreenPos(ImVec2(cx, pos.y));
+            std::vector<const char*> items;
+            items.reserve(bit_names.size());
+            for (const auto& n : bit_names) {
+                items.push_back(n.c_str());
             }
-            // Drawn only with the state the toolbar was measured for (see show_value_editor);
-            // after a net/kind edit the editor appears on the next frame.
-            if (show_value_editor && !net_edited && !kind_edited) {
-                const float val_w = value_editor_w;
-                const ImVec2 vpos = flow_next(val_w, l_gap);
-                ImGui::SetCursorScreenPos(vpos);
-                if (bits == 1u) {
-                    const bool one = (workspace_cfg_.trigger.expected & 1ULL) != 0ULL;
-                    if (ui::pill_button(ui_ctx_, "##TrigVal", one ? "= 1" : "= 0", one, std::nullopt, false, false,
-                                        "Trigger when the net equals this value (click to flip)", 30.0f)) {
-                        workspace_cfg_.trigger.mask = bus_mask;
-                        workspace_cfg_.trigger.expected = one ? 0ULL : 1ULL;
-                        val_changed = true;
-                    }
-                } else {
-                    const uint64_t cur = workspace_cfg_.trigger.expected & bus_mask;
-                    if (ui::pill_button(ui_ctx_, "##TrigValDn", "\xE2\x88\x92", false, std::nullopt, false, false,
-                                        "Expected value \xE2\x88\x92 1", 30.0f)) {
-                        workspace_cfg_.trigger.mask = bus_mask;
-                        workspace_cfg_.trigger.expected = (cur - 1ULL) & bus_mask;
-                        val_changed = true;
-                    }
-                    ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
-                    ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(13));
-                    const ImVec2 vsz = ImGui::CalcTextSize(value_text);
-                    const ImVec2 tp = ImGui::GetCursorScreenPos();
-                    win_dl->AddText(ImVec2(std::round(tp.x + ui_ctx_.px(4.0f)), std::round(tp.y + (ctrl_h - vsz.y) * 0.5f)),
-                                    ui::to_imu32(t.text_primary), value_text);
-                    ImGui::PopFont();
-                    ImGui::SetCursorScreenPos(ImVec2(tp.x + vsz.x + ui_ctx_.px(14.0f), tp.y));
-                    if (ui::pill_button(ui_ctx_, "##TrigValUp", "+", false, std::nullopt, false, false,
-                                        "Expected value + 1", 30.0f)) {
-                        workspace_cfg_.trigger.mask = bus_mask;
-                        workspace_cfg_.trigger.expected = (cur + 1ULL) & bus_mask;
-                        val_changed = true;
-                    }
-                }
+            int b = sel_bit;
+            if (ui::studio_combo(ui_ctx_, "##TrigBit", b, items.data(), static_cast<int>(items.size()), bit_w,
+                                 "Select single bit for edge trigger (a bus edge watches exactly one bit)", false, 28.0f, true) &&
+                b != sel_bit) {
+                sel_bit = b;
+                workspace_cfg_.trigger.mask = 1ULL << static_cast<unsigned>(b);
+                workspace_cfg_.trigger.expected = workspace_cfg_.trigger.mask;
+                trigger_cfg_changed = true;
             }
-            trigger_cfg_changed |= val_changed;
         }
-        // Leaving "= Value": drop a bus mask/expected pair so edge triggers watch the net itself.
-        if (trigger_cfg_changed && selected_kind_ != static_cast<int>(TriggerKind::value_eq) &&
-            workspace_cfg_.trigger.mask > 1ULL) {
-            workspace_cfg_.trigger.mask = 1ULL;
-            workspace_cfg_.trigger.expected = 1ULL;
+        // Mask policy (scope_truth.hpp): one bit for bus edges, the whole bus for Any / X / Z;
+        // = Value keeps a usable explicit mask.
+        if (net_edited || kind_edited) {
+            if (new_kind == TriggerKind::value_eq) {
+                const uint64_t bus = net_bus_mask(new_bits);
+                const uint64_t cur = workspace_cfg_.trigger.mask;
+                if (net_edited || kind_edited || cur == 0ULL || (cur & ~bus) != 0ULL) {
+                    workspace_cfg_.trigger.mask = bus;
+                    workspace_cfg_.trigger.expected &= bus;
+                }
+            } else {
+                const int keep_bit = net_edited ? 0 : sel_bit;
+                workspace_cfg_.trigger.mask = trigger_mask_for(new_kind, new_bits, keep_bit, 0ULL);
+                workspace_cfg_.trigger.expected = workspace_cfg_.trigger.mask;
+            }
         }
         // A trigger edit while armed must reach the live worker now, not at the next manual re-arm.
         if (trigger_cfg_changed && !opts_.demo_mode && is_live && (is_armed || trigger_reconfig_rearm_)) {
             reconfigure_armed_trigger();
         }
+        if (trigger_cfg_changed && opts_.demo_mode && demo_armed_) {
+            demo_arm_time_ps_ = demo_time_ps_; // re-arm the Demo condition from now
+        }
+    }
+    // 5. "= Value" editor (unframed).
+    if (show_value_editor) {
+        const ImVec2 pos = flow_next(value_w, l_gap);
+        bool val_changed = false;
+        if (net_bits == 1u) {
+            ImGui::SetCursorScreenPos(pos);
+            const bool one = (workspace_cfg_.trigger.expected & 1ULL) != 0ULL;
+            ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : f_mono, ui_ctx_.font_px(13));
+            const bool clk = ImGui::InvisibleButton("##TrigVal", ImVec2(value_w, ctrl_h), ImGuiButtonFlags_EnableNav);
+            const bool hov = ImGui::IsItemHovered();
+            if (hov) {
+                ui::crisp_frame(win_dl, ui_ctx_, pos, ImVec2(pos.x + value_w, pos.y + ctrl_h), ui::to_imu32(t.hover), none,
+                                ui_ctx_.px(6.0f));
+                ui::studio_tooltip(ui_ctx_, "Trigger when the net equals this value (click to flip)");
+            }
+            const ImVec2 vs = ImGui::CalcTextSize(value_text);
+            win_dl->AddText(ImVec2(ui_ctx_.snap(pos.x + (value_w - vs.x) * 0.5f), ui_ctx_.snap(pos.y + (ctrl_h - vs.y) * 0.5f)),
+                            ui::to_imu32(t.text_primary), value_text);
+            ImGui::PopFont();
+            if (clk) {
+                workspace_cfg_.trigger.mask = 1ULL;
+                workspace_cfg_.trigger.expected = one ? 0ULL : 1ULL;
+                val_changed = true;
+            }
+        } else {
+            const uint64_t cur = workspace_cfg_.trigger.expected & value_bus_mask;
+            ImGui::SetCursorScreenPos(pos);
+            if (ui::ghost_icon_button(ui_ctx_, "##TrigValDn", ui::IconId::Minus, "Expected value \xE2\x88\x92 1", nullptr, 28.0f)) {
+                workspace_cfg_.trigger.mask = value_bus_mask;
+                workspace_cfg_.trigger.expected = (cur - 1ULL) & value_bus_mask;
+                val_changed = true;
+            }
+            ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : f_mono, ui_ctx_.font_px(13));
+            const ImVec2 vs = ImGui::CalcTextSize(value_text);
+            win_dl->AddText(ImVec2(ui_ctx_.snap(pos.x + icon_btn + ui_ctx_.px(6.0f)), ui_ctx_.snap(pos.y + (ctrl_h - vs.y) * 0.5f)),
+                            ui::to_imu32(t.text_primary), value_text);
+            ImGui::PopFont();
+            ImGui::SetCursorScreenPos(ImVec2(pos.x + icon_btn + value_text_w + ui_ctx_.px(12.0f), pos.y));
+            if (ui::ghost_icon_button(ui_ctx_, "##TrigValUp", ui::IconId::Plus, "Expected value + 1", nullptr, 28.0f)) {
+                workspace_cfg_.trigger.mask = value_bus_mask;
+                workspace_cfg_.trigger.expected = (cur + 1ULL) & value_bus_mask;
+                val_changed = true;
+            }
+        }
+        if (val_changed && !opts_.demo_mode && is_live && (is_armed || trigger_reconfig_rearm_)) {
+            reconfigure_armed_trigger();
+        }
     }
 
-    // ---- Right View Group: Pause | - 100% + | Fit | Clear ----
+    // ---- Right cluster: - 100% +  Fit  Hold  Clear ----
     uint64_t span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 100'000ULL;
     const uint64_t mid = view_start_ps_ + span / 2ULL;
     const double base_span = static_cast<double>(std::max<uint64_t>(base_span_ps_, 1000ULL));
@@ -467,141 +595,54 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const int zoom_pct = static_cast<int>(std::clamp(std::llround(std::clamp(raw_zoom, 1.0, 99999.0)), 1LL, 99999LL));
     char zoom_buf[16];
     std::snprintf(zoom_buf, sizeof(zoom_buf), "%d%%", zoom_pct);
-
     if (single_row) {
-        fx = tb_org.x + tb_w - right_single_w;
-    } else if (fx > tb_org.x + 0.5f && (fx + right_single_w) > (tb_org.x + tb_w + 0.5f)) {
+        fx = tb_org.x + tb_w - right_w;
+    } else if (fx > tb_org.x + 0.5f && (fx + right_w) > (tb_org.x + tb_w + 0.5f)) {
         fx = tb_org.x;
         fy += row_step;
-        ++row_count;
+        ++rows_used;
     }
-
     {
-        const ImVec2 pos = flow_next(freeze_w, r_gap);
-        ImGui::SetCursorScreenPos(pos);
-        if (ui::pill_button(
-                ui_ctx_,
-                "##AnPauseCap",
-                freeze_lbl,
-                analyzer_paused_,
-                ui::IconId::Pause,
-                false,
-                false,
-                analyzer_paused_ ? "Resume the live waveform (Shift+Space)" : "Hold the current waveform view still (Shift+Space)",
-                30.0f)) {
-            set_analyzer_paused(!analyzer_paused_);
-        }
-    }
-
-    // Unified Zoom Segmented Group: −  100%  +
-    {
-        const ImVec2 zp0 = flow_next(zoom_grp_w, r_gap);
-        const ImVec2 zp1(zp0.x + zoom_grp_w, zp0.y + ctrl_h);
-        const float zr = ui_ctx_.px(7.0f);
-        // Raised button group: same grammar as pill_button (surface3 + control boundary + bevel).
-        ui::crisp_frame(win_dl, ui_ctx_, zp0, zp1, ui::to_imu32(t.surface3), ui::to_imu32(t.border_control), zr);
-        ui::top_bevel(win_dl, ui_ctx_, zp0, zp1, ui::raised_bevel_col(t), zr);
-        const float zbs = ui_ctx_.stroke(1.0f);
-        const ImVec2 zi0(ui_ctx_.snap(zp0.x) + zbs, ui_ctx_.snap(zp0.y) + zbs);
-        const ImVec2 zi1(ui_ctx_.snap(zp1.x) - zbs, ui_ctx_.snap(zp1.y) - zbs);
-
-        // Minus button (min width 32 px)
-        ImGui::SetCursorScreenPos(zp0);
-        const bool zout_clk = ImGui::InvisibleButton("##AnZoomOut", ImVec2(zoom_btn_w, ctrl_h), ImGuiButtonFlags_EnableNav);
-        const bool zout_hov = ImGui::IsItemHovered();
-        const bool zout_focus = ui::show_keyboard_focus_ring();
-        if (zout_hov) {
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            win_dl->AddRectFilled(
-                zi0, ImVec2(ui_ctx_.snap(zp0.x + zoom_btn_w), zi1.y),
-                ui::to_imu32(t.surface_hover), std::max(0.0f, zr - zbs), ImDrawFlags_RoundCornersLeft);
-            ui::studio_tooltip(ui_ctx_, "Zoom out the time axis");
-        }
-        if (zout_focus) {
-            ui::draw_focus_ring(ui_ctx_, win_dl, zp0, ImVec2(zp0.x + zoom_btn_w, zp1.y), zr);
-        }
-        ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(13));
-        const char* minus_glyph = "\xE2\x88\x92";
-        const ImVec2 msz = ImGui::CalcTextSize(minus_glyph);
-        win_dl->AddText(
-            ImVec2(std::round(zp0.x + (zoom_btn_w - msz.x) * 0.5f), std::round(zp0.y + (ctrl_h - msz.y) * 0.5f)),
-            ui::to_imu32(t.text_primary),
-            minus_glyph);
-        ImGui::PopFont();
-        if (zout_clk) {
+        const ImVec2 pos = flow_next(right_w, 0.0f);
+        float rx = pos.x;
+        ImGui::SetCursorScreenPos(ImVec2(rx, pos.y));
+        if (ui::ghost_icon_button(ui_ctx_, "##AnZoomOut", ui::IconId::Minus, "Zoom out the time axis", nullptr, 28.0f)) {
             const uint64_t next_span = (span >= kMaxViewSpanPs / 2ULL) ? kMaxViewSpanPs : (span * 2ULL);
             const uint64_t next_start = (mid > next_span / 2ULL) ? (mid - next_span / 2ULL) : 0ULL;
             apply_view_range(next_start, next_span);
         }
-
-        // Dividers + Live Zoom % readout
-        ui::crisp_vline(win_dl, ui_ctx_, zp0.x + zoom_btn_w, zp0.y + ui_ctx_.px(5.0f), zp1.y - ui_ctx_.px(5.0f), ui::to_imu32(t.border_control, 0.55f));
-        ui::crisp_vline(win_dl, ui_ctx_, zp1.x - zoom_btn_w, zp0.y + ui_ctx_.px(5.0f), zp1.y - ui_ctx_.px(5.0f), ui::to_imu32(t.border_control, 0.55f));
-
-        ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+        rx += icon_btn;
+        ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
         const ImVec2 pct_sz = ImGui::CalcTextSize(zoom_buf);
-        win_dl->AddText(
-            ImVec2(std::round(zp0.x + zoom_btn_w + (zoom_mid_w - pct_sz.x) * 0.5f), std::round(zp0.y + (ctrl_h - pct_sz.y) * 0.5f)),
-            ui::to_imu32(t.text_secondary),
-            zoom_buf);
+        win_dl->AddText(ImVec2(ui_ctx_.snap(rx + (pct_w - pct_sz.x) * 0.5f), ui_ctx_.snap(pos.y + (ctrl_h - pct_sz.y) * 0.5f)),
+                        ui::to_imu32(t.text_secondary), zoom_buf);
         ImGui::PopFont();
-
-        // Plus button (min width 32 px)
-        const ImVec2 pp0(zp1.x - zoom_btn_w, zp0.y);
-        ImGui::SetCursorScreenPos(pp0);
-        const bool zin_clk = ImGui::InvisibleButton("##AnZoomIn", ImVec2(zoom_btn_w, ctrl_h), ImGuiButtonFlags_EnableNav);
-        const bool zin_hov = ImGui::IsItemHovered();
-        const bool zin_focus = ui::show_keyboard_focus_ring();
-        if (zin_hov) {
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            win_dl->AddRectFilled(
-                ImVec2(ui_ctx_.snap(pp0.x) + zbs, zi0.y), zi1,
-                ui::to_imu32(t.surface_hover), std::max(0.0f, zr - zbs), ImDrawFlags_RoundCornersRight);
-            ui::studio_tooltip(ui_ctx_, "Zoom in the time axis");
-        }
-        if (zin_focus) {
-            ui::draw_focus_ring(ui_ctx_, win_dl, pp0, zp1, zr);
-        }
-        ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(13));
-        const ImVec2 psz = ImGui::CalcTextSize("+");
-        win_dl->AddText(
-            ImVec2(std::round(pp0.x + (zoom_btn_w - psz.x) * 0.5f), std::round(pp0.y + (ctrl_h - psz.y) * 0.5f)),
-            ui::to_imu32(t.text_primary),
-            "+");
-        ImGui::PopFont();
-        if (zin_clk) {
+        rx += pct_w;
+        ImGui::SetCursorScreenPos(ImVec2(rx, pos.y));
+        if (ui::ghost_icon_button(ui_ctx_, "##AnZoomIn", ui::IconId::Plus, "Zoom in the time axis", nullptr, 28.0f)) {
             const uint64_t next_span = std::max<uint64_t>(1000ULL, span / 2ULL);
             const uint64_t next_start = (mid > next_span / 2ULL) ? (mid - next_span / 2ULL) : 0ULL;
             apply_view_range(next_start, next_span);
         }
-    }
-
-    {
-        const ImVec2 pos = flow_next(fit_w, r_gap);
-        ImGui::SetCursorScreenPos(pos);
-        if (ui::pill_button(ui_ctx_, "##AnFit", "Fit", false, std::nullopt, false, false, "Fit waveform to window (F)", 30.0f)) {
+        rx += icon_btn + r_gap * 2.0f;
+        ImGui::SetCursorScreenPos(ImVec2(rx, pos.y));
+        if (ui::ghost_icon_button(ui_ctx_, "##AnFit", ui::IconId::Fit, "Fit the waveform (includes the trigger)", "F", 28.0f)) {
             fit_waveform();
         }
-    }
-
-    {
-        const ImVec2 pos = flow_next(clear_w, 0.0f);
-        ImGui::SetCursorScreenPos(pos);
-        if (ui::pill_button(
-                ui_ctx_,
-                "##AnClear",
-                "Clear",
-                false,
-                ui::IconId::Clear,
-                false,
-                !opts_.demo_mode && !is_live,
-                "Clear captured events",
-                30.0f,
-                0.0f,
-                false,
-                true)) {
+        rx += icon_btn + r_gap;
+        ImGui::SetCursorScreenPos(ImVec2(rx, pos.y));
+        if (ui::ghost_icon_button(ui_ctx_, "##AnPauseCap", ui::IconId::Pause,
+                                  analyzer_paused_ ? "Resume the live waveform" : "Hold the current waveform view still",
+                                  "Shift+Space", 28.0f, analyzer_paused_)) {
+            set_analyzer_paused(!analyzer_paused_);
+        }
+        rx += icon_btn + r_gap;
+        ImGui::SetCursorScreenPos(ImVec2(rx, pos.y));
+        if (ui::ghost_icon_button(ui_ctx_, "##AnClear", ui::IconId::Clear, "Clear captured events", nullptr, 28.0f, false, offline)) {
             if (opts_.demo_mode) {
                 frozen_trigger_ps_.reset();
+                demo_trigger_ps_.reset();
+                demo_capture_end_ps_.reset();
                 demo_events_.clear();
                 demo_spi_last_levels_.reset();
                 demo_spi_last_raw_.reset();
@@ -610,14 +651,17 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 external_dirty_ = true;
             } else if (is_live) {
                 if (controls_.command(pack_analyzer_control(AnalyzerSubop::clear))) {
+                    // Pre-Clear events must never reappear (or hide new ones behind the old
+                    // ordinal): drop them now and park the reader at the present ring position.
+                    if (client_) {
+                        skip_analyzer_history(client_->region(), analyzer_read_cursor_, analyzer_events_);
+                    } else {
+                        analyzer_events_.clear();
+                        analyzer_read_cursor_.reset();
+                    }
                     clear_input_markers();
                     frozen_trigger_ps_.reset();
-                    pending_arm_req_id_.reset();
-                    pending_arm_retrying_ = false;
-                    pending_arm_deferred_ = false;
-                    pending_configure_only_ = false;
-                    trigger_reconfig_rearm_ = false;
-                    trigger_reconfig_dirty_ = false;
+                    clear_pending_arm();
                 } else {
                     status_message_ = "Command queue full: analyzer clear dropped; retry";
                     status_is_error_ = true;
@@ -627,8 +671,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         }
     }
 
-    // Advance cursor below the toolbar rows (44 px single row, +36 px per wrapped row)
-    const float toolbar_h = ui_ctx_.px(44.0f) + static_cast<float>(row_count - 1) * row_step;
+    const float toolbar_h = tb_h + static_cast<float>(rows_used - 1) * row_step;
     ImGui::SetCursorScreenPos(ImVec2(tb_org.x, tb_org.y + toolbar_h));
 
     // ---- Waveform Canvas (Sticky 24 px Time Ruler + Base 8 Lanes + Dynamic Probed Pmod Tracks) ----
@@ -694,7 +737,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const float canvas_h = drawer_cramped
         ? std::max(unscrolled_avail_h, min_wave_h)
         : std::max(ui_ctx_.px(84.0f), unscrolled_avail_h);
-    const float label_w = ui_ctx_.px(150.0f);
+    const float label_w = ui_ctx_.px(140.0f);
     const float wave_w = std::max(ui_ctx_.px(64.0f), canvas_w - label_w);
     const float lanes_viewport_h = std::max(ui_ctx_.px(48.0f), canvas_h - ruler_h);
 
@@ -703,18 +746,10 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const float y_lanes = p0.y + ruler_h;
     const ImGuiIO& io = ImGui::GetIO();
 
-    const ColorRgba well_bg = t.is_dark ? t.surface0 : t.surface2;
-    const ColorRgba ruler_bg = t.is_dark ? t.surface2 : t.surface3;
-    win_dl->AddRectFilled(p0, ImVec2(p0.x + canvas_w, p0.y + canvas_h), ui::to_imu32(well_bg), ui_ctx_.px(7.0f));
-    win_dl->AddRectFilled(
-        p0,
-        ImVec2(p0.x + canvas_w, y_lanes),
-        ui::to_imu32(ruler_bg),
-        ui_ctx_.px(7.0f),
-        ImDrawFlags_RoundCornersTop);
-    ui::crisp_frame(
-        win_dl, ui_ctx_, p0, ImVec2(p0.x + canvas_w, p0.y + canvas_h),
-        IM_COL32(0, 0, 0, 0), ui::to_imu32(t.border), ui_ctx_.px(7.0f));
+    // Name column stays on the chrome; only the waveform area is a recessed well. One hairline
+    // separates them (no frame, no ruler slab).
+    win_dl->AddRectFilled(ImVec2(x_start, p0.y), ImVec2(p0.x + canvas_w, p0.y + canvas_h), ui::to_imu32(t.well));
+    ui::crisp_vline(win_dl, ui_ctx_, x_start, p0.y, p0.y + canvas_h, ui::to_imu32(t.hairline));
 
     span = (view_end_ps_ > view_start_ps_) ? (view_end_ps_ - view_start_ps_) : 100'000ULL;
 
@@ -740,42 +775,44 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         }
     }
 
-    // Sticky 24 px Time Ruler
-    const ImU32 grid_col = ui::to_imu32(t.wave_grid);
-    const ImU32 tick_col = ui::to_imu32(t.text_muted, 0.75f);
-    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+    // Sticky 24 pt ruler: mono 11 tertiary labels, 6% gridlines, no slab.
+    const ImU32 grid_col = ui::to_imu32(t.text_primary, 0.06f);
+    const ImU32 tick_col = ui::to_imu32(t.text_tertiary, 0.60f);
+    ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(11));
     {
-        const std::string win_lbl = "Window " + format_time_ps(span);
+        const std::string win_lbl = format_time_ps(span) + " window";
         const ImVec2 win_sz = ImGui::CalcTextSize(win_lbl.c_str());
         win_dl->AddText(
-            ImVec2(std::round(p0.x + ui_ctx_.px(10.0f)), std::round(p0.y + (ruler_h - win_sz.y) * 0.5f)),
-            ui::to_imu32(t.text_secondary),
+            ImVec2(ui_ctx_.snap(p0.x + ui_ctx_.px(4.0f)), ui_ctx_.snap(p0.y + (ruler_h - win_sz.y) * 0.5f)),
+            ui::to_imu32(t.text_tertiary),
             win_lbl.c_str());
     }
     for (const auto& [tick_x, tk] : ticks) {
-        win_dl->AddLine(ImVec2(std::round(tick_x), y_lanes - ui_ctx_.px(5.0f)), ImVec2(std::round(tick_x), y_lanes), tick_col, 1.0f);
+        win_dl->AddLine(ImVec2(std::round(tick_x), y_lanes - ui_ctx_.px(4.0f)), ImVec2(std::round(tick_x), y_lanes), tick_col, 1.0f);
         const std::string t_lbl = format_time_ps(tk);
         const ImVec2 ts = ImGui::CalcTextSize(t_lbl.c_str());
         if (tick_x + ts.x + ui_ctx_.px(5.0f) <= p0.x + canvas_w - ui_ctx_.px(4.0f)) {
             win_dl->AddText(
-                ImVec2(std::round(tick_x + ui_ctx_.px(3.0f)), std::round(p0.y + (ruler_h - ts.y) * 0.5f)),
-                ui::to_imu32(t.text_secondary),
+                ImVec2(ui_ctx_.snap(tick_x + ui_ctx_.px(3.0f)), ui_ctx_.snap(p0.y + (ruler_h - ts.y) * 0.5f)),
+                ui::to_imu32(t.text_tertiary),
                 t_lbl.c_str());
         }
     }
     ImGui::PopFont();
-    ui::crisp_vline(win_dl, ui_ctx_, x_start, p0.y, y_lanes, ui::to_imu32(t.border));
-    ui::crisp_hline(win_dl, ui_ctx_, p0.x, p0.x + canvas_w, y_lanes, ui::to_imu32(t.border));
+    ui::crisp_hline(win_dl, ui_ctx_, x_start, p0.x + canvas_w, y_lanes, ui::to_imu32(t.hairline));
 
-    // Compute total lanes height (exact 23 px for 1-bit, 26 px for 8-bit buses)
+    // Uniform 28 pt lanes (1-bit and buses alike).
     float total_lanes_h = 0.0f;
     std::vector<float> lane_ys(channels.size(), 0.0f);
     std::vector<float> lane_hs(channels.size(), 0.0f);
     for (std::size_t ch = 0; ch < channels.size(); ++ch) {
         lane_ys[ch] = total_lanes_h;
-        lane_hs[ch] = ui_ctx_.px(channels[ch].is_bus ? 26.0f : 23.0f);
+        lane_hs[ch] = lane_h;
         total_lanes_h += lane_hs[ch];
     }
+    // Content height the drawer would need to show every lane without dead canvas; the drawer
+    // auto-sizes to min(user height, this) unless the user dragged it taller.
+    scope_content_h_pt_ = (toolbar_h + ruler_h + total_lanes_h + ui_ctx_.px(48.0f)) / std::max(0.01f, ui_ctx_.px(1.0f));
 
     // Scrollable Waveform Lanes Child
     ImGui::SetCursorScreenPos(ImVec2(p0.x + 1.0f, y_lanes + 1.0f));
@@ -792,9 +829,6 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
 
         // Interactive hitbox over the waveform tracks (wheel zoom, drag pan, double-click Fit)
         ImGui::SetCursorScreenPos(ImVec2(lx_start, l0.y));
-        if (live_empty) {
-            ImGui::SetNextItemAllowOverlap(); // empty-state buttons sit on top of the track
-        }
         ImGui::InvisibleButton("##WaveTrackInteract", ImVec2(l_wave_w, total_lanes_h), ImGuiButtonFlags_MouseButtonLeft);
         const bool wave_hovered = ImGui::IsItemHovered();
         const bool wave_active = ImGui::IsItemActive();
@@ -877,56 +911,34 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             : 1.0;
         const uint64_t probe_ps = view_start_ps_ + static_cast<uint64_t>(crosshair_u * static_cast<double>(span));
 
-        // Alternating wave_stripe lane backgrounds + bidirectional cross-highlight wash (HighlightBus
-        // signal cyan, shared with the Hardware Deck rings and the AR pin labels).
-        const ColorRgba hl_col = t.accent_signal;
+        // Cross-highlight wash (HighlightBus signal cyan, shared with the Deck and AR labels).
+        const ColorRgba hl_col = t.signal;
         for (std::size_t ch = 0; ch < channels.size(); ++ch) {
             const float ly0 = l0.y + lane_ys[ch];
             const float ly1 = ly0 + lane_hs[ch];
-            if ((ch & 1u) == 1u) {
-                dl->AddRectFilled(ImVec2(l0.x, ly0), ImVec2(l0.x + canvas_w - 2.0f, ly1), ui::to_imu32(t.wave_stripe));
-            }
             const bool board_match = matches_board_highlight(channels[ch].net_id);
             const bool self_hover = hovered_analyzer_net_.has_value() && (*hovered_analyzer_net_ == channels[ch].net_id);
             if (board_match || self_hover) {
                 dl->AddRectFilled(
                     ImVec2(l0.x, ly0),
                     ImVec2(l0.x + canvas_w - 2.0f, ly1),
-                    ui::to_imu32(hl_col, board_match ? (t.is_dark ? 0.14f : 0.12f) : (t.is_dark ? 0.08f : 0.07f)));
+                    ui::to_imu32(hl_col, board_match ? (t.is_dark ? 0.12f : 0.10f) : (t.is_dark ? 0.06f : 0.05f)));
                 dl->AddRectFilled(
                     ImVec2(l0.x, ly0),
-                    ImVec2(l0.x + ui_ctx_.px(3.0f), ly1),
+                    ImVec2(l0.x + ui_ctx_.px(2.0f), ly1),
                     ui::to_imu32(hl_col, board_match ? 0.96f : 0.72f));
             }
         }
 
-        // Vertical dashed gridlines across all lanes
+        // Solid 6% gridlines across the lanes (no dashes, no lane rules).
         for (const auto& [tick_x, tk] : ticks) {
             (void)tk;
-            const float dash_len = ui_ctx_.px(3.5f);
-            const float dash_gap = ui_ctx_.px(3.5f);
-            for (float dy = l0.y + ui_ctx_.px(2.0f); dy < l0.y + total_lanes_h - ui_ctx_.px(2.0f); dy += dash_len + dash_gap) {
-                dl->AddLine(ImVec2(std::round(tick_x), dy), ImVec2(std::round(tick_x), std::min(dy + dash_len, l0.y + total_lanes_h)), grid_col, 1.0f);
-            }
+            ui::crisp_vline(dl, ui_ctx_, tick_x, l0.y, l0.y + total_lanes_h, grid_col);
         }
 
-        // Gutter divider line
-        ui::crisp_vline(dl, ui_ctx_, lx_start, l0.y, l0.y + total_lanes_h, ui::to_imu32(t.border));
-
         const uint32_t cols = static_cast<uint32_t>(std::clamp(l_wave_w, 16.0f, 1024.0f));
-        const std::optional<uint64_t> trig_ps = analyzer_paused_
-            ? frozen_trigger_ps_
-            : (analyzer_status_.trigger_hit
-                ? std::make_optional(analyzer_status_.trigger_time_ps)
-                : std::nullopt);
-
-        const ImU32 wave_col = ui::to_imu32(t.wave_accent);
-        const ImU32 bus_fill = ui::to_imu32(t.wave_accent, t.is_dark ? 0.14f : 0.10f);
-        const ImU32 busy_fill = ui::to_imu32(t.accent_primary, 0.24f);
-        const ImU32 busy_edge = ui::to_imu32(t.accent_primary);
-        const ImU32 x_col = ui::to_imu32(t.accent_primary, 0.72f);
-        const ImU32 z_col = t.is_dark ? IM_COL32(90, 165, 245, 255) : IM_COL32(37, 99, 235, 255);
-        const ImU32 trig_col = ui::to_imu32(t.accent_danger, 0.88f);
+        const std::optional<uint64_t> trig_ps = trig_now;
+        const float stroke = ui_ctx_.px(1.5f);
 
         struct ProbeResult {
             uint64_t bits{0ULL};
@@ -936,6 +948,14 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         };
         auto probe_channel = [&](uint32_t net_id, uint64_t at_ps) -> ProbeResult {
             ProbeResult res{};
+            if (at_ps > scope_now_ps) {
+                return res; // beyond "now" nothing exists yet
+            }
+            if (opts_.demo_mode && net_id == kLaneNetClk) {
+                res.found = true;
+                res.bits = demo_clock_level(at_ps) ? 1ULL : 0ULL;
+                return res;
+            }
             for (const auto& ev : events) {
                 if (ev.net_id != net_id) continue;
                 if (ev.time_ps > at_ps) break;
@@ -946,17 +966,25 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             }
             return res;
         };
+        auto x_of = [&](uint64_t tp) {
+            const double u = tp <= view_start_ps_ ? 0.0
+                : static_cast<double>(tp - view_start_ps_) / static_cast<double>(span);
+            return lx_start + static_cast<float>(std::clamp(u, 0.0, 1.0)) * l_wave_w;
+        };
 
         std::optional<std::pair<float, float>> target_scroll_row_y;
         const bool pmod_valid_now = has_valid_pmod_visual();
+        const float name_right = lx_start - ui_ctx_.px(8.0f);
         for (std::size_t ch = 0; ch < channels.size(); ++ch) {
             const auto& info = channels[ch];
             const float rh = lane_hs[ch];
             const float y_row0 = l0.y + lane_ys[ch];
             const float y_row1 = y_row0 + rh;
             const float y_mid = (y_row0 + y_row1) * 0.5f;
-            const float y_hi = y_row0 + ui_ctx_.px(4.0f);
-            const float y_lo = y_row1 - ui_ctx_.px(4.0f);
+            const float y_hi = y_row0 + ui_ctx_.px(6.0f);
+            const float y_lo = y_row1 - ui_ctx_.px(6.0f);
+            const bool is_clk = info.net_id == kLaneNetClk;
+            const bool analytic_clk = opts_.demo_mode && is_clk;
             if (info.is_pmod_probe && scroll_to_probed_net_.has_value() && info.net_id == *scroll_to_probed_net_) {
                 target_scroll_row_y = std::make_pair(lane_ys[ch], lane_ys[ch] + rh);
             }
@@ -969,47 +997,41 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                     ? (pv.fault != ipc::PmodPinFault::kNone)
                     : (live() && ((analyzer_status_.active_fault_mask & (1ULL << info.net_id)) != 0ULL)));
 
-            // Channel Name (Mono 13, cyan probe dot for probed Pmod tracks)
-            float lbl_x = l0.x + ui_ctx_.px(10.0f);
+            // Lane colour: clk is calm secondary, 1-bit levels are live green, buses signal cyan.
+            const ColorRgba lane_col = has_pin_fault ? t.fault : (is_clk ? t.text_secondary : (info.is_bus ? t.signal : t.live));
+            const ImU32 wave_col = ui::to_imu32(lane_col);
+
+            // ---- Name column (on chrome): optional probe dot, mono 12 name, FLT tag ----
+            float lbl_x = l0.x + ui_ctx_.px(4.0f);
             if (info.is_pmod_probe) {
-                const ColorRgba probe_dot_col = has_pin_fault
-                    ? ColorRgba::from_hex_string("#EF4444")
-                    : ColorRgba::from_hex_string("#38BDF8");
                 dl->AddCircleFilled(
-                    ImVec2(std::round(l0.x + ui_ctx_.px(10.5f)), std::round(y_mid)),
+                    ui_ctx_.snap(ImVec2(l0.x + ui_ctx_.px(7.0f), y_mid)),
                     ui_ctx_.px(3.0f),
-                    ui::to_imu32(probe_dot_col),
+                    ui::to_imu32(has_pin_fault ? t.fault : t.signal),
                     12);
-                lbl_x = l0.x + ui_ctx_.px(18.0f);
+                lbl_x = l0.x + ui_ctx_.px(14.0f);
             }
-            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
+            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
             const ImVec2 lbl_sz = ImGui::CalcTextSize(info.name.c_str());
             dl->AddText(
-                ImVec2(std::round(lbl_x), std::round(y_mid - lbl_sz.y * 0.5f)),
+                ImVec2(ui_ctx_.snap(lbl_x), ui_ctx_.snap(y_mid - lbl_sz.y * 0.5f)),
                 ui::to_imu32(info.is_pmod_probe ? t.text_primary : t.text_secondary),
                 info.name.c_str());
             ImGui::PopFont();
-
             if (has_pin_fault) {
-                ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(10));
+                ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : f_mono, ui_ctx_.font_mono_px(11));
                 const ImVec2 flt_sz = ImGui::CalcTextSize("FLT");
-                const float flt_w = flt_sz.x + ui_ctx_.px(6.0f);
-                const float flt_h = ui_ctx_.px(14.0f);
-                const ImVec2 fp0(std::round(lbl_x + lbl_sz.x + ui_ctx_.px(5.0f)), std::round(y_mid - flt_h * 0.5f));
-                const ColorRgba crim = ColorRgba::from_hex_string("#EF4444");
-                dl->AddRectFilled(fp0, ImVec2(fp0.x + flt_w, fp0.y + flt_h), ui::to_imu32(crim, 0.24f), ui_ctx_.px(3.0f));
                 dl->AddText(
-                    ImVec2(std::round(fp0.x + ui_ctx_.px(3.0f)), std::round(fp0.y + (flt_h - flt_sz.y) * 0.5f)),
-                    ui::to_imu32(t.is_dark ? ColorRgba::from_hex_string("#FCA5A5") : ColorRgba::from_hex_string("#B91C1C")),
-                    "FLT");
+                    ImVec2(ui_ctx_.snap(lbl_x + lbl_sz.x + ui_ctx_.px(6.0f)), ui_ctx_.snap(y_mid - flt_sz.y * 0.5f)),
+                    ui::to_imu32(t.fault), "FLT");
                 ImGui::PopFont();
             }
 
-            // Inline '×' unprobe button for Pmod probe tracks (keyboard navigable)
-            float chip_right_anchor = lx_start - ui_ctx_.px(8.0f);
+            // Ghost '×' unprobe (keyboard navigable) for probed Pmod tracks.
+            float value_right = name_right;
             if (info.is_pmod_probe) {
-                const float btn_sz = ui_ctx_.px(17.0f);
-                const ImVec2 bx0(std::round(lx_start - btn_sz - ui_ctx_.px(5.0f)), std::round(y_mid - btn_sz * 0.5f));
+                const float btn_sz = ui_ctx_.px(20.0f);
+                const ImVec2 bx0(ui_ctx_.snap(name_right - btn_sz + ui_ctx_.px(4.0f)), ui_ctx_.snap(y_mid - btn_sz * 0.5f));
                 const ImVec2 bx1(bx0.x + btn_sz, bx0.y + btn_sz);
                 ImGui::SetCursorScreenPos(bx0);
                 ImGui::PushID(static_cast<int>(1000u + info.net_id));
@@ -1019,95 +1041,96 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 ImGui::PopID();
                 if (rm_hov) {
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                    dl->AddRectFilled(bx0, bx1, ui::to_imu32(t.surface_hover), ui_ctx_.px(3.5f));
+                    dl->AddRectFilled(bx0, bx1, ui::to_imu32(t.hover), ui_ctx_.px(4.0f));
                     ui::studio_tooltip(ui_ctx_, "Remove pin probe");
                 }
                 if (rm_focus) {
-                    ui::draw_focus_ring(ui_ctx_, dl, bx0, bx1, ui_ctx_.px(3.5f));
+                    ui::draw_focus_ring(ui_ctx_, dl, bx0, bx1, ui_ctx_.px(4.0f));
                 }
-                ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono, ui_ctx_.font_px(12));
+                ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
                 const char* x_glyph = "\xC3\x97";
                 const ImVec2 xsz = ImGui::CalcTextSize(x_glyph);
                 dl->AddText(
-                    ImVec2(std::round(bx0.x + (btn_sz - xsz.x) * 0.5f), std::round(bx0.y + (btn_sz - xsz.y) * 0.5f)),
-                    ui::to_imu32(rm_hov ? t.text_primary : t.text_muted),
+                    ImVec2(ui_ctx_.snap(bx0.x + (btn_sz - xsz.x) * 0.5f), ui_ctx_.snap(bx0.y + (btn_sz - xsz.y) * 0.5f)),
+                    ui::to_imu32(rm_hov ? t.text_primary : t.text_tertiary),
                     x_glyph);
                 ImGui::PopFont();
                 if (rm_clk) {
                     unprobe_requested = info.net_id;
                 }
-                chip_right_anchor = bx0.x - ui_ctx_.px(4.0f);
+                value_right = bx0.x - ui_ctx_.px(4.0f);
             }
 
-            // Right-aligned Value Chip (Mono 12, 42 px for 8-bit hex buses, 22 px for 1-bit)
+            // ---- Right-aligned bare mono value at the cursor (no chip) ----
             const ProbeResult pr = probe_channel(info.net_id, probe_ps);
-            char chip_txt[12]{};
-            ColorRgba chip_bg = t.surface3;
-            ColorRgba chip_fg = t.text_secondary;
+            char val_txt[12]{};
+            ColorRgba val_fg = t.text_secondary;
+            const uint64_t lane_mask = info.is_bus ? 0xFFULL : 1ULL;
             if (!pr.found) {
-                std::snprintf(chip_txt, sizeof(chip_txt), "\xE2\x80\x94");
-                chip_fg = t.text_muted;
+                std::snprintf(val_txt, sizeof(val_txt), "\xE2\x80\x94");
+                val_fg = t.text_tertiary;
+            } else if ((pr.x_mask & lane_mask) != 0ULL) {
+                std::snprintf(val_txt, sizeof(val_txt), info.is_bus ? "0xXX" : "X");
+                val_fg = t.warn;
+            } else if ((pr.z_mask & lane_mask) != 0ULL) {
+                std::snprintf(val_txt, sizeof(val_txt), info.is_bus ? "0xZZ" : "Z");
+                val_fg = t.text_tertiary;
             } else if (info.is_bus) {
-                if (pr.x_mask & 0xFFu) {
-                    std::snprintf(chip_txt, sizeof(chip_txt), "0xXX");
-                    chip_bg = t.amber_tint;
-                    chip_fg = t.amber_tint_text;
-                } else if (pr.z_mask & 0xFFu) {
-                    std::snprintf(chip_txt, sizeof(chip_txt), "0xZZ");
-                    chip_bg = t.is_dark ? ColorRgba::from_rgba(90, 165, 245, 0.24f) : ColorRgba::from_rgba(37, 99, 235, 0.16f);
-                    chip_fg = t.is_dark ? ColorRgba::from_rgba(120, 188, 255, 1.0f) : ColorRgba::from_rgba(37, 99, 235, 1.0f);
-                } else {
-                    const unsigned byte_val = static_cast<unsigned>(pr.bits & 0xFFu);
-                    std::snprintf(chip_txt, sizeof(chip_txt), "0x%02X", byte_val);
-                    if (byte_val != 0u) {
-                        chip_bg = t.wave_accent.with_alpha(t.is_dark ? 0.20f : 0.14f);
-                        chip_fg = t.wave_accent;
-                    }
-                }
+                std::snprintf(val_txt, sizeof(val_txt), "0x%02X", static_cast<unsigned>(pr.bits & 0xFFu));
+                val_fg = t.text_primary;
             } else {
-                char bit_ch = '0';
-                if (pr.x_mask & 1ULL) {
-                    bit_ch = 'X';
-                    chip_bg = t.amber_tint;
-                    chip_fg = t.amber_tint_text;
-                } else if (pr.z_mask & 1ULL) {
-                    bit_ch = 'Z';
-                    chip_bg = t.is_dark ? ColorRgba::from_rgba(90, 165, 245, 0.24f) : ColorRgba::from_rgba(37, 99, 235, 0.16f);
-                    chip_fg = t.is_dark ? ColorRgba::from_rgba(120, 188, 255, 1.0f) : ColorRgba::from_rgba(37, 99, 235, 1.0f);
-                } else if (pr.bits & 1ULL) {
-                    bit_ch = '1';
-                    chip_bg = t.wave_accent.with_alpha(t.is_dark ? 0.20f : 0.14f);
-                    chip_fg = t.wave_accent;
-                }
-                if (has_pin_fault) {
-                    const ColorRgba crim = ColorRgba::from_hex_string("#EF4444");
-                    chip_bg = crim.with_alpha(t.is_dark ? 0.28f : 0.18f);
-                    chip_fg = t.is_dark ? ColorRgba::from_hex_string("#FCA5A5") : ColorRgba::from_hex_string("#B91C1C");
-                }
-                chip_txt[0] = bit_ch;
-                chip_txt[1] = '\0';
+                const bool one = (pr.bits & 1ULL) != 0ULL;
+                std::snprintf(val_txt, sizeof(val_txt), "%c", one ? '1' : '0');
+                val_fg = is_clk ? t.text_secondary : (one ? t.live : t.text_secondary);
             }
-
-            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
-            const ImVec2 csz = ImGui::CalcTextSize(chip_txt);
-            const float chip_w_px = info.is_bus ? std::max(ui_ctx_.px(42.0f), csz.x + ui_ctx_.px(10.0f)) : ui_ctx_.px(22.0f);
-            const float chip_h_px = ui_ctx_.px(18.0f);
-            const ImVec2 cp0(std::round(chip_right_anchor - chip_w_px), std::round(y_mid - chip_h_px * 0.5f));
-            const ImVec2 cp1(cp0.x + chip_w_px, cp0.y + chip_h_px);
-            dl->AddRectFilled(cp0, cp1, ui::to_imu32(chip_bg), ui_ctx_.px(4.0f));
-            dl->AddText(
-                ImVec2(std::round(cp0.x + (chip_w_px - csz.x) * 0.5f), std::round(cp0.y + (chip_h_px - csz.y) * 0.5f)),
-                ui::to_imu32(chip_fg),
-                chip_txt);
+            if (has_pin_fault && pr.found) {
+                val_fg = t.fault;
+            }
+            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
+            const ImVec2 vsz = ImGui::CalcTextSize(val_txt);
+            dl->AddText(ImVec2(ui_ctx_.snap(value_right - vsz.x), ui_ctx_.snap(y_mid - vsz.y * 0.5f)), ui::to_imu32(val_fg), val_txt);
             ImGui::PopFont();
 
-            // Horizontal lane hairline
-            if (ch + 1u < channels.size()) {
-                dl->AddLine(ImVec2(lx_start, y_row1), ImVec2(l0.x + canvas_w - 2.0f, y_row1), grid_col, 1.0f);
-            }
-
-            if (info.is_bus) {
-                // Authentic 8-bit hex bus elongated-hexagon polygon waveform
+            if (analytic_clk) {
+                // ---- Demo clk: the analytic 100 MHz square wave, drawn only up to "now" ----
+                const uint64_t a_ps = view_start_ps_;
+                const uint64_t b_ps = std::min(view_end_ps_, scope_now_ps);
+                if (b_ps < view_end_ps_) {
+                    // Future of the acquisition: hatched, exactly like every other lane.
+                    draw_unavailable_band(dl, ui_ctx_, t, ImVec2(x_of(std::max(b_ps, view_start_ps_)), y_hi),
+                                          ImVec2(lx_start + l_wave_w, y_lo));
+                }
+                if (b_ps > a_ps) {
+                    const float xa = x_of(a_ps);
+                    const float xb = x_of(b_ps);
+                    const uint64_t edges = demo_clock_edges_between(a_ps, b_ps);
+                    if (edges > 2u * static_cast<uint64_t>(cols)) {
+                        // Too dense to resolve: honest envelope (the clock toggles throughout).
+                        dl->AddRectFilled(ImVec2(xa, y_hi), ImVec2(xb, y_lo), ui::to_imu32(lane_col, 0.22f));
+                        dl->AddLine(ImVec2(xa, y_hi), ImVec2(xb, y_hi), wave_col, 1.0f);
+                        dl->AddLine(ImVec2(xa, y_lo), ImVec2(xb, y_lo), wave_col, 1.0f);
+                    } else {
+                        constexpr uint64_t half = kStudioCyclePs / 2u;
+                        uint64_t tcur = a_ps;
+                        bool level = demo_clock_level(a_ps);
+                        float xprev = xa;
+                        while (tcur < b_ps) {
+                            const uint64_t next_edge = (tcur / half + 1u) * half;
+                            const uint64_t seg_end = std::min(next_edge, b_ps);
+                            const float xe = x_of(seg_end);
+                            const float yv = level ? y_hi : y_lo;
+                            dl->AddLine(ImVec2(xprev, yv), ImVec2(xe, yv), wave_col, stroke);
+                            if (seg_end == next_edge && seg_end < b_ps) {
+                                dl->AddLine(ImVec2(xe, y_hi), ImVec2(xe, y_lo), wave_col, stroke);
+                                level = !level;
+                            }
+                            xprev = xe;
+                            tcur = seg_end;
+                        }
+                    }
+                }
+            } else if (info.is_bus) {
+                // ---- Bus: signal-tinted elongated hexagons ----
                 struct BusSeg {
                     uint64_t t0;
                     uint64_t t1;
@@ -1124,6 +1147,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 bool have_init = false;
                 uint64_t seg_start = view_start_ps_;
                 bool left_edge = false;
+                std::optional<uint64_t> first_in_view;
 
                 for (const auto& ev : events) {
                     if (ev.net_id != info.net_id) continue;
@@ -1143,6 +1167,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                     if (ev.time_ps < seg_start) {
                         continue;
                     }
+                    if (!have_init) {
+                        first_in_view = ev.time_ps;
+                    }
                     if (ev_v != cur_v || ev_x != cur_x || ev_z != cur_z || !have_init) {
                         if (have_init && ev.time_ps > seg_start) {
                             segs.push_back({seg_start, ev.time_ps, cur_v, cur_x, cur_z, left_edge, true});
@@ -1150,43 +1177,51 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                         cur_v = ev_v;
                         cur_x = ev_x;
                         cur_z = ev_z;
+                        left_edge = have_init;
                         have_init = true;
                         seg_start = ev.time_ps;
-                        left_edge = true;
                     }
                 }
-                if (have_init && view_end_ps_ > seg_start) {
-                    segs.push_back({seg_start, view_end_ps_, cur_v, cur_x, cur_z, left_edge, false});
+                // The last segment stops at "now" (like the clock), never at the far view edge.
+                const uint64_t bus_end_ps = std::min(view_end_ps_, scope_now_ps);
+                if (have_init && bus_end_ps > seg_start) {
+                    segs.push_back({seg_start, bus_end_ps, cur_v, cur_x, cur_z, left_edge, false});
+                }
+                // No retained sample before the first event: unknown history, not an invented 0.
+                if (!have_init) {
+                    draw_unavailable_band(dl, ui_ctx_, t, ImVec2(lx_start, y_hi), ImVec2(lx_start + l_wave_w, y_lo));
+                } else {
+                    if (first_in_view.has_value()) {
+                        draw_unavailable_band(dl, ui_ctx_, t, ImVec2(lx_start, y_hi), ImVec2(x_of(*first_in_view), y_lo));
+                    }
+                    if (bus_end_ps < view_end_ps_) {
+                        draw_unavailable_band(dl, ui_ctx_, t, ImVec2(x_of(std::max(bus_end_ps, view_start_ps_)), y_hi),
+                                              ImVec2(lx_start + l_wave_w, y_lo));
+                    }
                 }
 
-                const float by_hi = y_row0 + ui_ctx_.px(3.5f);
-                const float by_lo = y_row1 - ui_ctx_.px(3.5f);
-                const float max_slope = ui_ctx_.px(5.0f);
+                const float by_hi = y_row0 + ui_ctx_.px(5.0f);
+                const float by_lo = y_row1 - ui_ctx_.px(5.0f);
+                const float max_slope = ui_ctx_.px(4.0f);
 
-                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
-                for (const auto& s : segs) {
-                    const float u0 = static_cast<float>(static_cast<double>(s.t0 - view_start_ps_) / static_cast<double>(span));
-                    const float u1 = static_cast<float>(static_cast<double>(s.t1 - view_start_ps_) / static_cast<double>(span));
-                    const float sx0 = lx_start + u0 * l_wave_w;
-                    const float sx1 = lx_start + u1 * l_wave_w;
+                ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(11));
+                for (const auto& sg : segs) {
+                    const float sx0 = x_of(sg.t0);
+                    const float sx1 = x_of(sg.t1);
                     const float sw = sx1 - sx0;
+                    ColorRgba seg_col = lane_col;
+                    if (sg.x_m != 0u) {
+                        seg_col = t.warn;
+                    } else if (sg.z_m != 0u) {
+                        seg_col = t.text_tertiary;
+                    }
+                    const ImU32 edge_c = ui::to_imu32(seg_col, 0.85f);
                     if (sw < 1.0f) {
-                        dl->AddLine(ImVec2(sx0, by_hi), ImVec2(sx0, by_lo), wave_col, 1.5f);
+                        dl->AddLine(ImVec2(sx0, by_hi), ImVec2(sx0, by_lo), edge_c, 1.0f);
                         continue;
                     }
-                    const float sl = s.has_left_edge ? std::min(max_slope, sw * 0.35f) : 0.0f;
-                    const float sr = s.has_right_edge ? std::min(max_slope, sw * 0.35f) : 0.0f;
-
-                    ImU32 edge_c = wave_col;
-                    ImU32 fill_c = bus_fill;
-                    if (s.x_m != 0u) {
-                        edge_c = busy_edge;
-                        fill_c = busy_fill;
-                    } else if (s.z_m != 0u) {
-                        edge_c = z_col;
-                        fill_c = t.is_dark ? IM_COL32(90, 165, 245, 36) : IM_COL32(37, 99, 235, 28);
-                    }
-
+                    const float sl = sg.has_left_edge ? std::min(max_slope, sw * 0.35f) : 0.0f;
+                    const float sr = sg.has_right_edge ? std::min(max_slope, sw * 0.35f) : 0.0f;
                     const ImVec2 hex[6]{
                         {sx0,      y_mid},
                         {sx0 + sl, by_hi},
@@ -1195,20 +1230,20 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                         {sx1 - sr, by_lo},
                         {sx0 + sl, by_lo},
                     };
-                    dl->AddConvexPolyFilled(hex, 6, fill_c);
-                    dl->AddPolyline(hex, 6, edge_c, ImDrawFlags_Closed, ui_ctx_.px(1.5f));
+                    dl->AddConvexPolyFilled(hex, 6, ui::to_imu32(seg_col, t.is_dark ? 0.10f : 0.08f));
+                    dl->AddPolyline(hex, 6, edge_c, ImDrawFlags_Closed, ui_ctx_.px(1.0f));
 
                     char full_hex[8];
                     char short_hex[6];
-                    if (s.x_m != 0u) {
+                    if (sg.x_m != 0u) {
                         std::snprintf(full_hex, sizeof(full_hex), "0xXX");
                         std::snprintf(short_hex, sizeof(short_hex), "XX");
-                    } else if (s.z_m != 0u) {
+                    } else if (sg.z_m != 0u) {
                         std::snprintf(full_hex, sizeof(full_hex), "0xZZ");
                         std::snprintf(short_hex, sizeof(short_hex), "ZZ");
                     } else {
-                        std::snprintf(full_hex, sizeof(full_hex), "0x%02X", static_cast<unsigned>(s.val));
-                        std::snprintf(short_hex, sizeof(short_hex), "%02X", static_cast<unsigned>(s.val));
+                        std::snprintf(full_hex, sizeof(full_hex), "0x%02X", static_cast<unsigned>(sg.val));
+                        std::snprintf(short_hex, sizeof(short_hex), "%02X", static_cast<unsigned>(sg.val));
                     }
                     const float inner_w = sw - sl - sr - ui_ctx_.px(8.0f);
                     const ImVec2 fsz = ImGui::CalcTextSize(full_hex);
@@ -1224,76 +1259,78 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                     }
                     if (draw_lbl != nullptr) {
                         dl->AddText(
-                            ImVec2(std::round(sx0 + sl + (sw - sl - sr - dsz.x) * 0.5f), std::round(y_mid - dsz.y * 0.5f)),
+                            ImVec2(ui_ctx_.snap(sx0 + sl + (sw - sl - sr - dsz.x) * 0.5f), ui_ctx_.snap(y_mid - dsz.y * 0.5f)),
                             ui::to_imu32(t.text_primary),
                             draw_lbl);
                     }
                 }
                 ImGui::PopFont();
             } else {
-                // 1-bit digital signal lane
-                std::optional<uint64_t> first_ev_ps;
-                if (info.is_pmod_probe) {
-                    for (const auto& ev : events) {
-                        if (ev.net_id == info.net_id) {
-                            first_ev_ps = ev.time_ps;
-                            break;
-                        }
-                    }
+                // ---- 1-bit lane (pyramid summary; unknown history is hatched, never invented) ----
+                auto base = vzlab::bench::build_channel_waveform(
+                    events, info.net_id, 0u, view_start_ps_, view_end_ps_, cols, trig_ps);
+                auto pyr = vzlab::bench::build_waveform_pyramid(base, 3);
+                const std::size_t lvl = (span > 1'000'000ULL && pyr.size() > 2) ? 2 :
+                                        ((span > 100'000ULL && pyr.size() > 1) ? 1 : 0);
+                const auto& wave = pyr[lvl];
+                const std::size_t n_cols = wave.columns.size();
+                const float col_w = (n_cols > 0u) ? (l_wave_w / static_cast<float>(n_cols)) : l_wave_w;
+                const ImU32 dense_fill = ui::to_imu32(lane_col, 0.22f);
+                const ImU32 x_col = ui::to_imu32(t.warn, 0.72f);
+                const ImU32 z_col = ui::to_imu32(t.text_tertiary);
+                // Exact clip: the level is drawn only between the net's first retained sample and
+                // "now". Pyramid columns are coarser than that, so a column straddling either
+                // instant must not back-fill the past or extend into the future.
+                const std::optional<uint64_t> first_ps = first_sample_ps(events, info.net_id);
+                const double u_first = first_ps.has_value() ? view_fraction_at(*first_ps, view_start_ps_, view_end_ps_) : 1.0;
+                const double u_now = std::max(u_first, view_fraction_at(scope_now_ps, view_start_ps_, view_end_ps_));
+                const float wave_x0 = lx_start + static_cast<float>(u_first) * l_wave_w;
+                const float wave_x1 = lx_start + static_cast<float>(u_now) * l_wave_w;
+                const float lane_x1 = lx_start + l_wave_w;
+                if (wave_x0 > lx_start) {
+                    draw_unavailable_band(dl, ui_ctx_, t, ImVec2(lx_start, y_hi), ImVec2(wave_x0, y_lo));
                 }
-                if (!info.is_pmod_probe || first_ev_ps.has_value()) {
-                    auto base = vzlab::bench::build_channel_waveform(
-                        events, info.net_id, 0u, view_start_ps_, view_end_ps_, cols, trig_ps);
-                    auto pyr = vzlab::bench::build_waveform_pyramid(base, 3);
-                    const std::size_t lvl = (span > 1'000'000ULL && pyr.size() > 2) ? 2 :
-                                            ((span > 100'000ULL && pyr.size() > 1) ? 1 : 0);
-                    const auto& wave = pyr[lvl];
-                    const std::size_t n_cols = wave.columns.size();
-                    const float col_w = (n_cols > 0u) ? (l_wave_w / static_cast<float>(n_cols)) : l_wave_w;
-                    const ImU32 lane_wave_col = has_pin_fault
-                        ? ui::to_imu32(ColorRgba::from_hex_string("#EF4444"))
-                        : wave_col;
-                    const bool clip_before_first =
-                        info.is_pmod_probe && first_ev_ps.has_value() && (*first_ev_ps > view_start_ps_);
-                    const float first_x = clip_before_first
-                        ? (lx_start + std::clamp(
-                              static_cast<float>(static_cast<double>(*first_ev_ps - view_start_ps_) / static_cast<double>(span)),
-                              0.0f, 1.0f) * l_wave_w)
-                        : lx_start;
-
+                if (wave_x1 < lane_x1) {
+                    draw_unavailable_band(dl, ui_ctx_, t, ImVec2(wave_x1, y_hi), ImVec2(lane_x1, y_lo));
+                }
+                if (wave_x1 > wave_x0) {
+                    dl->PushClipRect(ImVec2(wave_x0, y_row0), ImVec2(wave_x1, y_row1), true);
                     for (std::size_t k = 0; k < n_cols; ++k) {
                         const auto& c = wave.columns[k];
                         const float x0 = lx_start + static_cast<float>(k) * col_w;
                         const float x1 = lx_start + static_cast<float>(k + 1u) * col_w;
-                        if (c.contains_trigger) {
-                            dl->AddLine(ImVec2(x0, l0.y), ImVec2(x0, l0.y + total_lanes_h), trig_col, ui_ctx_.px(1.5f));
-                        }
-                        if (clip_before_first && x1 <= first_x) {
+                        if (x1 <= wave_x0 || x0 >= wave_x1) {
                             continue;
                         }
-                        const float dx0 = clip_before_first ? std::max(x0, first_x) : x0;
                         if (c.transition_count > 1u) {
-                            dl->AddRectFilled(ImVec2(dx0, y_hi), ImVec2(x1, y_lo), busy_fill);
-                            dl->AddLine(ImVec2(dx0, y_hi), ImVec2(x1, y_hi), busy_edge);
-                            dl->AddLine(ImVec2(dx0, y_lo), ImVec2(x1, y_lo), busy_edge);
+                            dl->AddRectFilled(ImVec2(x0, y_hi), ImVec2(x1, y_lo), dense_fill);
+                            dl->AddLine(ImVec2(x0, y_hi), ImVec2(x1, y_hi), wave_col);
+                            dl->AddLine(ImVec2(x0, y_lo), ImVec2(x1, y_lo), wave_col);
                         } else if (c.state_mask & 0x04u) {
-                            dl->AddRectFilled(ImVec2(dx0, y_hi), ImVec2(x1, y_lo), x_col);
+                            dl->AddRectFilled(ImVec2(x0, y_hi), ImVec2(x1, y_lo), x_col);
                         } else if ((c.state_mask & 0x08u) || c.first_state == trace::BitState::z) {
-                            dl->AddLine(ImVec2(dx0, y_mid), ImVec2(x1, y_mid), z_col, ui_ctx_.px(1.5f));
+                            dl->AddLine(ImVec2(x0, y_mid), ImVec2(x1, y_mid), z_col, stroke);
                         } else if (c.transition_count == 0u) {
                             const float yv = (c.first_state == trace::BitState::one) ? y_hi : y_lo;
-                            dl->AddLine(ImVec2(dx0, yv), ImVec2(x1, yv), lane_wave_col, ui_ctx_.px(1.5f));
+                            dl->AddLine(ImVec2(x0, yv), ImVec2(x1, yv), wave_col, stroke);
                         } else {
                             const float y0 = (c.first_state == trace::BitState::one) ? y_hi : y_lo;
                             const float y1 = (c.last_state == trace::BitState::one) ? y_hi : y_lo;
-                            const float xm = (dx0 + x1) * 0.5f;
-                            dl->AddLine(ImVec2(dx0, y0), ImVec2(xm, y0), lane_wave_col, ui_ctx_.px(1.5f));
-                            dl->AddLine(ImVec2(xm, y0), ImVec2(xm, y1), lane_wave_col, ui_ctx_.px(1.5f));
-                            dl->AddLine(ImVec2(xm, y1), ImVec2(x1, y1), lane_wave_col, ui_ctx_.px(1.5f));
+                            const float xm = (x0 + x1) * 0.5f;
+                            dl->AddLine(ImVec2(x0, y0), ImVec2(xm, y0), wave_col, stroke);
+                            dl->AddLine(ImVec2(xm, y0), ImVec2(xm, y1), wave_col, stroke);
+                            dl->AddLine(ImVec2(xm, y1), ImVec2(x1, y1), wave_col, stroke);
                         }
                     }
+                    dl->PopClipRect();
                 }
             }
+        }
+
+        // Trigger instant: one amber line across every lane (only while it is still retained).
+        if (trig_ps.has_value() && !trigger_overwritten && *trig_ps >= view_start_ps_ && *trig_ps <= view_end_ps_) {
+            const float tx = ui_ctx_.snap(x_of(*trig_ps));
+            dl->AddLine(ImVec2(tx, l0.y), ImVec2(tx, l0.y + total_lanes_h), ui::to_imu32(t.warn, 0.90f), stroke);
         }
 
         // Cause-and-effect markers: every switch / button edge the student made, with the delay to
@@ -1301,7 +1338,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         if (!input_markers_.empty() && span > 0u) {
             const float lbl_h = ui_ctx_.px(17.0f);
             std::array<float, 2> row_end{-1e9f, -1e9f};
-            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(11));
+            ImGui::PushFont(f_sans, ui_ctx_.font_px(11));
             for (std::size_t mi = 0; mi < input_markers_.size(); ++mi) {
                 const InputMarker& mk = input_markers_[mi];
                 if (mk.time_ps < view_start_ps_ || mk.time_ps > view_start_ps_ + span) {
@@ -1309,8 +1346,8 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 }
                 const double u = static_cast<double>(mk.time_ps - view_start_ps_) / static_cast<double>(span);
                 const float mx = std::round(lx_start + static_cast<float>(u) * l_wave_w);
-                dl->AddLine(ImVec2(mx, l0.y), ImVec2(mx, l0.y + total_lanes_h), ui::to_imu32(t.accent_signal, 0.85f),
-                            ui_ctx_.px(1.25f));
+                dl->AddLine(ImVec2(mx, l0.y), ImVec2(mx, l0.y + total_lanes_h), ui::to_imu32(t.signal, 0.70f),
+                            ui_ctx_.px(1.0f));
                 const uint64_t limit = (mi + 1u < input_markers_.size()) ? input_markers_[mi + 1u].time_ps
                                                                           : std::numeric_limits<uint64_t>::max();
                 std::string text = mk.label;
@@ -1334,127 +1371,58 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 const float ly0 = l0.y + ui_ctx_.px(3.0f) + static_cast<float>(row) * (lbl_h + ui_ctx_.px(2.0f));
                 const ImVec2 a(lx0, ly0);
                 const ImVec2 b(lx0 + lw, ly0 + lbl_h);
-                ui::crisp_frame(dl, ui_ctx_, a, b, ui::to_imu32(t.hud_glass, 0.94f), ui::to_imu32(t.accent_signal, 0.9f),
-                                ui_ctx_.px(4.0f));
+                dl->AddRectFilled(a, b, ui::to_imu32(t.raised, 0.94f), ui_ctx_.px(4.0f));
                 dl->AddText(ImVec2(ui_ctx_.snap(a.x + ui_ctx_.px(5.0f)), ui_ctx_.snap(a.y + (lbl_h - tsz.y) * 0.5f)),
                             ui::to_imu32(t.text_primary), text.c_str());
             }
             ImGui::PopFont();
         }
 
-        // Interactive Vertical Hover Crosshair + Floating Ruler Timestamp Pill
+        // Hover crosshair + time readout on the ruler (filled raised tag, no stroke).
         if (crosshair_active) {
-            dl->AddLine(
-                ImVec2(std::round(crosshair_x), l0.y),
-                ImVec2(std::round(crosshair_x), l0.y + total_lanes_h),
-                ui::to_imu32(t.accent_primary, 0.90f),
-                ui_ctx_.px(1.25f));
-            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+            ui::crisp_vline(dl, ui_ctx_, crosshair_x, l0.y, l0.y + total_lanes_h, ui::to_imu32(t.text_primary, 0.45f));
+            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(11));
             const std::string probe_txt = format_time_ps(probe_ps);
             const ImVec2 psz = ImGui::CalcTextSize(probe_txt.c_str());
             const float pill_w = psz.x + ui_ctx_.px(12.0f);
-            const float pill_h = ruler_h - ui_ctx_.px(4.0f);
+            const float pill_h = ruler_h - ui_ctx_.px(6.0f);
             const float px0 = std::clamp(
                 crosshair_x - pill_w * 0.5f,
                 x_start + ui_ctx_.px(2.0f),
                 std::max(x_start + ui_ctx_.px(2.0f), x_start + wave_w - pill_w - ui_ctx_.px(2.0f)));
-            const float py0 = p0.y + ui_ctx_.px(2.0f);
-            win_dl->AddRectFilled(
-                ImVec2(px0, py0),
-                ImVec2(px0 + pill_w, py0 + pill_h),
-                ui::to_imu32(t.accent_primary),
-                ui_ctx_.px(4.5f));
+            const float py0 = p0.y + ui_ctx_.px(3.0f);
+            win_dl->AddRectFilled(ImVec2(px0, py0), ImVec2(px0 + pill_w, py0 + pill_h), ui::to_imu32(t.raised),
+                                  ui_ctx_.px(4.0f));
             win_dl->AddText(
-                ImVec2(std::round(px0 + (pill_w - psz.x) * 0.5f), std::round(py0 + (pill_h - psz.y) * 0.5f)),
-                ui::to_imu32(t.text_on_accent),
+                ImVec2(ui_ctx_.snap(px0 + (pill_w - psz.x) * 0.5f), ui_ctx_.snap(py0 + (pill_h - psz.y) * 0.5f)),
+                ui::to_imu32(t.text_primary),
                 probe_txt.c_str());
             ImGui::PopFont();
         }
 
-        if (live_empty) {
-            // ---- Inviting live empty state, centred over the visible waveform area ----
+        // Dead canvas below the lanes (> 60 pt): one calm centred cue instead of a card.
+        {
             const ImVec2 win_pos = ImGui::GetWindowPos();
             const ImVec2 win_sz = ImGui::GetWindowSize();
-            const float area_x0 = lx_start + ui_ctx_.px(8.0f);
-            const float area_x1 = l0.x + canvas_w - 2.0f - ui_ctx_.px(8.0f);
-            float area_y0 = win_pos.y + ui_ctx_.px(6.0f);
-            const float area_y1 = win_pos.y + win_sz.y - ui_ctx_.px(6.0f);
-            const float lanes_bottom = l0.y + total_lanes_h + ui_ctx_.px(10.0f);
-            const char* headline = "No signals captured yet";
-            const char* body = "Press Space to run, or click any pin on the 3D board to probe it.";
-            const bool slow_run = slow_running_ && slow_clock_.active() && !opts_.deterministic;
-            const bool sim_running = is_live && (snapshot_.state == State::running || (slow_run && slow_motion_available()));
-            const char* run_lbl = sim_running ? "Capture" : "Run";
-            const char* wait_lbl = is_armed ? "Waiting for trigger\xE2\x80\xA6" : "Wait for trigger";
-            const float btn_h = 30.0f;
-            const float run_w = ui::action_pill_width(ui_ctx_, ui::IconId::Play, run_lbl, nullptr, 0.0f);
-            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-            const float wait_w = ImGui::CalcTextSize(wait_lbl).x + ui_ctx_.px(24.0f);
-            const ImVec2 body_sz = ImGui::CalcTextSize(body);
-            ImGui::PopFont();
-            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-            const ImVec2 head_sz = ImGui::CalcTextSize(headline);
-            ImGui::PopFont();
-            const float pad_x = ui_ctx_.px(18.0f);
-            const float pad_y = ui_ctx_.px(12.0f);
-            const float avail_w = std::max(0.0f, area_x1 - area_x0);
-            const float panel_w = std::min(avail_w, std::max(body_sz.x, std::max(head_sz.x, run_w + wait_w + ui_ctx_.px(8.0f))) + pad_x * 2.0f);
-            const float body_wrap = std::max(ui_ctx_.px(80.0f), panel_w - pad_x * 2.0f);
-            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-            const ImVec2 body_wrapped = ImGui::CalcTextSize(body, nullptr, false, body_wrap);
-            ImGui::PopFont();
-            const float panel_h = pad_y * 2.0f + head_sz.y + ui_ctx_.px(4.0f) + body_wrapped.y + ui_ctx_.px(10.0f) + ui_ctx_.px(btn_h);
-            // Prefer the free space under the (empty) lanes so the panel never hides a lane name.
-            if (area_y1 - lanes_bottom >= panel_h) {
-                area_y0 = std::max(area_y0, lanes_bottom);
-            }
-            if (panel_w >= ui_ctx_.px(200.0f) && (area_y1 - area_y0) >= panel_h) {
-                const ImVec2 pp0(
-                    std::round(area_x0 + (avail_w - panel_w) * 0.5f),
-                    std::round(area_y0 + ((area_y1 - area_y0) - panel_h) * 0.5f));
-                const ImVec2 pp1(pp0.x + panel_w, pp0.y + panel_h);
-                ui::draw_soft_shadow(dl, pp0, pp1, ui_ctx_.px(10.0f), t.shadow_color, ui_ctx_.px(10.0f), ui_ctx_.px(2.0f));
-                ui::crisp_frame(dl, ui_ctx_, pp0, pp1, ui::to_imu32(t.surface2), ui::to_imu32(t.border_control, 0.55f), ui_ctx_.px(10.0f));
-                float cy = pp0.y + pad_y;
-                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-                dl->AddText(ImVec2(ui_ctx_.snap(pp0.x + pad_x), ui_ctx_.snap(cy)), ui::to_imu32(t.text_primary), headline);
-                ImGui::PopFont();
-                cy += head_sz.y + ui_ctx_.px(4.0f);
-                ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-                dl->AddText(
-                    ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(ui_ctx_.snap(pp0.x + pad_x), ui_ctx_.snap(cy)),
-                    ui::to_imu32(t.text_secondary), body, nullptr, body_wrap);
-                ImGui::PopFont();
-                cy += body_wrapped.y + ui_ctx_.px(10.0f);
-                ImGui::SetCursorScreenPos(ImVec2(pp0.x + pad_x, cy));
-                if (ui::action_pill(
-                        ui_ctx_, "##EmptyRun", ui::IconId::Play, run_lbl, nullptr,
-                        sim_running ? "Start capturing the running design" : "Run the simulation and start capturing (Space)",
-                        btn_h, 0.0f, ui::ActionFill::Live, !is_live)) {
-                    const bool capturing = analyzer_status_.state == AnalyzerState::freerun || is_armed;
-                    if (!capturing) {
-                        if (controls_.command(pack_analyzer_control(AnalyzerSubop::freerun, analyzer_channel_mask_))) {
-                            pending_arm_req_id_.reset();
-                            pending_arm_retrying_ = false;
-                            pending_arm_deferred_ = false;
-                            pending_configure_only_ = false;
-                            trigger_reconfig_rearm_ = false;
-                            trigger_reconfig_dirty_ = false;
-                        } else {
-                            show_toast("Command queue full: capture start dropped; retry", true);
-                        }
-                    }
-                    if (!sim_running) {
-                        trigger_run_pause();
-                    }
+            const float dead_y0 = std::max(l0.y + total_lanes_h, win_pos.y);
+            const float dead_y1 = win_pos.y + win_sz.y;
+            if (dead_y1 - dead_y0 > ui_ctx_.px(60.0f)) {
+                const char* cue = "Right-click any pin on the board to probe it";
+                const char* head = live_empty ? "No signals captured yet \xC2\xB7 Capture or press Space to run" : nullptr;
+                ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
+                const ImVec2 csz = ImGui::CalcTextSize(cue);
+                const ImVec2 hsz = head != nullptr ? ImGui::CalcTextSize(head) : ImVec2(0.0f, 0.0f);
+                const float block_h = csz.y + (head != nullptr ? hsz.y + ui_ctx_.px(6.0f) : 0.0f);
+                float cy = dead_y0 + (dead_y1 - dead_y0 - block_h) * 0.5f;
+                const float cx_mid = lx_start + l_wave_w * 0.5f;
+                if (head != nullptr && hsz.x <= l_wave_w - ui_ctx_.px(16.0f)) {
+                    dl->AddText(ImVec2(ui_ctx_.snap(cx_mid - hsz.x * 0.5f), ui_ctx_.snap(cy)), ui::to_imu32(t.text_secondary), head);
+                    cy += hsz.y + ui_ctx_.px(6.0f);
                 }
-                ImGui::SetCursorScreenPos(ImVec2(pp0.x + pad_x + run_w + ui_ctx_.px(8.0f), cy));
-                if (ui::pill_button(
-                        ui_ctx_, "##EmptyWait", wait_lbl, is_armed, std::nullopt, false, !is_live,
-                        is_armed ? "Stop waiting for the trigger (A)" : "Capture when the trigger condition happens (A)",
-                        btn_h)) {
-                    trigger_arm_or_disarm();
+                if (csz.x <= l_wave_w - ui_ctx_.px(16.0f)) {
+                    dl->AddText(ImVec2(ui_ctx_.snap(cx_mid - csz.x * 0.5f), ui_ctx_.snap(cy)), ui::to_imu32(t.text_tertiary), cue);
                 }
+                ImGui::PopFont();
             }
         }
 

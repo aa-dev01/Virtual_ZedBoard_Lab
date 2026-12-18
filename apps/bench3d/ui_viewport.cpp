@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "bench/3d/scope_truth.hpp"
 #include "artifacts.hpp"
 #include "net_meta.hpp"
 
@@ -35,20 +36,6 @@ float pill_width(ui::StudioUiContext& ctx, const char* label, bool has_icon) {
     const float tw = ImGui::CalcTextSize(label).x;
     ImGui::PopFont();
     return ctx.px(12.0f) * 2.0f + (has_icon ? ctx.px(20.0f) : 0.0f) + tw;
-}
-
-std::string group_thousands(uint64_t v) {
-    const std::string digits = std::to_string(v);
-    const std::size_t n = digits.size();
-    std::string out;
-    out.reserve(n + n / 3u);
-    for (std::size_t i = 0; i < n; ++i) {
-        if (i != 0u && ((n - i) % 3u) == 0u) {
-            out.push_back(',');
-        }
-        out.push_back(digits[i]);
-    }
-    return out;
 }
 
 // UI-facing lighting rig labels (internal enum values and CLI flags are unchanged).
@@ -240,6 +227,11 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         status_semantic = true;
     }
 
+    // Persistent session source: Demo, PL (worker in PL mode), ARM (PS / Arm session), Offline.
+    const SessionSource session_src = opts_.demo_mode ? SessionSource::Demo
+        : (!client_ ? SessionSource::Offline
+                    : ((has_snapshot_ && snapshot_.mode != 0u) ? SessionSource::Arm : SessionSource::Pl));
+
     const bool is_running = board_power_on_ &&
         (opts_.demo_mode ? (demo_running_ || slow_run)
                          : (live() && (snapshot_.state == State::running ||
@@ -320,11 +312,18 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             status_w = std::max(status_w, ImGui::CalcTextSize(lbl).x);
         }
         const float design_w = ImGui::CalcTextSize(design_prefix.c_str()).x;
+        float source_w = 0.0f;
+        for (const SessionSource src : {SessionSource::Demo, SessionSource::Pl, SessionSource::Arm, SessionSource::Offline}) {
+            const std::string_view lbl = session_source_label(src);
+            source_w = std::max(source_w, ImGui::CalcTextSize(lbl.data(), lbl.data() + lbl.size()).x);
+        }
+        const float sep_w = ImGui::CalcTextSize(" \xC2\xB7 ").x;
         ImGui::PopFont();
         m.speed = std::max(70.0f, (lbl_w + ui_ctx_.px(6.0f + 8.0f + 8.0f)) / s);
         const float dot_w = ui_ctx_.px(6.0f + 7.0f);
-        m.status_short = (status_w + dot_w) / s;
-        m.status_full = (design_w + status_w + dot_w) / s;
+        m.status_source = (source_w + dot_w) / s;
+        m.status_short = (source_w + sep_w + status_w + dot_w) / s;
+        m.status_full = (design_w + source_w + sep_w + status_w + dot_w) / s;
     }
 
     const TopBarPlan plan = plan_top_bar(r.w / s, 1.0f, m);
@@ -369,8 +368,10 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         r.x + r.w - plan.right_w * s, left_end_x + ui_ctx_.px(m.zone_gap) * 2.0f + center_w);
     float rx = right_start_x;
     {
-        // Plain status text: "zed_demo · Paused ●" (design in secondary, state + 6 pt dot semantic).
-        const float sw = ui_ctx_.px(plan.status_text ? (plan.show_design_name ? m.status_full : m.status_short) : m.status_dot);
+        // Plain status text with a persistent source: "zed_demo · Demo · Paused ●" (design and
+        // separators quiet, source secondary, state + 6 pt dot semantic).
+        const float sw = ui_ctx_.px(plan.status_text ? (plan.show_design_name ? m.status_full : m.status_short)
+                                                     : (plan.show_source ? m.status_source : m.status_dot));
         ImGui::SetCursorScreenPos(ImVec2(rx, ctrl_y));
         ImGui::Dummy(ImVec2(sw, ctrl_h));
         const bool st_hovered = ImGui::IsItemHovered();
@@ -378,30 +379,37 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         float tx = rx;
         const float line_h = ImGui::GetTextLineHeight();
         const float ty = ui_ctx_.snap(mid_y - line_h * 0.5f);
-        if (plan.status_text) {
-            if (plan.show_design_name && !design_prefix.empty()) {
-                const std::string name_part = design_shown;
-                dl->AddText(ImVec2(ui_ctx_.snap(tx), ty), ui::to_imu32(t.text_secondary), name_part.c_str());
-                tx += ImGui::CalcTextSize(name_part.c_str()).x;
-                const char* sep = " \xC2\xB7 ";
-                dl->AddText(ImVec2(ui_ctx_.snap(tx), ty), ui::to_imu32(t.text_tertiary), sep);
-                tx += ImGui::CalcTextSize(sep).x;
+        const char* sep = " \xC2\xB7 ";
+        auto put = [&](const std::string& txt, ColorRgba col) {
+            dl->AddText(ImVec2(ui_ctx_.snap(tx), ty), ui::to_imu32(col), txt.c_str());
+            tx += ImGui::CalcTextSize(txt.c_str()).x;
+        };
+        const std::string src_lbl(session_source_label(session_src));
+        const bool offline_src = session_src == SessionSource::Offline;
+        if (plan.status_text || plan.show_source) {
+            if (plan.status_text && plan.show_design_name && !design_shown.empty() && !offline_src) {
+                put(design_shown, t.text_secondary);
+                put(sep, t.text_tertiary);
             }
-            dl->AddText(ImVec2(ui_ctx_.snap(tx), ty), ui::to_imu32(status_semantic ? status_col : t.text_secondary), status_label);
-            tx += ImGui::CalcTextSize(status_label).x + ui_ctx_.px(7.0f);
+            put(src_lbl, offline_src ? (status_semantic ? status_col : t.text_secondary) : t.text_secondary);
+            if (plan.status_text && !offline_src) {
+                put(sep, t.text_tertiary);
+                put(status_label, status_semantic ? status_col : t.text_secondary);
+            }
+            tx += ui_ctx_.px(7.0f);
         } else {
             tx += ui_ctx_.px(3.0f);
         }
         ImGui::PopFont();
         dl->AddCircleFilled(ui_ctx_.snap(ImVec2(tx + ui_ctx_.px(3.0f), mid_y)), ui_ctx_.px(3.0f), ui::to_imu32(status_col), 14);
         if (st_hovered) {
-            std::string tip = std::string(status_label);
+            std::string tip = top_bar_status_text(session_src, status_label, {}, false);
             if (!design.empty()) {
                 if (!rtl_bindings_.top_module().empty()) {
                     tip = "RTL top: " + design + " \xC2\xB7 " + std::to_string(rtl_bindings_.board_pin_count()) +
-                          " board pins bound \xC2\xB7 " + status_label;
+                          " board pins bound \xC2\xB7 " + tip;
                 } else {
-                    tip = "Session profile: " + design + " \xC2\xB7 " + status_label;
+                    tip = "Session profile: " + design + " \xC2\xB7 " + tip;
                 }
             }
             ui::item_tooltip(ui_ctx_, tip.c_str());
@@ -1431,7 +1439,7 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
         } else if (part->id == kPartIdPowerSwitch) {
             d.title = "Power Switch \xC2\xB7 SW8 \xC2\xB7 ";
             d.title += board_power_on_ ? "ON" : "OFF";
-            d.hint = board_power_on_ ? "Click to power off" : "Click to power on";
+            d.hint = board_power_on_ ? "Click to power off \xC2\xB7 Power-on resets board" : "Click to power on \xC2\xB7 Power-on resets board";
         } else {
             d.title = "Power Switch";
             append_pin(d.title);
@@ -1823,15 +1831,17 @@ float Bench3dApp::draw_camera_strip(const Rect& safe_r, float& strip_right_x) {
 HudRect Bench3dApp::draw_orientation_puck(const Rect& safe_r, const ImGuiIO& io) {
     const ThemeTokens& t = *ui_ctx_.theme;
     const float sz = ui_ctx_.px(56.0f);
+    const float cap_h = ui_ctx_.px(16.0f); // compact "Top" / "Hero" affordance under the puck
     const float inset = ui_ctx_.px(16.0f);
-    if (safe_r.w < sz + inset * 2.0f || safe_r.h < sz + inset * 2.0f) {
+    if (safe_r.w < sz + inset * 2.0f || safe_r.h < sz + cap_h + inset * 2.0f) {
         return HudRect{};
     }
     const ImVec2 p0(std::round(safe_r.x + safe_r.w - inset - sz), std::round(safe_r.y + inset));
     const ImVec2 p1(p0.x + sz, p0.y + sz);
+    const ImVec2 pc1(p1.x, p1.y + cap_h); // puck + caption
 
     ImGui::SetNextWindowPos(p0);
-    ImGui::SetNextWindowSize(ImVec2(sz, sz));
+    ImGui::SetNextWindowSize(ImVec2(sz, sz + cap_h));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::Begin(
         "##OrientationPuck", nullptr,
@@ -1841,7 +1851,7 @@ HudRect Bench3dApp::draw_orientation_puck(const Rect& safe_r, const ImGuiIO& io)
         ImGuiWindowFlags_NoFocusOnAppearing);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::SetCursorScreenPos(p0);
-    ImGui::InvisibleButton("##PuckHit", ImVec2(sz, sz), ImGuiButtonFlags_MouseButtonLeft);
+    ImGui::InvisibleButton("##PuckHit", ImVec2(sz, sz + cap_h), ImGuiButtonFlags_MouseButtonLeft);
     const bool hovered = ImGui::IsItemHovered();
     if (ImGui::IsItemActivated()) {
         puck_dragged_ = false;
@@ -1870,7 +1880,7 @@ HudRect Bench3dApp::draw_orientation_puck(const Rect& safe_r, const ImGuiIO& io)
     // Subtle 56x56 radius-10 `hover` fill, on hover (or drag) only.
     const float hover_t = ui_ctx_.animate_id(ImGui::GetID("##PuckHover"), hovered || ImGui::IsItemActive(), 0.12f);
     if (hover_t > 0.01f) {
-        ui::crisp_frame(dl, ui_ctx_, p0, p1, ui::to_imu32(t.hover, hover_t), IM_COL32(0, 0, 0, 0), ui_ctx_.px(10.0f));
+        ui::crisp_frame(dl, ui_ctx_, p0, pc1, ui::to_imu32(t.hover, hover_t), IM_COL32(0, 0, 0, 0), ui_ctx_.px(10.0f));
     }
 
     // Board silhouette projected with the live camera rotation (orthographic, rotation only).
@@ -1902,13 +1912,30 @@ HudRect Bench3dApp::draw_orientation_puck(const Rect& safe_r, const ImGuiIO& io)
     // Ports edge (Ethernet / HDMI / VGA, board -Z) as a bright signal bar: the single orientation
     // cue (no secondary nub on the switch edge).
     dl->AddLine(proj(-hw * 0.70f, -hd), proj(hw * 0.70f, -hd), ui::to_imu32(t.signal), ui_ctx_.px(2.5f));
+    // Persistent landmark: the red SW8 power slider corner (breaks the remaining symmetry, so the
+    // board's handedness reads at every yaw).
+    if (const PartSpec* pwr = find_part_by_id(kPartIdPowerSwitch)) {
+        const ImVec2 lm = ui_ctx_.snap(proj(pwr->center_mm.x, pwr->center_mm.z));
+        dl->AddCircleFilled(lm, ui_ctx_.px(2.5f), ui::to_imu32(t.fault, 0.90f), 12);
+    }
+
+    // Compact affordance: the view a click switches to, always visible (11 pt tertiary).
+    {
+        const bool at_top = active_preset_ == static_cast<int>(CameraPreset::TopDown);
+        const char* cap = at_top ? "Hero" : "Top";
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(11));
+        const ImVec2 csz = ImGui::CalcTextSize(cap);
+        dl->AddText(ImVec2(ui_ctx_.snap((p0.x + p1.x - csz.x) * 0.5f), ui_ctx_.snap(p1.y + (cap_h - csz.y) * 0.5f)),
+                    ui::to_imu32(hover_t > 0.5f ? t.text_secondary : t.text_tertiary), cap);
+        ImGui::PopFont();
+    }
 
     if (hovered && !ImGui::IsItemActive()) {
         ui::item_tooltip(ui_ctx_, "Click: Top/Hero \xC2\xB7 Drag: orbit", "");
     }
     ImGui::End();
     ImGui::PopStyleVar(1);
-    return HudRect{p0.x, p0.y, p1.x, p1.y};
+    return HudRect{p0.x, p0.y, pc1.x, pc1.y};
 }
 
 void Bench3dApp::draw_launch_visibility_chip(const Rect& safe_r) {
@@ -2226,8 +2253,8 @@ void Bench3dApp::draw_ar_pin_layer(
     static constexpr std::array<const char*, 4> kBayNames{"JA", "JB", "JC", "JD"};
     static constexpr const char* kDot = " \xC2\xB7 ";
 
-    // Datasheet margin callouts: net name (signal) + hardware pins and live value (tertiary mono
-    // 11), text only over a 1 px readability halo. `·` separates every field (pins · value),
+    // Datasheet margin callouts: net name (signal) + hardware pins (tertiary mono 12) and the live
+    // value (secondary, primary while linked), text only over a 1 px readability halo. `·` separates every field (pins · value),
     // `–` is reserved for pin ranges. A part name equal to the net name is not repeated.
     struct Item {
         ArBusRun run;
@@ -2249,7 +2276,7 @@ void Bench3dApp::draw_ar_pin_layer(
     ImFont* f_net = fonts_.semibold ? fonts_.semibold : fonts_.sans;
     ImFont* f_mono = fonts_.mono ? fonts_.mono : fonts_.sans;
     const float net_px = ui_ctx_.font_px(12);
-    const float mono_px = ui_ctx_.font_mono_px(11);
+    const float mono_px = ui_ctx_.font_mono_px(12);
     const float field_gap = ui_ctx_.px(8.0f);
 
     auto merge = [](HighlightTarget a, const HighlightTarget& b) {
@@ -2418,6 +2445,8 @@ void Bench3dApp::draw_ar_pin_layer(
         ImGui::PopFont();
         float w = net_sz.x;
         float h = net_sz.y;
+        float fields_w = 0.0f; // metadata line of the two-line form
+        float fields_h = 0.0f;
         ImGui::PushFont(f_mono, mono_px);
         const float dot_w = ImGui::CalcTextSize(kDot).x;
         bool first_field = true;
@@ -2426,6 +2455,8 @@ void Bench3dApp::draw_ar_pin_layer(
                 const ImVec2 fs = ImGui::CalcTextSize(field->c_str());
                 w += (first_field ? field_gap : dot_w) + fs.x;
                 h = std::max(h, fs.y);
+                fields_w += (first_field ? 0.0f : dot_w) + fs.x;
+                fields_h = std::max(fields_h, fs.y);
                 first_field = false;
             }
         }
@@ -2435,6 +2466,11 @@ void Bench3dApp::draw_ar_pin_layer(
         q.id = static_cast<uint32_t>(items.size());
         q.w = std::ceil(w + ui_ctx_.px(2.0f));
         q.h = std::ceil(h + ui_ctx_.px(2.0f));
+        if (fields_w > 0.0f) {
+            // Two tidy lines when the single line outgrows the gutter: name, then pins + value.
+            q.w2 = std::ceil(std::max(net_sz.x, fields_w) + ui_ctx_.px(2.0f));
+            q.h2 = std::ceil(net_sz.y + fields_h + ui_ctx_.px(4.0f));
+        }
         q.priority = bound ? 0 : 1;
         if (run.is_bus()) {
             q.is_bus = true;
@@ -2508,6 +2544,13 @@ void Bench3dApp::draw_ar_pin_layer(
     params.fallback.margin = ui_ctx_.px(4.0f);
     params.fallback.anchor_r = ui_ctx_.px(4.0f);
     params.fallback.bracket_h = ui_ctx_.px(10.0f);
+    for (const PartSpec& part : kBoardParts) {
+        if (part.interactive) {
+            if (const auto bb = part_bbox(part.id)) {
+                params.interactive.push_back(*bb);
+            }
+        }
+    }
     const std::vector<ArMarginPlacement> placed = solve_ar_margin_labels(reqs, safe, board, hud, params);
 
     const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -2587,16 +2630,48 @@ void Bench3dApp::draw_ar_pin_layer(
             dl->AddCircleFilled(a, ui_ctx_.px(1.5f), ui::to_imu32(dot), 10);
         }
 
-        // Text only: net (signal) · pins · value (tertiary mono 11); right-aligned in the left gutter.
+        // A label that fell back onto the board (no gutter could hold it) gets a quiet raised
+        // pill so its text never renders raw over the white PCB silkscreen.
+        if (!pl.margin) {
+            const float pad = ui_ctx_.px(3.0f);
+            const ImVec2 b0(p0.x - pad, p0.y - ui_ctx_.px(1.0f));
+            const ImVec2 b1(p1.x + pad, p1.y + ui_ctx_.px(1.0f));
+            dl->AddRectFilled(b0, b1, ui::to_imu32(t.raised, 0.90f), ui_ctx_.px(4.0f));
+            dl->AddRect(b0, b1, ui::to_imu32(t.hairline_float), ui_ctx_.px(4.0f), 0, hair);
+        }
+
+        // Text only: net (signal) · pins (tertiary mono 12) · value (secondary); right-aligned in the left gutter.
+        // The wrapped form stacks the name over "pins · value", both flush to the board-facing edge.
         const bool right_align = pl.margin && pl.side == ArSide::Left;
-        float tx = right_align ? p1.x - (q.w - ui_ctx_.px(2.0f)) : p0.x + ui_ctx_.px(1.0f);
-        const float mid = (p0.y + p1.y) * 0.5f;
+        const float text_w = pl.wrapped ? q.w2 : q.w;
+        float tx = right_align ? p1.x - (text_w - ui_ctx_.px(2.0f)) : p0.x + ui_ctx_.px(1.0f);
+        float mid = (p0.y + p1.y) * 0.5f;
         ImGui::PushFont(f_net, net_px);
         const ImVec2 nsz = ImGui::CalcTextSize(it.net.c_str());
-        halo_text(ui_ctx_.snap(ImVec2(tx, mid - nsz.y * 0.5f)),
-                  ui::to_imu32(it.run.port.empty() ? t.text_secondary : t.signal), it.net.c_str());
+        if (pl.wrapped) {
+            const float net_x = right_align ? p1.x - nsz.x - ui_ctx_.px(1.0f) : p0.x + ui_ctx_.px(1.0f);
+            halo_text(ui_ctx_.snap(ImVec2(net_x, p0.y + ui_ctx_.px(1.0f))),
+                      ui::to_imu32(it.run.port.empty() ? t.text_secondary : t.signal), it.net.c_str());
+            mid = p1.y - (p1.y - p0.y - nsz.y - ui_ctx_.px(2.0f)) * 0.5f;
+            float line_w = 0.0f;
+            ImGui::PopFont();
+            ImGui::PushFont(f_mono, mono_px);
+            bool fw_first = true;
+            for (const std::string* field : {&it.pins, &it.value}) {
+                if (!field->empty()) {
+                    line_w += (fw_first ? 0.0f : ImGui::CalcTextSize(kDot).x) + ImGui::CalcTextSize(field->c_str()).x;
+                    fw_first = false;
+                }
+            }
+            ImGui::PopFont();
+            ImGui::PushFont(f_net, net_px);
+            tx = right_align ? p1.x - line_w - ui_ctx_.px(1.0f) : p0.x + ui_ctx_.px(1.0f);
+        } else {
+            halo_text(ui_ctx_.snap(ImVec2(tx, mid - nsz.y * 0.5f)),
+                      ui::to_imu32(it.run.port.empty() ? t.text_secondary : t.signal), it.net.c_str());
+            tx += nsz.x;
+        }
         ImGui::PopFont();
-        tx += nsz.x;
         ImGui::PushFont(f_mono, mono_px);
         bool first_field = true;
         for (const std::string* field : {&it.pins, &it.value}) {
@@ -2604,7 +2679,9 @@ void Bench3dApp::draw_ar_pin_layer(
                 continue;
             }
             if (first_field) {
-                tx += field_gap;
+                if (!pl.wrapped) {
+                    tx += field_gap;
+                }
             } else {
                 halo_text(ui_ctx_.snap(ImVec2(tx, mid - ImGui::CalcTextSize(kDot).y * 0.5f)),
                           ui::to_imu32(t.text_tertiary), kDot);
@@ -2616,8 +2693,8 @@ void Bench3dApp::draw_ar_pin_layer(
             ColorRgba fc = t.text_tertiary;
             if (is_value && it.is_x) {
                 fc = t.warn;
-            } else if (is_value && lit) {
-                fc = t.text_secondary;
+            } else if (is_value) {
+                fc = lit ? t.text_primary : t.text_secondary; // live values read above the metadata
             }
             halo_text(ui_ctx_.snap(ImVec2(tx, mid - fs.y * 0.5f)), ui::to_imu32(fc), field->c_str());
             tx += fs.x;
@@ -2692,8 +2769,11 @@ std::string Bench3dApp::format_net_bit(uint32_t net_id, uint32_t bit) const {
     if (bit >= 64u) {
         return "?";
     }
+    if (net_id == 16u && (opts_.demo_mode || has_snapshot_ || !board_power_on_)) {
+        // One authoritative physical position (Demo, frozen while SW8 is off, or the worker).
+        return (bit < 8u && ((physical_switches() >> bit) & 1u)) ? "1" : "0";
+    }
     if (opts_.demo_mode) {
-        if (net_id == 16u) return (bit < 8u && ((demo_switches_ >> bit) & 1u)) ? "1" : "0";
         if (net_id == 17u) return (bit < 16u && ((demo_buttons_ >> bit) & 1u)) ? "1" : "0";
         if (net_id == 18u) return (bit < 8u && (((demo_switches_ ^ demo_press_count_) >> bit) & 1u)) ? "1" : "0";
         if (net_id >= ipc::kPmodBaseNetId && net_id < ipc::kPmodBaseNetId + ipc::kPmodPinCount && bit == 0u) {
@@ -2736,6 +2816,9 @@ void Bench3dApp::draw_bottom_splitter(const Rect& r, float current_bottom_px, fl
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
         const float delta_logical = ImGui::GetIO().MouseDelta.y / dpi_scale;
         layout_.bottom_px = std::clamp(current_bottom_px - delta_logical, 100.0f, std::max(120.0f, win_h / dpi_scale - 280.0f));
+        // Dragging taller than the lanes need hands the height to the user; dragging back below
+        // it returns to auto-size.
+        scope_drawer_user_sized_ = scope_content_h_pt_ > 0.0f && layout_.bottom_px > scope_content_h_pt_ + 0.5f;
         external_dirty_ = true;
     }
     const float ht = ui_ctx_.animate_id(ImGui::GetID("##BottomSplitHover"), hot, 0.14f);
@@ -3119,7 +3202,7 @@ void Bench3dApp::draw_help_overlay(
                 dl, ui_ctx_, ImVec2(cx - kw * 0.5f, caps_y), sk.cap, strip_cap_h, ui::to_imu32(t.surface_well),
                 has_leader ? amber : ui::to_imu32(t.border_control), ui::to_imu32(t.text_primary));
             const char* lbl = long_labels ? sk.label : sk.label_short;
-            ImGui::PushFont(fonts_.mono != nullptr ? fonts_.mono : fonts_.sans, ui_ctx_.font_mono_px(10));
+            ImGui::PushFont(fonts_.mono != nullptr ? fonts_.mono : fonts_.sans, ui_ctx_.font_mono_px(11));
             const ImVec2 lts = ImGui::CalcTextSize(lbl);
             dl->AddText(
                 ImVec2(ui_ctx_.snap(cx - lts.x * 0.5f), ui_ctx_.snap(lbl_y)), ui::to_imu32(t.text_secondary), lbl);

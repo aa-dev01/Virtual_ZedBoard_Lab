@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "net_meta.hpp"
 
+#include "bench/3d/scope_truth.hpp"
 #include "bench/3d/board_model.hpp"
 #include "trace/analyzer.hpp"
 
@@ -158,6 +159,15 @@ bool Bench3dApp::tick(float dt_s) {
                            (next.generation != snapshot_.generation || next.cycles < snapshot_.cycles)) {
                     throughput_ = 0.0;
                 }
+                if (has_snapshot_ && next.generation != analyzer_events_generation_ &&
+                    analyzer_events_generation_ != 0u) {
+                    // A new worker generation restarts the event ring: neither the old history
+                    // nor the old ordinal may be reused (its first events would be skipped).
+                    analyzer_events_.clear();
+                    analyzer_read_cursor_.reset();
+                    frozen_trigger_ps_.reset();
+                }
+                analyzer_events_generation_ = next.generation;
                 snapshot_ = next;
                 has_snapshot_ = true;
                 changed = true;
@@ -290,7 +300,6 @@ bool Bench3dApp::tick(float dt_s) {
                             true);
                         pop_front_control_action();
                     } else {
-                        const bool is_preload_action = preload_req_ids_.contains(reply.request_id);
                         if (action.message.op == ipc::kOpPmodAclSet || action.message.op == ipc::kOpPmodSsdSet) {
                             const PmodCardTrackedState vis_fallback =
                                 pmod_card_visual_fallback(has_visual_state_, visual_state_);
@@ -343,11 +352,9 @@ bool Bench3dApp::tick(float dt_s) {
                         }
                         const bool configure_ack =
                             pending_arm_req_id_.has_value() && reply.request_id == *pending_arm_req_id_;
-                        // A live trigger edit only needs its Configure: the worker arms any
-                        // non-Off trigger itself, and an extra Arm would wipe a fresh trigger
-                        // hit or show an Off trigger as waiting.
-                        const bool trigger_arm = configure_ack && !pending_configure_only_;
-                        const bool trigger_arm_from_preload = trigger_arm && is_preload_action;
+                        // Configure is the single arming transaction: the worker arms any
+                        // non-Off trigger itself, so no Arm follows the ack (an extra Arm would
+                        // wipe a trigger hit that landed before the ack was processed).
                         if (configure_ack) {
                             pending_configure_only_ = false;
                             pending_arm_req_id_.reset();
@@ -396,21 +403,6 @@ bool Bench3dApp::tick(float dt_s) {
                             snapshot_.serial >= action.snapshot_serial) {
                             pop_front_control_action();
                         }
-                        if (trigger_arm) {
-                            if (!controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
-                                pending_arm_deferred_ = true;
-                                pending_arm_deferred_from_preload_ = trigger_arm_from_preload;
-                                status_message_ = "Command queue full: Arm deferred for retry";
-                                status_is_error_ = true;
-                                show_toast(status_message_, true);
-                            } else {
-                                pending_arm_deferred_ = false;
-                                pending_arm_deferred_from_preload_ = false;
-                                if (trigger_arm_from_preload && !controls_.queue.empty()) {
-                                    mark_action_from_preload(controls_.queue.back());
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -435,7 +427,10 @@ bool Bench3dApp::tick(float dt_s) {
                 }
                 if (!analyzer_paused_) {
                     const bool had_events = !analyzer_events_.empty();
-                    read_analyzer_events(client_->region(), analyzer_events_, 2048);
+                    // Incremental: only the newly published events are read each frame, and the
+                    // history keeps the worker's full retained ring so a completed capture never
+                    // drops its own triggering event.
+                    read_analyzer_events_since(client_->region(), analyzer_read_cursor_, analyzer_events_);
                     if (!had_events && !analyzer_events_.empty() && !pending_view_range_.has_value()) {
                         fit_waveform_requested_ = true;
                         changed = true;
@@ -480,19 +475,6 @@ bool Bench3dApp::tick(float dt_s) {
                     trigger_reconfig_rearm_ = false;
                 } else if (queue_trigger_reconfigure()) {
                     trigger_reconfig_dirty_ = false;
-                    changed = true;
-                }
-            }
-            if (pending_arm_deferred_ &&
-                controls_.queue.size() + 1u + static_cast<std::size_t>(std::popcount(controls_.buttons)) <= bench::Controls::capacity) {
-                if (controls_.command(pack_analyzer_control(AnalyzerSubop::arm, pending_arm_channel_mask_))) {
-                    if (pending_arm_deferred_from_preload_ && !controls_.queue.empty()) {
-                        mark_action_from_preload(controls_.queue.back());
-                    }
-                    pending_arm_deferred_ = false;
-                    pending_arm_deferred_from_preload_ = false;
-                    status_message_ = "Deferred Arm enqueued";
-                    status_is_error_ = false;
                     changed = true;
                 }
             }
@@ -1543,6 +1525,8 @@ void Bench3dApp::reset_session_state() noexcept {
     analyzer_status_ = AnalyzerStatus{};
     analyzer_status_fence_.reset();
     analyzer_events_.clear();
+    analyzer_read_cursor_.reset();
+    analyzer_events_generation_ = 0u;
     frozen_trigger_ps_.reset();
     pending_view_range_.reset();
     throughput_ = 0.0;
@@ -1901,16 +1885,32 @@ void Bench3dApp::trigger_step() {
     }
     note_onboarding_step(2);
     if (opts_.demo_mode) {
-        const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
-        demo_time_ps_ += 1'000'000ULL;
-        const uint64_t t_ps = demo_time_ps_;
-        append_demo_event_at(t_ps, 0u, (t_ps / 1'000'000ULL) & 1ULL);
-        if ((t_ps / 1'000'000ULL) != prev_step) {
-            emit_demo_spi_pmod_events();
-        }
+        // "Step one cycle" = one 100 MHz PL cycle (10 ns), identical to Live.
+        demo_advance_cycles(1u);
         external_dirty_ = true;
     } else if (live() && has_snapshot_ && snapshot_.mode == 0u) {
-        controls_.command(Op::step);
+        // Op::advance(1) = exactly one full 10 ns cycle (Op::step stops at the next clock edge,
+        // i.e. half a cycle, and stays available to low-level clients).
+        if (!controls_.command(Op::advance, 1u)) {
+            show_toast("Command queue full: step dropped; retry", true);
+        }
+    }
+}
+
+void Bench3dApp::demo_advance_cycles(uint32_t cycles) {
+    // The demo "counter" ticks once per PL cycle (LEDs = switches ^ count). The 100 MHz clock
+    // itself is analytic (scope_truth.hpp), so no per-edge clock events are stored.
+    for (uint32_t i = 0; i < cycles; ++i) {
+        const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
+        demo_time_ps_ += kPlCyclePs;
+        ++demo_press_count_;
+        if (!analyzer_paused_) {
+            append_demo_event_at(demo_time_ps_, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
+            emit_demo_pmod_pin_events_at(demo_time_ps_, 0u, 8u);
+            if ((demo_time_ps_ / 1'000'000ULL) != prev_step) {
+                emit_demo_spi_pmod_events();
+            }
+        }
     }
 }
 
@@ -2058,20 +2058,7 @@ bool Bench3dApp::tick_slow_motion(float dt_s) {
         if (cycles == 0u) {
             return false;
         }
-        // The demo "counter" ticks once per PL cycle (LEDs = switches ^ count).
-        for (uint32_t i = 0; i < cycles; ++i) {
-            const uint64_t prev_step = demo_time_ps_ / 1'000'000ULL;
-            demo_time_ps_ += kPlCyclePs;
-            ++demo_press_count_;
-            if (!analyzer_paused_) {
-                append_demo_event_at(demo_time_ps_, 0u, (demo_time_ps_ / kPlCyclePs) & 1ULL);
-                append_demo_event_at(demo_time_ps_, 18u, static_cast<uint8_t>(demo_switches_ ^ demo_press_count_));
-                emit_demo_pmod_pin_events_at(demo_time_ps_, 0u, 8u);
-                if ((demo_time_ps_ / 1'000'000ULL) != prev_step) {
-                    emit_demo_spi_pmod_events();
-                }
-            }
-        }
+        demo_advance_cycles(cycles);
         slow_pulse_t_ = 1.0f;
         external_dirty_ = true;
         return true;
@@ -2200,9 +2187,21 @@ void Bench3dApp::reconfigure_armed_trigger() {
 
 void Bench3dApp::trigger_arm_or_disarm() {
     if (opts_.demo_mode) {
-        demo_armed_ = !demo_armed_;
+        if (!demo_armed_ && build_current_trigger_config().kind == TriggerKind::none) {
+            show_toast("Choose a trigger condition before arming", true);
+            return;
+        }
         if (demo_armed_) {
+            demo_armed_ = false; // disarm = stop acquiring: the retained capture freezes here
+            demo_end_acquisition(demo_time_ps_);
+        } else {
+            demo_begin_acquisition();
+            demo_armed_ = true;
+            // Demo triggers are evaluated on the real Demo transitions from this moment on.
             demo_freerun_ = false;
+            demo_arm_time_ps_ = demo_time_ps_;
+            demo_trigger_ps_.reset();
+            frozen_trigger_ps_.reset();
         }
         external_dirty_ = true;
         return;
@@ -2224,15 +2223,23 @@ void Bench3dApp::trigger_arm_or_disarm() {
         return;
     }
     const TriggerConfig cfg = build_current_trigger_config();
+    if (cfg.kind == TriggerKind::none) {
+        // An Off trigger can never fire: refuse to show it as "waiting".
+        show_toast("Choose a trigger condition before arming", true);
+        return;
+    }
     Message msg{};
     pack_analyzer_configure(msg, cfg);
     msg.request_id = next_req_id_++;
+    // Configure arms a non-Off trigger by itself: it is the whole arming transaction.
     if (controls_.command(msg)) {
         pending_arm_req_id_ = msg.request_id;
         pending_arm_channel_mask_ = cfg.channel_mask;
         pending_arm_retrying_ = false;
         pending_arm_deferred_ = false;
-        pending_configure_only_ = false;
+        pending_configure_only_ = true;
+    } else {
+        show_toast("Command queue full: arm dropped; retry", true);
     }
 }
 
@@ -2256,8 +2263,12 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
             show_toast(workspace_status_, true);
             return false;
         }
+        // Freerun = Configure + Freerun. Otherwise one Configure suffices when it arms the trigger
+        // (armed preset) or disarms it (Off); only a disarmed preset with a real trigger needs
+        // the trailing Disarm because Configure arms any non-Off trigger by itself.
+        const bool restore_trigger_off = ws3d.base.trigger.kind == TriggerKind::none;
         const std::size_t analyzer_cmds =
-            (ws3d.base.analyzer_armed && !ws3d.base.analyzer_freerun) ? 1u : 2u;
+            ws3d.base.analyzer_freerun ? 2u : ((ws3d.base.analyzer_armed || restore_trigger_off) ? 1u : 2u);
         const std::size_t cards_cmds = ws3d.has_3d_state ? 2u : 0u;
         const std::size_t batch_cmds = 2u + ws3d.base.faults.size() + analyzer_cmds + cards_cmds;
         const std::size_t btn_reserve =
@@ -2423,6 +2434,18 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         0,
         static_cast<int>(std::size(kCanonicalNetItems)) - 1);
     selected_kind_ = std::clamp(static_cast<int>(cfg.trigger.kind), 0, 6);
+    {
+        // Normalise a legacy preset's mask to the Scope's mask policy (one selected bit for bus
+        // Rising / Falling, whole bus for Any / X / Z) so the restored worker condition always
+        // equals the condition the Scope displays and manual arm would send.
+        const auto restored_kind = static_cast<TriggerKind>(selected_kind_);
+        const unsigned width = std::max(1u, canonical_net_width(selected_net_));
+        const uint64_t ws_mask = cfg.trigger.mask & net_bus_mask(width);
+        cfg.trigger.mask = trigger_mask_for(restored_kind, width, trigger_selected_bit(ws_mask), ws_mask);
+        cfg.trigger.expected = restored_kind == TriggerKind::value_eq
+            ? (cfg.trigger.expected & cfg.trigger.mask)
+            : cfg.trigger.mask;
+    }
     pause_on_trigger_ = (cfg.trigger.pause_on_trigger != 0u);
     uint64_t loaded_ch_mask =
         (cfg.channel_mask != 0ULL)
@@ -2440,6 +2463,8 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         demo_buttons_ = cfg.buttons;
         demo_freerun_ = cfg.analyzer_freerun;
         demo_armed_ = cfg.analyzer_armed && !cfg.analyzer_freerun;
+        demo_capture_end_ps_.reset();
+        demo_trigger_ps_.reset();
         demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
         for (const auto& f : cfg.faults) {
             if (f.net_id >= ipc::kPmodBaseNetId &&
@@ -2451,6 +2476,9 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         // Switches/buttons/faults changed without a toggle event: record the new source
         // and pin levels so waveforms match the board (skipped while frozen).
         record_demo_baseline();
+        if (demo_armed_) {
+            demo_arm_time_ps_ = demo_time_ps_; // arm after the baseline: it must not trigger itself
+        }
         external_dirty_ = true;
     } else if (live()) {
         pending_arm_req_id_.reset();
@@ -2477,9 +2505,8 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         trig_cfg.kind = static_cast<TriggerKind>(selected_kind_);
         trig_cfg.channel_mask = loaded_ch_mask;
         trig_cfg.pause_on_trigger = (pause_on_trigger_ && snapshot_.mode == 0u) ? 1u : 0u;
-        if (trig_cfg.post_trigger_limit == 0u) {
-            trig_cfg.post_trigger_limit = 4096u;
-        }
+        // An explicit post_trigger_limit of 0 (stop right at the trigger) is preserved; the
+        // 4,096-event default only applies when the workspace never set one.
         Message trig_msg{};
         pack_analyzer_configure(trig_msg, trig_cfg);
 
@@ -2490,20 +2517,26 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
             if (!ok_cfg) ++refused_base_cmds;
             if (!ok_ctrl) ++refused_base_cmds;
             queued_mask = ok_cfg && ok_ctrl;
-        } else if (cfg.analyzer_armed) {
+        } else if (cfg.analyzer_armed && trig_cfg.kind != TriggerKind::none) {
+            // Configure is the single arming transaction (it arms a non-Off trigger itself).
             trig_msg.request_id = next_req_id_++;
             if (controls_.command(trig_msg)) {
                 pending_arm_req_id_ = trig_msg.request_id;
                 pending_arm_channel_mask_ = loaded_ch_mask;
                 pending_arm_retrying_ = false;
                 pending_arm_deferred_ = false;
+                pending_configure_only_ = true;
                 queued_mask = true;
             } else {
                 ++refused_base_cmds;
             }
         } else {
+            // Configure already disarms an Off trigger; a real trigger restored disarmed needs the
+            // trailing Disarm because Configure would arm it.
             const bool ok_cfg = controls_.command(trig_msg);
-            const bool ok_disarm = controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
+            const bool ok_disarm = trig_cfg.kind == TriggerKind::none
+                ? true
+                : controls_.command(pack_analyzer_control(AnalyzerSubop::disarm));
             if (!ok_cfg) ++refused_base_cmds;
             if (!ok_disarm) ++refused_base_cmds;
             queued_mask = ok_cfg;
@@ -2726,19 +2759,19 @@ TriggerConfig Bench3dApp::build_current_trigger_config() const noexcept {
         selected_net_,
         0,
         static_cast<int>(std::size(kCanonicalNetItems)) - 1));
-    if (workspace_cfg_.trigger.mask != 0ULL) {
-        cfg.mask = workspace_cfg_.trigger.mask;
-        cfg.expected = workspace_cfg_.trigger.expected;
-    } else {
-        cfg.mask = 1ULL;
-        cfg.expected = 1ULL;
-    }
+    // Mask policy (scope_truth.hpp): Rising / Falling on a bus watch ONE selected bit, Any / X / Z
+    // watch the whole bus, = Value keeps its explicit (in-range) mask.
+    const unsigned width = canonical_net_width(static_cast<int>(cfg.net_id));
+    const uint64_t ws_mask = workspace_cfg_.trigger.mask & net_bus_mask(std::max(1u, width));
+    cfg.mask = trigger_mask_for(cfg.kind, width, trigger_selected_bit(ws_mask), ws_mask);
+    cfg.expected = cfg.kind == TriggerKind::value_eq ? (workspace_cfg_.trigger.expected & cfg.mask) : cfg.mask;
     cfg.qual_enabled = workspace_cfg_.trigger.qual_enabled;
     cfg.qual_net_id = workspace_cfg_.trigger.qual_net_id;
     cfg.qual_mask = workspace_cfg_.trigger.qual_mask;
     cfg.qual_expected = workspace_cfg_.trigger.qual_expected;
     cfg.channel_mask = analyzer_channel_mask_;
-    cfg.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit ? workspace_cfg_.trigger.post_trigger_limit : 4096u;
+    // Explicit 0 = stop acquiring at the trigger itself (never silently widened to 4,096).
+    cfg.post_trigger_limit = workspace_cfg_.trigger.post_trigger_limit;
     cfg.pause_on_trigger = (pause_on_trigger_ && snapshot_.mode == 0u) ? 1u : 0u;
     return cfg;
 }

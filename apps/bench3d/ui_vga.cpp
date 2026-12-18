@@ -21,12 +21,35 @@ using namespace vzlab::bench::d3d;
 
 namespace {
 
-struct VgaStatusBadge {
-    std::string label;
+// One calm header status line: a 6 pt semantic dot + text (no chip). "● Demo signal ·
+// 640×480 @ 60 Hz", "● Live · 800×600 @ 72 Hz", "● No signal" (fault while SW8 is off).
+struct VgaHeadline {
+    std::string text;
     ColorRgba dot;
 };
 
-VgaStatusBadge describe_vga_status(
+std::string vga_mode_text(const ipc::VgaFrameInfo& info, bool has_frame) {
+    if (!has_frame || info.width == 0u || info.height == 0u) {
+        return {};
+    }
+    char buf[64];
+    const ipc::VgaModeSpec* mode = ipc::find_vga_mode(info.timing_id);
+    unsigned hz = 0u;
+    if (mode != nullptr && info.cpp_q8 > 0u) {
+        // pixel clock (Hz) / (h_total * v_total), pixel clock = 100 MHz * 256 / cpp_q8.
+        const double pclk = 100.0e6 * 256.0 / static_cast<double>(info.cpp_q8);
+        hz = static_cast<unsigned>(std::lround(pclk / (static_cast<double>(mode->h_total()) * mode->v_total())));
+    }
+    if (hz > 0u) {
+        std::snprintf(buf, sizeof(buf), "%u\xC3\x97%u @ %u Hz", static_cast<unsigned>(info.width),
+                      static_cast<unsigned>(info.height), hz);
+    } else {
+        std::snprintf(buf, sizeof(buf), "%u\xC3\x97%u", static_cast<unsigned>(info.width), static_cast<unsigned>(info.height));
+    }
+    return buf;
+}
+
+VgaHeadline describe_vga_headline(
     bool demo_mode,
     bool vga_attached,
     uint32_t source,
@@ -34,39 +57,43 @@ VgaStatusBadge describe_vga_status(
     const ipc::VgaFrameInfo& info,
     bool has_frame,
     const ThemeTokens& t,
-    bool powered = true) {
+    bool powered) {
+    static constexpr const char* kDot = " \xC2\xB7 ";
     if (!powered) {
-        return {"NO SIGNAL", t.text_muted}; // SW8 off: the monitor loses its input
+        return {"No signal", t.fault}; // SW8 off: the monitor loses its input
     }
     if (demo_mode) {
-        return {"DEMO", t.accent_primary};
+        const std::string mode = vga_mode_text(info, has_frame);
+        return {"Demo signal" + (mode.empty() ? std::string(kDot) + "640\xC3\x97" "480 @ 60 Hz" : std::string(kDot) + mode), t.live};
     }
     if (!vga_attached) {
-        return {"NO VGA", t.text_muted};
+        return {"No VGA channel", t.text_tertiary};
     }
     const auto src = static_cast<ipc::VgaSource>(source);
-    if (src == ipc::VgaSource::NoVgaPorts || src == ipc::VgaSource::Retired || src == ipc::VgaSource::Unbound) {
-        return {"NO VGA", t.text_muted};
+    if (src == ipc::VgaSource::NoVgaPorts) {
+        return {"No VGA ports", t.text_tertiary};
+    }
+    if (src == ipc::VgaSource::Retired || src == ipc::VgaSource::Unbound) {
+        return {"No signal", t.text_tertiary};
     }
     const auto sig = static_cast<ipc::VgaSignal>(signal);
     if (sig == ipc::VgaSignal::OutOfRange) {
-        return {"OUT OF RANGE", t.accent_danger};
+        return {"Out of range", t.fault};
     }
     if (has_frame && (info.flags & ipc::kVgaFramePartial) != 0u && info.height > 0u) {
-        const uint32_t pct = std::min<uint32_t>(
-            99u,
-            (info.rows_valid * 100u) / std::max<uint32_t>(1u, info.height));
+        const uint32_t pct = std::min<uint32_t>(99u, (info.rows_valid * 100u) / std::max<uint32_t>(1u, info.height));
         char buf[32];
-        std::snprintf(buf, sizeof(buf), "SCANNING %u%%", static_cast<unsigned>(pct));
-        return {buf, t.accent_primary};
+        std::snprintf(buf, sizeof(buf), "Scanning %u%%", static_cast<unsigned>(pct));
+        return {buf, t.warn};
     }
     if (sig == ipc::VgaSignal::Locked && has_frame && (info.flags & ipc::kVgaFrameComplete) != 0u) {
-        return {"LOCKED", t.accent_live};
+        const std::string mode = vga_mode_text(info, has_frame);
+        return {mode.empty() ? std::string("Live") : "Live" + std::string(kDot) + mode, t.live};
     }
     if (sig == ipc::VgaSignal::HsyncOnly || sig == ipc::VgaSignal::Locking) {
-        return {"SYNCING", t.accent_primary};
+        return {"Syncing", t.warn};
     }
-    return {"NO SIGNAL", t.text_muted};
+    return {"No signal", t.text_tertiary};
 }
 
 const char* vga_pclk_label(char* buf, std::size_t n, uint32_t cpp_q8) {
@@ -131,6 +158,31 @@ std::string Bench3dApp::vga_footer_text(bool vga_conn) const {
     return "12-bit RGB444 \xC2\xB7 Waiting for frame";
 }
 
+// Ghost Save icon: disabled without a frame; "Save last frame #N" when the monitor has no live
+// signal (SW8 off / signal lost) but still holds the last frame.
+void Bench3dApp::draw_vga_save_button(const char* id, float size_logical) {
+    const bool can_save = vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u;
+    const bool vga_conn = (client_ && client_->vga_attached());
+    const auto sig = static_cast<ipc::VgaSignal>(vga_.signal);
+    const bool live_signal = board_power_on_ &&
+        (opts_.demo_mode || (vga_conn && static_cast<ipc::VgaSource>(vga_.source) == ipc::VgaSource::Live &&
+                             (sig == ipc::VgaSignal::Locked || sig == ipc::VgaSignal::Locking)));
+    std::string tip = "Save PNG \xC2\xB7 no frame yet";
+    if (can_save) {
+        char buf[96];
+        if (live_signal) {
+            std::snprintf(buf, sizeof(buf), "Save PNG \xC2\xB7 frame #%llu at native resolution",
+                          static_cast<unsigned long long>(vga_.info.frame_seq));
+        } else {
+            std::snprintf(buf, sizeof(buf), "Save last frame #%llu", static_cast<unsigned long long>(vga_.info.frame_seq));
+        }
+        tip = buf;
+    }
+    if (ui::ghost_icon_button(ui_ctx_, id, ui::IconId::Save, tip.c_str(), nullptr, size_logical, false, !can_save)) {
+        save_vga_png();
+    }
+}
+
 void Bench3dApp::save_vga_png() {
     if (!(vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u)) {
         return;
@@ -163,101 +215,102 @@ void Bench3dApp::save_vga_png() {
     }
 }
 
-// Fit|1:1 · Crisp|Smooth · 4:3|Square · Save PNG. Wraps onto extra rows when narrow; leaves
-// the cursor below the strip.
+// Borderless one-row toolbar: Fit / Integer (2×) · Crisp / Smooth · 4:3 / Square. Text
+// choices (the active one gets the tonal `selected` fill), `·` separators, no frames. Wraps onto
+// extra rows when narrow; leaves the cursor below the strip.
 void Bench3dApp::draw_vga_controls_row(float content_w, bool raw_raster, bool can_save) {
-    static constexpr std::array<const char*, 2> kScaleLabels{"Fit", "1:1"};
-    static constexpr std::array<const char*, 2> kScaleTips{
-        "Scale the frame to fit the screen",
-        "Integer 1:1 pixel scaling (falls back to Fit when the frame is larger than the screen)",
-    };
-    static constexpr std::array<const char*, 2> kFilterLabels{"Crisp", "Smooth"};
-    static constexpr std::array<const char*, 2> kFilterTips{
-        "Nearest-neighbour sampling (pixel-exact)",
-        "Bilinear sampling",
-    };
-    static constexpr std::array<const char*, 2> kAspectLabels{"4:3", "Square"};
-    static constexpr std::array<const char*, 2> kAspectTips{
-        "4:3 CRT aspect for custom raw raster",
-        "Square pixels for custom raw raster",
-    };
-    constexpr float kItemPad = 10.0f;
-    constexpr float kCtrlH = 26.0f;
-
-    auto seg_w = [&](const char* const* labels) {
-        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_px(13));
-        float w = ui_ctx_.px(6.0f);
-        for (int i = 0; i < 2; ++i) {
-            w += ImGui::CalcTextSize(labels[i]).x + ui_ctx_.px(kItemPad) * 2.0f;
-        }
-        ImGui::PopFont();
-        return w;
-    };
-    ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_px(13));
-    const float save_w = ImGui::CalcTextSize("Save PNG").x + ui_ctx_.px(24.0f);
-    ImGui::PopFont();
-
-    const ImVec2 start = ImGui::GetCursorScreenPos();
+    (void)can_save; // Save lives in the header icon cluster
+    const ThemeTokens& t = *ui_ctx_.theme;
+    constexpr float kCtrlH = 28.0f;
     const float h = ui_ctx_.px(kCtrlH);
-    const float gap = ui_ctx_.px(6.0f);
-    float x = start.x;
-    float y = start.y;
-    auto place = [&](float w) {
-        if (x > start.x + 0.5f && x + w > start.x + content_w) {
-            x = start.x;
-            y += h + gap;
-        }
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
-        x += w + gap;
-    };
+    const float gap = ui_ctx_.px(2.0f);
+    const float group_gap = ui_ctx_.px(6.0f);
 
-    // Honest scale toggle: when the screen is smaller than the native frame, integer 1:1
-    // cannot apply, so the control shows Fit (what is actually on screen) and disables 1:1.
+    // Integer factor that would apply right now (the screen is measured by draw_vga_screen).
     const bool have_frame = vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u;
     const bool screen_known = vga_last_screen_w_ > 0.0f && vga_last_screen_h_ > 0.0f;
-    const bool integer_fits = !have_frame || !screen_known ||
-        (vga_last_screen_w_ + 0.5f >= static_cast<float>(vga_.info.width) &&
-         vga_last_screen_h_ + 0.5f >= static_cast<float>(vga_.info.height));
-    static constexpr std::array<const char*, 2> kScaleTipsTooSmall{
-        "Scale the frame to fit the screen",
-        "Display pane smaller than native frame \xE2\x80\x94 scaling to Fit",
+    int k = 0;
+    if (have_frame && screen_known) {
+        const int kx = static_cast<int>(std::floor(vga_last_screen_w_ / static_cast<float>(vga_.info.width)));
+        const int ky = static_cast<int>(std::floor(vga_last_screen_h_ / static_cast<float>(vga_.info.height)));
+        k = std::max(0, std::min(kx, ky));
+    }
+    const bool integer_fits = !have_frame || !screen_known || k >= 1;
+    char int_lbl[32];
+    if (have_frame && screen_known && k >= 1) {
+        std::snprintf(int_lbl, sizeof(int_lbl), "Integer (%d\xC3\x97)", k);
+    } else {
+        std::snprintf(int_lbl, sizeof(int_lbl), "Integer");
+    }
+
+    struct Choice {
+        const char* id;
+        const char* label;
+        const char* tip;
+        bool active;
+        bool disabled;
+        int action; // 0 fit, 1 integer, 2 crisp, 3 smooth, 4 aspect 4:3, 5 square
     };
-    const int scale_shown = (vga_.integer_scale && integer_fits) ? 1 : 0;
-    place(seg_w(kScaleLabels.data()));
-    if (const int sel = ui::segmented_pills(
-            ui_ctx_, "##VgaScaleMode", kScaleLabels.data(), 2, scale_shown, kCtrlH, false, false,
-            integer_fits ? kScaleTips.data() : kScaleTipsTooSmall.data(), true, false, nullptr, kItemPad,
-            integer_fits ? 0u : 0x2u);
-        sel >= 0 && (sel == 1) != vga_.integer_scale) {
-        vga_.integer_scale = (sel == 1);
-        external_dirty_ = true;
-    }
+    const bool scale_int = vga_.integer_scale && integer_fits;
+    const std::array<std::array<Choice, 2>, 3> groups{{
+        {{{"##VgaFit", "Fit", "Scale the frame to fit the screen", !scale_int, false, 0},
+          {"##VgaInt", int_lbl,
+           integer_fits ? "Integer pixel scaling (whole multiples of the native frame)"
+                        : "The screen is smaller than the native frame \xE2\x80\x94 showing Fit",
+           scale_int, !integer_fits, 1}}},
+        {{{"##VgaCrisp", "Crisp", "Nearest-neighbour sampling (pixel-exact)", !vga_.linear, false, 2},
+          {"##VgaSmooth", "Smooth", "Bilinear sampling", vga_.linear, false, 3}}},
+        {{{"##VgaAsp43", "4:3", raw_raster ? "4:3 CRT aspect for custom raw raster" : "Aspect applies to custom raw raster modes",
+           vga_.aspect_4x3, !raw_raster, 4},
+          {"##VgaAspSq", "Square", raw_raster ? "Square pixels for custom raw raster" : "Aspect applies to custom raw raster modes",
+           !vga_.aspect_4x3, !raw_raster, 5}}},
+    }};
 
-    place(seg_w(kFilterLabels.data()));
-    if (const int sel = ui::segmented_pills(
-            ui_ctx_, "##VgaFilter", kFilterLabels.data(), 2, vga_.linear ? 1 : 0, kCtrlH, false, false,
-            kFilterTips.data(), true, false, nullptr, kItemPad);
-        sel >= 0 && (sel == 1) != vga_.linear) {
-        vga_.linear = (sel == 1);
-        vga_.tex_dirty = true;
-        external_dirty_ = true;
-    }
-
-    place(seg_w(kAspectLabels.data()));
-    if (const int sel = ui::segmented_pills(
-            ui_ctx_, "##VgaAspect", kAspectLabels.data(), 2, vga_.aspect_4x3 ? 0 : 1, kCtrlH, false, false,
-            kAspectTips.data(), true, !raw_raster, "Aspect applies to custom raw raster modes", kItemPad);
-        sel >= 0 && (sel == 0) != vga_.aspect_4x3) {
-        vga_.aspect_4x3 = (sel == 0);
-        external_dirty_ = true;
-    }
-
-    place(save_w);
-    if (ui::pill_button(
-            ui_ctx_, "##VgaSavePng", "Save PNG", false, std::nullopt, false, !can_save,
-            "Export the current VGA frame (native resolution) to the private screenshot directory", kCtrlH,
-            save_w / ui_ctx_.dpi_scale)) {
-        save_vga_png();
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    // Ghost buttons carry 12 pt of inner padding: pull the strip left by that much so the first
+    // label's text (Fit) shares its left edge with the SIGNAL column below.
+    const float strip_x0 = start.x - ui_ctx_.px(12.0f);
+    float x = strip_x0;
+    float y = start.y;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImGui::PushFont(ui_ctx_.font_sans, ui_ctx_.font_px(13));
+    const float sep_w = ImGui::CalcTextSize("\xC2\xB7").x + group_gap * 2.0f;
+    ImGui::PopFont();
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        float gw = 0.0f;
+        for (const Choice& c : groups[g]) {
+            gw += ui::ghost_button_width(ui_ctx_, std::nullopt, c.label, 0.0f) + gap;
+        }
+        if (g > 0u && x + sep_w + gw > start.x + content_w + 0.5f) {
+            x = strip_x0;
+            y += h + ui_ctx_.px(4.0f);
+        } else if (g > 0u) {
+            ImGui::PushFont(ui_ctx_.font_sans, ui_ctx_.font_px(13));
+            const ImVec2 ds = ImGui::CalcTextSize("\xC2\xB7");
+            dl->AddText(ImVec2(ui_ctx_.snap(x + group_gap), ui_ctx_.snap(y + (h - ds.y) * 0.5f)), ui::to_imu32(t.text_tertiary),
+                        "\xC2\xB7");
+            ImGui::PopFont();
+            x += sep_w;
+        }
+        for (const Choice& c : groups[g]) {
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            const float w = ui::ghost_button_width(ui_ctx_, std::nullopt, c.label, 0.0f);
+            if (ui::ghost_button(ui_ctx_, c.id, std::nullopt, c.label, c.tip, nullptr, kCtrlH, 0.0f,
+                                 c.active ? ui::GhostTone::Selected : ui::GhostTone::Ghost, c.disabled) &&
+                !c.active) {
+                switch (c.action) {
+                case 0: vga_.integer_scale = false; break;
+                case 1: vga_.integer_scale = true; break;
+                case 2: vga_.linear = false; vga_.tex_dirty = true; break;
+                case 3: vga_.linear = true; vga_.tex_dirty = true; break;
+                case 4: vga_.aspect_4x3 = true; break;
+                case 5: vga_.aspect_4x3 = false; break;
+                default: break;
+                }
+                external_dirty_ = true;
+            }
+            x += w + gap;
+        }
     }
 
     ImGui::SetCursorScreenPos(start);
@@ -269,11 +322,12 @@ void Bench3dApp::draw_vga_controls_row(float content_w, bool raw_raster, bool ca
 void Bench3dApp::draw_vga_screen(const ImVec2& bezel_p0, const ImVec2& bezel_p1, bool raw_raster) {
     const ThemeTokens& t = *ui_ctx_.theme;
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    // Recessed well bezel: one flat `well` fill, 12 pt padding, radius 8, no stroke.
     const float bezel_r = ui_ctx_.px(8.0f);
-    ui::crisp_frame(dl, ui_ctx_, bezel_p0, bezel_p1, ui::to_imu32(t.surface3), ui::to_imu32(t.border), bezel_r);
+    ui::crisp_frame(dl, ui_ctx_, bezel_p0, bezel_p1, ui::to_imu32(t.well), IM_COL32(0, 0, 0, 0), bezel_r);
 
-    const float bezel_pad = ui_ctx_.px(4.0f);
-    const float lip_h = ui_ctx_.px(16.0f);
+    const float bezel_pad = ui_ctx_.px(12.0f);
+    const float lip_h = ui_ctx_.px(20.0f);
     const ImVec2 scr_p0(bezel_p0.x + bezel_pad, bezel_p0.y + bezel_pad);
     const ImVec2 scr_p1(
         std::max(scr_p0.x + 1.0f, bezel_p1.x - bezel_pad),
@@ -285,7 +339,7 @@ void Bench3dApp::draw_vga_screen(const ImVec2& bezel_p0, const ImVec2& bezel_p1,
     const ImVec2 silk_sz = ImGui::CalcTextSize(silk);
     dl->AddText(
         ImVec2(std::round((bezel_p0.x + bezel_p1.x - silk_sz.x) * 0.5f), std::round(scr_p1.y + (lip_h - silk_sz.y) * 0.5f)),
-        ui::to_imu32(t.text_secondary),
+        ui::to_imu32(t.text_tertiary),
         silk);
     ImGui::PopFont();
 
@@ -443,17 +497,17 @@ void Bench3dApp::draw_vga_telemetry_card(const ImVec2& p0, float w, float max_h,
         rows[n - 1].second = "12-bit RGB444 \xC2\xB7 bilinear";
     }
 
-    const float pad = ui_ctx_.px(12.0f);
-    const float title_h = ui_ctx_.px(22.0f);
-    const float row_h = ui_ctx_.px(21.0f);
-    // Rows are in priority order: drop the tail (colour, frame, ...) before giving up the card.
-    const float rows_fit = std::floor((max_h - pad * 2.0f - title_h) / row_h);
+    // Unframed two-column telemetry under a tracked 11 pt "SIGNAL" caps label.
+    const float title_h = ui_ctx_.px(24.0f);
+    const float row_h = ui_ctx_.px(22.0f);
+    // Rows are in priority order: drop the tail (colour, frame, ...) before giving up the table.
+    const float rows_fit = std::floor((max_h - title_h) / row_h);
     if (rows_fit >= 3.0f) {
         n = std::min(n, static_cast<std::size_t>(rows_fit));
     }
-    const float card_h = pad * 2.0f + title_h + row_h * static_cast<float>(n);
-    if (rows_fit < 3.0f || card_h > max_h) {
-        // Not enough room for the card: a single wrapped telemetry line instead.
+    const float block_h = title_h + row_h * static_cast<float>(n);
+    if (rows_fit < 3.0f || block_h > max_h) {
+        // Not enough room for the table: a single wrapped telemetry line instead.
         ImGui::SetCursorScreenPos(p0);
         ImGui::PushFont(fonts_.mono ? fonts_.mono : fonts_.sans, ui_ctx_.font_mono_px(12));
         ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(t.text_secondary));
@@ -465,26 +519,29 @@ void Bench3dApp::draw_vga_telemetry_card(const ImVec2& p0, float w, float max_h,
         return;
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 p1(p0.x + w, p0.y + card_h);
-    ui::crisp_frame(dl, ui_ctx_, p0, p1, ui::to_imu32(t.surface2), ui::to_imu32(t.border), ui_ctx_.px(8.0f));
-    ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(11));
-    dl->AddText(ImVec2(ui_ctx_.snap(p0.x + pad), ui_ctx_.snap(p0.y + pad)), ui::to_imu32(t.text_secondary), "SIGNAL TELEMETRY");
-    ImGui::PopFont();
+    {
+        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_label_px(11));
+        ui::draw_tracked_text(dl, ui_ctx_, ImVec2(p0.x, p0.y + ui_ctx_.px(4.0f)), ui::to_imu32(t.text_tertiary), "SIGNAL",
+                              ui_ctx_.px(0.6f));
+        ImGui::PopFont();
+    }
     const float key_w = ui_ctx_.px(92.0f);
-    float y = p0.y + pad + title_h;
+    float y = p0.y + title_h;
     for (std::size_t i = 0; i < n; ++i) {
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
-        dl->AddText(ImVec2(ui_ctx_.snap(p0.x + pad), ui_ctx_.snap(y + ui_ctx_.px(2.0f))), ui::to_imu32(t.text_secondary), rows[i].first);
+        const float ky = y + (row_h - ImGui::GetTextLineHeight()) * 0.5f;
+        dl->AddText(ImVec2(ui_ctx_.snap(p0.x), ui_ctx_.snap(ky)), ui::to_imu32(t.text_tertiary), rows[i].first);
         ImGui::PopFont();
         ImGui::PushFont(fonts_.mono ? fonts_.mono : fonts_.sans, ui_ctx_.font_mono_px(12));
-        dl->PushClipRect(ImVec2(p0.x + pad + key_w, y), ImVec2(p1.x - pad, y + row_h), true);
-        dl->AddText(ImVec2(ui_ctx_.snap(p0.x + pad + key_w), ui_ctx_.snap(y + ui_ctx_.px(2.0f))), ui::to_imu32(t.text_primary), rows[i].second.c_str());
+        const float vy = y + (row_h - ImGui::GetTextLineHeight()) * 0.5f;
+        dl->PushClipRect(ImVec2(p0.x + key_w, y), ImVec2(p0.x + w, y + row_h), true);
+        dl->AddText(ImVec2(ui_ctx_.snap(p0.x + key_w), ui_ctx_.snap(vy)), ui::to_imu32(t.text_primary), rows[i].second.c_str());
         dl->PopClipRect();
         ImGui::PopFont();
         y += row_h;
     }
     ImGui::SetCursorScreenPos(p0);
-    ImGui::Dummy(ImVec2(w, card_h));
+    ImGui::Dummy(ImVec2(w, block_h));
 }
 
 void Bench3dApp::draw_vga_docked(const Rect& stage) {
@@ -494,7 +551,7 @@ void Bench3dApp::draw_vga_docked(const Rect& stage) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.chrome, 1.0f));
     const bool visible = ImGui::Begin(
         "##VgaMonitorDocked", nullptr,
         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
@@ -503,63 +560,76 @@ void Bench3dApp::draw_vga_docked(const Rect& stage) {
     if (visible) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         // Hairline separating the stage from the board viewport.
-        ui::crisp_vline(dl, ui_ctx_, ui_ctx_.snap(stage.x), stage.y, stage.y + stage.h, ui::to_imu32(t.border));
+        ui::crisp_vline(dl, ui_ctx_, ui_ctx_.snap(stage.x), stage.y, stage.y + stage.h, ui::to_imu32(t.hairline));
 
         const bool vga_conn = (client_ && client_->vga_attached());
-        const VgaStatusBadge badge = describe_vga_status(
+        const VgaHeadline head = describe_vga_headline(
             opts_.demo_mode, vga_conn, vga_.source, vga_.signal, vga_.info, vga_.has_frame, t, board_power_on_);
         const float inset = ui_ctx_.px(14.0f);
         const float edge = ui_ctx_.px(6.0f);
         const float header_h = ui_ctx_.px(44.0f);
         const float mid_y = stage.y + header_h * 0.5f;
 
-        // ---- Custom header: "VGA Monitor · J10" + status chip ... [Pop out] [×] ----
+        // ---- Header: "VGA · J10   ● Demo signal · 640×480 @ 60 Hz" ... Save  Pop out  Close ----
         ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-        const char* title = "VGA Monitor \xC2\xB7 J10";
+        const char* title = "VGA \xC2\xB7 J10";
         const ImVec2 title_sz = ImGui::CalcTextSize(title);
         dl->AddText(ImVec2(ui_ctx_.snap(stage.x + inset), ui_ctx_.snap(mid_y - title_sz.y * 0.5f)), ui::to_imu32(t.text_primary), title);
         ImGui::PopFont();
-        const float close_sz = 28.0f;
-        const float close_x = stage.x + stage.w - inset - ui_ctx_.px(close_sz);
-        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
-        const float pop_w = ImGui::CalcTextSize("Pop out").x + ui_ctx_.px(24.0f + 20.0f);
-        ImGui::PopFont();
-        const float pop_x = close_x - ui_ctx_.px(6.0f) - pop_w;
-        const float chip_x = stage.x + inset + title_sz.x + ui_ctx_.px(10.0f);
-        if (chip_x + ui_ctx_.px(60.0f) < pop_x) {
-            ImGui::SetCursorScreenPos(ImVec2(chip_x, std::round(mid_y - ui_ctx_.px(11.0f))));
-            ui::status_chip(ui_ctx_, badge.label.c_str(), badge.dot);
+        const float icon_sz = 28.0f;
+        const float icon_gap = ui_ctx_.px(4.0f);
+        const float icons_w = ui_ctx_.px(icon_sz) * 3.0f + icon_gap * 2.0f;
+        const float icons_x = stage.x + stage.w - inset + ui_ctx_.px(4.0f) - icons_w;
+        const float status_x = stage.x + inset + title_sz.x + ui_ctx_.px(16.0f);
+        {
+            const float dot_slot = ui_ctx_.px(12.0f);
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+            const ImVec2 st_sz = ImGui::CalcTextSize(head.text.c_str());
+            const float avail = icons_x - ui_ctx_.px(8.0f) - status_x;
+            if (avail > dot_slot + ui_ctx_.px(24.0f)) {
+                dl->AddCircleFilled(ui_ctx_.snap(ImVec2(status_x + ui_ctx_.px(3.0f), mid_y)), ui_ctx_.px(3.0f),
+                                    ui::to_imu32(head.dot), 12);
+                dl->PushClipRect(ImVec2(status_x, stage.y), ImVec2(status_x + avail, stage.y + header_h), true);
+                dl->AddText(ImVec2(ui_ctx_.snap(status_x + dot_slot), ui_ctx_.snap(mid_y - st_sz.y * 0.5f)),
+                            ui::to_imu32(t.text_secondary), head.text.c_str());
+                dl->PopClipRect();
+            }
+            ImGui::PopFont();
         }
-        ImGui::SetCursorScreenPos(ImVec2(pop_x, std::round(mid_y - ui_ctx_.px(14.0f))));
-        if (ui::pill_button(
-                ui_ctx_, "##VgaPopOut", "Pop out", false, ui::IconId::PopOut, false, false,
-                "Float the monitor over the board and return to the previous workspace", 28.0f,
-                pop_w / ui_ctx_.dpi_scale, false, true)) {
+        float ix = icons_x;
+        const float icon_y = std::round(mid_y - ui_ctx_.px(icon_sz) * 0.5f);
+        ImGui::SetCursorScreenPos(ImVec2(ix, icon_y));
+        draw_vga_save_button("##VgaSavePng", icon_sz);
+        ix += ui_ctx_.px(icon_sz) + icon_gap;
+        ImGui::SetCursorScreenPos(ImVec2(ix, icon_y));
+        if (ui::ghost_icon_button(ui_ctx_, "##VgaPopOut", ui::IconId::PopOut,
+                                  "Pop out \xC2\xB7 float the monitor over the board", nullptr, icon_sz)) {
             layout_.vga_popped_out = true;
             set_workspace_mode(layout_.bottom_open ? WorkspaceMode::Scope : WorkspaceMode::Bench);
             vga_.open = true;
             external_dirty_ = true;
         }
-        ImGui::SetCursorScreenPos(ImVec2(close_x, std::round(mid_y - ui_ctx_.px(close_sz * 0.5f))));
-        if (ui::icon_button(ui_ctx_, "##VgaDockClose", ui::IconId::Close, false, "Close VGA monitor (back to Bench)", close_sz)) {
+        ix += ui_ctx_.px(icon_sz) + icon_gap;
+        ImGui::SetCursorScreenPos(ImVec2(ix, icon_y));
+        if (ui::ghost_icon_button(ui_ctx_, "##VgaDockClose", ui::IconId::Close, "Close the VGA monitor (back to Bench)",
+                                  nullptr, icon_sz)) {
             close_vga_monitor();
         }
-        ui::crisp_hline(dl, ui_ctx_, stage.x, stage.x + stage.w, stage.y + header_h, ui::to_imu32(t.border));
 
         // ---- Controls strip ----
         const float content_w = std::max(ui_ctx_.px(120.0f), stage.w - inset * 2.0f);
-        ImGui::SetCursorScreenPos(ImVec2(stage.x + inset, stage.y + header_h + ui_ctx_.px(9.0f)));
+        ImGui::SetCursorScreenPos(ImVec2(stage.x + inset - ui_ctx_.px(4.0f), stage.y + header_h));
         const bool raw_raster = vga_.has_frame && ((vga_.info.flags & ipc::kVgaFrameRawRaster) != 0u);
         const bool can_save = vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u;
         draw_vga_controls_row(content_w, raw_raster, can_save);
         const float strip_bottom = ImGui::GetItemRectMax().y;
 
         // ---- 4:3 screen sized to the stage width (bezel never crops the frame) ----
-        const float bezel_x0 = stage.x + edge;
-        const float bezel_w = std::max(ui_ctx_.px(80.0f), stage.w - edge * 2.0f);
-        const float bezel_pad = ui_ctx_.px(4.0f);
-        const float lip_h = ui_ctx_.px(16.0f);
-        const float bezel_y0 = strip_bottom + ui_ctx_.px(10.0f);
+        const float bezel_x0 = stage.x + inset;
+        const float bezel_w = std::max(ui_ctx_.px(80.0f), stage.w - inset * 2.0f);
+        const float bezel_pad = ui_ctx_.px(12.0f);
+        const float lip_h = ui_ctx_.px(20.0f);
+        const float bezel_y0 = strip_bottom + ui_ctx_.px(8.0f);
         const float stage_bottom = stage.y + stage.h - edge;
         const float screen_w = bezel_w - bezel_pad * 2.0f;
         const float max_screen_h = std::max(ui_ctx_.px(60.0f), stage_bottom - bezel_y0 - bezel_pad - lip_h - ui_ctx_.px(40.0f));
@@ -568,8 +638,8 @@ void Bench3dApp::draw_vga_docked(const Rect& stage) {
         const ImVec2 bezel_p1(bezel_x0 + bezel_w, bezel_y0 + bezel_pad + screen_h + lip_h);
         draw_vga_screen(bezel_p0, bezel_p1, raw_raster);
 
-        // ---- Telemetry footer card ----
-        const ImVec2 card_p0(stage.x + inset, bezel_p1.y + ui_ctx_.px(12.0f));
+        // ---- Unframed telemetry ----
+        const ImVec2 card_p0(stage.x + inset, bezel_p1.y + ui_ctx_.px(16.0f));
         draw_vga_telemetry_card(card_p0, content_w, stage_bottom - card_p0.y, vga_conn);
     }
     ImGui::End();
@@ -602,13 +672,14 @@ void Bench3dApp::draw_vga_floating(const Rect& safe_r, float win_w, float win_h)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui_ctx_.px(10.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(10.0f), ui_ctx_.px(8.0f)));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 0.99f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ui::to_imvec4(t.border));
+    // Floating surface: `raised` with the 1 px floating-edge hairline (its only stroke).
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.raised, 0.99f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ui::to_imvec4(t.hairline_float));
 
     bool keep_open = true;
     ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
     const bool visible = ImGui::Begin(
-        "VGA Monitor \xC2\xB7 J10##VgaMonitorFloat",
+        "VGA \xC2\xB7 J10##VgaMonitorFloat",
         &keep_open,
         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -634,26 +705,36 @@ void Bench3dApp::draw_vga_floating(const Rect& safe_r, float win_w, float win_h)
         }
 
         const bool vga_conn = (client_ && client_->vga_attached());
-        const VgaStatusBadge badge = describe_vga_status(
+        const VgaHeadline head = describe_vga_headline(
             opts_.demo_mode, vga_conn, vga_.source, vga_.signal, vga_.info, vga_.has_frame, t, board_power_on_);
         const float content_w = std::max(ui_ctx_.px(100.0f), ImGui::GetContentRegionAvail().x);
 
-        // Row 1: status chip ... [Dock]
+        // Row 1: "● Demo signal · 640×480 @ 60 Hz" ... Save  Dock (ghost).
         const ImVec2 row0 = ImGui::GetCursorScreenPos();
-        ImGui::SetCursorScreenPos(ImVec2(row0.x, row0.y + ui_ctx_.px(2.0f)));
-        ui::status_chip(ui_ctx_, badge.label.c_str(), badge.dot);
-        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
-        const float dock_w = ImGui::CalcTextSize("Dock").x + ui_ctx_.px(24.0f);
-        ImGui::PopFont();
+        const float row_h = ui_ctx_.px(28.0f);
+        const float dock_w = ui::ghost_button_width(ui_ctx_, std::nullopt, "Dock", 0.0f);
+        const float save_x = row0.x + content_w - dock_w - ui_ctx_.px(4.0f) - ui_ctx_.px(28.0f);
+        {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+            const ImVec2 st_sz = ImGui::CalcTextSize(head.text.c_str());
+            const float my = row0.y + row_h * 0.5f;
+            dl->AddCircleFilled(ui_ctx_.snap(ImVec2(row0.x + ui_ctx_.px(3.0f), my)), ui_ctx_.px(3.0f), ui::to_imu32(head.dot), 12);
+            dl->PushClipRect(ImVec2(row0.x, row0.y), ImVec2(save_x - ui_ctx_.px(6.0f), row0.y + row_h), true);
+            dl->AddText(ImVec2(ui_ctx_.snap(row0.x + ui_ctx_.px(12.0f)), ui_ctx_.snap(my - st_sz.y * 0.5f)),
+                        ui::to_imu32(t.text_secondary), head.text.c_str());
+            dl->PopClipRect();
+            ImGui::PopFont();
+        }
+        ImGui::SetCursorScreenPos(ImVec2(save_x, row0.y));
+        draw_vga_save_button("##VgaSavePngFloat", 28.0f);
         ImGui::SetCursorScreenPos(ImVec2(row0.x + content_w - dock_w, row0.y));
-        if (ui::pill_button(
-                ui_ctx_, "##VgaDock", "Dock", false, std::nullopt, false, false,
-                "Dock the monitor beside the board (Video workspace, Ctrl+3)", 26.0f, dock_w / ui_ctx_.dpi_scale,
-                false, true)) {
+        if (ui::ghost_button(ui_ctx_, "##VgaDock", std::nullopt, "Dock",
+                             "Dock the monitor beside the board (Video workspace, Ctrl+3)", nullptr, 28.0f, 0.0f)) {
             layout_.vga_popped_out = false;
             set_workspace_mode(WorkspaceMode::Video);
         }
-        ImGui::SetCursorScreenPos(ImVec2(row0.x, row0.y + ui_ctx_.px(26.0f) + ui_ctx_.px(6.0f)));
+        ImGui::SetCursorScreenPos(ImVec2(row0.x, row0.y + row_h + ui_ctx_.px(4.0f)));
 
         const bool raw_raster = vga_.has_frame && ((vga_.info.flags & ipc::kVgaFrameRawRaster) != 0u);
         const bool can_save = vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u;

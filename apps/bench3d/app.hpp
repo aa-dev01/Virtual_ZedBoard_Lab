@@ -122,6 +122,9 @@ private:
     void set_ui_button_latch(unsigned bit, bool latched);
     void unlatch_all_buttons();
     void apply_panel_button_holds();
+    // Momentary-hold / Shift+Click-latch handling for the item submitted last (Deck D-pad lobes,
+    // Inspector keys). `active` = the item is held this frame. Returns true for a momentary hold.
+    bool handle_panel_button_input(unsigned bit, bool active);
     bool draw_panel_button(
         unsigned bit,
         const char* id,
@@ -195,6 +198,19 @@ private:
     // Open the Hardware Inspector on a given tab index (shared by 3D clicks and the Pmod cards).
     void open_inspector_for_part(uint32_t part_id) noexcept;
     void trigger_step();
+    // Advances Demo time by whole 100 MHz PL cycles (Step / slow motion share this).
+    void demo_advance_cycles(uint32_t cycles);
+    // Demo trigger evaluation on a real Demo transition of `net_id` (see scope_truth.hpp).
+    void demo_check_trigger(const ipc::EventSlot& ev);
+    void demo_poll_clock_trigger();
+    bool demo_qualifier_passes(const ipc::TriggerConfig& cfg, uint64_t at_ps, const ipc::EventSlot* incoming) const;
+    void demo_end_acquisition(uint64_t end_ps);
+    void demo_begin_acquisition();
+    // The Scope's "now": the Demo acquisition end (frozen capture) or the running Demo time.
+    uint64_t demo_scope_now_ps() const noexcept { return demo_capture_end_ps_.value_or(demo_time_ps_); }
+    // The physical SW0..SW7 positions: Demo switches, the frozen positions while SW8 is off, or
+    // the worker's switch net. The one accessor the Deck, Inspector presets and 3D hover use.
+    uint8_t physical_switches() const noexcept;
     void trigger_run_pause();
     bool request_board_restart(bool preserve_slow_run);
     void trigger_arm_or_disarm();
@@ -302,6 +318,8 @@ private:
         float win_h);
     void draw_hardware_deck(const bench::d3d::Rect& r);
     void draw_deck_pmod_rack(const bench::d3d::DeckZoneRects& z, const bench::d3d::Rect& r);
+    // Attach / detach rows for Pmod bay b (shared by the bay popover and the overflow menu).
+    void draw_deck_bay_menu_items(int b);
     void draw_quick_start_strip(const bench::d3d::Rect& safe_r);
     void draw_launch_rim_pulse(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame);
     // Onboarding (Quick-Start strip + first-launch rim pulse); never touches disk in
@@ -330,6 +348,7 @@ private:
     void draw_vga_controls_row(float content_w, bool raw_raster, bool can_save);
     void draw_vga_screen(const ImVec2& bezel_p0, const ImVec2& bezel_p1, bool raw_raster);
     void save_vga_png();
+    void draw_vga_save_button(const char* id, float size_logical);
     std::string vga_footer_text(bool vga_conn) const;
     void draw_vga_telemetry_card(const ImVec2& p0, float w, float max_h, bool vga_conn);
     void poll_vga(uint64_t now_ns);
@@ -411,6 +430,12 @@ private:
     bool demo_running_{false};
     bool demo_armed_{false};
     bool demo_freerun_{false};
+    // Demo trigger: armed at demo_arm_time_ps_, hit (captured) at demo_trigger_ps_.
+    uint64_t demo_arm_time_ps_{0u};
+    std::optional<uint64_t> demo_trigger_ps_{};
+    // Demo acquisition end: set when a One-shot completes or the user stops a capture. Retained
+    // samples and the analytic clock stop here, independent of the running Demo simulation.
+    std::optional<uint64_t> demo_capture_end_ps_{};
     uint8_t demo_switches_{0u};
     uint16_t demo_buttons_{0u};
     // Board power (SW8) + cosmetic FPGA boot (LD13 lit at once, DONE after 600 ms).
@@ -441,6 +466,18 @@ private:
     // Analyzer & Decoders & Faults & Workspace
     ipc::AnalyzerStatus analyzer_status_{};
     std::vector<ipc::EventSlot> analyzer_events_{};
+    // Next analyzer ring ordinal to read: analyzer_events_ mirrors the worker's whole retained
+    // ring (8,192 events), appended incrementally while acquisition is live.
+    // The cursor also remembers the last consumed event so a Clear / worker restart that refilled
+    // the ring past it is detected (see ipc::read_analyzer_events_since).
+    ipc::AnalyzerReadCursor analyzer_read_cursor_{};
+    // Worker generation analyzer_events_ belongs to: a new generation restarts the ring.
+    uint64_t analyzer_events_generation_{0u};
+    // Scope drawer auto-size: content height (pt) the lanes need, and whether the user dragged the
+    // drawer taller than that (then their height wins).
+    float scope_content_h_pt_{0.0f};
+    bool scope_drawer_user_sized_{false};
+    bool scope_continuous_{false}; // Scope mode: One-shot (false) or Continuous
     std::optional<uint64_t> frozen_trigger_ps_{};
     std::optional<std::pair<uint64_t, uint64_t>> pending_view_range_{};
     int selected_net_{16};
