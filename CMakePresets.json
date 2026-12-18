@@ -54,6 +54,15 @@
       "cacheVariables": {
         "VZLAB_VHDL": "ON"
       }
+    },
+    {
+      "name": "studio-release",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/studio-release",
+      "cacheVariables": {
+        "VZLAB_VHDL": "ON",
+        "VZLAB_BENCH": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -85,6 +94,11 @@
     {
       "name": "vhdl-ubsan",
       "configurePreset": "vhdl-ubsan",
+      "jobs": 4
+    },
+    {
+      "name": "studio-release",
+      "configurePreset": "studio-release",
       "jobs": 4
     }
   ],
@@ -147,6 +161,17 @@
     {
       "name": "vhdl-ubsan",
       "configurePreset": "vhdl-ubsan",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "studio-release",
+      "configurePreset": "studio-release",
       "output": {
         "outputOnFailure": true
       },

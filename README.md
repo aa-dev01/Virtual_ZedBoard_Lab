@@ -48,9 +48,9 @@
 | | |
 | :---: | :---: |
 | ![Tri-Surface HighlightBus Cross-Highlighting](docs/assets/readme/gallery-highlight-bus.png) | ![Docked VGA Monitor and Snap-On 3D Pmods](docs/assets/readme/gallery-vga-pmods.png) |
-| **Tri-Surface `HighlightBus`:** Hovering `SW0 · F22 · en` simultaneously highlights the 3D slide switch, AR pin badge, and Hardware Deck bit. | **Video Workspace & 3D Pmods:** Docked `640×480` 12-bit RGB444 `VGA Monitor · J10` alongside live snap-on `OLED` (`JA`) and dual 7-segment `SSD` (`JB`) cards. |
+| **Tri-Surface `HighlightBus`:** Datasheet-style AR margin callouts (`clk_100 · Y9 · 100 MHz`, `led(2:0)`, `btn_c`) with a `PORT ─── sw(2:0) ───` bracket under the Hardware Deck, driven by `--rtl-bindings`. | **Video Workspace & 3D Pmods:** Docked `640×480` 12-bit RGB444 `VGA · J10` monitor (`Integer`/`Crisp`/`Smooth` scaling, unframed `SIGNAL` telemetry) alongside live snap-on `OLED` (`JA`) and `ACL` (`JB`) cards. |
 | ![Scope Workspace and Smart Analyzer Lanes](docs/assets/readme/gallery-scope-analyzer.png) | ![Top-Down PCB View with 3D XDC Labels](docs/assets/readme/gallery-top-view.png) |
-| **Scope Workspace:** 64-net raw-event capture with smart default lanes (`clk`, `switches`, `leds`), hex bus waveforms, and 4-state edge triggers. | **Top-Down XDC Inspection:** High-res procedural PCB silkscreen with live `led(5:0)` bus bracket, ball callouts (`Y9`, `P16`, `F22`, `G22`), and compact Hardware Deck. |
+| **Scope Workspace:** 64-net raw-event capture with smart default lanes (`clk`, `switches`, `leds`), the `bit SW0 ▾` trigger source, a 100 MHz `clk` envelope, hex bus waveforms, and 4-state edge triggers. | **Top-Down XDC Inspection:** High-res procedural PCB silkscreen under a fixed overhead lamp, crisp readable `SW0..7` sliders and ball callouts, and a compact Hardware Deck. |
 
 ---
 
@@ -89,7 +89,17 @@ python3 scripts/bootstrap_gem.py --jobs 4
 
 ### 2. Configure, Build & Verify
 
-**3D Studio + VHDL / Verilog PL Build (`build/launch-release`):**
+**3D Studio Preset (`studio-release`, no manual `-D` flags):**
+
+```bash
+cmake --preset studio-release            # VHDL + native 3D Studio (VZLAB_VHDL=ON, VZLAB_BENCH=ON)
+cmake --build --preset studio-release    # -> build/studio-release/vzlab-bench-3d
+python3 scripts/lab.py --build build/studio-release --profile pl
+```
+
+> The launch examples below use `build/launch-release`; substitute `build/studio-release` if you built with the preset.
+
+**3D Studio + VHDL / Verilog PL Build (manual equivalent, `build/launch-release`):**
 
 ```bash
 cmake -S . -B build/launch-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -138,10 +148,21 @@ python3 scripts/lab.py --build build/launch-release --profile pl
 
 **Drop In Your Own Verilog / SystemVerilog / VHDL + `.xdc` Constraints:**
 
+> **Trusted RTL only.** Custom VHDL/Verilog/SystemVerilog and `.xdc` input is compiled by GHDL/Verilator into a native shared library that is loaded **into the worker process** and runs with your user's privileges. Only build and run RTL projects you trust.
+
 ```bash
 python3 scripts/lab.py --build build/launch-release --profile pl \
   --rtl path/to/rtl --top my_top --xdc board.xdc --vhdl-std 08
 ```
+
+**Verified repository example (VHDL-08 VGA color bars):**
+
+```bash
+python3 scripts/lab.py --build build/launch-release --profile pl \
+  --rtl tests/vga/fixtures/vga_bars.vhd --xdc tests/vga/fixtures/zedboard_vga.xdc
+```
+
+Switch to the **Video** workspace (`Ctrl+3`) to see the design's `320×240` color bars on the virtual VGA monitor (`J10`). This is the same fixture pair exercised by `tests/vga/test_vga_e2e.py`. For a minimal switch-to-LED design, write a small top with `sw` inputs and `led` outputs plus a matching `.xdc`; the repository does not ship a dedicated switch-to-LED fixture under `tests/`.
 
 - Run bare-metal ARM ELF/C firmware (`--profile bare --firmware my.elf`) or Linux user-space apps (`--profile linux --linux-app app.c`) on top of custom PL RTL (`--rtl`).
 - Run `python3 scripts/lab.py doctor --build build/launch-release --probe` to diagnose display backends (`--backend x11|wayland`), GPU offload (`--gpu auto|nvidia|amd`), or software rendering (`--software`).
@@ -197,11 +218,18 @@ Canonical shortcuts defined in [`src/bench/3d/keymap.hpp`](src/bench/3d/keymap.h
 | Category | Shortcut | Action |
 | :--- | :--- | :--- |
 | **Workspaces** | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Switch **Bench** · **Scope** · **Video** workspace |
-| **Simulation** | `Space` · `S` · `Ctrl+R` · `F9` | **Run/Pause** · **Step 1 cycle** · **Reset** · **Restart session** |
+| **Simulation** | `Space` · `S` · `Ctrl+R` · `F9` | **Run/Pause** · **Step 1 full 100 MHz clock cycle (10 ns)** · **Reset** · **Restart session** |
 | **Board I/O** | `1`–`8` · `↑ ← Enter → ↓` · `Shift+Click` | Toggle **SW7..SW0** · Hold **D-pad (U/L/C/R/D)** · **Latch button** |
 | **AR & Panels** | `P` · `I` · `Ctrl+K` · `F1` / `?` · `F3` | Cycle **AR Pin Labels (`Off·Bound·All`)** · **Inspector** · **Command Palette** · **Help** · **Telemetry HUD** |
-| **Camera** | `Home` · `Alt+1`–`5` · `O` | **Fit board** · **Camera presets** · **Orthographic toggle** |
+| **Camera** | `Home` · `Alt+1`–`5` · `O` · `=` / `-` · Scroll | **Fit board** · **Camera presets** · **Orthographic toggle** · **Zoom in / out** · **Cursor-anchored scroll zoom** |
 | **Analyzer & Gate** | `Shift+Space` · `A` · `F` · `F2` | **Freeze/Resume capture** · **Arm trigger** · **Fit waveform** · **Confirm window visibility** |
+
+Additional Studio behaviors:
+
+- **`PWR_SW` (`SW8`):** the board's virtual power rail slide switch. Powering it off pauses the worker and darkens the board (LEDs, OLED, VGA "No signal"); powering it on performs a cold-boot reset. `SW0..SW7` stay movable while off, like the real board.
+- **Shortcut X-Ray:** hold `Alt` for 400 ms to overlay every available shortcut on the UI.
+- **Orientation Puck:** the live `56×56` corner puck (top-right of the board view) tracks the camera; click toggles **Top / Hero**, drag orbits.
+- **Stepping:** one `S` press advances exactly one full 100 MHz clock cycle (10 ns), not a single clock edge.
 
 ---
 

@@ -158,10 +158,21 @@ Keep VZLAB_SPI=OFF for independent PL-only builds; fresh caches default OFF.
 
 `VZLAB_I2C=ON` requires ARM/Linux dependencies. It integrates a synthesizable
 I2C master with open-drain SCL/SDA pin resolution and the public C11 register device.
-Launch with `--i2c` in `scripts/lab.py` or `vzlabctl`. See [PHASE3C.md](PHASE3C.md).
+Launch with `--profile i2c` in `scripts/lab.py`; the lower-level `vzlabctl` takes `--i2c serve` instead. See [PHASE3C.md](PHASE3C.md).
 
 
 ## Foreground lab launch
+
+The 3D Studio PL build also has a named CMake preset (no manual `-D` flags; enables `VZLAB_VHDL=ON` and `VZLAB_BENCH=ON` in `build/studio-release`):
+
+```bash
+python3 scripts/bootstrap_desktop.py --jobs 4
+cmake --preset studio-release
+cmake --build --preset studio-release
+python3 scripts/lab.py --build build/studio-release --profile pl
+```
+
+The explicit equivalent follows.
 
 After the explicit pinned bootstrap, a graphical PL build needs only:
 
