@@ -1,5 +1,7 @@
 #include "app.hpp"
 
+#include "bench/3d/analyzer_lanes.hpp"
+#include "bench/3d/scope_truth.hpp"
 #include "bench/3d/vga_test_pattern.hpp"
 
 #include <algorithm>
@@ -12,6 +14,7 @@ using namespace vzlab::ipc;
 
 void Bench3dApp::seed_demo_waveform() {
     demo_events_.clear();
+    demo_capture_end_ps_.reset();
     demo_spi_last_levels_.reset();
     demo_spi_last_raw_.reset();
     uint64_t t = 0ULL;
@@ -67,8 +70,9 @@ void Bench3dApp::seed_demo_waveform() {
         push_pmod_ev(0ULL, i, ipc::PmodPinLevel::kZ);
     }
 
+    // The demo clock is the real 100 MHz FCLK0 (10 ns period), synthesized analytically by the
+    // Scope (scope_truth.hpp) so the waveform always agrees with the cycle counter.
     for (int i = 0; i < 64; ++i) {
-        push_ev(t, 0u, 1u, static_cast<uint64_t>(i & 1));
 
         if (i == 12) {
             push_ev(t, 16u, 8u, 0x3Cu);
@@ -182,6 +186,11 @@ void Bench3dApp::append_demo_event_at(uint64_t t_ps, uint32_t net_id, uint64_t b
     if (analyzer_paused_) {
         return;
     }
+    // A completed / stopped acquisition retains nothing newer than its end (the Demo board
+    // itself keeps running); same-instant events of the final transition still belong to it.
+    if (demo_capture_end_ps_.has_value() && t_ps > *demo_capture_end_ps_) {
+        return;
+    }
     EventSlot ev{};
     ev.time_ps = t_ps;
     ev.sequence = demo_events_.empty() ? 1ULL : (demo_events_.back().sequence + 1ULL);
@@ -190,12 +199,133 @@ void Bench3dApp::append_demo_event_at(uint64_t t_ps, uint32_t net_id, uint64_t b
     ev.value.bits = bits;
     ev.value.x = x_m;
     ev.value.z = z_m;
+    demo_check_trigger(ev);
     demo_events_.push_back(ev);
     if (demo_events_.size() > 4096u) {
         trim_demo_history(512u);
     }
     if (t_ps > view_end_ps_) {
         view_end_ps_ = t_ps + 2'000'000ULL;
+    }
+}
+
+void Bench3dApp::demo_end_acquisition(uint64_t end_ps) {
+    if (!demo_capture_end_ps_.has_value()) {
+        demo_capture_end_ps_ = end_ps;
+        external_dirty_ = true;
+    }
+}
+
+// A new capture re-opens acquisition; the inputs changed while it was closed are re-sampled so
+// the waveform never carries a stale level across the closed interval.
+void Bench3dApp::demo_begin_acquisition() {
+    if (demo_capture_end_ps_.has_value()) {
+        demo_capture_end_ps_.reset();
+        record_demo_baseline();
+    }
+}
+
+// The trigger qualifier at the observation instant: the incoming event's own net wins, the
+// analytic clock is evaluated analytically, every other net uses its latest retained value.
+bool Bench3dApp::demo_qualifier_passes(const TriggerConfig& cfg, uint64_t at_ps, const EventSlot* incoming) const {
+    if (!cfg.qual_enabled) {
+        return true;
+    }
+    bench::d3d::ScopeLevel q{};
+    bool valid = false;
+    if (incoming != nullptr && incoming->net_id == cfg.qual_net_id) {
+        q = {incoming->value.bits, incoming->value.x, incoming->value.z};
+        valid = true;
+    } else if (cfg.qual_net_id == bench::d3d::kLaneNetClk) {
+        q.bits = bench::d3d::demo_clock_level(at_ps) ? 1ULL : 0ULL;
+        valid = true;
+    } else {
+        for (auto it = demo_events_.rbegin(); it != demo_events_.rend(); ++it) {
+            if (it->net_id == cfg.qual_net_id && it->time_ps <= at_ps) {
+                q = {it->value.bits, it->value.x, it->value.z};
+                valid = true;
+                break;
+            }
+        }
+    }
+    return bench::d3d::scope_qualifier_pass(true, cfg.qual_mask, cfg.qual_expected, valid, q);
+}
+
+// The Demo clk is analytic (never stored as events), so a clk trigger fires once Demo time
+// reaches the first matching edge after arming whose qualifier (if any) holds.
+void Bench3dApp::demo_poll_clock_trigger() {
+    if (!demo_armed_) {
+        return;
+    }
+    const TriggerConfig cfg = build_current_trigger_config();
+    if (cfg.net_id != bench::d3d::kLaneNetClk) {
+        return;
+    }
+    constexpr uint64_t half = bench::d3d::kStudioCyclePs / 2u;
+    uint64_t after = demo_arm_time_ps_;
+    for (unsigned guard = 0u; guard < 64u; ++guard) {
+        const std::optional<uint64_t> hit = bench::d3d::demo_clock_next_edge(cfg.kind, after, cfg.expected);
+        if (!hit.has_value() || *hit > demo_time_ps_) {
+            return; // not reached yet
+        }
+        if (demo_qualifier_passes(cfg, *hit, nullptr)) {
+            demo_armed_ = false;
+            demo_trigger_ps_ = *hit;
+            frozen_trigger_ps_ = *hit;
+            // Events already appended past the hit must not draw beyond the frozen "now".
+            const uint64_t hit_ps = *hit;
+            std::erase_if(demo_events_, [hit_ps](const EventSlot& e) { return e.time_ps > hit_ps; });
+            demo_end_acquisition(*hit);
+            external_dirty_ = true;
+            return;
+        }
+        // Qualifier false at this candidate: it can only change at a qualifier-net event (or at
+        // a clock half period when the qualifier is the clock), so resume just before that.
+        uint64_t resume = std::max(*hit, after);
+        if (cfg.qual_net_id == bench::d3d::kLaneNetClk) {
+            resume = std::max(resume, (*hit / half + 1u) * half - 1u);
+        } else {
+            std::optional<uint64_t> next_change;
+            for (const auto& ev : demo_events_) {
+                if (ev.net_id == cfg.qual_net_id && ev.time_ps > *hit) {
+                    next_change = ev.time_ps;
+                    break;
+                }
+            }
+            if (!next_change.has_value()) {
+                return; // qualifier holds its failing level: no hit until it changes
+            }
+            resume = std::max(resume, *next_change - 1u);
+        }
+        after = resume;
+    }
+}
+
+void Bench3dApp::demo_check_trigger(const EventSlot& ev) {
+    if (!demo_armed_ || ev.time_ps <= demo_arm_time_ps_) {
+        return;
+    }
+    const TriggerConfig cfg = build_current_trigger_config();
+    if (cfg.kind == TriggerKind::none || ev.net_id != cfg.net_id) {
+        return;
+    }
+    bench::d3d::ScopeLevel prev{};
+    bool had_prev = false;
+    for (auto it = demo_events_.rbegin(); it != demo_events_.rend(); ++it) {
+        if (it->net_id == ev.net_id) {
+            prev = {it->value.bits, it->value.x, it->value.z};
+            had_prev = true;
+            break;
+        }
+    }
+    const bench::d3d::ScopeLevel curr{ev.value.bits, ev.value.x, ev.value.z};
+    if (bench::d3d::scope_trigger_hit(cfg.kind, cfg.mask, cfg.expected, prev, had_prev, curr) &&
+        demo_qualifier_passes(cfg, ev.time_ps, &ev)) {
+        demo_armed_ = false;
+        demo_trigger_ps_ = ev.time_ps;
+        frozen_trigger_ps_ = ev.time_ps;
+        demo_end_acquisition(ev.time_ps);
+        external_dirty_ = true;
     }
 }
 

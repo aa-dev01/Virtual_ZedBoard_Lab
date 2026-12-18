@@ -156,6 +156,10 @@ enum class IconId : uint8_t {
     PopOut,
     Fit,   // four outward corner brackets (fit board in view)
     Ortho, // split frame (orthographic projection)
+    Save,  // arrow into a tray (export / save to disk)
+    Plus,
+    Minus,
+    Record, // filled dot (start capture)
 };
 
 inline void draw_soft_shadow(
@@ -459,6 +463,39 @@ inline void draw_vector_icon(ImDrawList* dl, IconId icon, ImVec2 c, float size, 
         dl->AddLine(ImVec2(c.x, c.y - o), ImVec2(c.x, c.y + o), col, stroke);
         break;
     }
+    case IconId::Save: {
+        // Down arrow dropping into an open tray.
+        dl->AddLine(ImVec2(c.x, c.y - r * 0.78f), ImVec2(c.x, c.y + r * 0.22f), col, stroke);
+        const ImVec2 head[3]{
+            {c.x - r * 0.40f, c.y - r * 0.16f},
+            {c.x, c.y + r * 0.24f},
+            {c.x + r * 0.40f, c.y - r * 0.16f},
+        };
+        dl->AddPolyline(head, 3, col, ImDrawFlags_None, stroke);
+        const ImVec2 tray[4]{
+            {c.x - r * 0.78f, c.y + r * 0.30f},
+            {c.x - r * 0.78f, c.y + r * 0.76f},
+            {c.x + r * 0.78f, c.y + r * 0.76f},
+            {c.x + r * 0.78f, c.y + r * 0.30f},
+        };
+        dl->AddPolyline(tray, 4, col, ImDrawFlags_None, stroke);
+        break;
+    }
+    case IconId::Plus: {
+        const float k = r * 0.62f;
+        dl->AddLine(ImVec2(c.x - k, c.y), ImVec2(c.x + k, c.y), col, stroke * 1.1f);
+        dl->AddLine(ImVec2(c.x, c.y - k), ImVec2(c.x, c.y + k), col, stroke * 1.1f);
+        break;
+    }
+    case IconId::Minus: {
+        const float k = r * 0.62f;
+        dl->AddLine(ImVec2(c.x - k, c.y), ImVec2(c.x + k, c.y), col, stroke * 1.1f);
+        break;
+    }
+    case IconId::Record: {
+        dl->AddCircleFilled(c, r * 0.46f, col, 20);
+        break;
+    }
     }
 }
 
@@ -687,11 +724,9 @@ inline ColorRgba readout_border_col(const ThemeTokens& t) noexcept {
     return t.is_dark ? t.border : lerp_rgba(t.border, t.border_control, 0.62f);
 }
 
-// Recessed read-only display well (sim clock, SW/LD hex readouts).
+// Recessed read-only display area: a borderless `well` fill (v2 never strokes a readout).
 inline void readout_well(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 a, ImVec2 b, float r) {
-    const ThemeTokens& t = *ctx.theme;
-    crisp_frame(dl, ctx, a, b, to_imu32(t.surface_well), to_imu32(readout_border_col(t)), r);
-    top_bevel(dl, ctx, a, b, recessed_lip_col(t), r);
+    crisp_frame(dl, ctx, a, b, to_imu32(ctx.theme->well), IM_COL32(0, 0, 0, 0), r);
 }
 
 // Solid 2 pt selection indicator along the inner bottom edge of an active segment.
@@ -846,11 +881,14 @@ inline void status_chip(
     ImGui::Dummy(ImVec2(w, h));
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ColorRgba bg = bg_override.value_or(t.surface3);
-    crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(readout_border_col(t)), h * 0.5f);
+    // v2: status is plain text with a semantic dot -- no chip frame. An explicit background
+    // override still gets a quiet tonal fill (never a stroke).
+    if (bg_override.has_value()) {
+        crisp_frame(dl, ctx, p0, p1, to_imu32(*bg_override), IM_COL32(0, 0, 0, 0), h * 0.5f);
+    }
+    (void)p1;
 
     const ImVec2 dot_c(ctx.snap(p0.x + pad_x + dot_r), ctx.snap(p0.y + h * 0.5f));
-    dl->AddCircleFilled(dot_c, dot_r * 1.75f, to_imu32(dot_col, 0.22f), 14);
     dl->AddCircleFilled(dot_c, dot_r, to_imu32(dot_col), 14);
 
     dl->AddText(
@@ -914,17 +952,17 @@ inline bool icon_button(
 
     const float hover_t = ctx.animate_id(id, hovered || held || focus_ring, 0.14f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float radius = ctx.px(7.0f);
+    const float radius = ctx.px(6.0f);
+    const ImU32 none = IM_COL32(0, 0, 0, 0);
 
-    if (disabled) {
-        crisp_frame(dl, ctx, p0, p1, to_imu32(t.surface2), to_imu32(t.border_control, 0.55f), radius);
-    } else if (active) {
-        crisp_frame(dl, ctx, p0, p1, to_imu32(composite_over(t.selected, t.surface3)), IM_COL32(0, 0, 0, 0), radius);
-    } else {
-        const ColorRgba fill = held ? t.surface2 : lerp_rgba(t.surface3, t.surface_hover, hover_t);
-        crisp_frame(dl, ctx, p0, p1, to_imu32(fill), to_imu32(t.border_control), radius);
-        if (!held) {
-            top_bevel(dl, ctx, p0, p1, raised_bevel_col(t), radius);
+    // v2 ghost: transparent at rest, `hover` / `pressed` tonal fills, `selected` when active.
+    if (!disabled) {
+        ColorRgba fill = active ? t.selected : t.hover.with_alpha(t.hover.a * hover_t);
+        if (held) {
+            fill = t.pressed;
+        }
+        if (fill.a > 0.001f) {
+            crisp_frame(dl, ctx, p0, p1, to_imu32(fill), none, radius);
         }
     }
     if (focus_ring) {
@@ -987,47 +1025,40 @@ inline bool pill_button(
 
     const float hover_t = ctx.animate_id(id, hovered || held || focus_ring, 0.14f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float radius = ctx.px(7.0f);
+    const float radius = ctx.px(6.0f);
+    const ImU32 none = IM_COL32(0, 0, 0, 0);
 
+    // Design System v2: no button is ever stroked. live_fill = the region's one filled control
+    // (run_fill / run_text); accent_fill / active = tonal `selected`; ghost = transparent at
+    // rest; the default (tonal) button rests on the quiet `hover` tone so it stays discoverable.
     ColorRgba fg = t.text_primary;
     if (disabled) {
-        // Single-dim disabled grammar: readable text_disabled on a flat face,
-        // border_control at 55 % so the boundary stays perceivable.
-        crisp_frame(dl, ctx, p0, p1, to_imu32(t.surface2), to_imu32(t.border_control, 0.55f), radius);
+        if (live_fill || accent_fill || active) {
+            crisp_frame(dl, ctx, p0, p1, to_imu32(t.hover), none, radius);
+        }
         fg = t.text_disabled;
-    } else if (live_fill || accent_fill) {
-        const ColorRgba base = live_fill ? t.accent_live : t.accent_primary;
-        ColorRgba bg = base;
-        if (t.is_dark) {
-            bg = lerp_rgba(base, ColorRgba(1.0f, 1.0f, 1.0f, 1.0f), hover_t * (live_fill ? 0.12f : 0.10f));
-        } else if (hover_t > 0.01f) {
-            bg = lerp_rgba(base, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), hover_t * 0.12f);
-        }
+    } else if (live_fill) {
+        ColorRgba bg = t.run_fill;
+        const ColorRgba toward = t.is_dark ? ColorRgba(1.0f, 1.0f, 1.0f, 1.0f) : ColorRgba(0.0f, 0.0f, 0.0f, 1.0f);
+        bg = lerp_rgba(bg, toward, hover_t * 0.08f);
         if (held) {
-            bg = lerp_rgba(base, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), 0.14f);
+            bg = lerp_rgba(t.run_fill, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), 0.12f);
         }
-        const ColorRgba edge = lerp_rgba(base, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), t.is_dark ? 0.30f : 0.22f);
-        crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(edge), radius);
-        if (!held) {
-            top_bevel(dl, ctx, p0, p1, to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, t.is_dark ? 0.32f : 0.22f)), radius);
-        }
-        fg = live_fill ? t.text_on_live : t.text_on_accent;
-    } else if (active) {
-        crisp_frame(dl, ctx, p0, p1, to_imu32(composite_over(t.selected, t.surface3)), IM_COL32(0, 0, 0, 0), radius);
+        crisp_frame(dl, ctx, p0, p1, to_imu32(bg), none, radius);
+        fg = t.run_text;
+    } else if (accent_fill || active) {
+        crisp_frame(dl, ctx, p0, p1, to_imu32(held || hover_t > 0.5f ? t.pressed : t.selected), none, radius);
         fg = t.text_primary;
     } else if (ghost) {
-        // Ghost action: never invisible at rest -- a quiet outline that firms up on hover.
-        const ImU32 fill = (hover_t > 0.01f) ? to_imu32(t.surface3, hover_t) : IM_COL32(0, 0, 0, 0);
-        const float bdr_a = 0.45f + 0.55f * hover_t;
-        crisp_frame(dl, ctx, p0, p1, fill, to_imu32(t.border_control, bdr_a), radius);
+        ColorRgba fill = held ? t.pressed : t.hover.with_alpha(t.hover.a * hover_t);
+        if (fill.a > 0.001f) {
+            crisp_frame(dl, ctx, p0, p1, to_imu32(fill), none, radius);
+        }
         fg = lerp_rgba(t.text_secondary, t.text_primary, hover_t);
     } else {
-        const ColorRgba bg = held ? t.surface2 : lerp_rgba(t.surface3, t.surface_hover, hover_t);
-        crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(t.border_control), radius);
-        if (!held) {
-            top_bevel(dl, ctx, p0, p1, raised_bevel_col(t), radius);
-        }
-        fg = t.text_primary;
+        const ColorRgba fill = held ? t.pressed : lerp_rgba(t.hover, t.pressed, hover_t * 0.6f);
+        crisp_frame(dl, ctx, p0, p1, to_imu32(fill), none, radius);
+        fg = lerp_rgba(t.text_secondary, t.text_primary, std::max(hover_t, 0.6f));
     }
     if (focus_ring) {
         draw_focus_ring(ctx, dl, p0, p1, radius);
@@ -1627,15 +1658,17 @@ inline bool action_pill(
     return clicked;
 }
 
-// Shared segmented-control track: recessed well + crisp control boundary.
+// v2 segmented controls have no track: the group is defined by proximity alone.
 inline void segmented_track(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 p0, ImVec2 p1, float r) {
-    const ThemeTokens& t = *ctx.theme;
-    crisp_frame(dl, ctx, p0, p1, to_imu32(t.surface_well), to_imu32(t.border_control), r);
-    top_bevel(dl, ctx, p0, p1, recessed_lip_col(t), r);
+    (void)dl;
+    (void)ctx;
+    (void)p0;
+    (void)p1;
+    (void)r;
 }
 
-// Raised active segment: elevated fill, hairline edge, top bevel and 2 pt accent bar
-// (distinguishable in colour AND grayscale).
+// v2 active segment: the tonal `selected` fill only (no stroke, bevel, underline or amber); the
+// label switches to text_primary SemiBold, so the state also reads in grayscale.
 inline void segmented_active_face(
     ImDrawList* dl,
     const StudioUiContext& ctx,
@@ -1643,15 +1676,8 @@ inline void segmented_active_face(
     ImVec2 sp1,
     float r,
     bool amber) {
-    const ThemeTokens& t = *ctx.theme;
-    if (amber) {
-        crisp_frame(dl, ctx, sp0, sp1, to_imu32(t.amber_tint), to_imu32(t.accent_primary, 0.70f), r);
-    } else {
-        const ColorRgba face = t.is_dark ? t.surface_hover : t.surface2;
-        crisp_frame(dl, ctx, sp0, sp1, to_imu32(face), to_imu32(t.border_control, t.is_dark ? 0.70f : 0.80f), r);
-        top_bevel(dl, ctx, sp0, sp1, raised_bevel_col(t), r);
-    }
-    active_indicator_bar(dl, ctx, sp0, sp1, t.text_primary);
+    (void)amber;
+    crisp_frame(dl, ctx, sp0, sp1, to_imu32(ctx.theme->selected), IM_COL32(0, 0, 0, 0), r);
 }
 
 inline int segmented_pills(
@@ -1710,8 +1736,8 @@ inline int segmented_pills(
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float track_r = draw_track ? ctx.px(8.0f) : ctx.px(7.0f);
     if (disabled) {
-        // Same footprint as the live control (never reflows); flat face + dimmed boundary.
-        crisp_frame(dl, ctx, p0, p1, to_imu32(t.surface2), to_imu32(t.border_control, 0.55f), track_r);
+        // Same footprint as the live control (never reflows); dimmed labels, no frame.
+        (void)track_r;
         float dx = p0.x + pad;
         ImGui::PushFont(f_norm, font_sz);
         for (int i = 0; i < n; ++i) {
@@ -1768,7 +1794,7 @@ inline int segmented_pills(
         if (is_active) {
             segmented_active_face(dl, ctx, fp0, fp1, seg_r, amber_active);
         } else if (ht > 0.01f) {
-            crisp_frame(dl, ctx, fp0, fp1, to_imu32(t.surface3, ht * 0.85f), IM_COL32(0, 0, 0, 0), seg_r);
+            crisp_frame(dl, ctx, fp0, fp1, to_imu32(t.hover.with_alpha(t.hover.a * ht)), IM_COL32(0, 0, 0, 0), seg_r);
         }
         if (focus_ring) {
             draw_focus_ring(ctx, dl, fp0, fp1, seg_r);
@@ -1778,8 +1804,7 @@ inline int segmented_pills(
         const ImVec2 ts = ImGui::CalcTextSize(lbl);
         const ColorRgba fg = item_disabled
             ? t.text_disabled
-            : (is_active ? (amber_active ? t.amber_tint_text : t.text_primary)
-                         : lerp_rgba(t.text_secondary, t.text_primary, ht));
+            : (is_active ? t.text_primary : lerp_rgba(t.text_secondary, t.text_primary, ht));
         dl->AddText(
             ImVec2(ctx.snap(sp0.x + (sw - ts.x) * 0.5f), ctx.snap(sp0.y + ((sp1.y - sp0.y) - ts.y) * 0.5f)),
             to_imu32(fg),
@@ -1865,7 +1890,7 @@ inline int segmented_multi_pills(
         if (is_active) {
             segmented_active_face(dl, ctx, sp0, sp1, seg_r, !neutral_active);
         } else if (ht > 0.01f) {
-            crisp_frame(dl, ctx, sp0, sp1, to_imu32(t.surface3, ht * 0.85f), IM_COL32(0, 0, 0, 0), seg_r);
+            crisp_frame(dl, ctx, sp0, sp1, to_imu32(t.hover.with_alpha(t.hover.a * ht)), IM_COL32(0, 0, 0, 0), seg_r);
         }
         if (focus_ring) {
             draw_focus_ring(ctx, dl, sp0, sp1, seg_r);
@@ -1874,7 +1899,7 @@ inline int segmented_multi_pills(
         ImGui::PushFont(is_active ? f_semi : f_norm, font_sz);
         const ImVec2 ts = ImGui::CalcTextSize(lbl);
         const ColorRgba fg = is_active
-            ? (neutral_active ? t.text_primary : t.amber_tint_text)
+            ? t.text_primary
             : lerp_rgba(t.text_secondary, t.text_primary, ht);
         dl->AddText(
             ImVec2(ctx.snap(sp0.x + (sw - ts.x) * 0.5f), ctx.snap(sp0.y + ((sp1.y - sp0.y) - ts.y) * 0.5f)),
@@ -1904,14 +1929,15 @@ inline bool studio_combo(
     float width_px,
     const char* tooltip = nullptr,
     bool disabled = false,
-    float height_logical = 30.0f) {
+    float height_logical = 30.0f,
+    bool text_dropdown = false) {
     if (item_count <= 0 || items == nullptr) {
         return false;
     }
     current_idx = std::clamp(current_idx, 0, item_count - 1);
     const ThemeTokens& t = *ctx.theme;
     const float h = ctx.px(height_logical);
-    const float w = std::max(ctx.px(64.0f), width_px);
+    const float w = std::max(ctx.px(text_dropdown ? 32.0f : 64.0f), width_px);
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 p1(p0.x + w, p0.y + h);
 
@@ -1936,23 +1962,30 @@ inline bool studio_combo(
     }
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float radius = ctx.px(7.0f);
-    const ColorRgba bg = disabled ? t.surface2 : lerp_rgba(t.surface3, t.surface_hover, ht);
-    const ImU32 bdr = popup_open
-        ? to_imu32(t.accent_primary)
-        : (disabled ? to_imu32(t.border_control, 0.55f) : to_imu32(t.border_control));
-    const ColorRgba fg = disabled ? t.text_disabled : t.text_primary;
+    const float radius = ctx.px(6.0f);
+    const ColorRgba fg = disabled ? t.text_disabled
+                                  : (text_dropdown ? lerp_rgba(t.text_secondary, t.text_primary, ht) : t.text_primary);
 
-    crisp_frame(dl, ctx, p0, p1, to_imu32(bg), bdr, radius);
-    if (!disabled) {
-        top_bevel(dl, ctx, p0, p1, raised_bevel_col(t), radius);
+    // v2: no stroke. A field combo is a borderless `well` fill; a text dropdown ("One-shot v")
+    // is transparent at rest with the ghost `hover` fill. An open list keeps the `pressed` tone.
+    if (text_dropdown) {
+        const ColorRgba fill = popup_open ? t.pressed : t.hover.with_alpha(t.hover.a * ht);
+        if (!disabled && fill.a > 0.001f) {
+            crisp_frame(dl, ctx, p0, p1, to_imu32(fill), IM_COL32(0, 0, 0, 0), radius);
+        }
+    } else {
+        ColorRgba bg = t.well;
+        if (!disabled) {
+            bg = composite_over(popup_open ? t.pressed : t.hover.with_alpha(t.hover.a * ht), t.well);
+        }
+        crisp_frame(dl, ctx, p0, p1, to_imu32(bg), IM_COL32(0, 0, 0, 0), radius);
     }
     if (focus_ring) {
         draw_focus_ring(ctx, dl, p0, p1, radius);
     }
 
-    const float pad_l = ctx.px(10.0f);
-    const float chev_zone = ctx.px(24.0f);
+    const float pad_l = ctx.px(text_dropdown ? 8.0f : 10.0f);
+    const float chev_zone = ctx.px(text_dropdown ? 20.0f : 24.0f);
     ImGui::PushFont(ctx.font_sans, ctx.font_px(13));
     const char* cur_lbl = (items[current_idx] != nullptr) ? items[current_idx] : "";
     const ImVec2 tsz = ImGui::CalcTextSize(cur_lbl);
@@ -1988,9 +2021,9 @@ inline bool studio_combo(
     }
     ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0.0f), ImVec2(std::max(w, ctx.px(240.0f)), ctx.px(280.0f)));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ctx.px(6.0f), ctx.px(6.0f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, ctx.px(8.0f));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, to_imvec4(t.surface2, 0.99f));
-    ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(t.border));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, ctx.px(10.0f));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, to_imvec4(t.raised));
+    ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(composite_over(t.hairline_float, t.raised)));
     if (ImGui::BeginPopup("##ComboPop")) {
         ImGui::PushFont(ctx.font_sans, ctx.font_px(13));
         for (int i = 0; i < item_count; ++i) {
@@ -1998,8 +2031,8 @@ inline bool studio_combo(
             const bool is_sel = (i == current_idx);
             ImGui::PushID(i);
             if (is_sel) {
-                ImGui::PushStyleColor(ImGuiCol_Header, to_imvec4(t.amber_tint));
-                ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(t.amber_tint_text));
+                ImGui::PushStyleColor(ImGuiCol_Header, to_imvec4(composite_over(t.selected, t.raised)));
+                ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(t.text_primary));
             }
             if (ImGui::Selectable(item_lbl, is_sel, ImGuiSelectableFlags_None, ImVec2(0.0f, ctx.px(24.0f)))) {
                 current_idx = i;
@@ -2062,11 +2095,12 @@ inline bool studio_toggle(
 
     const ImVec2 tp0 = ctx.snap(ImVec2(p0.x, p0.y + (h - track_h) * 0.5f));
     const ImVec2 tp1 = ctx.snap(ImVec2(tp0.x + track_w, tp0.y + track_h));
-    const ColorRgba on_col = accent_emerald ? t.accent_live : t.accent_primary;
-    const ColorRgba track_col = lerp_rgba(t.surface_well, on_col, anim_t);
-    const ColorRgba off_bdr = hovered ? t.text_muted : t.border_control;
-    const ColorRgba bdr_col = lerp_rgba(off_bdr, on_col, anim_t);
-    crisp_frame(dl, ctx, tp0, tp1, to_imu32(track_col), to_imu32(bdr_col), track_h * 0.5f);
+    // v2: borderless tonal track (stronger `pressed` tone when off, `live` / secondary when on).
+    const ColorRgba on_col = accent_emerald ? t.live : t.text_secondary;
+    const ColorRgba off_fill = t.pressed.with_alpha(std::min(1.0f, t.pressed.a * (hovered ? 1.8f : 1.4f)));
+    const ColorRgba off_col = composite_over(off_fill, t.chrome);
+    const ColorRgba track_col = lerp_rgba(off_col, on_col, anim_t);
+    crisp_frame(dl, ctx, tp0, tp1, to_imu32(track_col), IM_COL32(0, 0, 0, 0), track_h * 0.5f);
     if (focus_ring) {
         draw_focus_ring(ctx, dl, tp0, tp1, track_h * 0.5f);
     }
@@ -2081,7 +2115,7 @@ inline bool studio_toggle(
         thumb_r + ctx.px(0.45f),
         IM_COL32(0, 0, 0, t.is_dark ? 78 : 44),
         16);
-    const ColorRgba thumb_col = lerp_rgba(off_knob_color(t), ColorRgba(1.0f, 1.0f, 1.0f, 1.0f), anim_t);
+    const ColorRgba thumb_col = lerp_rgba(t.text_secondary, ColorRgba(1.0f, 1.0f, 1.0f, 1.0f), anim_t);
     dl->AddCircleFilled(thumb_c, thumb_r, to_imu32(thumb_col), 16);
 
     if (lbl_sz.x > 0.0f) {
@@ -2115,9 +2149,12 @@ inline void section_label(StudioUiContext& ctx, const char* title, bool top_spac
     ImGui::PopFont();
 }
 
+// v2 "card": a frameless section body. Content aligns with its tracked caps section label; the
+// next section starts 24 pt below (16 pt here + the section label's 8 pt top space).
 inline void begin_studio_card(StudioUiContext& ctx, const char* id_str, float pad_y_logical = 11.0f) {
-    const float pad_x = ctx.px(11.0f);
-    const float pad_y = ctx.px(pad_y_logical);
+    (void)pad_y_logical;
+    const float pad_x = 0.0f;
+    const float pad_y = ctx.px(6.0f);
     const float avail_w = std::max(ctx.px(60.0f), ImGui::GetContentRegionAvail().x);
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
 
@@ -2153,12 +2190,11 @@ inline void end_studio_card(StudioUiContext& ctx) {
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->ChannelsSetCurrent(0);
-    const float r = ctx.px(8.0f);
-    crisp_frame(dl, ctx, p0, p1, to_imu32(t.surface2), to_imu32(t.border), r);
+    (void)t;
     dl->ChannelsMerge();
 
     ImGui::SetCursorScreenPos(ImVec2(p0.x, p1.y));
-    ImGui::Dummy(ImVec2(ctx.card.width, ctx.px(4.0f)));
+    ImGui::Dummy(ImVec2(ctx.card.width, 0.0f));
     ctx.card.active = false;
 }
 
@@ -2184,62 +2220,88 @@ inline void pin_badge(StudioUiContext& ctx, const char* text, float fixed_w_px =
     ImGui::PopFont();
 }
 
+// Machined vertical slide switch (ZedBoard SW0..SW7): a `switch_recess` slot with a
+// `switch_actuator` cap (>= 3:1 against the recess in both themes, asserted by theme-contrast),
+// a crisp contact edge and one engraved `switch_marker` position ridge. ON = actuator up, OFF =
+// actuator down. No colour fill: the LED above carries the colour, and position alone encodes
+// the state (grayscale-safe).
 inline bool vertical_slide_switch(
     StudioUiContext& ctx,
     const char* id_str,
     bool on,
     float col_w_px,
     const char* tooltip = nullptr,
-    float track_w_logical = 18.0f,
-    float track_h_logical = 32.0f) {
+    float track_w_logical = 14.0f,
+    float track_h_logical = 28.0f) {
     const ThemeTokens& t = *ctx.theme;
-    const float sw_w = ctx.px(track_w_logical);
-    const float sw_h = ctx.px(track_h_logical);
+    const float sw_w = ctx.px_snap(track_w_logical);
+    const float sw_h = ctx.px_snap(track_h_logical);
     const float hit_w = std::max(sw_w + ctx.px(6.0f), col_w_px);
-    const float hit_h = sw_h + ctx.px(4.0f);
+    const float hit_h = sw_h;
 
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id_str, ImVec2(hit_w, hit_h), ImGuiButtonFlags_EnableNav);
     const ImGuiID id = ImGui::GetID(id_str);
     const bool hovered = ImGui::IsItemHovered();
+    const bool held = ImGui::IsItemActive();
     const bool focus_ring = show_keyboard_focus_ring();
     if (hovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
 
-    const float anim_t = ctx.animate_id(id, on, 0.14f);
+    const float anim_t = ctx.animate_id(id, on, 0.12f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 none = IM_COL32(0, 0, 0, 0);
 
     const ImVec2 tp0 = ctx.snap(ImVec2(p0.x + (hit_w - sw_w) * 0.5f, p0.y + (hit_h - sw_h) * 0.5f));
-    const ImVec2 tp1 = ctx.snap(ImVec2(tp0.x + sw_w, tp0.y + sw_h));
-    const float r = sw_w * 0.5f;
+    const ImVec2 tp1(tp0.x + sw_w, tp0.y + sw_h);
+    const float slot_r = ctx.px(3.0f);
 
-    // OFF: recessed well + control boundary. ON: vivid live track.
-    const ColorRgba off_track = hovered ? lerp_rgba(t.surface_well, t.surface3, 0.55f) : t.surface_well;
-    const ColorRgba track_col = lerp_rgba(off_track, t.accent_live, anim_t);
-    const ColorRgba off_bdr = hovered ? t.text_muted : t.border_control;
-    const ColorRgba bdr_col = lerp_rgba(off_bdr, t.accent_live, anim_t);
-    crisp_frame(dl, ctx, tp0, tp1, to_imu32(track_col), to_imu32(bdr_col), r);
-    if (anim_t < 0.5f) {
-        top_bevel(dl, ctx, tp0, tp1, recessed_lip_col(t), r);
+    // Slot: the recess tone (a touch lighter under the cursor) with a 1 px inner top shade.
+    ColorRgba slot = t.switch_recess;
+    if (hovered || held) {
+        slot = composite_over(t.hover.with_alpha(t.hover.a * (held ? 1.6f : 1.0f)), t.switch_recess);
     }
+    crisp_frame(dl, ctx, tp0, tp1, to_imu32(slot), none, slot_r);
+    top_bevel(dl, ctx, tp0, tp1, IM_COL32(0, 0, 0, t.is_dark ? 120 : 70), slot_r, 0.0f);
     if (focus_ring) {
-        draw_focus_ring(ctx, dl, tp0, tp1, r);
+        draw_focus_ring(ctx, dl, tp0, tp1, slot_r);
     }
 
-    const float knob_r = sw_w * 0.34f;
-    const float y_off = tp1.y - sw_w * 0.5f;
-    const float y_on = tp0.y + sw_w * 0.5f;
-    const float knob_y = y_off + (y_on - y_off) * anim_t;
-    const ImVec2 knob_c(tp0.x + sw_w * 0.5f, knob_y);
-
-    dl->AddCircleFilled(
-        ImVec2(knob_c.x, knob_c.y + ctx.px(0.8f)),
-        knob_r + ctx.px(0.4f),
-        IM_COL32(0, 0, 0, static_cast<int>((t.is_dark ? 84.0f : 46.0f) * (0.45f + 0.55f * anim_t))),
-        16);
-    const ColorRgba knob_col = lerp_rgba(off_knob_color(t), ColorRgba(1.0f, 1.0f, 1.0f, 1.0f), anim_t);
-    dl->AddCircleFilled(knob_c, knob_r, to_imu32(knob_col), 16);
+    // Actuator: (slot - 2) square cap with a crisp contact edge on its travel side, a top
+    // highlight, and one engraved ridge across its middle (the position marker).
+    const float inset = ctx.px_snap(1.0f);
+    const float act = sw_w - inset * 2.0f;
+    const float y_on = tp0.y + inset;
+    const float y_off = tp1.y - inset - act;
+    const float ay = ctx.snap(y_off + (y_on - y_off) * anim_t);
+    const ImVec2 a0(tp0.x + inset, ay);
+    const ImVec2 a1(a0.x + act, ay + act);
+    const float act_r = ctx.px(2.0f);
+    ColorRgba act_col = t.switch_actuator;
+    if (hovered) {
+        act_col = lerp_rgba(act_col, t.is_dark ? t.text_primary : t.raised, 0.18f);
+    }
+    // Contact edge: a dark 1 px shadow under the cap (it sits on the recess, so it never washes out).
+    dl->AddRectFilled(ImVec2(a0.x, a0.y + ctx.hairline()), ImVec2(a1.x, a1.y + ctx.hairline()),
+                      IM_COL32(0, 0, 0, t.is_dark ? 200 : 110), act_r);
+    crisp_frame(dl, ctx, a0, a1, to_imu32(act_col), none, act_r);
+    top_bevel(dl, ctx, a0, a1, to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, t.is_dark ? 0.35f : 0.95f)), act_r, 0.0f);
+    const float ridge_h = std::max(ctx.hairline() * 2.0f, ctx.px_snap(2.0f));
+    const float ry = ctx.snap(a0.y + (act - ridge_h) * 0.5f);
+    dl->AddRectFilled(ImVec2(a0.x + ctx.px(2.0f), ry), ImVec2(a1.x - ctx.px(2.0f), ry + ridge_h), to_imu32(t.switch_marker));
+    // Grip: one crisp hairline groove each side of the ridge (a knurled finger-rest on the cap).
+    if (act >= ctx.px(10.0f)) {
+        const float groove_h = std::max(ctx.hairline(), 1.0f);
+        const float gap = ctx.px_snap(3.0f);
+        const ImU32 groove_col = to_imu32(t.switch_marker, t.is_dark ? 0.55f : 0.60f);
+        for (const float gy : {ry - gap, ry + ridge_h + gap - groove_h}) {
+            const float y = ctx.snap(gy);
+            if (y > a0.y + ctx.px(1.5f) && y + groove_h < a1.y - ctx.px(1.5f)) {
+                dl->AddRectFilled(ImVec2(a0.x + ctx.px(3.0f), y), ImVec2(a1.x - ctx.px(3.0f), y + groove_h), groove_col);
+            }
+        }
+    }
 
     if (hovered && tooltip != nullptr && tooltip[0] != '\0') {
         studio_tooltip(ctx, tooltip);
@@ -2275,22 +2337,17 @@ inline bool dpad_button(
     const bool is_down = pressed_visual || held;
     const float ht = ctx.animate_id(id, hovered || focus_ring, 0.12f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float r = ctx.px(7.0f);
+    const float r = ctx.px(6.0f);
 
-    if (is_down) {
-        const ColorRgba edge = lerp_rgba(active_col, ColorRgba(0.0f, 0.0f, 0.0f, 1.0f), t.is_dark ? 0.30f : 0.22f);
-        crisp_frame(dl, ctx, p0, p1, to_imu32(active_col), to_imu32(edge), r);
-    } else {
-        const ColorRgba bg = lerp_rgba(t.surface3, t.surface_hover, ht);
-        const ColorRgba bdr = hovered ? t.text_muted : t.border_control;
-        crisp_frame(dl, ctx, p0, p1, to_imu32(bg), to_imu32(bdr), r);
-        top_bevel(dl, ctx, p0, p1, raised_bevel_col(t), r);
-    }
+    // v2 tonal key: quiet `hover` tone at rest, `pressed` when down (legend turns active_col).
+    const ColorRgba rest = lerp_rgba(t.hover, t.pressed, ht * 0.6f);
+    const ColorRgba fill = is_down ? t.pressed.with_alpha(std::min(1.0f, t.pressed.a * 2.0f)) : rest;
+    crisp_frame(dl, ctx, p0, p1, to_imu32(fill), IM_COL32(0, 0, 0, 0), r);
     if (focus_ring) {
         draw_focus_ring(ctx, dl, p0, p1, r);
     }
 
-    const ColorRgba fg = is_down ? t.text_on_accent : t.text_primary;
+    const ColorRgba fg = is_down ? active_col : t.text_secondary;
     ImFont* fm = ctx.font_mono_bold ? ctx.font_mono_bold : (ctx.font_semibold ? ctx.font_semibold : ctx.font_sans);
     ImGui::PushFont(fm, ctx.font_px(label_px));
     const ImVec2 ts = ImGui::CalcTextSize(label);
@@ -2351,7 +2408,7 @@ inline void led_lamp(
         dl->AddCircleFilled(center, lamp_r + ctx.px(3.5f), to_imu32(led_col, (t.is_dark ? 0.25f : 0.20f) * glow_strength), 24);
         dl->AddCircleFilled(center, lamp_r, to_imu32(led_col), 24);
         if (glow_strength < 0.35f) {
-            dl->AddCircle(center, lamp_r - ring_w * 0.5f, to_imu32(t.led_off_ring, 1.0f - glow_strength * 2.0f), 24, ring_w);
+            dl->AddCircle(center, lamp_r - ring_w * 0.5f, to_imu32(t.hairline, 1.0f - glow_strength * 2.0f), 24, ring_w);
         }
         dl->AddCircleFilled(
             ImVec2(center.x - lamp_r * 0.30f, center.y - lamp_r * 0.30f),
@@ -2360,7 +2417,8 @@ inline void led_lamp(
             12);
     } else {
         dl->AddCircleFilled(center, lamp_r, to_imu32(t.led_off_fill), 24);
-        dl->AddCircle(center, lamp_r - ring_w * 0.5f, to_imu32(t.led_off_ring), 24, ring_w);
+        const ColorRgba ring = t.is_dark ? ColorRgba(1.0f, 1.0f, 1.0f, 0.06f) : ColorRgba(0.0f, 0.0f, 0.0f, 0.10f);
+        dl->AddCircle(center, lamp_r - ring_w * 0.5f, to_imu32(ring), 24, ring_w);
     }
     if (fault) {
         dl->AddCircle(center, lamp_r + ctx.px(2.5f), to_imu32(t.accent_danger), 24, ctx.stroke(ctx.px(1.5f)));

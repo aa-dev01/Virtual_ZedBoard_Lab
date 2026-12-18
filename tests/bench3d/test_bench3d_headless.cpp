@@ -20,12 +20,14 @@
 #include "bench/3d/probe_mask_sync.hpp"
 #include "bench/3d/scene.hpp"
 #include "bench/3d/scope_markers.hpp"
+#include "bench/3d/scope_truth.hpp"
 #include "bench/3d/silkscreen.hpp"
 #include "bench/3d/slow_motion.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/top_bar_plan.hpp"
 #include "bench/3d/workbench_layout.hpp"
 #include "bench/3d/workspace3d.hpp"
+#include "bench/waveform.hpp"
 #include "ipc/board_visual.hpp"
 #include "ipc/transport.hpp"
 #include "ipc/vga_visual.hpp"
@@ -222,7 +224,7 @@ void test_meshgen_golden() {
     const MeshData mesh2 = generate_zedboard_mesh();
     const uint64_t h1 = hash_mesh(mesh);
     const uint64_t h2 = hash_mesh(mesh2);
-    constexpr uint64_t kExpectedMeshHash = 0x08d2ca433432ce79ULL;
+    constexpr uint64_t kExpectedMeshHash = 0x6e840943c63e6b39ULL; // PR 3b: SW0..7 actuator contrast
     if (h1 != kExpectedMeshHash) {
         std::ostringstream os;
         os << "mesh golden hash mismatch: got 0x" << std::hex << h1 << ", expected 0x" << kExpectedMeshHash;
@@ -1000,13 +1002,14 @@ bool rect_inside(const Rect& in, const Rect& outer) noexcept {
 }
 
 void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, const std::string& tag) {
+    constexpr float kEps = 0.01f;
     require(z.valid, tag + ": deck must be valid");
     const Rect deck{0.0f, 0.0f, w, h};
     std::vector<Rect> zones{z.bits, z.dpad, z.pmod_rack};
-    if (z.readout_visible) {
+    if (z.readout_visible()) {
         zones.push_back(z.readouts);
     } else {
-        require(z.readouts.w == 0.0f && !z.readout_full, tag + ": hidden readouts must be empty");
+        require(z.readouts.w == 0.0f && !z.readout_decimal(), tag + ": hidden readouts must be empty");
     }
     for (std::size_t i = 0; i < zones.size(); ++i) {
         require(rect_inside(zones[i], deck), tag + ": zone overflows the deck (no scrolling allowed)");
@@ -1014,43 +1017,147 @@ void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, con
             require(!rects_overlap(zones[i], zones[j]), tag + ": deck zones overlap");
         }
     }
-    // Left-to-right order: bits | readouts | D-pad | Pmod rack.
+    // Left-to-right order: bank | readouts | D-pad | hairline | Pmod rack.
     const float bits_end = z.bits.x + z.bits.w;
-    if (z.readout_visible) {
-        require(bits_end <= z.readouts.x + 0.01f && z.readouts.x + z.readouts.w <= z.dpad.x + 0.01f,
-                tag + ": readouts must sit between the bit columns and the D-pad");
+    if (z.readout_visible()) {
+        require(bits_end <= z.readouts.x + kEps && z.readouts.x + z.readouts.w <= z.dpad.x + kEps,
+                tag + ": readouts must sit between the switch bank and the D-pad");
     } else {
-        require(bits_end <= z.dpad.x + 0.01f, tag + ": D-pad must follow the bit columns");
+        require(bits_end <= z.dpad.x + kEps, tag + ": D-pad must follow the switch bank");
     }
-    require(z.dpad.x + z.dpad.w <= z.pmod_rack.x + 0.01f, tag + ": Pmod rack must be the right-most zone");
+    require(z.dpad.x + z.dpad.w < z.divider_x && z.divider_x + 1.0f < z.pmod_rack.x,
+            tag + ": the 1 pt hairline must separate the D-pad from the Pmod rack");
 
-    // Eight bit columns (7 6 5 4 . 3 2 1 0) inside zone 1 with a real nibble gap.
-    require(z.bit_col_w >= 30.0f * scale - 0.01f && z.nibble_gap >= 10.0f * scale - 0.01f,
+    // Four faceplate rows (LD 16 / ruler 14 / SW 28 / PIN 14 pt), stacked top-down inside the bank
+    // with 2..6 pt gaps. There is no KEY row and no 1/0 digit row any more.
+    const std::array<Rect, 4> rows{z.row_ld, z.row_ruler, z.row_sw, z.row_pin};
+    const std::array<float, 4> row_h{16.0f, 14.0f, 28.0f, 14.0f};
+    require(z.row_gap >= 2.0f * scale - kEps && z.row_gap <= 6.0f * scale + kEps, tag + ": row gap outside 2..6 pt");
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        require(rect_inside(rows[i], z.bits), tag + ": faceplate row outside the bank");
+        require(std::abs(rows[i].h - row_h[i] * scale) < kEps, tag + ": faceplate row height");
+        require(std::abs(rows[i].x - z.bits.x) < kEps && std::abs(rows[i].w - z.bits.w) < kEps,
+                tag + ": faceplate rows span the full bank");
+        if (i > 0u) {
+            const float gap = rows[i].y - (rows[i - 1u].y + rows[i - 1u].h);
+            require(std::abs(gap - z.row_gap) < kEps, tag + ": faceplate rows must keep one row rhythm");
+        }
+    }
+    require(z.pad_y >= 4.0f * scale - kEps, tag + ": faceplate rows need >= 4 pt vertical padding");
+
+    // Eight bit columns (7 6 5 4 . 3 2 1 0) with a real nibble gap; each fits a 14 pt switch slot
+    // with room to spare and the 36 pt row legend (LD / SW / PIN / PORT) sits left of bit 7.
+    require(z.bit_col_w >= 20.0f * scale - kEps && z.nibble_gap >= 6.0f * scale - kEps,
             tag + ": bit columns / nibble gap below their minimums");
+    require(z.bit_col_w >= 14.0f * scale + 6.0f * scale - kEps, tag + ": a bit column must hold the 14 pt switch slot");
+    require(!z.legend_visible() || z.bit_legend_w >= 32.0f * scale - kEps, tag + ": row legend column too narrow for PORT");
+    if (z.bit_col_w < 24.0f * scale - kEps) {
+        require(z.rack == DeckRack::Overflow && !z.legend_visible(), tag + ": compact columns only in the narrowest tier");
+    }
     for (int i = 0; i < 8; ++i) {
         const Rect c = z.bit_column(i);
-        require(rect_inside(c, z.bits), tag + ": bit column outside zone 1");
+        require(rect_inside(c, z.bits), tag + ": bit column outside the bank");
+        require(c.x >= z.bits.x + z.bit_legend_w - kEps, tag + ": bit column overlaps the row legend");
         if (i > 0) {
             const Rect p = z.bit_column(i - 1);
-            require(c.x >= p.x + p.w - 0.01f, tag + ": bit columns overlap");
+            require(c.x >= p.x + p.w - kEps, tag + ": bit columns overlap");
         }
     }
     const Rect c3 = z.bit_column(3);
-    require(z.bit_column(4).x - (c3.x + c3.w) >= z.nibble_gap - 0.01f, tag + ": missing nibble gap between bit 4 and 3");
+    require(z.bit_column(4).x - (c3.x + c3.w) >= z.nibble_gap - kEps, tag + ": missing nibble gap between bit 4 and 3");
 
-    // D-pad cross fits its zone with >= 20 pt keys.
-    const float cross = z.dpad_key * 3.0f + z.dpad_gap * 2.0f;
-    require(z.dpad_key >= 20.0f * scale - 0.01f && cross <= z.dpad.w + 0.01f && cross <= z.dpad.h + 0.01f,
-            tag + ": D-pad cross does not fit");
+    // Inline readouts: hex | binary | (decimal) side by side, no overlap, inside the column.
+    if (z.readout_visible()) {
+        const float hx1 = z.readout_hex_x + z.readout_hex_w;
+        const float bx1 = z.readout_bin_x + z.readout_bin_w;
+        require(z.readout_hex_w > 0.0f && z.readout_bin_w > 0.0f && hx1 <= z.readout_bin_x + kEps,
+                tag + ": hex and binary readouts must sit side by side");
+        if (z.readout_decimal()) {
+            const float dx1 = z.readout_dec_x + z.readout_dec_w;
+            require(z.readout_dec_w > 0.0f && bx1 <= z.readout_dec_x + kEps && dx1 <= z.readouts.w + kEps,
+                    tag + ": decimal readout must follow the binary inside the column");
+        } else {
+            require(z.readout_dec_w == 0.0f && bx1 <= z.readouts.w + kEps, tag + ": dropped decimal must take no space");
+        }
+    }
 
-    // Four Pmod bays inside the rack, never overlapping.
-    require(z.rack_cols * z.rack_rows == 4, tag + ": rack must hold exactly JA..JD");
+    // D-pad: one 84 x 84 plus-shaped plate (84 x 28 U 28 x 84) with a round 22 pt BTNC.
+    require(std::abs(z.dpad.w - 84.0f * scale) < kEps && std::abs(z.dpad.h - 84.0f * scale) < kEps,
+            tag + ": D-pad plate must be 84 x 84 pt");
+    require(std::abs(z.dpad_lobe - 28.0f * scale) < kEps && std::abs(z.dpad_center_d - 22.0f * scale) < kEps,
+            tag + ": D-pad lobes 28 pt, centre button 22 pt");
+    // Overlap with a float tolerance (shared seams may differ by one ulp after x + w).
+    const auto shrink = [](Rect r) { return Rect{r.x + kEps, r.y + kEps, r.w - 2.0f * kEps, r.h - 2.0f * kEps}; };
+    const Rect centre_lobe{z.dpad.x + z.dpad_lobe, z.dpad.y + z.dpad_lobe, z.dpad_lobe, z.dpad_lobe};
+    require(rect_inside(z.dpad_key(0), centre_lobe), tag + ": BTNC disc must sit inside the plate's centre square");
+    for (int dir = 1; dir <= 4; ++dir) {
+        const Rect k = z.dpad_key(dir);
+        require(rect_inside(k, z.dpad), tag + ": D-pad lobe outside the plate");
+        require(!rects_overlap(shrink(k), centre_lobe), tag + ": D-pad lobe overlaps the centre");
+        for (int o = 1; o < dir; ++o) {
+            require(!rects_overlap(shrink(k), z.dpad_key(o)), tag + ": D-pad lobes overlap");
+        }
+    }
+    require(std::abs(z.dpad_key(4).x - z.dpad_key(1).x) < kEps && std::abs(z.dpad_key(2).y - z.dpad_key(3).y) < kEps &&
+                z.dpad_key(4).y < z.dpad_key(1).y && z.dpad_key(2).x < z.dpad_key(3).x,
+            tag + ": D-pad lobes must form a plus");
+    // Hit cells: BTNC owns its whole 28 x 28 centre cell and every seam is shared bit-exactly
+    // (zero dead pixels between the centre and the four lobes at any DPI).
+    {
+        const Rect c = z.dpad_hit(0);
+        const Rect u = z.dpad_hit(4);
+        const Rect d = z.dpad_hit(1);
+        const Rect l = z.dpad_hit(2);
+        const Rect r = z.dpad_hit(3);
+        require(std::abs(c.w - z.dpad_lobe) < kEps && std::abs(c.h - z.dpad_lobe) < kEps,
+                tag + ": BTNC hit target must fill the 28 x 28 centre cell");
+        require(rect_inside(z.dpad_key(0), c), tag + ": the visible BTNC disc sits inside its hit cell");
+        const auto seam = [](float a, float b) { return std::abs(a - b) <= 1e-3f; };
+        require(seam(u.y + u.h, c.y) && seam(c.y + c.h, d.y) && seam(l.x + l.w, c.x) && seam(c.x + c.w, r.x),
+                tag + ": D-pad hit cells must meet without dead strips");
+        require(u.x == c.x && d.x == c.x && l.y == c.y && r.y == c.y && seam(u.w, c.w) && seam(l.h, c.h),
+                tag + ": D-pad hit cells must align on the plus");
+        for (int dir = 0; dir <= 4; ++dir) {
+            require(rect_inside(z.dpad_hit(dir), z.dpad), tag + ": D-pad hit cell outside the plate");
+            for (int o = 0; o < dir; ++o) {
+                require(!rects_overlap(shrink(z.dpad_hit(dir)), z.dpad_hit(o)), tag + ": D-pad hit cells overlap");
+            }
+        }
+    }
+
+    // JA..JD: Row = one row of four bays (caption below), Grid = 2 x 2 (occupant beside the caps
+    // label), Overflow = one trigger the height of the D-pad.
+    if (z.rack == DeckRack::Overflow) {
+        require(z.pmod_rack.w >= 28.0f * scale - kEps && std::abs(z.pmod_rack.h - z.dpad.h) < kEps,
+                tag + ": Pmod overflow trigger must be a full-height control");
+        require(z.bay_header(0).w == 0.0f, tag + ": overflow tier draws no header pictograms");
+        return;
+    }
+    const float max_pitch = z.rack == DeckRack::Row ? 10.0f : 8.0f;
+    require(z.pin_pitch >= 6.0f * scale - kEps && z.pin_pitch <= max_pitch * scale + kEps, tag + ": header pin pitch");
     for (int b = 0; b < 4; ++b) {
         const Rect bay = z.rack_bay(b);
         require(rect_inside(bay, z.pmod_rack), tag + ": Pmod bay outside the rack");
+        if (z.rack == DeckRack::Row) {
+            require(std::abs(bay.y - z.pmod_rack.y) < kEps, tag + ": Row bays must share one row");
+            if (b > 0) {
+                require(bay.x >= z.rack_bay(b - 1).x + z.rack_bay(b - 1).w - kEps, tag + ": Pmod bays out of order");
+            }
+        } else {
+            // JA JB / JC JD.
+            require((b < 2) == (std::abs(bay.y - z.pmod_rack.y) < kEps), tag + ": Grid rows must be JA JB / JC JD");
+            require((b % 2 == 0) == (std::abs(bay.x - z.pmod_rack.x) < kEps), tag + ": Grid columns must be JA JC / JB JD");
+        }
         for (int o = 0; o < b; ++o) {
             require(!rects_overlap(bay, z.rack_bay(o)), tag + ": Pmod bays overlap");
         }
+        const Rect hdr = z.bay_header(b);
+        require(rect_inside(hdr, bay), tag + ": 6 x 2 header outside its bay");
+        require(std::abs(hdr.w - (z.pin_pitch * 6.0f + z.housing_pad * 2.0f)) < kEps &&
+                    std::abs(hdr.h - (z.pin_pitch * 2.0f + z.housing_pad * 2.0f)) < kEps,
+                tag + ": header housing must hold exactly 6 x 2 pins");
+        require(hdr.y >= bay.y + z.bay_label_h - kEps, tag + ": header overlaps the JA..JD caps label");
+        require(hdr.y + hdr.h + z.bay_name_h <= bay.y + bay.h + kEps, tag + ": no room for the occupant caption");
     }
 }
 
@@ -1063,28 +1170,232 @@ void test_deck_layout() {
                                         std::to_string(static_cast<int>(height_pt)) + " @" + std::to_string(scale);
                 const DeckZoneRects z = compute_deck_zones(width_pt * scale, height_pt * scale, scale);
                 check_deck_zones(z, width_pt * scale, height_pt * scale, scale, tag);
-                require(z.readout_visible, tag + ": Bench-width decks must show the SW/LD readouts");
-                require(z.readout_full == (width_pt >= kDeckReadoutFullMinPt),
-                        tag + ": long readout format only at >= 1360 pt");
+                require(z.readout_visible() && z.readout_decimal(),
+                        tag + ": Bench-width decks show the full hex . binary . decimal readout");
+                require(std::abs(z.row_gap - 6.0f * scale) < 0.01f, tag + ": Bench decks keep the 6 pt row rhythm");
             }
         }
     }
-    require(compute_deck_zones(1440.0f, 124.0f, 1.0f).rack_cols == 4, "wide decks keep the single-row JA|JB|JC|JD rack");
+    // The 124 pt deck: 16 pt top / bottom padding around the 90 pt row stack.
+    {
+        const DeckZoneRects z = compute_deck_zones(1440.0f, 124.0f, 1.0f);
+        require(std::abs(z.pad_y - 16.0f) < 0.01f && std::abs(z.bits.h - 90.0f) < 0.01f,
+                "124 pt deck: 16 pt padding around 90 pt of faceplate rows");
+        require(std::abs(z.pin_pitch - 10.0f) < 0.01f, "wide decks draw the header at its full 10 pt pin pitch");
+    }
 
-    // Narrow Video-split decks (board column beside the VGA side stage) degrade without overflowing.
-    for (const float width_pt : {600.0f, 640.0f, 720.0f, 782.0f, 880.0f}) {
+    // Narrow Video-split decks (board column beside the VGA side stage) degrade without
+    // overflowing: the decimal goes first, then (last resort) the whole readout column.
+    DeckReadout prev = DeckReadout::HexBinDec;
+    for (const float width_pt : {880.0f, 782.0f, 720.0f, 640.0f, 600.0f}) {
         for (const float scale : {1.0f, 2.0f}) {
             const std::string tag = "video deck " + std::to_string(static_cast<int>(width_pt)) + " @" + std::to_string(scale);
-            check_deck_zones(
-                compute_deck_zones(width_pt * scale, 112.0f * scale, scale), width_pt * scale, 112.0f * scale, scale, tag);
+            const DeckZoneRects z = compute_deck_zones(width_pt * scale, 112.0f * scale, scale);
+            check_deck_zones(z, width_pt * scale, 112.0f * scale, scale, tag);
+            require(static_cast<int>(z.readout) <= static_cast<int>(prev), tag + ": readout must degrade monotonically");
+            if (scale == 2.0f) {
+                prev = z.readout;
+            }
         }
+    }
+    require(compute_deck_zones(880.0f, 112.0f, 1.0f).readout == DeckReadout::HexBinDec, "880 pt keeps the full readout");
+    require(compute_deck_zones(782.0f, 112.0f, 1.0f).readout == DeckReadout::HexBin, "782 pt drops the decimal first");
+    require(compute_deck_zones(640.0f, 112.0f, 1.0f).readout == DeckReadout::Hidden, "640 pt hides the readout column");
+
+    // Short (cramped-window) decks tighten the row rhythm instead of vanishing.
+    for (const float height_pt : {86.0f, 96.0f, 104.0f}) {
+        const std::string tag = "short deck " + std::to_string(static_cast<int>(height_pt));
+        const DeckZoneRects z = compute_deck_zones(1280.0f, height_pt, 1.0f);
+        check_deck_zones(z, 1280.0f, height_pt, 1.0f, tag);
     }
 
     // Degenerate inputs never produce a half-drawn deck.
     require(!compute_deck_zones(200.0f, 112.0f, 1.0f).valid, "too-narrow deck must be invalid");
+    require(!compute_deck_zones(1440.0f, 80.0f, 1.0f).valid, "too-short deck must be invalid");
     require(!compute_deck_zones(1440.0f, 48.0f, 1.0f).valid, "too-short deck must be invalid");
     require(!compute_deck_zones(std::nanf(""), 124.0f, 1.0f).valid, "NaN deck width must be invalid");
     require(compute_deck_zones(1440.0f, 124.0f, std::nanf("")).valid, "NaN UI scale must fall back to 1.0");
+
+    // Real workbench geometry -> deck planner: the Video split (with and without the Inspector)
+    // at 960 / 1280 / 1440 and every common window, at 1x and fractional UI scales. Switches,
+    // LEDs and the D-pad must survive every layout that gives the deck any room at all.
+    {
+        struct Case {
+            const char* name;
+            float win_w;
+            bool right_open;
+            float expect_deck_w; // logical pt, < 0 = don't check
+            DeckRack expect_rack;
+        };
+        const std::array<Case, 3> named{{
+            {"960 Video", 960.0f, false, 586.67f, DeckRack::Grid},
+            {"1440 Video + Inspector", 1440.0f, true, 576.0f, DeckRack::Grid},
+            {"1280 Video + Inspector", 1280.0f, true, -1.0f, DeckRack::Grid},
+        }};
+        for (const Case& c : named) {
+            WorkbenchLayoutState st{};
+            st.mode = WorkspaceMode::Video;
+            st.right_open = c.right_open;
+            const WorkbenchRects wr = compute_workbench_rects(st, c.win_w, 900.0f, 1.0f);
+            require(wr.deck.w > 0.0f && wr.deck.h > 0.0f, std::string(c.name) + ": the deck must be laid out");
+            if (c.expect_deck_w > 0.0f) {
+                require(std::abs(wr.deck.w - c.expect_deck_w) < 0.5f, std::string(c.name) + ": unexpected deck width");
+            }
+            const DeckZoneRects z = compute_deck_zones(wr.deck.w, wr.deck.h, 1.0f);
+            check_deck_zones(z, wr.deck.w, wr.deck.h, 1.0f, c.name);
+            require(z.rack == c.expect_rack, std::string(c.name) + ": expected the compact 2 x 2 Pmod rack");
+        }
+        int layouts = 0;
+        bool saw_grid = false;
+        bool saw_overflow = false;
+        for (const float scale : {1.0f, 1.25f, 4.0f / 3.0f, 1.5f, 2.0f}) {
+            for (const float win_w : {960.0f, 1024.0f, 1280.0f, 1366.0f, 1440.0f, 1600.0f, 1920.0f, 2560.0f}) {
+                for (const float win_h : {620.0f, 720.0f, 900.0f, 1080.0f}) {
+                    for (const WorkspaceMode mode : {WorkspaceMode::Bench, WorkspaceMode::Video}) {
+                        for (const bool right : {false, true}) {
+                            WorkbenchLayoutState st{};
+                            st.mode = mode;
+                            st.right_open = right;
+                            const WorkbenchRects wr = compute_workbench_rects(st, win_w, win_h, scale);
+                            if (wr.deck.w <= 0.0f || wr.deck.h <= 0.0f) {
+                                continue;
+                            }
+                            const std::string tag = std::string(workspace_mode_name(mode)) + (right ? "+insp " : " ") +
+                                                    std::to_string(static_cast<int>(win_w)) + "x" +
+                                                    std::to_string(static_cast<int>(win_h)) + " @" + std::to_string(scale);
+                            const DeckZoneRects z = compute_deck_zones(wr.deck.w, wr.deck.h, scale);
+                            if (wr.deck.h / scale < 84.0f) {
+                                continue; // cramped-height decks (< D-pad) are a separate, documented case
+                            }
+                            check_deck_zones(z, wr.deck.w, wr.deck.h, scale, tag);
+                            saw_grid = saw_grid || z.rack == DeckRack::Grid;
+                            saw_overflow = saw_overflow || z.rack == DeckRack::Overflow;
+                            ++layouts;
+                        }
+                    }
+                }
+            }
+        }
+        require(layouts > 300 && saw_grid, "workbench sweep must cover the compact Pmod rack tiers");
+        (void)saw_overflow;
+    }
+    // Every tier down to the narrowest supported deck (the 320 pt minimum safe viewport).
+    {
+        DeckRack prev_rack = DeckRack::Row;
+        for (float w = 900.0f; w >= 316.0f; w -= 4.0f) {
+            for (const float scale : {1.0f, 1.25f, 4.0f / 3.0f, 1.5f}) {
+                const std::string tag = "tier sweep " + std::to_string(static_cast<int>(w)) + " @" + std::to_string(scale);
+                const DeckZoneRects z = compute_deck_zones(w * scale, 112.0f * scale, scale);
+                check_deck_zones(z, w * scale, 112.0f * scale, scale, tag);
+                if (scale == 1.0f) {
+                    require(static_cast<int>(z.rack) <= static_cast<int>(prev_rack), tag + ": the Pmod rack must degrade monotonically");
+                    prev_rack = z.rack;
+                }
+            }
+        }
+        require(compute_deck_zones(600.0f, 112.0f, 1.0f).rack == DeckRack::Row, "600 pt keeps the single-row rack");
+        require(compute_deck_zones(560.0f, 112.0f, 1.0f).rack == DeckRack::Grid, "560 pt uses the 2 x 2 rack");
+        require(compute_deck_zones(480.0f, 112.0f, 1.0f).rack == DeckRack::Overflow, "480 pt collapses the rack to a trigger");
+        const DeckZoneRects narrow = compute_deck_zones(320.0f, 112.0f, 1.0f);
+        require(narrow.valid && !narrow.legend_visible() && narrow.rack == DeckRack::Overflow,
+                "320 pt keeps switches, LEDs and the D-pad (legend dropped, Pmod overflow)");
+    }
+
+    // Pmod header pins: level in the body, activity in a separate rim, faults as their own mark.
+    {
+        using vzlab::ipc::PmodPinVisual;
+        namespace ipcns = vzlab::ipc;
+        const DeckPinStyle steady_high = deck_pmod_pin_style(PmodPinVisual{1u, ipcns::PmodPinLevel::kHigh, 0u, 0u}, true);
+        const DeckPinStyle falling = deck_pmod_pin_style(PmodPinVisual{1u, ipcns::PmodPinLevel::kLow, 0u, 200u}, true);
+        const DeckPinStyle z_act = deck_pmod_pin_style(PmodPinVisual{0u, ipcns::PmodPinLevel::kZ, 0u, 90u}, true);
+        const DeckPinStyle stuck = deck_pmod_pin_style(PmodPinVisual{1u, ipcns::PmodPinLevel::kX, ipcns::PmodPinFault::kStuckX, 0u}, true);
+        require(steady_high.body == DeckPinBody::High && steady_high.rim == 0.0f && !steady_high.fault, "steady high: body only");
+        require(falling.body == DeckPinBody::Low && falling.rim > 0.7f, "a newly falling pin is low with an activity rim");
+        require(z_act.body == DeckPinBody::Z && z_act.rim > 0.0f, "an active Z pin stays hollow (Z) with a rim");
+        require(falling.body != steady_high.body && z_act.body != steady_high.body,
+                "activity must never masquerade as logic high");
+        require(stuck.body == DeckPinBody::X && stuck.fault, "faults carry a distinct marker");
+        require(deck_pmod_pin_style(PmodPinVisual{1u, ipcns::PmodPinLevel::kHigh, 0u, 255u}, false).body == DeckPinBody::Idle,
+                "no visual state (or board powered off) = no electrical illumination");
+    }
+
+    // PIN / PORT row: bidirectional bus grouping shared with the AR grammar, bound vs unbound
+    // spans, and suffix-preserving truncation.
+    {
+        auto bound = [](const char* port, int bit, ArRange range = ArRange::Unspecified) {
+            ArPinBit b{};
+            b.port = port;
+            b.port_bit = bit;
+            b.range = range;
+            return b;
+        };
+        std::array<int, 8> totals{};
+        totals.fill(8);
+        std::array<ArPinBit, 8> desc{};
+        std::array<ArPinBit, 8> asc{};
+        for (int i = 0; i < 8; ++i) {
+            desc[static_cast<std::size_t>(i)] = bound("sw", 7 - i, ArRange::Downto);
+            asc[static_cast<std::size_t>(i)] = bound("sw", i, ArRange::To);
+        }
+        const auto d = deck_port_spans(desc, totals);
+        require(d.size() == 1u && d[0].bound && d[0].first_col == 0 && d[0].last_col == 7 && d[0].text == "sw(7:0)" &&
+                    d[0].suffix == "(7:0)",
+                "descending switch bus collapses to sw(7:0)");
+        const auto a = deck_port_spans(asc, totals);
+        require(a.size() == 1u && a[0].text == "sw(0:7)", "ascending (to) switch bus collapses to sw(0:7)");
+
+        std::array<ArPinBit, 8> mixed{};
+        std::array<int, 8> mtot{};
+        mixed[0] = bound("count", 3);
+        mixed[1] = bound("count", 2);
+        mixed[2] = bound("count", 1);
+        mixed[4] = bound("en", 0);
+        mtot[0] = mtot[1] = mtot[2] = 3;
+        mtot[4] = 1;
+        const auto m = deck_port_spans(mixed, mtot);
+        require(m.size() == 6u, "mixed bank: one span per bound run plus one per unbound ball");
+        require(m[0].bound && m[0].text == "count(3:1)" && m[0].last_col == 2, "mixed bank: count(3:1) span");
+        require(!m[1].bound && m[1].first_col == 3 && m[1].text.empty(), "mixed bank: unbound balls stay unbound");
+        require(m[2].bound && m[2].text == "en" && m[2].suffix.empty(), "a 1-bit port keeps its bare name");
+        for (std::size_t i = 3; i < m.size(); ++i) {
+            require(!m[i].bound, "mixed bank: trailing unbound balls");
+        }
+        // Direction changes and gaps split a run.
+        std::array<ArPinBit, 8> zig{};
+        zig[0] = bound("q", 0);
+        zig[1] = bound("q", 1);
+        zig[2] = bound("q", 0);
+        std::array<int, 8> ztot{};
+        ztot.fill(3);
+        const auto zz = deck_port_spans(zig, ztot);
+        require(zz[0].text == "q(1:0)" && zz[0].last_col == 1 && zz[1].text == "q(0)", "a direction change splits the bus");
+
+        const auto measure = [](const std::string& txt) { return static_cast<float>(txt.size()) * 7.0f; };
+        const std::string fit = fit_label_keep_suffix("really_long_port_name(7)", "(7)", 70.0f, measure);
+        require(fit.size() >= 3u && fit.compare(fit.size() - 3u, 3u, "(7)") == 0 && fit.find("\xE2\x80\xA6") != std::string::npos &&
+                    measure(fit) <= 70.0f,
+                "truncation keeps the bit suffix visible: really\u2026(7)");
+        require(fit_label_keep_suffix("sw(7:0)", "(7:0)", 200.0f, measure) == "sw(7:0)", "short labels are untouched");
+        const std::string a7 = fit_label_keep_suffix("abcdefgh(7)", "(7)", 50.0f, measure);
+        const std::string a6 = fit_label_keep_suffix("abcdefgh(6)", "(6)", 50.0f, measure);
+        require(a7 != a6, "truncated neighbours stay distinguishable by their suffix");
+    }
+
+    // One readout format everywhere: hex . nibble-grouped binary (space, not '_') . decimal.
+    {
+        const DeckBusReadout a5 = format_deck_bus_readout(0xA5u, 0u, 0u);
+        require(std::string(a5.hex) == "0xA5" && std::string(a5.bin) == "1010 0101" && std::string(a5.dec) == "165",
+                "deck readout format: 0xA5 / 1010 0101 / 165");
+        const DeckBusReadout zero = format_deck_bus_readout(0x00u, 0u, 0u);
+        require(std::string(zero.hex) == "0x00" && std::string(zero.bin) == "0000 0000" && std::string(zero.dec) == "0",
+                "deck readout format: zero");
+        const DeckBusReadout ff = format_deck_bus_readout(0xFFu, 0u, 0u);
+        require(std::string(ff.hex) == "0xFF" && std::string(ff.bin) == "1111 1111" && std::string(ff.dec) == "255",
+                "deck readout format: 0xFF");
+        const DeckBusReadout xz = format_deck_bus_readout(0x05u, 0x80u, 0x02u);
+        require(std::string(xz.hex) == "0xXZ" && std::string(xz.bin) == "X000 01Z1" && std::string(xz.dec) == "?",
+                "deck readout format: X / Z digits and an unknown decimal");
+    }
 
     std::cout << "PASS bench3d.deck-layout\n";
 }
@@ -1138,7 +1449,9 @@ void test_top_bar_plan() {
         require(approx(p.right_w, expected_right, 0.01f), "1440: right zone must budget the Theme icon + gap");
         TopBarMetrics wider = m;
         wider.icon_btn += 10.0f;
-        require(plan_top_bar(1440.0f, 1.0f, wider).right_w > p.right_w + 39.0f,
+        const TopBarPlan base1500 = plan_top_bar(1500.0f, 1.0f, m);
+        const TopBarPlan wide1500 = plan_top_bar(1500.0f, 1.0f, wider);
+        require(base1500.show_design_name == wide1500.show_design_name && wide1500.right_w > base1500.right_w + 39.0f,
                 "icon_btn must scale all four right-zone icons (search, Inspector, Theme, •••)");
         require(p.free_w >= 0.30f * p.effective_w, "1440: at least 30% of the bar must stay free whitespace");
         require(p.tier == TopBarTier::Full && p.run_label && p.tabs_full && p.show_cycles && p.speed_text,
@@ -1153,8 +1466,11 @@ void test_top_bar_plan() {
     }
     {
         const TopBarPlan p = plan_top_bar(1280.0f, 1.0f, m);
-        require(p.tier == TopBarTier::Medium && !p.show_design_name && p.show_cycles && p.speed_text,
-                "1280: design name is the first readout to go");
+        // The persistent "Demo · Paused" source/state text outranks the cycle readout (the cycle
+        // count stays in the clock tooltip and the Inspector).
+        require(p.tier == TopBarTier::Medium && !p.show_design_name && p.speed_text && p.status_text && p.show_source,
+                "1280: design name goes first; source + state stay");
+        require(plan_top_bar(1366.0f, 1.0f, m).show_cycles, "1366: cycle readout still fits");
     }
     {
         const TopBarPlan p = plan_top_bar(900.0f, 1.0f, m);
@@ -1199,6 +1515,10 @@ void test_top_bar_plan() {
             return false;
         }
         if (!p.show_search && p.tabs_full) {
+            return false;
+        }
+        // The persistent source label is the very last thing to yield.
+        if (!p.show_source && (p.show_search || p.status_text)) {
             return false;
         }
         return true;
@@ -1253,6 +1573,32 @@ void test_top_bar_plan() {
         require(!plan_top_bar(960.0f, 3.0f, m).fits, "960 units at 3x is below the minimum (window must grow)");
         require(std::ceil(min_pt * 3.0f) > 960.0f && std::ceil(min_pt * 1.5f) <= 960.0f,
                 "scale-aware window minimum must only exceed 960 units above ~1.5x");
+    }
+    // Persistent session source label (Demo / PL / ARM / Offline) in the status text.
+    {
+        require(top_bar_status_text(SessionSource::Demo, "Paused", {}, false) == "Demo \xC2\xB7 Paused",
+                "Demo status text");
+        require(top_bar_status_text(SessionSource::Pl, "Running", "zed_top", false) == "PL \xC2\xB7 Running",
+                "PL status text hides the design when asked");
+        require(top_bar_status_text(SessionSource::Arm, "Paused", {}, true) == "ARM \xC2\xB7 Paused",
+                "ARM status text with an empty design");
+        require(top_bar_status_text(SessionSource::Offline, "Offline", "zed_demo", true) == "Offline",
+                "Offline is the whole status text");
+        require(top_bar_status_text(SessionSource::Demo, "Paused", "zed_demo", true) ==
+                    "zed_demo \xC2\xB7 Demo \xC2\xB7 Paused",
+                "design-prefixed Demo status text");
+        require(top_bar_status_text(SessionSource::Pl, "Running", "zed_top", true, false) == "zed_top \xC2\xB7 PL",
+                "source-only status text");
+        // The source survives every comfort step: at every width where the plan fits without
+        // overflow steps, the source label is shown.
+        for (float eff = top_bar_min_width(m); eff <= 2600.0f; eff += 10.0f) {
+            const TopBarPlan p = plan_top_bar(eff, 1.0f, m);
+            if (p.show_search) {
+                require(p.show_source, "source label must persist while the search icon still fits");
+            }
+        }
+        require(plan_top_bar(960.0f, 1.0f, m).show_source && plan_top_bar(1280.0f, 1.0f, m).show_source,
+                "source label at 960 and 1280 pt");
     }
     require(kTopBarHeightPt == 48.0f, "v2 top bar is 48 pt");
     std::cout << "PASS bench3d.top-bar-plan\n";
@@ -1409,6 +1755,269 @@ void test_board_framing() {
     std::cout << "PASS bench3d.board-framing\n";
 }
 
+void test_scope_truth() {
+    namespace ipc = vzlab::ipc;
+    using ipc::TriggerKind;
+    // One clock: 100 MHz, 10 ns per cycle; Step == 1 cycle; cycles == completed periods.
+    require(kStudioCyclePs == 10'000u, "studio cycle must be 10 ns");
+    require(studio_cycles(0u) == 0u && studio_cycles(9'999u) == 0u && studio_cycles(10'000u) == 1u &&
+                studio_cycles(1'234'567'890u) == 123'456u,
+            "cycle counter must be time_ps / 10,000");
+
+    // Analytic Demo clock: high for the first 5 ns of each period.
+    require(demo_clock_level(0u) && demo_clock_level(4'999u) && !demo_clock_level(5'000u) &&
+                !demo_clock_level(9'999u) && demo_clock_level(10'000u),
+            "demo clock level must follow the 100 MHz square wave");
+    require(demo_clock_edges_between(0u, 10'000u) == 2u, "one period has two edges");
+    require(demo_clock_edges_between(0u, 1'000'000u) == 200u, "1 us of 100 MHz has 200 edges");
+    require(demo_clock_edges_between(500u, 500u) == 0u && demo_clock_edges_between(9'000u, 1'000u) == 0u,
+            "empty / reversed windows have no edges");
+    require(demo_clock_next_edge(TriggerKind::rising_edge, 0u) == std::optional<uint64_t>(10'000u),
+            "next rising edge after 0 is 10 ns");
+    require(demo_clock_next_edge(TriggerKind::rising_edge, 7'000u) == std::optional<uint64_t>(10'000u),
+            "next rising edge after 7 ns is 10 ns");
+    require(demo_clock_next_edge(TriggerKind::falling_edge, 0u) == std::optional<uint64_t>(5'000u),
+            "next falling edge after 0 is 5 ns");
+    require(demo_clock_next_edge(TriggerKind::falling_edge, 5'000u) == std::optional<uint64_t>(15'000u),
+            "next falling edge is strictly after the arm instant");
+    require(demo_clock_next_edge(TriggerKind::any_edge, 12'000u) == std::optional<uint64_t>(15'000u),
+            "next any edge after 12 ns is 15 ns");
+    require(!demo_clock_next_edge(TriggerKind::has_unknown_x, 0u).has_value() &&
+                !demo_clock_next_edge(TriggerKind::has_high_z, 0u).has_value() &&
+                !demo_clock_next_edge(TriggerKind::none, 0u).has_value(),
+            "only edge / level kinds have a next clock match");
+
+    // Trigger mask policy.
+    require(net_bus_mask(1u) == 0x1u && net_bus_mask(8u) == 0xFFu && net_bus_mask(64u) == ~0ULL, "bus masks");
+    require(trigger_needs_bit_selector(TriggerKind::rising_edge, 8u) &&
+                trigger_needs_bit_selector(TriggerKind::falling_edge, 5u) &&
+                !trigger_needs_bit_selector(TriggerKind::rising_edge, 1u) &&
+                !trigger_needs_bit_selector(TriggerKind::any_edge, 8u) &&
+                !trigger_needs_bit_selector(TriggerKind::value_eq, 8u),
+            "only bus Rising / Falling need a bit selector");
+    require(trigger_mask_for(TriggerKind::rising_edge, 8u, 3, 0u) == 0x08u, "bus rising watches one bit");
+    require(trigger_mask_for(TriggerKind::falling_edge, 8u, 42, 0u) == 0x80u, "bit selector is clamped to the bus");
+    require(trigger_mask_for(TriggerKind::any_edge, 8u, 3, 0u) == 0xFFu, "Any edge watches the full bus");
+    require(trigger_mask_for(TriggerKind::has_unknown_x, 5u, 0, 0u) == 0x1Fu, "X watches the full bus");
+    require(trigger_mask_for(TriggerKind::has_high_z, 8u, 0, 0u) == 0xFFu, "Z watches the full bus");
+    require(trigger_mask_for(TriggerKind::value_eq, 8u, 0, 0x0Fu) == 0x0Fu, "= Value keeps its explicit mask");
+    require(trigger_mask_for(TriggerKind::value_eq, 8u, 0, 0x100u) == 0xFFu &&
+                trigger_mask_for(TriggerKind::value_eq, 8u, 0, 0u) == 0xFFu,
+            "= Value falls back to the full bus for an empty / out-of-range mask");
+    require(trigger_selected_bit(0x08u) == 3 && trigger_selected_bit(0u) == 0, "selected bit");
+
+    // Demo trigger semantics match the worker analyzer.
+    const ScopeLevel lo{0x00u, 0u, 0u};
+    const ScopeLevel b3{0x08u, 0u, 0u};
+    const ScopeLevel xb{0x00u, 0x08u, 0u};
+    require(scope_trigger_hit(TriggerKind::rising_edge, 0x08u, 0x08u, lo, true, b3), "rising hit on the selected bit");
+    require(!scope_trigger_hit(TriggerKind::rising_edge, 0x08u, 0x08u, lo, false, b3), "no edge without history");
+    require(!scope_trigger_hit(TriggerKind::rising_edge, 0x01u, 0x01u, lo, true, b3), "other bits do not fire");
+    require(!scope_trigger_hit(TriggerKind::rising_edge, 0x08u, 0x08u, xb, true, b3), "X -> 1 is not a rising edge");
+    require(scope_trigger_hit(TriggerKind::falling_edge, 0x08u, 0x08u, b3, true, lo), "falling hit");
+    require(scope_trigger_hit(TriggerKind::any_edge, 0xFFu, 0xFFu, lo, true, b3), "any edge on the bus");
+    require(!scope_trigger_hit(TriggerKind::any_edge, 0xFFu, 0xFFu, b3, true, b3), "no change is no edge");
+    require(scope_trigger_hit(TriggerKind::value_eq, 0xFFu, 0x08u, lo, false, b3), "= value hit");
+    require(!scope_trigger_hit(TriggerKind::value_eq, 0xFFu, 0x08u, lo, true, xb), "= value never matches X");
+    require(scope_trigger_hit(TriggerKind::has_unknown_x, 0xFFu, 0xFFu, lo, true, xb), "X hit");
+    require(!scope_trigger_hit(TriggerKind::none, 0xFFu, 0xFFu, lo, true, b3), "Off never fires");
+    require(trigger_retained(500u, 500u) && trigger_retained(900u, 500u) && !trigger_retained(499u, 500u),
+            "a trigger is retained only while inside the held history");
+
+    // Waveform truth: columns before the first retained sample are unavailable (hatched), never
+    // an invented level (bench/waveform.hpp keeps its legacy back-fill for older consumers).
+    {
+        std::vector<ipc::EventSlot> evs(2);
+        evs[0].time_ps = 50'000u;
+        evs[0].net_id = 7u;
+        evs[0].value.bits = 1u;
+        evs[1].time_ps = 80'000u;
+        evs[1].net_id = 7u;
+        evs[1].value.bits = 0u;
+        const auto first = first_sample_ps(evs, 7u);
+        require(first == std::optional<uint64_t>(50'000u), "first sample time");
+        require(!first_sample_ps(evs, 9u).has_value(), "unsampled net has no first sample");
+        const auto mask = waveform_unavailable_columns(first, 0u, 100'000u, 10u);
+        require(mask.size() == 10u, "column count");
+        for (std::size_t k = 0; k < 10u; ++k) {
+            require((mask[k] != 0u) == (k < 5u), "exactly the columns before the first sample are unavailable");
+        }
+        const auto w = vzlab::bench::build_channel_waveform(evs, 7u, 0u, 0u, 100'000u, 10u);
+        require(w.columns.size() == mask.size(), "mask is column-aligned with the waveform summary");
+        const auto none = waveform_unavailable_columns(std::nullopt, 0u, 100'000u, 10u);
+        require(std::all_of(none.begin(), none.end(), [](uint8_t u) { return u != 0u; }),
+                "an unsampled net is unavailable everywhere");
+        const auto up = merge_unavailable_columns(mask);
+        const auto pyr = vzlab::bench::build_waveform_pyramid(w, 2);
+        require(pyr.size() >= 2u && up.size() == pyr[1].columns.size(), "merged mask matches the pyramid level");
+        require(up[0] != 0u && up[1] != 0u && up[2] == 0u, "merged column is unavailable only if both halves are");
+        const auto odd = merge_unavailable_columns({1u, 1u, 1u});
+        require(odd.size() == 2u && odd[1] == 1u, "odd tail column is carried");
+    }
+
+    // P0.5: completed captures keep the full 8,192-event ring; live reads are incremental.
+    {
+        auto shared = ipc::create_shared(ipc::generation(), 1);
+        auto& r = shared.region();
+        auto push = [&](uint64_t i) {
+            ipc::EventSlot ev{};
+            ev.time_ps = 1'000u + i * 10u;
+            ev.net_id = static_cast<uint32_t>(i % 27u);
+            ev.value.bits = i & 1u;
+            ipc::append_analyzer_event(r, ev);
+        };
+        std::vector<ipc::EventSlot> out;
+        ipc::AnalyzerReadCursor cur;
+        for (uint64_t i = 0; i < 100u; ++i) {
+            push(i);
+        }
+        require(ipc::read_analyzer_events_since(r, cur, out) == 100u && out.size() == 100u && cur.next_ord == 100u,
+                "first incremental read returns everything");
+        require(ipc::read_analyzer_events_since(r, cur, out) == 0u && out.size() == 100u,
+                "no new events -> nothing appended");
+        for (uint64_t i = 100; i < 10'000u; ++i) {
+            push(i);
+        }
+        ipc::read_analyzer_events_since(r, cur, out);
+        require(out.size() == ipc::analyzer_capacity, "the whole 8,192-event ring is retained");
+        require(out.back().time_ps == 1'000u + 9'999u * 10u, "newest event is last");
+        require(out.front().time_ps == 1'000u + (10'000u - ipc::analyzer_capacity) * 10u,
+                "oldest retained event is the ring start");
+        bool ordered = true;
+        for (std::size_t k = 1; k < out.size(); ++k) {
+            ordered = ordered && out[k - 1u].time_ps < out[k].time_ps;
+        }
+        require(ordered, "incremental reads keep events in order");
+        std::vector<ipc::EventSlot> fresh;
+        ipc::AnalyzerReadCursor fresh_cur;
+        ipc::read_analyzer_events_since(r, fresh_cur, fresh);
+        require(fresh.size() == ipc::analyzer_capacity && fresh.front().time_ps == out.front().time_ps,
+                "a fresh reader clamps to the retained ring start");
+        ipc::AnalyzerReadCursor ahead = cur;
+        ahead.next_ord = cur.next_ord + 50u; // cursor went backwards (worker restart) -> reset
+        std::vector<ipc::EventSlot> stale(3);
+        ipc::read_analyzer_events_since(r, ahead, stale);
+        require(ahead.next_ord == cur.next_ord && stale.size() == ipc::analyzer_capacity,
+                "restarted ring clears and re-reads");
+
+        // CodeRabbit #11: a ring overwrite that outruns the reader must not stitch the stale
+        // prefix directly onto the surviving window.
+        std::vector<ipc::EventSlot> lapped = out;
+        ipc::AnalyzerReadCursor lap_cur = cur;
+        for (uint64_t i = 10'000u; i < 10'000u + ipc::analyzer_capacity + 40u; ++i) {
+            push(i);
+        }
+        ipc::read_analyzer_events_since(r, lap_cur, lapped);
+        require(lapped.size() == ipc::analyzer_capacity && lapped.front().time_ps ==
+                    1'000u + (10'000u + 40u) * 10u,
+                "overwritten-while-unread history is dropped, not stitched");
+
+        // A rejected (lapped) slot inside the window resets history to the contiguous suffix.
+        {
+            auto small = ipc::create_shared(ipc::generation(), 1);
+            auto& sr = small.region();
+            auto spush = [&](uint64_t i) {
+                ipc::EventSlot ev{};
+                ev.time_ps = 5'000u + i * 10u;
+                ev.net_id = 1u;
+                ev.value.bits = i & 1u;
+                ipc::append_analyzer_event(sr, ev);
+            };
+            for (uint64_t i = 0; i < 20u; ++i) spush(i);
+            std::vector<ipc::EventSlot> hist;
+            ipc::AnalyzerReadCursor sc;
+            ipc::read_analyzer_events_since(sr, sc, hist);
+            // Simulate the writer lapping ordinal 20's slot mid-read: slot (20 % cap) is claimed by
+            // ordinal 20 + cap (odd seq) while the cursor still says 21.
+            spush(20u);
+            auto& slot = sr.analyzer.events[20u % ipc::analyzer_capacity];
+            __atomic_store_n(&slot.write_seq, 2u * (20u + ipc::analyzer_capacity) + 1u, __ATOMIC_RELEASE);
+            ipc::read_analyzer_events_since(sr, sc, hist);
+            require(hist.empty() && sc.next_ord == 21u && !sc.has_last,
+                    "a rejected slot drops the stale prefix instead of keeping it");
+        }
+
+        // CodeRabbit #5/#10: a Clear / new worker generation that refilled the ring PAST the
+        // reader's old ordinal before it polled again must still reset history.
+        {
+            auto gen = ipc::create_shared(ipc::generation(), 1);
+            auto& gr = gen.region();
+            auto gpush = [&](uint64_t i, uint64_t base) {
+                ipc::EventSlot ev{};
+                ev.time_ps = base + i * 10u;
+                ev.sequence = i;
+                ev.net_id = static_cast<uint32_t>(i % 5u);
+                ipc::append_analyzer_event(gr, ev);
+            };
+            for (uint64_t i = 0; i < 5u; ++i) gpush(i, 1'000u);
+            std::vector<ipc::EventSlot> gh;
+            ipc::AnalyzerReadCursor gc;
+            ipc::read_analyzer_events_since(gr, gc, gh);
+            require(gh.size() == 5u && gc.next_ord == 5u, "pre-clear history read");
+            ipc::clear_analyzer_events(gr); // worker-side Clear / restart
+            for (uint64_t i = 0; i < 7u; ++i) gpush(i, 900'000u);
+            ipc::read_analyzer_events_since(gr, gc, gh);
+            require(gh.size() == 7u && gh.front().time_ps == 900'000u && gc.next_ord == 7u,
+                    "refilled ring past the old ordinal resets history and keeps all new events");
+
+            // User Clear: skip parks the reader at the present; pre-Clear events never return, new ones do.
+            for (uint64_t i = 7; i < 10u; ++i) gpush(i, 900'000u);
+            ipc::skip_analyzer_history(gr, gc, gh);
+            require(gh.empty() && gc.next_ord == 10u, "Clear drops the cached history immediately");
+            require(ipc::read_analyzer_events_since(gr, gc, gh) == 0u && gh.empty(),
+                    "pre-Clear events do not reappear before the worker processes Clear");
+            ipc::clear_analyzer_events(gr);
+            for (uint64_t i = 0; i < 12u; ++i) gpush(i, 5'000'000u);
+            ipc::read_analyzer_events_since(gr, gc, gh);
+            require(gh.size() == 12u && gh.front().time_ps == 5'000'000u,
+                    "after Clear only the new acquisition is read, even past the old ordinal");
+        }
+    }
+
+    // CodeRabbit #7: `= Value` on the analytic FCLK0 fires when the clock reaches the level.
+    {
+        using ipc::TriggerKind;
+        require(demo_clock_next_edge(TriggerKind::value_eq, 2'000u, 0u) == std::optional<uint64_t>(5'000u),
+                "= 0 armed at 2,000 ps fires at the 5,000 ps falling edge");
+        require(demo_clock_next_edge(TriggerKind::value_eq, 2'000u, 1u) == std::optional<uint64_t>(2'001u),
+                "= 1 armed while high fires at once");
+        require(demo_clock_next_edge(TriggerKind::value_eq, 7'000u, 1u) == std::optional<uint64_t>(10'000u),
+                "= 1 armed while low fires at the next rising edge");
+        require(demo_clock_next_edge(TriggerKind::value_eq, 7'000u, 0u) == std::optional<uint64_t>(7'001u),
+                "= 0 armed while low fires at once");
+        require(!demo_clock_next_edge(TriggerKind::has_unknown_x, 0u).has_value() &&
+                    !demo_clock_next_edge(TriggerKind::none, 0u).has_value(),
+                "X / Z / Off never match a clean clock");
+    }
+
+    // CodeRabbit #2: a failing qualifier never reports a hit (worker evaluate_trigger semantics).
+    {
+        const ScopeLevel hi{1u, 0u, 0u};
+        const ScopeLevel lo{0u, 0u, 0u};
+        const ScopeLevel xx{1u, 1u, 0u};
+        require(scope_qualifier_pass(false, 1u, 1u, false, lo), "disabled qualifier always passes");
+        require(scope_qualifier_pass(true, 1u, 1u, true, hi), "qualifier high passes");
+        require(!scope_qualifier_pass(true, 1u, 1u, true, lo), "qualifier low blocks the hit");
+        require(!scope_qualifier_pass(true, 1u, 1u, false, hi), "qualifier without a value blocks the hit");
+        require(!scope_qualifier_pass(true, 1u, 1u, true, xx), "qualifier with X blocks the hit");
+    }
+
+    // CodeRabbit #8: the exact first-sample instant (not the coarse pyramid column) clips drawing.
+    {
+        // 0..160,000 ps view, first sample at 90,000 ps: the merged 16-column level marks column
+        // [80,000, 100,000) available, but nothing may be drawn left of 90,000 ps.
+        const double u = view_fraction_at(90'000u, 0u, 160'000u);
+        require(approx(static_cast<float>(u), 0.5625f, 1e-6f), "first sample clips at its exact fraction");
+        require(view_fraction_at(0u, 100u, 200u) == 0.0 && view_fraction_at(500u, 100u, 200u) == 1.0,
+                "fractions clamp to the view");
+        // The old column mask would have started the plateau at the 80,000 ps column start.
+        require(u > 80'000.0 / 160'000.0, "exact clip starts inside the straddling column, not at its start");
+    }
+
+    std::cout << "PASS bench3d.scope-truth\n";
+}
+
+
 void test_theme_contrast() {
     // Verify hex parser & WCAG 2.1 luminance sanity
     const ColorRgba black = ColorRgba::from_hex_string("#000000");
@@ -1466,7 +2075,14 @@ void test_theme_contrast() {
         require(contrast_ratio(t.text_on_live, t.accent_live) >= 4.5f, tn + "text_on_live failed 4.5:1");
         require(contrast_ratio(t.amber_tint_text, t.amber_tint) >= 4.5f, tn + "amber_tint_text failed 4.5:1");
         require(contrast_ratio(t.text_muted, t.surface1) >= 4.5f, tn + "text_muted failed 4.5:1 on surface1");
-        require(contrast_ratio(t.accent_live, t.surface_well) >= 4.5f, tn + "LD readout failed 4.5:1 on well");
+        require(t.accent_live == t.live, tn + "legacy accent_live must alias the v2 live token");
+
+        // Deck slide switches: position is the state, so the actuator must separate from its
+        // recess (and the engraved ridge from the actuator) by >= 3:1, hovered or not.
+        require(contrast_ratio(t.switch_actuator, t.switch_recess) >= 3.0f, tn + "switch actuator failed 3:1 on its recess");
+        require(contrast_ratio(t.switch_actuator, composite_over(t.hover, t.switch_recess)) >= 3.0f,
+                tn + "switch actuator failed 3:1 on its hovered recess");
+        require(contrast_ratio(t.switch_marker, t.switch_actuator) >= 3.0f, tn + "switch position ridge failed 3:1 on the actuator");
         require(contrast_ratio(t.focus_ring, t.surface1) >= 3.0f, tn + "focus_ring failed 3:1 on surface1");
 
         // Wells read as recessed below floating surfaces; floating surfaces lift off the chrome.
@@ -4294,7 +4910,7 @@ void test_pmod_cards_geometry() {
     require(approx(pitch, -85.0f) && approx(roll, -85.0f), "NaN drag must be ignored");
 
     // 5. Verify golden ZedBoard mesh (SW8 power-slider split) & silkscreen hashes
-    constexpr uint64_t kExpectedMeshHash = 0x08d2ca433432ce79ULL;
+    constexpr uint64_t kExpectedMeshHash = 0x6e840943c63e6b39ULL; // PR 3b: SW0..7 actuator contrast
     constexpr uint64_t kExpectedSilk512Hash = 0x844eab783870257dULL;
     require(hash_mesh(generate_zedboard_mesh()) == kExpectedMeshHash,
             "golden ZedBoard mesh hash regressed");
@@ -5998,6 +6614,30 @@ void test_ar_label_layout() {
         const ArMarginParams mp{};
         const auto out = solve_ar_margin_labels(reqs, safe, board, hud, mp);
         require(out.size() == reqs.size(), "margin solve must return one placement per request");
+        // Leaders avoid interactive parts: an anchor just left of the board centre whose leftward
+        // run would cross a switch takes the right gutter when that side is clear.
+        {
+            ArMarginRequest q{};
+            q.id = 0;
+            q.ax = 700.0f;
+            q.ay = 400.0f;
+            q.span_x0 = q.span_x1 = q.ax;
+            q.w = 80.0f;
+            q.h = 20.0f;
+            q.part = {q.ax - 6.0f, q.ay - 6.0f, q.ax + 6.0f, q.ay + 6.0f};
+            ArMarginParams cp{};
+            const auto plain = solve_ar_margin_labels({q}, safe, board, {}, cp);
+            require(plain[0].visible && plain[0].margin && plain[0].side == ArSide::Left,
+                    "without interactive parts the nearer (left) gutter wins");
+            cp.interactive = {{500.0f, 380.0f, 540.0f, 420.0f}, {q.ax - 6.0f, q.ay - 6.0f, q.ax + 6.0f, q.ay + 6.0f}};
+            const auto avoid = solve_ar_margin_labels({q}, safe, board, {}, cp);
+            require(avoid[0].visible && avoid[0].margin && avoid[0].side == ArSide::Right,
+                    "a leader crossing an interactive part must switch to the clear gutter");
+            cp.interactive.push_back({800.0f, 390.0f, 840.0f, 410.0f});
+            const auto tie = solve_ar_margin_labels({q}, safe, board, {}, cp);
+            require(tie[0].side == ArSide::Left, "equal crossings keep the nearer gutter");
+        }
+
         for (const ArSide side : {ArSide::Left, ArSide::Right}) {
             std::vector<std::pair<float, ArRect>> col; // (anchor y, rect)
             for (std::size_t i = 0; i < out.size(); ++i) {
@@ -6114,6 +6754,55 @@ void test_ar_label_layout() {
                     "fallback pill covers an anchor's part box");
             require(!wo[1].rect.contains_point(wr[0].ax, wr[0].ay) && !wo[1].rect.contains_point(wr[1].ax, wr[1].ay),
                     "fallback pill covers an anchor dot");
+        }
+
+        // Visual QA: a callout wider than its ~185 pt gutter wraps to two tidy lines in the gutter
+        // (and a label that only fits the other gutter goes there) instead of dropping onto the board.
+        {
+            const ArRect wrap_board{200.0f, 200.0f, 1240.0f, 700.0f};
+            std::vector<ArMarginRequest> wr;
+            for (uint32_t k = 0; k < 3u; ++k) {
+                ArMarginRequest q{};
+                q.id = k;
+                q.ax = (k == 1u ? 900.0f : 400.0f);
+                q.ay = 300.0f + 90.0f * static_cast<float>(k);
+                q.span_x0 = q.span_x1 = q.ax;
+                q.w = 230.0f; // led(2:0)  LD2-LD0 . 0b101 on one line: wider than 185 pt
+                q.h = 18.0f;
+                q.w2 = 120.0f;
+                q.h2 = 34.0f;
+                q.part = {q.ax - 8.0f, q.ay - 8.0f, q.ax + 8.0f, q.ay + 8.0f};
+                wr.push_back(q);
+            }
+            const ArRect wsafe{16.0f, 12.0f, 1424.0f, 888.0f}; // gutters: 16..180 and 1260..1424 (164 pt)
+            const auto wo = solve_ar_margin_labels(wr, wsafe, wrap_board, {}, mp);
+            for (std::size_t k = 0; k < wo.size(); ++k) {
+                require(wo[k].visible && wo[k].margin && wo[k].wrapped,
+                        "an over-wide callout wraps into the gutter (margin = true, wrapped = true)");
+                require(!wo[k].rect.overlaps(wrap_board), "a wrapped callout never lands on the board");
+                require(approx(wo[k].rect.w(), 120.0f, 0.01f) && approx(wo[k].rect.h(), 34.0f, 0.01f),
+                        "a wrapped callout uses its two-line size");
+            }
+            // Single-line labels that fit are never wrapped.
+            wr[0].w = 100.0f;
+            const auto wo1 = solve_ar_margin_labels(wr, wsafe, wrap_board, {}, mp);
+            require(wo1[0].margin && !wo1[0].wrapped && approx(wo1[0].rect.w(), 100.0f, 0.01f),
+                    "a label that fits the gutter stays on one line");
+            // A label that fits only the right gutter goes there although its anchor is on the left.
+            ArRect lop_board{150.0f, 200.0f, 1000.0f, 700.0f}; // left gutter 134 pt, right 424 pt
+            ArMarginRequest lopsided{};
+            lopsided.id = 0;
+            lopsided.ax = 300.0f;
+            lopsided.ay = 400.0f;
+            lopsided.span_x0 = lopsided.span_x1 = lopsided.ax;
+            lopsided.w = 200.0f;
+            lopsided.h = 18.0f;
+            lopsided.part = {292.0f, 392.0f, 308.0f, 408.0f};
+            ArMarginParams narrow_left = mp;
+            narrow_left.min_gutter = 100.0f;
+            const auto lo = solve_ar_margin_labels({lopsided}, wsafe, lop_board, {}, narrow_left);
+            require(lo[0].visible && lo[0].margin && lo[0].side == ArSide::Right,
+                    "a label that only fits the wider gutter uses it instead of the board fallback");
         }
 
         // Degenerate safe rect hides everything.
@@ -7043,9 +7732,16 @@ void test_board_power() {
     lit.pmod_cards.oled_display_on = true;
     lit.pmod_cards.ssd_seg_glow.fill(1.0f);
     lit.switches_val = 0xA5u;
+    lit.has_pmod_visual = true;
+    lit.pmod_pins[3] = vzlab::ipc::PmodPinVisual{1u, vzlab::ipc::PmodPinLevel::kHigh, 0u, 200u};
+    lit.pmod_pins[17] = vzlab::ipc::PmodPinVisual{1u, vzlab::ipc::PmodPinLevel::kX, vzlab::ipc::PmodPinFault::kStuckX, 0u};
 
     SceneInput off = lit;
     apply_board_power(off, false, true);
+    require(!off.has_pmod_visual, "power off: Pmod header electrical state is suppressed");
+    for (const auto& pin : off.pmod_pins) {
+        require(pin == vzlab::ipc::PmodPinVisual{}, "power off: no Pmod pin level, activity or fault illumination");
+    }
     require(!off.board_power_on && !off.power_good && !off.done_led, "power off: LD13 and LD12 are dark");
     require(off.leds_val == 0u && off.leds_x == 0u && off.leds_z == 0u, "power off: user LEDs are dark");
     require(!off.eth_link && !off.eth_act, "power off: Ethernet LEDs are dark");
@@ -7072,6 +7768,8 @@ void test_board_power() {
     require(!booting.done_led && booting.led_duty[vzlab::ipc::kBoardLedDone] == 0.0f, "DONE stays dark during boot");
     SceneInput done = lit;
     apply_board_power(done, true, true);
+    require(done.has_pmod_visual && done.pmod_pins[3].level == vzlab::ipc::PmodPinLevel::kHigh,
+            "power on keeps the Pmod header electrical state");
     require(done.power_good && done.done_led && done.led_duty[vzlab::ipc::kBoardLedDone] == 1.0f,
             "DONE lit once the boot delay elapsed");
 
@@ -7241,6 +7939,9 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "theme-contrast") {
             test_theme_contrast();
         }
+        if (selected_case.empty() || selected_case == "scope-truth") {
+            test_scope_truth();
+        }
         if (selected_case.empty() || selected_case == "display-metrics") {
             test_display_metrics();
         }
@@ -7331,6 +8032,7 @@ int sc_main(int argc, char** argv) {
             selected_case != "deck-layout" &&
             selected_case != "analyzer-lanes" &&
             selected_case != "theme-contrast" &&
+            selected_case != "scope-truth" &&
             selected_case != "display-metrics" &&
             selected_case != "board-visual-ipc" &&
             selected_case != "probe-mask-sync" &&

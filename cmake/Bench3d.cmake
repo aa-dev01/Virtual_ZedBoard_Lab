@@ -26,6 +26,7 @@ if(BUILD_TESTING)
       keymap-uniqueness
       board-framing
       theme-contrast
+      scope-truth
       display-metrics
       board-visual-ipc
       probe-mask-sync

@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "bench/3d/scope_truth.hpp"
 #include "net_meta.hpp"
 
 #include "bench/3d/board_model.hpp"
@@ -23,28 +24,18 @@ using namespace vzlab::bench::d3d;
 
 void Bench3dApp::draw_right_drawer(const Rect& r) {
     const ThemeTokens& t = *ui_ctx_.theme;
-    if (ImDrawList* bg_dl = ImGui::GetBackgroundDrawList()) {
-        ui::draw_soft_shadow(
-            bg_dl,
-            ImVec2(r.x, r.y),
-            ImVec2(r.x + r.w, r.y + r.h),
-            0.0f,
-            t.shadow_color,
-            ui_ctx_.px(12.0f),
-            0.0f);
-    }
-
+    // Docked chrome: one flat tone and a single 1 px left hairline (no shadow, no frame).
     ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
     ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(12.0f), ui_ctx_.px(12.0f)));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.surface1, 0.98f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::to_imvec4(t.chrome, 1.0f));
     ImGui::Begin(
         "##RightInspector", nullptr,
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
 
     ImDrawList* rdl = ImGui::GetWindowDrawList();
-    ui::crisp_vline(rdl, ui_ctx_, r.x, r.y, r.y + r.h, ui::to_imu32(t.border));
+    ui::crisp_vline(rdl, ui_ctx_, r.x, r.y, r.y + r.h, ui::to_imu32(t.hairline));
 
     static constexpr std::array<const char*, 4> kTabLabels{"Board", "Pmod", "Protocols", "Faults"};
     static constexpr std::array<const char*, 4> kTabTips{
@@ -53,20 +44,37 @@ void Bench3dApp::draw_right_drawer(const Rect& r) {
         "Live SPI, I2C & UART Protocol Decoders",
         "Pin Fault Injection & Workspace Presets",
     };
-    if (const int clk = ui::segmented_pills(
-            ui_ctx_, "##RightTabs", kTabLabels.data(), 4, active_right_tab_,
-            34.0f, true, false, kTabTips.data());
-        clk >= 0) {
-        active_right_tab_ = clk;
+    {
+        // Borderless nav tabs (active = 2 pt underline) over one hairline; padding shrinks to fit
+        // the narrow 260 pt drawer.
+        const float avail_w = ImGui::GetContentRegionAvail().x;
+        float tab_pad = 12.0f;
+        while (tab_pad > 4.0f && ui::nav_tabs_width(ui_ctx_, kTabLabels.data(), 4, tab_pad) > avail_w) {
+            tab_pad -= 1.0f;
+        }
+        const ImVec2 tp = ImGui::GetCursorScreenPos();
+        const float tab_h = ui_ctx_.px(36.0f);
+        ImGui::SetCursorScreenPos(ImVec2(tp.x - ui_ctx_.px(tab_pad), tp.y)); // label text aligns with the body
+        const int clk = ui::nav_tabs(ui_ctx_, "##RightTabs", kTabLabels.data(), 4, active_right_tab_, tp.y - ui_ctx_.px(4.0f),
+                                     tp.y + tab_h, ui_ctx_.px(2.0f), tab_pad, kTabTips.data());
+        if (clk >= 0) {
+            active_right_tab_ = clk;
+        }
+        ui::crisp_hline(rdl, ui_ctx_, r.x, r.x + r.w, tp.y + tab_h, ui::to_imu32(t.hairline));
+        ImGui::SetCursorScreenPos(ImVec2(tp.x, tp.y + tab_h + ui_ctx_.px(8.0f)));
     }
-    ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(8.0f)));
 
-    if (ImGui::BeginChild("##RightTabBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground)) {
-        if (active_right_tab_ == 0) {
+    // One child per tab so every tab keeps its own scroll position and widget state.
+    static constexpr std::array<const char*, 4> kTabChildIds{
+        "##InspTabOverview", "##InspTabPmod", "##InspTabProtocols", "##InspTabFaults"};
+    const int tab = std::clamp(active_right_tab_, 0, 3);
+    if (ImGui::BeginChild(kTabChildIds[static_cast<std::size_t>(tab)], ImVec2(0.0f, 0.0f), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoBackground)) {
+        if (tab == 0) {
             draw_tab_inspector();
-        } else if (active_right_tab_ == 1) {
+        } else if (tab == 1) {
             draw_tab_pmod();
-        } else if (active_right_tab_ == 2) {
+        } else if (tab == 2) {
             draw_tab_decoders();
         } else {
             draw_tab_faults_ws();
@@ -297,7 +305,7 @@ void Bench3dApp::draw_tab_inspector() {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (two_rows) {
         const float div_y = std::round(io_org.y + row_h + row_gap * 0.5f);
-        ui::crisp_hline(dl, ui_ctx_, io_org.x, io_org.x + grid_w, div_y, ui::to_imu32(t.border));
+        ui::crisp_hline(dl, ui_ctx_, io_org.x, io_org.x + grid_w, div_y, ui::to_imu32(t.hairline));
     }
     for (int idx = 0; idx < 8; ++idx) {
         const int b = 7 - idx; // Left-to-right 7..0 matching physical ZedBoard (row 1: 7..4, row 2: 3..0)
@@ -403,24 +411,33 @@ void Bench3dApp::draw_tab_inspector() {
 
     const float dpad_total_w = d_sz * 3.0f + d_gap * 2.0f;
     const float dpad_total_h = d_sz * 3.0f + d_gap * 2.0f;
+    float pb_block_h = dpad_total_h;
     {
-        // Plain-language legend to the right of the cross.
-        const float lx = pb_org.x + dpad_total_w + ui_ctx_.px(16.0f);
-        const float lw = std::max(ui_ctx_.px(60.0f), pb_w - (dpad_total_w + ui_ctx_.px(16.0f)));
+        // Plain-language legend: right of the cross when it fits, otherwise stacked below it
+        // (the 260 pt drawer is narrower than the text), never clipped.
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
         const float line_h = ImGui::GetTextLineHeight() + ui_ctx_.px(4.0f);
         const char* lines[] = {"Click & hold = press", "Shift+Click = latch", "Click again = release"};
-        float ly = pb_org.y + std::max(0.0f, (dpad_total_h - line_h * 3.0f) * 0.5f);
-        dl->PushClipRect(ImVec2(lx, pb_org.y), ImVec2(lx + lw, pb_org.y + dpad_total_h), true);
+        float text_w = 0.0f;
+        for (const char* ln : lines) {
+            text_w = std::max(text_w, ImGui::CalcTextSize(ln).x);
+        }
+        const float side_gap = ui_ctx_.px(16.0f);
+        const bool beside = dpad_total_w + side_gap + text_w <= pb_w + 0.5f;
+        const float lx = beside ? pb_org.x + dpad_total_w + side_gap : pb_org.x;
+        float ly = beside ? pb_org.y + std::max(0.0f, (dpad_total_h - line_h * 3.0f) * 0.5f)
+                          : pb_org.y + dpad_total_h + ui_ctx_.px(10.0f);
         for (const char* ln : lines) {
             dl->AddText(ImVec2(std::round(lx), std::round(ly)), ui::to_imu32(t.text_secondary), ln);
             ly += line_h;
         }
-        dl->PopClipRect();
+        if (!beside) {
+            pb_block_h = ly - pb_org.y;
+        }
         ImGui::PopFont();
     }
 
-    ImGui::SetCursorScreenPos(ImVec2(pb_org.x, pb_org.y + dpad_total_h));
+    ImGui::SetCursorScreenPos(ImVec2(pb_org.x, pb_org.y + pb_block_h));
     ImGui::Dummy(ImVec2(pb_w, 0.0f));
     ui::end_studio_card(ui_ctx_);
 
@@ -487,7 +504,7 @@ void Bench3dApp::draw_tab_inspector() {
         ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
         ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
         const char* ipc_lbl = "Demo";
-        ColorRgba ipc_dot = t.accent_primary;
+        ColorRgba ipc_dot = t.text_tertiary; // Demo is neutral (same encoding as the Top Bar's Demo dot)
         ColorRgba ipc_bg = t.surface3;
         ColorRgba ipc_fg = t.text_primary;
         if (!opts_.demo_mode) {
@@ -508,7 +525,12 @@ void Bench3dApp::draw_tab_inspector() {
                 ipc_fg = t.text_secondary;
             }
         }
-        const ImVec2 title_sz = ImGui::CalcTextSize("TELEMETRY");
+        // Same tracked 11 px caps header as SELECTION / BOARD I/O.
+        constexpr const char* kTelemetryTitle = "TELEMETRY";
+        const float tel_tracking = ui_ctx_.px(0.6f);
+        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_label_px(11));
+        const ImVec2 title_sz(ui::tracked_text_width(kTelemetryTitle, tel_tracking), ImGui::GetTextLineHeight());
+        ImGui::PopFont();
         const ImVec2 bdg_sz = ImGui::CalcTextSize(ipc_lbl);
         const float bdg_h = ui_ctx_.px(18.0f);
         const float bdg_pad_x = ui_ctx_.px(7.0f);
@@ -517,14 +539,17 @@ void Bench3dApp::draw_tab_inspector() {
         const float bdg_w = bdg_pad_x * 2.0f + bdg_dot_r * 2.0f + bdg_gap + bdg_sz.x;
         const float row_h_hdr = std::max(title_sz.y, bdg_h);
 
-        dl->AddText(
-            ImVec2(std::round(hdr_p.x), std::round(hdr_p.y + (row_h_hdr - title_sz.y) * 0.5f)),
-            ui::to_imu32(t.text_secondary),
-            "TELEMETRY");
+        ImGui::PopFont(); // the 12 px badge face; the title uses its own label face
+        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_label_px(11));
+        ui::draw_tracked_text(dl, ui_ctx_, ImVec2(std::round(hdr_p.x), std::round(hdr_p.y + (row_h_hdr - title_sz.y) * 0.5f)),
+                              ui::to_imu32(t.text_tertiary), kTelemetryTitle, tel_tracking);
+        ImGui::PopFont();
+        ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
 
         const ImVec2 bp0(std::round(hdr_p.x + hdr_avail_w - bdg_w), std::round(hdr_p.y + (row_h_hdr - bdg_h) * 0.5f));
         const ImVec2 bp1(bp0.x + bdg_w, bp0.y + bdg_h);
-        ui::crisp_frame(dl, ui_ctx_, bp0, bp1, ui::to_imu32(ipc_bg), ui::to_imu32(t.border), bdg_h * 0.5f);
+        (void)bp1;
+        (void)ipc_bg; // plain status (dot + text), no chip
         const ImVec2 dc(bp0.x + bdg_pad_x + bdg_dot_r, bp0.y + bdg_h * 0.5f);
         dl->AddCircleFilled(dc, bdg_dot_r, ui::to_imu32(ipc_dot), 12);
         dl->AddText(
@@ -536,35 +561,7 @@ void Bench3dApp::draw_tab_inspector() {
     }
     ui::begin_studio_card(ui_ctx_, "##CardTelemetry", 10.0f);
     const float tel_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
-    const float kpi_gap = ui_ctx_.px(8.0f);
-    const float kpi_w = (tel_w - kpi_gap) * 0.5f;
-    const float kpi_h = ui_ctx_.px(54.0f);
-    const ImVec2 kpi_org = ImGui::GetCursorScreenPos();
-
-    auto draw_kpi_tile = [&](ImVec2 p, const char* title, const char* hex_val, ColorRgba val_col) {
-        // Read-only live readout: recessed display well (never mistaken for a button).
-        const ImVec2 p1(p.x + kpi_w, p.y + kpi_h);
-        ui::readout_well(dl, ui_ctx_, p, p1, ui_ctx_.px(7.0f));
-
-        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(12));
-        dl->AddText(ImVec2(ui_ctx_.snap(p.x + ui_ctx_.px(10.0f)), ui_ctx_.snap(p.y + ui_ctx_.px(7.0f))), ui::to_imu32(t.text_muted), title);
-        ImGui::PopFont();
-
-        ImFont* mb = fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono;
-        ImGui::PushFont(mb, ui_ctx_.font_px(18));
-        dl->AddText(ImVec2(ui_ctx_.snap(p.x + ui_ctx_.px(10.0f)), ui_ctx_.snap(p.y + ui_ctx_.px(25.0f))), ui::to_imu32(val_col), hex_val);
-        ImGui::PopFont();
-    };
-
-    char sw_hex[12];
-    char ld_hex[12];
-    std::snprintf(sw_hex, sizeof(sw_hex), "0x%02X", static_cast<unsigned>(sin.switches_val));
-    std::snprintf(ld_hex, sizeof(ld_hex), "0x%02X", static_cast<unsigned>(sin.leds_val));
-    draw_kpi_tile(kpi_org, "SW", sw_hex, t.text_primary);
-    draw_kpi_tile(ImVec2(kpi_org.x + kpi_w + kpi_gap, kpi_org.y), "LD", ld_hex, (sin.leds_val != 0u) ? t.accent_live : t.text_primary);
-    ImGui::Dummy(ImVec2(tel_w, kpi_h + ui_ctx_.px(8.0f)));
-
-    auto draw_metric_row = [&](const char* key, const char* val) {
+    auto draw_metric_row = [&](const char* key, const char* val, const ColorRgba* val_col = nullptr) {
         const ImVec2 rp = ImGui::GetCursorScreenPos();
         const float rh = ui_ctx_.px(22.0f);
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
@@ -576,11 +573,20 @@ void Bench3dApp::draw_tab_inspector() {
         const ImVec2 vsz = ImGui::CalcTextSize(val);
         dl->AddText(
             ImVec2(std::round(rp.x + tel_w - vsz.x), std::round(rp.y + (rh - vsz.y) * 0.5f)),
-            ui::to_imu32(t.text_primary),
+            ui::to_imu32(val_col != nullptr ? *val_col : t.text_primary),
             val);
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(tel_w, rh));
     };
+
+    // SW / LD: unframed definition rows like the rest of Telemetry (no KPI boxes).
+    char sw_hex[12];
+    char ld_hex[12];
+    std::snprintf(sw_hex, sizeof(sw_hex), "0x%02X", static_cast<unsigned>(sin.switches_val));
+    std::snprintf(ld_hex, sizeof(ld_hex), "0x%02X", static_cast<unsigned>(sin.leds_val));
+    draw_metric_row("SW", sw_hex);
+    const ColorRgba ld_col = (sin.leds_val != 0u) ? t.accent_live : t.text_primary;
+    draw_metric_row("LD", ld_hex, &ld_col);
 
     char rate_buf[48];
     if (opts_.demo_mode) {
@@ -606,13 +612,10 @@ void Bench3dApp::draw_tab_inspector() {
     draw_metric_row("Mode / Rate", rate_buf);
 
     char cyc_buf[48];
-    if (opts_.demo_mode) {
-        const std::string clk_s = format_clock_ps(demo_time_ps_);
-        std::snprintf(cyc_buf, sizeof(cyc_buf), "%s", clk_s.c_str());
-    } else if (has_snapshot_) {
-        std::snprintf(cyc_buf, sizeof(cyc_buf), "%llu cyc", static_cast<unsigned long long>(snapshot_.cycles));
-    } else {
-        std::snprintf(cyc_buf, sizeof(cyc_buf), "0 cyc");
+    {
+        // Completed 100 MHz periods, the same definition as the top bar (time_ps / 10,000).
+        const uint64_t clk_ps = opts_.demo_mode ? demo_time_ps_ : (has_snapshot_ ? snapshot_.time_ps : 0ULL);
+        std::snprintf(cyc_buf, sizeof(cyc_buf), "%s cyc", bench::d3d::group_thousands(bench::d3d::studio_cycles(clk_ps)).c_str());
     }
     draw_metric_row("Sim Clock", cyc_buf);
 
@@ -665,7 +668,7 @@ void Bench3dApp::draw_tab_inspector() {
     if ((!opts_.demo_mode || status_is_error_) && !status_message_.empty()) {
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
         const ImVec2 sp = ImGui::GetCursorScreenPos();
-        ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + tel_w, sp.y, ui::to_imu32(t.border));
+        ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + tel_w, sp.y, ui::to_imu32(t.hairline));
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
         ImFont* f_semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
@@ -727,11 +730,14 @@ void Bench3dApp::draw_tab_inspector() {
             dl->AddPolyline(pts, 3, chev_col, ImDrawFlags_None, ui_ctx_.px(1.5f));
         }
         const char* sec_title = "3D PMOD CARDS (SNAP-ON)";
-        const ImVec2 tsz = ImGui::CalcTextSize(sec_title);
-        dl->AddText(
-            ImVec2(std::round(hdr_p.x + ui_ctx_.px(14.0f)), std::round(hdr_p.y + (hdr_h - tsz.y) * 0.5f)),
-            ui::to_imu32(t.text_secondary),
-            sec_title);
+        ImGui::PopFont(); // switch to the tracked 11 px caps label face used by every section header
+        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_label_px(11));
+        const float pmod_tracking = ui_ctx_.px(0.6f);
+        const float tsz_y = ImGui::GetTextLineHeight();
+        ui::draw_tracked_text(dl, ui_ctx_, ImVec2(std::round(hdr_p.x + ui_ctx_.px(14.0f)), std::round(hdr_p.y + (hdr_h - tsz_y) * 0.5f)),
+                              ui::to_imu32(t.text_tertiary), sec_title, pmod_tracking);
+        ImGui::PopFont();
+        ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
         const int attached_cnt = (pmod_cards_.oled_port >= 0 ? 1 : 0) +
                                  (pmod_cards_.acl_port >= 0 ? 1 : 0) +
                                  (pmod_cards_.ssd_port >= 0 ? 1 : 0);
@@ -803,7 +809,7 @@ void Bench3dApp::draw_tab_inspector() {
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
         {
             const ImVec2 sp = ImGui::GetCursorScreenPos();
-            ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + cw, sp.y, ui::to_imu32(t.border));
+            ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + cw, sp.y, ui::to_imu32(t.hairline));
         }
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
@@ -952,7 +958,7 @@ void Bench3dApp::draw_tab_inspector() {
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
         {
             const ImVec2 sp = ImGui::GetCursorScreenPos();
-            ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + cw, sp.y, ui::to_imu32(t.border));
+            ui::crisp_hline(dl, ui_ctx_, sp.x, sp.x + cw, sp.y, ui::to_imu32(t.hairline));
         }
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
@@ -1483,7 +1489,7 @@ void Bench3dApp::draw_tab_faults_ws() {
         cfg = workspace_cfg_;
         cfg.schema_version = 1u;
         cfg.profile = opts_.demo_mode ? "demo" : (snapshot_.mode == 0u ? "pl" : "arm");
-        cfg.switches = opts_.demo_mode ? demo_switches_ : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[16].bits) : 0u);
+        cfg.switches = physical_switches(); // includes positions moved while SW8 is off
         cfg.buttons = opts_.demo_mode ? static_cast<uint8_t>(demo_buttons_) : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[17].bits) : 0u);
         cfg.view_start_ps = view_start_ps_;
         cfg.view_end_ps = view_end_ps_;
@@ -1646,7 +1652,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
 
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
     const ImVec2 div_p = ImGui::GetCursorScreenPos();
-    ui::crisp_hline(dl, ui_ctx_, mpos.x + ui_ctx_.px(12.0f), mpos.x + mw - ui_ctx_.px(12.0f), div_p.y, ui::to_imu32(t.border));
+    ui::crisp_hline(dl, ui_ctx_, mpos.x + ui_ctx_.px(12.0f), mpos.x + mw - ui_ctx_.px(12.0f), div_p.y, ui::to_imu32(t.hairline));
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
     struct CmdItem {

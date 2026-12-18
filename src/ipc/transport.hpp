@@ -55,6 +55,27 @@ inline bool latest_analyzer_status(Region& r, AnalyzerStatus& out) {
 }
 void append_analyzer_event(Region&, const EventSlot&);
 size_t read_analyzer_events(Region&, std::vector<EventSlot>& out, size_t max_count = analyzer_capacity);
+// Incremental reader cursor. `next_ord` is the next ring ordinal to read; the last consumed
+// event's identity lets the reader detect a Clear / worker restart that refilled the ring past
+// `next_ord` before the next poll (an ordinal counter alone cannot see that).
+struct AnalyzerReadCursor {
+    uint64_t next_ord{0u};
+    bool has_last{false};
+    uint64_t last_time_ps{0u};
+    uint64_t last_sequence{0u};
+    uint32_t last_net_id{0u};
+    void reset() noexcept { *this = AnalyzerReadCursor{}; }
+};
+// Appends the events published since the cursor (advancing it), keeping at most `keep_max`
+// (default: the whole retained ring) of the newest events in `out`. A restarted ring (cursor
+// went backwards, or the last consumed event no longer sits in its slot) and a ring overwrite
+// that broke continuity both clear `out` so history is never stitched across lost events.
+// Returns how many events were appended.
+size_t read_analyzer_events_since(Region&, AnalyzerReadCursor& cursor, std::vector<EventSlot>& out, size_t keep_max = analyzer_capacity);
+// Discards everything currently in the ring from the consumer's view (user Clear): `out` is
+// emptied and the cursor parks at the present write position, so pre-Clear events never reappear
+// while the worker has not processed the Clear yet.
+void skip_analyzer_history(Region&, AnalyzerReadCursor& cursor, std::vector<EventSlot>& out);
 
 // Additive IPC v12 BoardVisualRegion transport (preserves v11 wire protocol intact).
 struct VisualMapping {

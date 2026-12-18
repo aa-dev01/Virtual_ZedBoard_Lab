@@ -101,6 +101,111 @@ inline std::string ar_bit_label(const std::string& port, int port_bit, int port_
     return port + "(" + std::to_string(port_bit) + ")";
 }
 
+// ---- Hardware Deck PIN / PORT row (shares the AR bus grammar) ----
+//
+// The faceplate's eight switch columns (column 0 = SW7 .. column 7 = SW0) collapse adjacent
+// columns bound to consecutive bits of one RTL port into one span, in either direction
+// (`sw(7:0)` for a descending port, `sw(0:7)` for a `to` range), exactly like infer_ar_bus_runs.
+// Unbound columns stay single, unbound spans (`bound == false`) so the deck can draw the package
+// ball in a visibly different style from a bound port.
+struct DeckPortSpan {
+    int first_col{0};
+    int last_col{0};
+    bool bound{false};
+    std::string text{};   // full label ("sw(7:0)", "en", "led(3)"); empty when unbound
+    std::string suffix{}; // trailing "(7:0)" / "(3)" that truncation must keep visible
+};
+
+inline std::string deck_label_suffix(const std::string& label) {
+    if (label.empty() || label.back() != ')') {
+        return {};
+    }
+    const std::size_t open = label.rfind('(');
+    return open == std::string::npos || open == 0u ? std::string{} : label.substr(open);
+}
+
+// cols[i] = the binding shown in column i (port empty = unbound); port_totals[i] = how many board
+// pins that column's port drives in total (for the bare 1-bit-port label rule).
+inline std::vector<DeckPortSpan> deck_port_spans(const std::array<ArPinBit, 8>& cols,
+                                                 const std::array<int, 8>& port_totals) {
+    std::vector<DeckPortSpan> spans;
+    int i = 0;
+    while (i < 8) {
+        const ArPinBit& first = cols[static_cast<std::size_t>(i)];
+        DeckPortSpan sp{};
+        sp.first_col = sp.last_col = i;
+        if (first.port.empty()) {
+            spans.push_back(sp);
+            ++i;
+            continue;
+        }
+        sp.bound = true;
+        int dir = 0;
+        int j = i + 1;
+        while (j < 8) {
+            const ArPinBit& prev = cols[static_cast<std::size_t>(j - 1)];
+            const ArPinBit& b = cols[static_cast<std::size_t>(j)];
+            const int d = b.port_bit - prev.port_bit;
+            if (b.port != first.port || (d != 1 && d != -1) || (dir != 0 && d != dir)) {
+                break;
+            }
+            dir = d;
+            ++j;
+        }
+        sp.last_col = j - 1;
+        if (j - i >= 2) {
+            const int a = first.port_bit;
+            const int b = cols[static_cast<std::size_t>(j - 1)].port_bit;
+            const int lo = std::min(a, b);
+            const int hi = std::max(a, b);
+            sp.text = first.range == ArRange::To ? detail_ar::range_label(first.port, lo, hi)
+                                                 : detail_ar::range_label(first.port, hi, lo);
+        } else {
+            sp.text = ar_bit_label(first.port, first.port_bit, port_totals[static_cast<std::size_t>(i)], first.range);
+        }
+        sp.suffix = deck_label_suffix(sp.text);
+        spans.push_back(std::move(sp));
+        i = j;
+    }
+    return spans;
+}
+
+// Truncates `text` to `max_w` (per `measure`) while keeping its bit suffix visible:
+// "really_long_port(7)" -> "really_l\u2026(7)" rather than eight identical "really_lo\u2026" prefixes.
+template <class Measure>
+inline std::string fit_label_keep_suffix(const std::string& text, const std::string& suffix, float max_w, Measure&& measure) {
+    static constexpr const char* kEllipsis = "\xE2\x80\xA6";
+    if (measure(text) <= max_w) {
+        return text;
+    }
+    const bool has_suffix = !suffix.empty() && text.size() > suffix.size() &&
+                            text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+    std::string stem = has_suffix ? text.substr(0u, text.size() - suffix.size()) : text;
+    const std::string tail = has_suffix ? suffix : std::string{};
+    while (!stem.empty()) {
+        // Pop one whole UTF-8 code point.
+        std::size_t n = stem.size() - 1u;
+        while (n > 0u && (static_cast<unsigned char>(stem[n]) & 0xC0u) == 0x80u) {
+            --n;
+        }
+        stem.erase(n);
+        const std::string probe = stem + kEllipsis + tail;
+        if (!stem.empty() && measure(probe) <= max_w) {
+            return probe;
+        }
+    }
+    if (has_suffix) {
+        const std::string probe = std::string(kEllipsis) + tail;
+        if (measure(probe) <= max_w) {
+            return probe;
+        }
+        if (measure(tail) <= max_w) {
+            return tail;
+        }
+    }
+    return kEllipsis;
+}
+
 inline std::vector<ArBusRun> infer_ar_bus_runs(std::vector<ArPinBit> bits) {
     using namespace detail_ar;
     // Deterministic order + one entry per physical pin (first binding wins).
@@ -518,8 +623,12 @@ struct ArMarginRequest {
     uint32_t id{0};
     float ax{0.0f}; // anchor (bus: bracket midpoint)
     float ay{0.0f};
-    float w{0.0f}; // label size
+    float w{0.0f}; // label size (single line)
     float h{0.0f};
+    // Optional two-line form (name on line 1, metadata + value on line 2). A gutter callout whose
+    // single line is wider than its gutter wraps to this size instead of dropping onto the board.
+    float w2{0.0f}; // 0 = the label cannot wrap
+    float h2{0.0f};
     int priority{0};      // lower values are placed first when a gutter overflows
     ArRect part{};        // projected bounding box of the anchor's own part (w()<=0 = unknown)
     ArSide prefer{ArSide::Above}; // fallback-solver preference
@@ -534,6 +643,7 @@ struct ArMarginPlacement {
     uint32_t id{0};
     bool visible{false};
     bool margin{false}; // true = gutter callout, false = fallback greedy pill
+    bool wrapped{false}; // gutter callout drawn in its two-line form (rect is w2 x h2)
     ArRect rect{};
     ArSide side{ArSide::Left};
     float attach_x{0.0f}; // leader start on the label edge
@@ -549,9 +659,36 @@ struct ArMarginParams {
     float lead_pad{4.0f};   // label edge -> leader start
     std::size_t max_visible{24u};
     ArLayoutParams fallback{};
+    // Projected boxes of interactive parts (switches, buttons, Pmod headers): a leader that would
+    // run across one of them (other than the part it names) prefers the other gutter.
+    std::vector<ArRect> interactive{};
 };
 
 namespace detail_ar {
+
+// Interactive parts the orthogonal leader run of `q` crosses on its way out to `side` (the part
+// under the anchor itself does not count).
+inline int leader_crossings(const ArMarginRequest& q, ArSide side, const ArRect& board,
+                            const std::vector<ArRect>& parts) noexcept {
+    const float xa = side == ArSide::Left ? board.x0 : q.ax;
+    const float xb = side == ArSide::Left ? q.ax : board.x1;
+    int n = 0;
+    for (const ArRect& r : parts) {
+        const bool holds_anchor = q.ax >= r.x0 && q.ax <= r.x1 && q.ay >= r.y0 && q.ay <= r.y1;
+        if (holds_anchor || q.ay < r.y0 || q.ay > r.y1) {
+            continue;
+        }
+        if (r.x1 > xa && r.x0 < xb) {
+            ++n;
+        }
+    }
+    return n;
+}
+
+// True when the label fits a gutter of width `gw` on one line or, if it can wrap, on two.
+inline bool fits_gutter(const ArMarginRequest& q, float gw) noexcept {
+    return q.w <= gw + 0.01f || (q.w2 > 0.0f && q.h2 > 0.0f && q.w2 <= gw + 0.01f);
+}
 
 inline void finish_margin_leader(ArMarginPlacement& o, const ArMarginRequest& q, float lead_pad) noexcept {
     const bool left = (o.side == ArSide::Left);
@@ -583,8 +720,16 @@ inline std::vector<std::size_t> stack_gutter(
     std::vector<std::size_t> placed_idx;
     float cursor_y = safe.y0;
     for (const std::size_t idx : order) {
-        const ArMarginRequest& q = reqs[idx];
-        if (visible >= p.max_visible || q.w > col_x1 - col_x0 + 0.01f || q.h > safe.h()) {
+        const ArMarginRequest& q0 = reqs[idx];
+        const float gutter_w = col_x1 - col_x0;
+        // Wrap to two tidy lines only when the single line does not fit the gutter.
+        const bool wrap = q0.w > gutter_w + 0.01f && q0.w2 > 0.0f && q0.h2 > 0.0f && q0.w2 <= gutter_w + 0.01f;
+        ArMarginRequest q = q0;
+        if (wrap) {
+            q.w = q0.w2;
+            q.h = q0.h2;
+        }
+        if (visible >= p.max_visible || q.w > gutter_w + 0.01f || q.h > safe.h()) {
             overflow.push_back(idx);
             continue;
         }
@@ -611,6 +756,7 @@ inline std::vector<std::size_t> stack_gutter(
         ArMarginPlacement& o = out[idx];
         o.visible = true;
         o.margin = true;
+        o.wrapped = wrap;
         o.side = side;
         o.rect = {x0, y, x0 + q.w, y + q.h};
         cursor_y = y + q.h + p.spacing;
@@ -622,13 +768,14 @@ inline std::vector<std::size_t> stack_gutter(
     for (std::size_t k = placed_idx.size(); k-- > 0;) {
         ArMarginPlacement& o = out[placed_idx[k]];
         const ArMarginRequest& q = reqs[placed_idx[k]];
-        const float want_y0 = std::max(safe.y0, q.ay - q.h * 0.5f);
+        const float placed_h = o.rect.h();
+        const float want_y0 = std::max(safe.y0, q.ay - placed_h * 0.5f);
         if (o.rect.y0 <= want_y0 + 0.01f) {
             continue;
         }
         const float floor_y0 = (k == 0) ? safe.y0 : out[placed_idx[k - 1]].rect.y1 + p.spacing;
         const float new_y0 = std::max(want_y0, floor_y0);
-        const ArRect r{o.rect.x0, new_y0, o.rect.x1, new_y0 + q.h};
+        const ArRect r{o.rect.x0, new_y0, o.rect.x1, new_y0 + placed_h};
         bool clash = false;
         for (const ArRect& hr : hud) {
             clash = clash || r.overlaps(hr, p.spacing);
@@ -728,7 +875,23 @@ inline std::vector<ArMarginPlacement> solve_ar_margin_labels(
             if (!(q.w > 0.0f) || !(q.h > 0.0f) || !std::isfinite(q.ax) || !std::isfinite(q.ay)) {
                 continue;
             }
-            const bool want_left = q.ax < mid_x;
+            bool want_left = q.ax < mid_x;
+            if (left_ok && right_ok && !p.interactive.empty()) {
+                // Penalize leaders that cross interactive parts: switch gutters only when the other
+                // side crosses strictly fewer of them.
+                const int cl = detail_ar::leader_crossings(q, ArSide::Left, board, p.interactive);
+                const int cr = detail_ar::leader_crossings(q, ArSide::Right, board, p.interactive);
+                if (want_left ? (cr < cl) : (cl < cr)) {
+                    want_left = !want_left;
+                }
+            }
+            // A label that only fits one gutter (even wrapped) goes there rather than dropping
+            // onto the board, whatever its anchor side or leader crossings say.
+            const bool fit_l = left_ok && detail_ar::fits_gutter(q, left_x1 - left_x0);
+            const bool fit_r = right_ok && detail_ar::fits_gutter(q, right_x1 - right_x0);
+            if (fit_l != fit_r) {
+                want_left = fit_l;
+            }
             if ((want_left && left_ok) || !right_ok) {
                 left_order.push_back(i);
             } else {
@@ -764,7 +927,7 @@ inline std::vector<ArMarginPlacement> solve_ar_margin_labels(
                 std::vector<std::size_t> keep;
                 float budget = safe.h();
                 for (const std::size_t idx : pri) {
-                    const float need = reqs[idx].h + p.spacing;
+                    const float need = (reqs[idx].w2 > 0.0f ? std::max(reqs[idx].h, reqs[idx].h2) : reqs[idx].h) + p.spacing;
                     if (need <= budget) {
                         keep.push_back(idx);
                         budget -= need;

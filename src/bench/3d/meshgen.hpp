@@ -1794,12 +1794,14 @@ inline MeshData generate_zedboard_mesh() {
         mesh.ranges.push_back({SubmeshKind::StaticParts, offset, static_cast<uint32_t>(mesh.indices.size()) - offset, 0u});
     }
 
-    // 4. SwitchLever ranges (8 matte-charcoal grooved linear slide actuators translating along Z in scene.hpp)
+    // 4. SwitchLever ranges (8 grooved linear slide actuators translating along Z in scene.hpp).
+    // The actuator is a mid-grey body with light grip ridges so its position reads against the
+    // near-black track and charcoal housing (>= 3:1 contact contrast, also in grayscale).
     for (const auto& part : kBoardParts) {
         if (part.kind == PartKind::SlideSwitch && part.interactive) {
             const uint32_t offset = static_cast<uint32_t>(mesh.indices.size());
-            const Vec3 slider_blk{0.10f, 0.11f, 0.13f};
-            const Vec3 ridge_col{0.15f, 0.16f, 0.19f};
+            const Vec3 slider_blk{0.42f, 0.44f, 0.48f};
+            const Vec3 ridge_col{0.80f, 0.82f, 0.85f};
             b.append_chamfered_box(
                 {0.0f, 0.0f, 0.0f}, {2.75f, 1.95f, 4.10f}, 0.16f, 0.0f,
                 slider_blk, 0.36f, 0.05f, part.id);

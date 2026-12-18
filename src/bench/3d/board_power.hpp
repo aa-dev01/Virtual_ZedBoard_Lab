@@ -11,7 +11,8 @@ namespace vzlab::bench::d3d {
 // Pause message and power-on to the existing Reset message).
 //
 // Powered off: the 3V3 power-good LED (LD13) and the PL DONE LED (LD12) are dark, every user LED
-// and the Ethernet LEDs are off, the OLED is blank and the VGA monitor shows "No signal". The
+// and the Ethernet LEDs are off, the OLED is blank, the Pmod header pins show no electrical
+// level / activity and the VGA monitor shows "No signal". The
 // slide switches and pushbuttons stay physically movable, exactly like the real board.
 
 // Cosmetic FPGA configuration sequence after power-on / PROG_B: LD13 lights at once, the DONE
@@ -74,6 +75,9 @@ inline void apply_board_power(SceneInput& in, bool power_on, bool done_ready) no
         for (float& g : in.pmod_cards.ssd_seg_glow) {
             g = 0.0f;
         }
+        // Pmod headers carry no electrical level or activity without power.
+        in.has_pmod_visual = false;
+        in.pmod_pins.fill(ipc::PmodPinVisual{});
         return;
     }
     in.power_good = true;
