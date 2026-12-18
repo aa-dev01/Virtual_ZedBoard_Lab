@@ -909,7 +909,10 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         const double crosshair_u = crosshair_active
             ? std::clamp(static_cast<double>(crosshair_x - lx_start) / static_cast<double>(l_wave_w), 0.0, 1.0)
             : 1.0;
-        const uint64_t probe_ps = view_start_ps_ + static_cast<uint64_t>(crosshair_u * static_cast<double>(span));
+        uint64_t probe_ps = view_start_ps_ + static_cast<uint64_t>(crosshair_u * static_cast<double>(span));
+        if (!crosshair_active) {
+            probe_ps = std::min(probe_ps, scope_now_ps); // idle readout = latest value, not "—"
+        }
 
         // Cross-highlight wash (HighlightBus signal cyan, shared with the Deck and AR labels).
         const ColorRgba hl_col = t.signal;

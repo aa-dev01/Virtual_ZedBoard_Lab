@@ -2462,7 +2462,7 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         demo_switches_ = cfg.switches;
         demo_buttons_ = cfg.buttons;
         demo_freerun_ = cfg.analyzer_freerun;
-        demo_armed_ = cfg.analyzer_armed && !cfg.analyzer_freerun;
+        demo_armed_ = false; // stay disarmed while the baseline is recorded
         demo_capture_end_ps_.reset();
         demo_trigger_ps_.reset();
         demo_pmod_faults_.fill(ipc::PmodPinFault::kNone);
@@ -2476,6 +2476,7 @@ bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool fr
         // Switches/buttons/faults changed without a toggle event: record the new source
         // and pin levels so waveforms match the board (skipped while frozen).
         record_demo_baseline();
+        demo_armed_ = cfg.analyzer_armed && !cfg.analyzer_freerun;
         if (demo_armed_) {
             demo_arm_time_ps_ = demo_time_ps_; // arm after the baseline: it must not trigger itself
         }

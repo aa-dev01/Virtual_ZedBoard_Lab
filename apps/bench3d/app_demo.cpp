@@ -272,6 +272,9 @@ void Bench3dApp::demo_poll_clock_trigger() {
             demo_armed_ = false;
             demo_trigger_ps_ = *hit;
             frozen_trigger_ps_ = *hit;
+            // Events already appended past the hit must not draw beyond the frozen "now".
+            const uint64_t hit_ps = *hit;
+            std::erase_if(demo_events_, [hit_ps](const EventSlot& e) { return e.time_ps > hit_ps; });
             demo_end_acquisition(*hit);
             external_dirty_ = true;
             return;
