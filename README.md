@@ -182,6 +182,14 @@ Switch to the **Video** workspace (`Ctrl+3`) to see the design's `320×240` colo
 
 ---
 
+### Launch a Vivado project
+
+```bash
+python3 scripts/lab.py --build build/full-release --profile pl --xpr project.xpr.zip
+```
+
+Use `--xpr project.xpr` for an unpacked project. The launcher reads the active synthesis sources, top and XDC files directly. Pure VHDL, Verilog and SystemVerilog designs can run without Vivado. GHDL and Verilator cannot compile proprietary Xilinx/AMD IP or Block Designs, so the importer names and rejects active `.xci`, `.xcix` and `.bd` files. See the [manual quickstart](docs/MANUAL_QUICKSTART.md) for overrides.
+
 ## Verified Performance Highlights
 
 Measured end-to-end across live IPC (`build/full-release` + `vzlabctl` + `vzlab-plsim`) on **AMD Ryzen AI 7 350** + **NVIDIA GeForce RTX 5070 Laptop GPU** (see [`docs/benchmarks/phase75-realtime-100mhz-pl.md`](docs/benchmarks/phase75-realtime-100mhz-pl.md)):

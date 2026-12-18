@@ -238,13 +238,14 @@ class Run:
    user_fw_res=None
    linux_app_res=None
    linux_boot_elf=None
-   if any(getattr(self.args,k,None)for k in('rtl','firmware','linux_app')):
+   if any(getattr(self.args,k,None)for k in('rtl','xpr','firmware','linux_app')):
     if str(ROOT)not in sys.path:sys.path.insert(0,str(ROOT))
-   if getattr(self.args,'rtl',None):
-    from tools.user_rtl import UserRtlError,build_user_rtl
+   if getattr(self.args,'rtl',None) or getattr(self.args,'xpr',None):
+    from tools.user_rtl import UserRtlError,build_user_rtl,build_vivado_rtl
     rtl_mode='pl'if self.args.profile=='pl'else'arm'
     try:
-     user_rtl_res=build_user_rtl(self.args.rtl,self.build,top=getattr(self.args,'top',None),xdc_path=getattr(self.args,'xdc',None),vhdl_std=getattr(self.args,'vhdl_std','08'),mode=rtl_mode,rebuild=getattr(self.args,'rebuild',False),cancel_check=self.check)
+     builder=build_vivado_rtl if getattr(self.args,"xpr",None) else build_user_rtl
+     user_rtl_res=builder(self.args.rtl or self.args.xpr,self.build,top=getattr(self.args,'top',None),xdc_path=getattr(self.args,'xdc',None),vhdl_std=getattr(self.args,'vhdl_std',None),mode=rtl_mode,rebuild=getattr(self.args,'rebuild',False),cancel_check=self.check)
     except UserRtlError as e:
      raise Failure(str(e))from e
     self.data['user_rtl']=user_rtl_res.to_manifest_dict()
@@ -263,7 +264,7 @@ class Run:
    if getattr(self.args,'linux_app',None):
     from tools.user_firmware import UserFirmwareError,prepare_linux_app
     try:
-     linux_app_res=prepare_linux_app(self.args.linux_app,self.build,custom_rtl=bool(getattr(self.args,'rtl',None)),rebuild=getattr(self.args,'rebuild',False),stop_event=self.check)
+     linux_app_res=prepare_linux_app(self.args.linux_app,self.build,custom_rtl=user_rtl_res is not None,rebuild=getattr(self.args,'rebuild',False),stop_event=self.check)
     except UserFirmwareError as e:
      raise Failure(str(e))from e
     self.data['user_linux_app']=linux_app_res.to_manifest_dict()
@@ -490,15 +491,20 @@ def main():
   return inspect_report(json.loads(a.manifest.read_text()),a.build)
  doctor=len(sys.argv)>1 and sys.argv[1]=='doctor'
  if doctor:sys.argv.pop(1)
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--profile',choices=PROFILES,default='pl');p.add_argument('--headless',action='store_true');p.add_argument('--legacy-2d',action='store_true',help='launch legacy 2D bench (vzlab-bench) instead of default 3D Studio bench (vzlab-bench-3d)');p.add_argument('--paused',action='store_true');p.add_argument('--output',type=Path);p.add_argument('--backend',choices=['auto','x11','wayland'],default='auto');p.add_argument('--software',action='store_true');p.add_argument('--init-zero',action='store_true',help='initialize PL registers/memories to deterministic 0 instead of hostile-init 1');p.add_argument('--pacing',choices=['auto','realtime','max'],default='auto',help='PL simulation pacing (auto=realtime in interactive PL GUI, max otherwise)');p.add_argument('--gpu',choices=['auto','nvidia','amd'],default='auto',help='GPU offload preference for interactive 3D bench (auto|nvidia|amd)');p.add_argument('--capture',action='store_true');p.add_argument('--duration',type=float,default=0);p.add_argument('--startup-timeout',type=float,default=12);p.add_argument('--frame-timeout',type=float,default=10);p.add_argument('--control-timeout',type=float,default=3);p.add_argument('--probe',action='store_true',help='doctor only: render a brief owned bench window, without simulation');p.add_argument('--rtl',type=Path,help='custom Verilog/SystemVerilog/VHDL file or directory');p.add_argument('--top',help='top module or entity name for --rtl');p.add_argument('--xdc',type=Path,help='Digilent ZedBoard Rev D.2 .xdc constraint file for --rtl');p.add_argument('--vhdl-std',choices=('08','93','93c'),default='08',help='VHDL standard for --rtl (08|93|93c)');p.add_argument('--firmware',type=Path,help='custom bare-metal ARM ELF, C/ASM source, or directory for --profile bare');p.add_argument('--linux-app',type=Path,help='custom Linux user-space self-contained C file or non-PIE static ARM32 ET_EXEC ELF for --profile linux');p.add_argument('--rebuild',action='store_true',help='bypass user RTL/firmware/Linux overlay caches and recompile');a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--build',type=Path,required=True);p.add_argument('--profile',choices=PROFILES+('arm',),default='pl');p.add_argument('--headless',action='store_true');p.add_argument('--legacy-2d',action='store_true',help='launch legacy 2D bench (vzlab-bench) instead of default 3D Studio bench (vzlab-bench-3d)');p.add_argument('--paused',action='store_true');p.add_argument('--output',type=Path);p.add_argument('--backend',choices=['auto','x11','wayland'],default='auto');p.add_argument('--software',action='store_true');p.add_argument('--init-zero',action='store_true',help='initialize PL registers/memories to deterministic 0 instead of hostile-init 1');p.add_argument('--pacing',choices=['auto','realtime','max'],default='auto',help='PL simulation pacing (auto=realtime in interactive PL GUI, max otherwise)');p.add_argument('--gpu',choices=['auto','nvidia','amd'],default='auto',help='GPU offload preference for interactive 3D bench (auto|nvidia|amd)');p.add_argument('--capture',action='store_true');p.add_argument('--duration',type=float,default=0);p.add_argument('--startup-timeout',type=float,default=12);p.add_argument('--frame-timeout',type=float,default=10);p.add_argument('--control-timeout',type=float,default=3);p.add_argument('--probe',action='store_true',help='doctor only: render a brief owned bench window, without simulation')
+ inputs=p.add_mutually_exclusive_group()
+ inputs.add_argument('--xpr',type=Path,help='Vivado .xpr or .xpr.zip project')
+ inputs.add_argument('--rtl',type=Path,help='custom Verilog/SystemVerilog/VHDL file or directory');p.add_argument('--top',help='top module or entity name for --rtl or --xpr');p.add_argument('--xdc',type=Path,help='Digilent ZedBoard Rev D.2 .xdc constraint file for --rtl or --xpr');p.add_argument('--vhdl-std',choices=('08','93','93c'),help='VHDL standard for --rtl or --xpr (08|93|93c)');p.add_argument('--firmware',type=Path,help='custom bare-metal ARM ELF, C/ASM source, or directory for --profile bare');p.add_argument('--linux-app',type=Path,help='custom Linux user-space self-contained C file or non-PIE static ARM32 ET_EXEC ELF for --profile linux');p.add_argument('--rebuild',action='store_true',help='bypass user RTL/firmware/Linux overlay caches and recompile');a=p.parse_args()
+ if a.profile=='arm':a.profile='bare'
+ custom=a.rtl or a.xpr
  if a.firmware and a.linux_app:p.error('--firmware cannot be combined with --linux-app')
  if a.firmware and a.profile!='bare':p.error('--firmware requires --profile bare')
  if a.linux_app and a.profile!='linux':p.error('--linux-app requires --profile linux')
- if doctor and(a.rtl or a.firmware or a.linux_app):p.error('--rtl, --firmware, and --linux-app cannot be used with doctor')
- if a.rtl and a.profile not in('pl','bare','linux'):p.error('--rtl is supported only for --profile pl, bare, or linux')
+ if doctor and(custom or a.firmware or a.linux_app):p.error('--rtl, --firmware, and --linux-app cannot be used with doctor')
+ if custom and a.profile not in('pl','bare','linux'):p.error('--rtl or --xpr is supported only for --profile pl, bare, or linux')
  if a.xdc and a.profile!='pl':p.error('--xdc is only supported with --profile pl')
- if not a.rtl and(a.top or a.xdc or a.vhdl_std!='08'):p.error('--top, --xdc, and --vhdl-std require --rtl')
- if a.rebuild and not(a.rtl or a.firmware or a.linux_app):p.error('--rebuild requires --rtl, --firmware, or --linux-app')
+ if not custom and(a.top or a.xdc or a.vhdl_std):p.error('--top, --xdc, and --vhdl-std require --rtl or --xpr')
+ if a.rebuild and not(custom or a.firmware or a.linux_app):p.error('--rebuild requires --rtl, --firmware, or --linux-app')
  if any(not math.isfinite(x)or x<=0 or x>120 for x in(a.startup_timeout,a.frame_timeout,a.control_timeout))or not math.isfinite(a.duration)or a.duration<0:p.error('timeouts must be finite in (0,120], duration finite/nonnegative')
  if a.capture and a.profile=='pl':p.error('--capture uses the existing ARM capture path; PL capture remains a headless runner feature')
  if a.probe and a.headless:p.error('--probe needs a desktop bench, without --headless')

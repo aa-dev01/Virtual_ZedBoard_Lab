@@ -11,7 +11,7 @@ import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import secrets
 import selectors
@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.vivado_xpr import VivadoProject, open_vivado_project
 from tools.zedboard_xdc import XdcBinding, XdcParseError, parse_xdc
 
 SUPPORTED_VERILOG_EXTS = {".v", ".sv"}
@@ -549,6 +550,7 @@ def _snapshot_inputs(
     verilog_files: list[Path],
     vhdl_files: list[Path],
     xdc_path: Path | None,
+    project: VivadoProject | None = None,
 ) -> tuple[dict[str, bytes], list[str], list[str], dict[str, dict[str, str]], bytes | None]:
     """Read all HDL sources, per-file resolved Verilog includes, and optional XDC once into memory."""
     base_dir = rtl_path if rtl_path.is_dir() else rtl_path.parent
@@ -558,6 +560,8 @@ def _snapshot_inputs(
     vhdl_keys: list[str] = []
     include_map: dict[str, dict[str, str]] = {}
     visited_includes: set[Path] = set()
+    archive = project.archive_root if project else None
+    headers = [p for p in verilog_files if p.suffix.lower() in {".vh", ".svh"}]
 
     def _read_bytes(p: Path) -> bytes:
         try:
@@ -566,6 +570,8 @@ def _snapshot_inputs(
             raise UserRtlError(f"[stage: input] cannot read {p}: {exc}") from exc
 
     def _key_for(p: Path, prefix: str) -> str:
+        if archive:
+            return f"{prefix}/{p.relative_to(archive).as_posix()}"
         if p.is_relative_to(base_dir):
             return f"{prefix}/{p.relative_to(base_dir).as_posix()}"
         if p.is_relative_to(cwd):
@@ -577,17 +583,27 @@ def _snapshot_inputs(
         text = raw_bytes.decode("utf-8", errors="surrogateescape")
         per_file = include_map.setdefault(source_key, {})
         for _, _, inc_name in _find_verilog_includes(text, source_path):
+            if archive:
+                relative = Path(inc_name.replace("\\", "/"))
+                if (relative.is_absolute() or PureWindowsPath(inc_name).drive
+                        or not (source_path.parent / relative).resolve().is_relative_to(archive)):
+                    raise UserRtlError(f"unsafe archive include: {inc_name}")
             inc_candidates = [
                 source_path.parent / inc_name,
                 base_dir / inc_name,
-                cwd / inc_name,
+                *(h.parent / inc_name for h in headers),
             ]
+            if not archive:
+                inc_candidates.append(cwd / inc_name)
             resolved: Path | None = None
             for cand in inc_candidates:
+                if archive and not cand.resolve().is_relative_to(archive):
+                    continue
                 if cand.is_file():
                     resolved = cand.resolve()
                     break
             if resolved is None:
+                # Only the preprocessor knows whether this directive is active.
                 continue
             inc_key = _key_for(resolved, "src")
             per_file[inc_name] = inc_key
@@ -599,14 +615,15 @@ def _snapshot_inputs(
                 snap[inc_key] = inc_bytes
             _scan_includes(resolved, inc_key, inc_bytes)
 
-    for vp in sorted(verilog_files):
+    for vp in verilog_files:
         raw = _read_bytes(vp)
         key = _key_for(vp, "src")
         snap[key] = raw
-        verilog_keys.append(key)
+        if vp not in headers:
+            verilog_keys.append(key)
         _scan_includes(vp, key, raw)
 
-    for hp in sorted(vhdl_files):
+    for hp in vhdl_files:
         raw = _read_bytes(hp)
         key = _key_for(hp, "src")
         snap[key] = raw
@@ -818,20 +835,35 @@ def _ingest_vhdl(
     work_dir: Path,
     env: dict[str, str],
     cancel_check: Callable[[], None] | None = None,
-) -> tuple[list[Path], str | None]:
+    libraries: list[str] | None = None,
+    top_lib: str | None = None,
+) -> tuple[list[Path], str | None, str | None]:
     """Import VHDL in dependency-agnostic order, elaborate, and synthesize to Verilog."""
     work_dir.mkdir(parents=True, exist_ok=True)
     _sanitize_unused_vhdl_libraries(vhdl_files)
     flags = _vhdl_std_flags(vhdl_std)
 
     # `ghdl -i` imports declarations regardless of file ordering; `ghdl -m` elaborates in dependency order.
-    _run(
-        [str(ghdl), "-i", *flags, f"--workdir={work_dir}", *[str(p) for p in vhdl_files]],
-        stage="ghdl-analyze",
-        cancel_check=cancel_check,
-        env=env,
-        cwd=work_dir,
-    )
+    groups: dict[str, list[Path]] = {}
+    for file, lib in zip(vhdl_files, libraries or ["work"] * len(vhdl_files), strict=True):
+        groups.setdefault(lib, []).append(file)
+    flags.extend([f"--workdir={work_dir}", f"-P{work_dir}"])
+    entity_libs: dict[str, list[str]] = {}
+    for lib, files in groups.items():
+        _run([str(ghdl), "-i", *flags, f"--work={lib}", *map(str, files)],
+             stage="ghdl-analyze", cancel_check=cancel_check, env=env, cwd=work_dir)
+        for entity in _discover_vhdl_entities(files):
+            entity_libs.setdefault(entity.lower(), []).append(lib)
+
+    def unit_library(unit: str) -> str:
+        candidates = entity_libs.get(unit.lower(), ["work"])
+        selected = candidates[-1]
+        if top_lib and (not top or unit.lower() == top.lower()):
+            selected = next((lib for lib in candidates if lib.lower() == top_lib.lower()), selected)
+        return selected
+
+    def unit_flags(unit: str) -> list[str]:
+        return [*flags, "--work=" + unit_library(unit)]
 
     entities = _discover_vhdl_entities(vhdl_files)
     is_mixed = bool(verilog_files)
@@ -854,7 +886,7 @@ def _ingest_vhdl(
                     )
 
         _run(
-            [str(ghdl), "-m", *flags, f"--workdir={work_dir}", vhdl_top],
+            [str(ghdl), "-m", *unit_flags(vhdl_top), vhdl_top],
             stage="ghdl-analyze",
             cancel_check=cancel_check,
             env=env,
@@ -862,14 +894,14 @@ def _ingest_vhdl(
         )
         synth_v = work_dir / "ghdl_synth.v"
         _run(
-            [str(ghdl), "--synth", *flags, f"--workdir={work_dir}", "--out=verilog", vhdl_top],
+            [str(ghdl), "--synth", *unit_flags(vhdl_top), "--out=verilog", vhdl_top],
             stage="ghdl-synth",
             cancel_check=cancel_check,
             stdout_path=synth_v,
             env=env,
             cwd=work_dir,
         )
-        return [synth_v], vhdl_top
+        return [synth_v], vhdl_top, unit_library(vhdl_top)
 
     # Mixed VHDL + Verilog/SV: if `--top` names a VHDL entity, synthesize only it;
     # if `--top` names a Verilog module (or is omitted), synthesize VHDL units required by Verilog.
@@ -901,7 +933,7 @@ def _ingest_vhdl(
     synth_files: list[Path] = []
     for idx, unit in enumerate(units_to_synth):
         _run(
-            [str(ghdl), "-m", *flags, f"--workdir={work_dir}", unit],
+            [str(ghdl), "-m", *unit_flags(unit), unit],
             stage="ghdl-analyze",
             cancel_check=cancel_check,
             env=env,
@@ -909,7 +941,7 @@ def _ingest_vhdl(
         )
         synth_v = work_dir / f"ghdl_synth_{idx}.v"
         _run(
-            [str(ghdl), "--synth", *flags, f"--workdir={work_dir}", "--out=verilog", unit],
+            [str(ghdl), "--synth", *unit_flags(unit), "--out=verilog", unit],
             stage="ghdl-synth",
             cancel_check=cancel_check,
             stdout_path=synth_v,
@@ -917,17 +949,21 @@ def _ingest_vhdl(
             cwd=work_dir,
         )
         synth_files.append(synth_v)
-    return synth_files, verilator_top
+    return synth_files, verilator_top, unit_library(matched_vhdl_top) if matched_vhdl_top else None
 
 
-def _restore_vhdl_ranges(files: list[Path], top: str, ports: list[RtlPort]) -> list[RtlPort]:
+def _restore_vhdl_ranges(
+    files: list[Path], libraries: list[str], top_lib: str, top: str, ports: list[RtlPort],
+) -> list[RtlPort]:
     """GHDL emits normalized Verilog. Recover literal vector bounds on the selected entity."""
     entity = re.compile(rf"\bentity\s+{re.escape(top)}\s+is\b(.*?)\bend\b", re.I | re.S)
     declaration = re.compile(
         r"\b(\w+(?:\s*,\s*\w+)*)\s*:\s*(?:(?:in|out|inout|buffer)\s+)?"
         r"(?:std_(?:u)?logic_vector|bit_vector|signed|unsigned)\s*"
         r"\(\s*(\d+)\s+(to|downto)\s+(\d+)\s*\)", re.I)
-    for path in files:
+    for path, library in zip(files, libraries, strict=True):
+        if library.lower() != top_lib.lower():
+            continue
         match = entity.search(_strip_vhdl_comments(path.read_text(encoding="utf-8", errors="replace")))
         if not match:
             continue
@@ -1078,7 +1114,8 @@ def _discover_ports_ast(
     if top:
         cmd.extend(["--top-module", top])
     cmd.extend(str(p) for p in verilog_files)
-    _run(cmd, stage="verilator-ast", env=env, cancel_check=cancel_check)
+    # Verilator also searches "." for includes. Keep both passes in private build directories.
+    _run(cmd, stage="verilator-ast", cwd=ast_mdir, env=env, cancel_check=cancel_check)
 
     data = json.loads(ast_json.read_text(encoding="utf-8"))
     dtype_map: dict[str, dict[str, object]] = {}
@@ -3827,11 +3864,15 @@ def _compute_cache_key(
     ghdl_version: str,
     cxx_version: str,
     opt_flags: list[str],
+    project: VivadoProject | None = None,
 ) -> str:
     file_entries = [[k, _sha256_bytes(v)] for k, v in sorted(effective_sources.items())]
     sorted_include_map = {k: dict(sorted(v.items())) for k, v in sorted(include_map.items())}
     payload = {
+        **({"top_lib": project.top_lib} if project and project.top_lib else {}),
         "schema": "user-rtl-v2",
+        "vivado": [(project.label(f.path), f.library, f.vhdl_2008)
+                   for f in project.sources] if project else None,
         "mode": mode,
         "files": file_entries,
         "verilog_units": verilog_keys,
@@ -3937,16 +3978,39 @@ def _materialize_snapshot(
     return staged_verilog, staged_vhdl, inc_dirs, staged_xdc
 
 
+def build_vivado_rtl(path: Path, build_dir: Path, *, top=None, xdc_path=None,
+                     vhdl_std=None, mode="pl", rebuild=False, cancel_check=None) -> UserRtlResult:
+    try:
+        with open_vivado_project(path, load_constraints=mode == "pl" and not xdc_path) as project:
+            top = top or project.top
+            xdcs = str(xdc_path) if xdc_path else ", ".join(project.label(p) for p in project.constraints)
+            print(f"Vivado {project.path.stem}: SrcSet={project.src_set} ConstrsSet={project.constrs_set} "
+                  f"top={top or 'auto'} sources={len(project.sources)} XDC={xdcs or 'none'}",
+                  file=sys.stderr, flush=True)
+            if ((project.part and not project.part.lower().startswith("xc7z020")) or
+                    (project.board_part and "zedboard" not in project.board_part.lower())):
+                print(f"Warning: expected ZedBoard xc7z020, got {project.part} {project.board_part}",
+                      file=sys.stderr)
+            if vhdl_std is None and any(f.vhdl_2008 for f in project.sources):
+                vhdl_std = "08"
+            return build_user_rtl(project.path, build_dir, top=top, xdc_path=xdc_path,
+                                  vhdl_std=vhdl_std, mode=mode, rebuild=rebuild,
+                                  cancel_check=cancel_check, project=project)
+    except (ValueError, OSError) as exc:
+        raise UserRtlError(f"[stage: vivado] {exc}") from exc
+
+
 def build_user_rtl(
     rtl_path: Path | str,
     build_dir: Path | str,
     *,
     top: str | None = None,
     xdc_path: Path | str | None = None,
-    vhdl_std: str = "08",
+    vhdl_std: str | None = None,
     mode: str = "pl",
     rebuild: bool = False,
     cancel_check: Callable[[], None] | None = None,
+    project: VivadoProject | None = None,
 ) -> UserRtlResult:
     """Compile (or hit cache for) user Verilog/SV/VHDL RTL into a loadable .so."""
     if mode not in RTL_MODES:
@@ -3960,6 +4024,8 @@ def build_user_rtl(
     if xdc is not None and not xdc.is_file():
         raise UserRtlError(f"[stage: xdc-parse] {xdc}:1: file not found")
 
+    if vhdl_std is None:
+        vhdl_std = "08"
     if vhdl_std not in VHDL_STDS:
         raise UserRtlError(f"[stage: input] unsupported --vhdl-std {vhdl_std!r} (expected 08, 93, or 93c)")
 
@@ -3968,7 +4034,20 @@ def build_user_rtl(
     search_root = rtl if rtl.is_dir() else rtl.parent
     if build != search_root and search_root in build.parents:
         exclude_dirs.add(build)
-    verilog_files, vhdl_files = _discover_rtl_files(rtl, exclude_dirs=exclude_dirs)
+    libraries = []
+    if project:
+        verilog_files, vhdl_files = [], []
+        for source in project.sources:
+            if source.path.suffix.lower() in SUPPORTED_VHDL_EXTS:
+                vhdl_files.append(source.path)
+                libraries.append(source.library)
+            else:
+                verilog_files.append(source.path)
+        if not vhdl_files and not any(p.suffix.lower() in SUPPORTED_VERILOG_EXTS for p in verilog_files):
+            raise UserRtlError("Vivado project contains only headers")
+    else:
+        verilog_files, vhdl_files = _discover_rtl_files(rtl, exclude_dirs=exclude_dirs)
+        libraries = ["work"] * len(vhdl_files)
     if vhdl_files and verilog_files:
         language = "mixed"
     elif vhdl_files:
@@ -3991,8 +4070,14 @@ def build_user_rtl(
         ghdl_ver = _run([str(ghdl_path), "--version"], stage="tool", env=env, cancel_check=cancel_check).stdout.splitlines()[0]
 
     snapshot, verilog_keys, vhdl_keys, include_map, xdc_bytes = _snapshot_inputs(
-        rtl, verilog_files, vhdl_files, xdc
+        rtl, verilog_files, vhdl_files, xdc, project
     )
+    if project and project.constraints and xdc is None:
+        xdc = project.path.with_suffix(".merged.xdc")
+        xdc_bytes = b"".join(
+            f"# Source: {json.dumps(project.label(p))}\n".encode() + p.read_bytes() + b"\n"
+            for p in project.constraints
+        )
     effective_sources = _compute_effective_sources(snapshot, vhdl_keys, include_map)
     implicit_vhdl_stem = rtl.stem.lower() if (vhdl_files and not verilog_files and not top) else ""
     cache_key = _compute_cache_key(
@@ -4009,6 +4094,7 @@ def build_user_rtl(
         ghdl_ver,
         cxx_ver,
         opt_flags,
+        project,
     )
     cache_root.mkdir(parents=True, exist_ok=True)
     cache_dir = cache_root / cache_key
@@ -4053,9 +4139,10 @@ def build_user_rtl(
 
                 all_verilog = list(staged_verilog)
                 ast_top = top
+                selected_library = None
                 if staged_vhdl:
                     assert ghdl_path is not None
-                    synth_files, vhdl_selected_top = _ingest_vhdl(
+                    synth_files, vhdl_selected_top, selected_library = _ingest_vhdl(
                         ghdl_path,
                         staged_vhdl,
                         staged_verilog,
@@ -4065,6 +4152,8 @@ def build_user_rtl(
                         tmp_dir / "ghdl_work",
                         env,
                         cancel_check,
+                        libraries,
+                        project.top_lib if project else None,
                     )
                     all_verilog = [*synth_files, *all_verilog]
                     ast_top = vhdl_selected_top
@@ -4081,8 +4170,8 @@ def build_user_rtl(
                     cancel_check,
                 )
 
-                if staged_vhdl and vhdl_selected_top and top_module.lower() == vhdl_selected_top.lower():
-                    ports = _restore_vhdl_ranges(staged_vhdl, top_module, ports)
+                if selected_library and ast_top and top_module.lower() == ast_top.lower():
+                    ports = _restore_vhdl_ranges(staged_vhdl, libraries, selected_library, top_module, ports)
 
                 arm_port_map: dict[str, RtlPort] | None = None
                 if mode == "arm":
@@ -4134,7 +4223,7 @@ def build_user_rtl(
                 for inc in inc_dirs:
                     verilator_cc_cmd.append(f"-I{inc}")
                 verilator_cc_cmd.extend(str(p) for p in all_verilog)
-                _run(verilator_cc_cmd, stage="verilator-cc", env=env, cancel_check=cancel_check)
+                _run(verilator_cc_cmd, stage="verilator-cc", cwd=mdir, env=env, cancel_check=cancel_check)
 
                 verilated_model_srcs = [
                     p
@@ -4323,17 +4412,20 @@ def build_user_rtl(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rtl", type=Path, required=True, help="Path to user RTL file or directory")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--xpr", type=Path, help="Vivado .xpr or archived .xpr.zip")
+    inputs.add_argument("--rtl", type=Path, help="Path to user RTL file or directory")
     parser.add_argument("--build", type=Path, required=True, help="Build directory for user-rtl-cache")
     parser.add_argument("--top", help="Top module/entity name")
     parser.add_argument("--xdc", type=Path, help="Optional ZedBoard Rev D.2 .xdc constraints file")
-    parser.add_argument("--vhdl-std", choices=VHDL_STDS, default="08", help="VHDL standard (08|93|93c)")
+    parser.add_argument("--vhdl-std", choices=VHDL_STDS, help="VHDL standard (08|93|93c)")
     parser.add_argument("--mode", choices=RTL_MODES, default="pl", help="Target ABI mode (pl|arm)")
     parser.add_argument("--rebuild", action="store_true", help="Force cache bypass and rebuild")
     args = parser.parse_args(argv)
     try:
-        res = build_user_rtl(
-            args.rtl,
+        builder = build_vivado_rtl if args.xpr else build_user_rtl
+        res = builder(
+            args.xpr or args.rtl,
             args.build,
             top=args.top,
             xdc_path=args.xdc,

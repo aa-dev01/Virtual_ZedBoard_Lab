@@ -40,6 +40,21 @@ SPI and I²C are separate finite demo profiles, not a general device graph edito
 
 ## Custom RTL, XDC Constraints, Firmware & Pacing
 
+### Open a Vivado project
+
+```bash
+python3 scripts/lab.py --build build/full-release --profile pl --xpr project.xpr
+python3 scripts/lab.py --build build/full-release --profile pl --xpr project.xpr.zip --headless --duration 2
+```
+
+Choose either `--xpr` or `--rtl`. A Vivado Archive Project ZIP must contain exactly one `.xpr` and all referenced inputs within the archive. Extraction is limited to 4,096 entries and 256 MiB uncompressed. Only run projects you trust.
+
+For pure VHDL, Verilog or SystemVerilog projects, the launcher selects the current synthesis run, skips disabled and simulation-only files, and combines active XDCs in project order. Use `--top` to replace the project top, `--xdc` to replace all project constraints, or `--vhdl-std 93` or `93c` to override the default `08`. Without constraints, conventional ZedBoard port names apply. The simulation clock stays at 100 MHz. Use `--rebuild` to bypass the cache.
+
+GHDL and Verilator cannot compile proprietary Xilinx/AMD IP or Block Designs. The importer identifies active `.xci`, `.xcix` and `.bd` files so you can replace them with open RTL. For ARM co-simulation use `bare` (alias `arm`) or `linux` with the existing AXI-Lite port interface. These profiles ignore project constraints and reject explicit `--xdc`.
+
+### Loose RTL and firmware
+
 Drop in your own Verilog, SystemVerilog, or VHDL design (`--vhdl-std 08|93|93c`), bare-metal ARM firmware, or Linux application without editing repo files:
 
 ```bash

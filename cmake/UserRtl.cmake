@@ -29,6 +29,10 @@ if(BUILD_TESTING)
   set_tests_properties(user_rtl.verilog-e2e PROPERTIES TIMEOUT 90)
 
   if(VZLAB_USER_RTL_GHDL)
+    add_test(NAME user_rtl.vivado
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case vivado --build "${CMAKE_BINARY_DIR}")
+    set_tests_properties(user_rtl.vivado PROPERTIES TIMEOUT 150 PROCESSORS 2)
+
     add_test(NAME user_rtl.mixed-e2e
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/user_rtl/test_user_rtl.py" --case mixed-e2e --build "${CMAKE_BINARY_DIR}")
     set_tests_properties(user_rtl.mixed-e2e PROPERTIES TIMEOUT 90)
