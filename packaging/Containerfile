@@ -1,0 +1,9 @@
+# Build environment of the Linux download. Ubuntu 24.04 is the oldest supported system: programs
+# built here also run on newer ones, and the pinned GHDL binary needs its C library.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    g++ cmake ninja-build make autoconf flex bison help2man perl python3 ca-certificates xz-utils file \
+    libfl-dev zlib1g-dev libfreetype-dev libgl-dev libegl-dev libgles-dev \
+    libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+    libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libdrm-dev libgbm-dev \
+    && rm -rf /var/lib/apt/lists/*

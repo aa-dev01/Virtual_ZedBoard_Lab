@@ -912,11 +912,26 @@ def _ingest_vhdl(
     groups: dict[str, list[Path]] = {}
     for file, lib in zip(vhdl_files, libraries or ["work"] * len(vhdl_files), strict=True):
         groups.setdefault(lib, []).append(file)
-    flags.extend([f"--workdir={work_dir}", f"-P{work_dir}"])
+    flags.extend(["--workdir=.", "-P."])  # relative to cwd=work_dir
+
+    # GHDL writes file names into its library index and cannot read non-ASCII ones back ("Übung 1").
+    # It gets plain names instead, and its messages are translated to the staged files.
+    aliases: dict[Path, str] = {}
+    for idx, file in enumerate(vhdl_files):
+        aliases[file] = f"vzlab_src_{idx}.vhd"
+        (work_dir / aliases[file]).symlink_to(file.resolve())
+
+    def run_ghdl(args: list[str], stage: str, stdout_path: Path | None = None) -> None:
+        try:
+            _run([str(ghdl), *args], stage=stage, env=env, cwd=work_dir,
+                 cancel_check=cancel_check, stdout_path=stdout_path)
+        except UserRtlError as exc:
+            raise UserRtlError(
+                re.sub(r"vzlab_src_(\d+)\.vhd", lambda m: str(vhdl_files[int(m[1])]), str(exc))) from exc
+
     entity_libs: dict[str, list[str]] = {}
     for lib, files in groups.items():
-        _run([str(ghdl), "-i", *flags, f"--work={lib}", *map(str, files)],
-             stage="ghdl-analyze", cancel_check=cancel_check, env=env, cwd=work_dir)
+        run_ghdl(["-i", *flags, f"--work={lib}", *(aliases[file] for file in files)], "ghdl-analyze")
         for entity in _discover_vhdl_entities(files):
             entity_libs.setdefault(entity.lower(), []).append(lib)
 
@@ -950,22 +965,9 @@ def _ingest_vhdl(
                         f"[stage: ghdl-synth] multiple VHDL entities discovered ({', '.join(entities)}); specify --top"
                     )
 
-        _run(
-            [str(ghdl), "-m", *unit_flags(vhdl_top), vhdl_top],
-            stage="ghdl-analyze",
-            cancel_check=cancel_check,
-            env=env,
-            cwd=work_dir,
-        )
+        run_ghdl(["-m", *unit_flags(vhdl_top), vhdl_top], "ghdl-analyze")
         synth_v = work_dir / "ghdl_synth.v"
-        _run(
-            [str(ghdl), "--synth", *unit_flags(vhdl_top), "--out=verilog", vhdl_top],
-            stage="ghdl-synth",
-            cancel_check=cancel_check,
-            stdout_path=synth_v,
-            env=env,
-            cwd=work_dir,
-        )
+        run_ghdl(["--synth", *unit_flags(vhdl_top), "--out=verilog", vhdl_top], "ghdl-synth", synth_v)
         return [synth_v], vhdl_top, unit_library(vhdl_top)
 
     # Mixed VHDL + Verilog/SV: if `--top` names a VHDL entity, synthesize only it;
@@ -997,22 +999,9 @@ def _ingest_vhdl(
 
     synth_files: list[Path] = []
     for idx, unit in enumerate(units_to_synth):
-        _run(
-            [str(ghdl), "-m", *unit_flags(unit), unit],
-            stage="ghdl-analyze",
-            cancel_check=cancel_check,
-            env=env,
-            cwd=work_dir,
-        )
+        run_ghdl(["-m", *unit_flags(unit), unit], "ghdl-analyze")
         synth_v = work_dir / f"ghdl_synth_{idx}.v"
-        _run(
-            [str(ghdl), "--synth", *unit_flags(unit), "--out=verilog", unit],
-            stage="ghdl-synth",
-            cancel_check=cancel_check,
-            stdout_path=synth_v,
-            env=env,
-            cwd=work_dir,
-        )
+        run_ghdl(["--synth", *unit_flags(unit), "--out=verilog", unit], "ghdl-synth", synth_v)
         synth_files.append(synth_v)
     return synth_files, verilator_top, unit_library(matched_vhdl_top) if matched_vhdl_top else None
 

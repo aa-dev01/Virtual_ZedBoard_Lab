@@ -2277,6 +2277,8 @@ void test_project_launcher() {
     require(out.failed && out.failure == "[stage: ghdl-analyze] a.vhd:3:1: bad\n  detail", "failure text without the epilogue");
     ProjectProblem prob = explain_project_failure(out.failure);
     require(prob.headline == "The VHDL code has an error" && prob.details.starts_with("a.vhd:3:1"), "VHDL problem in words");
+    require(explain_project_failure("[stage: tool] non-ccache C++20 compiler not found").hint.find("apt install g++") !=
+                std::string::npos, "a missing compiler comes with the command that installs it");
     for (const char* f : {"", "[stage: tool] GHDL binary not found", "[stage: xdc-parse] p.xdc:4: bad", "[stage: cxx-link] x",
                           "[stage: vivado] Unsupported Xilinx/AMD IP or Block Design: clk_wiz", "GUI exited before first frame",
                           "[stage: ", "anything else"}) {

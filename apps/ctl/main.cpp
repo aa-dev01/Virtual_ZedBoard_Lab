@@ -39,7 +39,7 @@ vzlab::ipc::TriggerKind parse_trigger_kind(const std::string& text) {
 int main(int argc,char** argv) {
     try {
         if(argc==2 && std::string_view(argv[1])=="--launch-info")return launch_info::describe();
-        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",worker=VZLAB_WORKER,model=VZLAB_WORKER_MODEL;
+        std::filesystem::path socket="/tmp/vzlab-"+std::to_string(getuid())+".sock",worker=vzlab::installed_path(VZLAB_WORKER),model=vzlab::installed_path(VZLAB_WORKER_MODEL);
         vzlab::control::ArmConfig arm;
 #ifdef VZLAB_ARM_ENABLED
         arm.qemu=VZLAB_QEMU;arm.firmware=VZLAB_ARM_FIRMWARE;arm.hardware=VZLAB_ARM_HARDWARE;

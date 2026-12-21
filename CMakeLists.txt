@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(VirtualZedBoardLab VERSION 0.1.0 LANGUAGES C CXX)
+project(VirtualZedBoardLab VERSION 1.0.0 LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -20,6 +20,7 @@ option(VZLAB_DMA "Build optional Phase 2C managed DDR DMA" OFF)
 option(VZLAB_LINUX "Build optional pinned Phase 2B Linux guest" OFF)
 option(VZLAB_GEM "Enable Cadence GEM0/GEM1 SystemC peripheral & tests" ON)
 option(VZLAB_GEM_LINUX "Build optional Phase 5A Linux kernel & MACB/GEM guest fixtures" OFF)
+option(VZLAB_PORTABLE "Let the PL profile run from any folder (used by packaging/)" OFF)
 option(VZLAB_PMOD "Build Phase 5B Pmod multiplexer and hardware plugins" ON)
 if(VZLAB_GEM_LINUX AND NOT VZLAB_GEM)
   message(FATAL_ERROR "VZLAB_GEM_LINUX requires VZLAB_GEM=ON")
@@ -27,6 +28,18 @@ endif()
 if(VZLAB_UBSAN)
   add_compile_options(-fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   add_link_options(-fsanitize=undefined -fno-sanitize-recover=all)
+endif()
+
+if(VZLAB_PORTABLE)
+  if(VZLAB_ARM)
+    message(FATAL_ERROR "VZLAB_PORTABLE covers the PL profile only; configure with VZLAB_ARM=OFF")
+  endif()
+  # Same folder layout as the checkout, found from the program instead of from compiled paths.
+  file(RELATIVE_PATH portable_up "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}")
+  add_compile_definitions(VZLAB_PORTABLE_ROOT="${CMAKE_SOURCE_DIR}" VZLAB_PORTABLE_UP="${portable_up}")
+  set(CMAKE_SKIP_BUILD_RPATH ON)
+  add_link_options("LINKER:-rpath,$ORIGIN/${portable_up}/.deps/install/sdl3/lib:$ORIGIN/${portable_up}/.deps/install/systemc/lib")
+  set(OpenGL_GL_PREFERENCE LEGACY) # libGL.so.1 is on every desktop, libOpenGL.so.0 is not
 endif()
 
 # Normal configuration never downloads or substitutes dependencies.

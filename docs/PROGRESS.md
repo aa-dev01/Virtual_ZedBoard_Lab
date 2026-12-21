@@ -1,5 +1,9 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
+## Linux download, student guide and license
+
+`packaging/build.sh` builds a relocatable download of the PL profile (`VZLAB_PORTABLE`), and `packaging/smoke.sh` tries it in clean Ubuntu, Debian and Fedora containers. New: `docs/STUDENT_GUIDE.md` and `README.de.md` in German and English, the MIT license and `THIRD_PARTY.md`. Fixed: VHDL designs failed when a folder or file name held a non-ASCII character such as `Ü`. New tests: `launch.installed-path`, `launch.download-start-script`.
+
 ## Studio redesign (PR #58)
 
 Larger adjustable text, a new deck, top bar, Scope, Inspector and help, slate and gold themes, and opening Vivado or HDL projects from the app. The 3D board model is unchanged. Details: [`STUDIO_REDESIGN.md`](STUDIO_REDESIGN.md). New tests: `bench3d.studio-settings`, `bench3d.project-launcher`, `linux.console-resume-confirmation`.

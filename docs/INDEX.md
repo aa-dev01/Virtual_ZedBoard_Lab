@@ -6,7 +6,8 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 
 ## 1. Start Here & Daily Usage
 
-- **[Landing Showcase](../README.md)**: Flagship overview, 60-second quickstart, 3D Studio gallery, architecture diagram, and Keymap v2 controls.
+- **[Landing Showcase](../README.md)** ([Deutsch](../README.de.md)): Flagship overview, 60-second quickstart, 3D Studio gallery, architecture diagram, and Keymap v2 controls.
+- **[Student Guide](STUDENT_GUIDE.md)** ([Deutsch](STUDENT_GUIDE.de.md)): One page from the Linux download to a first design.
 - **[Project Entry Point](../IMPLEMENTATION.md)**: Current system status repository module map, architecture overview, and 5-line quickstart.
 - **[Build & Setup Guide](BUILD.md)**: Host requirements, pinned dependency bootstrap (SystemC, Verilator, GHDL, SDL3, ImGui, QEMU), and CMake presets.
 - **[Manual Quickstart](MANUAL_QUICKSTART.md)**: All 8 launch profiles, Keymap v2 shortcuts, custom `--rtl` / `--xdc` / `--firmware` / `--linux-app` usage, GPU selection, and UART/GDB attachment.

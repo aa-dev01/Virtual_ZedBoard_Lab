@@ -1070,8 +1070,30 @@ def case_error_diagnostics(build_dir: Path | None = None) -> None:
             "endmodule\n", encoding="utf-8")
         assert build_user_rtl(multi_v, cache_build).top_module == "multi"
 
-        # 2. VHDL syntax error (only when GHDL is installed)
+        # 1e. Folder and file names may hold spaces and umlauts, for VHDL too.
         from tools.user_rtl import _find_ghdl
+        try:
+            _find_ghdl()
+        except UserRtlError:
+            pass
+        else:
+            umlaut = d / "Übung 1" / "Zähler.vhd"
+            umlaut.parent.mkdir()
+            good = ("library ieee;\nuse ieee.std_logic_1164.all;\n"
+                    "entity zaehler is port(clk: in std_logic; sw: in std_logic_vector(7 downto 0);\n"
+                    "  led: out std_logic_vector(7 downto 0)); end;\n"
+                    "architecture r of zaehler is begin led <= sw; end;\n")
+            umlaut.write_text(good, encoding="utf-8")
+            assert build_user_rtl(umlaut, d / "Bau größe").top_module == "zaehler"
+            umlaut.write_text(good.replace("led <= sw", "led <= swx"), encoding="utf-8")
+            try:
+                build_user_rtl(umlaut, d / "Bau größe")
+            except UserRtlError as exc:
+                assert f"{umlaut}:5:" in str(exc) and "vzlab_src_" not in str(exc), str(exc)
+            else:
+                raise AssertionError("expected UserRtlError on an unknown VHDL name")
+
+        # 2. VHDL syntax error (only when GHDL is installed)
         has_ghdl = True
         try:
             _find_ghdl()
