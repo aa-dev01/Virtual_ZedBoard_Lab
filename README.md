@@ -1,5 +1,7 @@
 <div align="center">
 
+**English** | [Deutsch](README.de.md)
+
 # Virtual ZedBoard Lab
 
 **A full Zynq-7000 / Digilent ZedBoard Rev D virtual hardware workbench uniting SystemC + Verilator + GHDL RTL/VHDL simulation, Cortex-A9 SMP Linux, 100 MHz real-time PL execution, and a photoreal OpenGL 3.3 PBR 3D studio.**
@@ -10,7 +12,7 @@
 ![SDL3 + OpenGL 3.3 PBR](https://img.shields.io/badge/Studio-SDL3%20%2B%20OpenGL%203.3%20PBR-5C6BC0?style=flat-square&logo=opengl&logoColor=white)
 ![Linux Native](https://img.shields.io/badge/Platform-Linux%20Native%20(Fedora%20%2F%20Ubuntu%20%2F%20WSL2)-37474F?style=flat-square&logo=linux&logoColor=white)
 
-[Quickstart](#60-second-quickstart) · [Studio Tour](#studio-tour) · [Architecture](#system-architecture) · [Benchmarks](#verified-performance-highlights) · [Docs](#documentation--repository-layout)
+[Download](#download-linux) · [Student Guide](docs/STUDENT_GUIDE.md) · [Build from Source](#build-from-source) · [Studio Tour](#studio-tour) · [Architecture](#system-architecture) · [Benchmarks](#verified-performance-highlights) · [Docs](#documentation--repository-layout)
 
 </div>
 
@@ -55,7 +57,19 @@
 
 ---
 
-## 60-Second Quickstart
+## Download (Linux)
+
+For using the board with your own VHDL or Verilog designs. No Vivado, no building, about 15 MB.
+
+1. Install the few system packages it needs. Ubuntu, Debian: `sudo apt install python3 g++ libfreetype6 libgl1`. Fedora: `sudo dnf install python3 gcc-c++ freetype libglvnd-glx`.
+2. Download `virtual-zedboard-…-linux-x86_64.tar.xz` from the [releases page](https://github.com/aa-dev01/Virtual_ZedBoard_Lab/releases) and unpack it.
+3. Run `./virtual-zedboard` in the unpacked folder, or `./virtual-zedboard example` for a first design with switches and LEDs.
+
+The [student guide](docs/STUDENT_GUIDE.md) ([Deutsch](docs/STUDENT_GUIDE.de.md)) explains the rest on one page. The download needs Ubuntu 24.04, Fedora 40, Debian 13 or newer on an Intel or AMD processor. It contains the FPGA side (`--profile pl`); the ARM and Linux profiles need a build from source.
+
+---
+
+## Build from Source
 
 > **Prerequisites (Native x86-64 Linux — Fedora / Ubuntu / WSL2):** `x86-64` Linux host (required by the locked GHDL binary in `scripts/bootstrap.py`), `gcc`/`g++` (C++20/C11), `cmake` ≥ 3.28, `ninja-build`, `python3`, `autoconf`, `flex`, `bison`, `help2man`, `dtc`, `libubsan`, and X11/Wayland/Mesa OpenGL development headers. See [Native Fedora Setup](docs/NATIVE_FEDORA.md) or [Build & Setup Guide](docs/BUILD.md) for the exact package install list.
 > Keep `PATH` free of `ccache` wrappers (`PATH=/usr/bin:/bin:/usr/local/bin`) for deterministic builds.
@@ -263,6 +277,7 @@ Additional Studio behaviors:
 ## Documentation & Repository Layout
 
 - **User & Setup Guides:**
+  - [`docs/STUDENT_GUIDE.md`](docs/STUDENT_GUIDE.md) ([Deutsch](docs/STUDENT_GUIDE.de.md)) — One page from download to your first design.
   - [`docs/MANUAL_QUICKSTART.md`](docs/MANUAL_QUICKSTART.md) — Profiles, Keymap v2 controls, custom `--rtl` / `--xdc` / `--firmware` / `--linux-app` launches, pacing, and UART/GDB attachment.
   - [`docs/BUILD.md`](docs/BUILD.md) — Dependency bootstrap scripts, CMake presets, UBSan builds, and throughput benchmarking.
   - [`docs/NATIVE_FEDORA.md`](docs/NATIVE_FEDORA.md) — Native Fedora 44 package list and bare-metal setup.
@@ -276,3 +291,9 @@ Additional Studio behaviors:
   - [`CONTRIBUTING.md`](CONTRIBUTING.md) — Branching workflow, validation integrity, and PR checklist.
 
 > **Branch Model Note:** **`stable`** is the active, reviewed default integration branch where all features, benchmarks, and releases land. **`main`** remains permanently frozen at `eaa59d1` (historical 3-commit VHDL baseline) alongside immutable tag `phase-1a-baseline` (`9abeea3`).
+
+---
+
+## License
+
+[MIT](LICENSE). Fonts, bundled tools and names of other owners are listed in [THIRD_PARTY.md](THIRD_PARTY.md). This is an independent student project, not made or endorsed by Digilent, Avnet or AMD.

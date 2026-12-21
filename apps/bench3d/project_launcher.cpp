@@ -260,7 +260,10 @@ ProjectProblem explain_project_failure(std::string_view failure) {
                  "Verilog or VHDL, or open only your own source folder.";
     } else if (stage == "tool") {
         p.headline = "A build tool is missing";
-        p.hint = "The design was not touched. Run scripts/bootstrap.py once, then try again.";
+        p.hint = mentions("compiler not found")
+                     ? "Install a C++ compiler, then try again. Ubuntu and Debian: sudo apt install g++. "
+                       "Fedora: sudo dnf install gcc-c++."
+                     : "The design was not touched. Run scripts/bootstrap.py once, then try again.";
     } else if (stage == "xdc-parse") {
         p.headline = "The pin constraints do not match the design";
         p.hint = "Check the line named below in your .xdc file: every port it names must exist in the top "

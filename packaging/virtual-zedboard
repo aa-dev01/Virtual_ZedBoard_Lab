@@ -1,0 +1,66 @@
+#!/bin/sh
+# Starts the Virtual ZedBoard.
+#   ./virtual-zedboard                    the board with a small built-in design
+#   ./virtual-zedboard my_project.xpr     a Vivado project (.xpr or .xpr.zip)
+#   ./virtual-zedboard my_design/         a folder, or one Verilog or VHDL file
+# Options of scripts/lab.py may follow, for example --software.
+set -eu
+here=$(dirname "$(readlink -f "$0")")
+app=$here/build/app
+
+packages() { # how this system calls Python, a C++ compiler, FreeType and OpenGL
+    if command -v apt-get >/dev/null 2>&1; then echo "sudo apt install python3 g++ libfreetype6 libgl1"
+    elif command -v dnf >/dev/null 2>&1; then echo "sudo dnf install python3 gcc-c++ freetype libglvnd-glx"
+    elif command -v pacman >/dev/null 2>&1; then echo "sudo pacman -S python gcc freetype2 libglvnd"
+    elif command -v zypper >/dev/null 2>&1; then echo "sudo zypper install python3 gcc-c++ libfreetype6 libglvnd"
+    else echo "your package manager: Python 3, a C++ compiler (g++), FreeType and OpenGL (libGL)"
+    fi
+}
+has_compiler() {
+    command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1
+}
+stop() {
+    printf '%s\n\nInstall what is missing, then start again:\n    %s\n' "$1" "$(packages)" >&2
+    exit 1
+}
+
+if [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
+    echo "This download runs on 64-bit Linux with an Intel or AMD processor." >&2
+    exit 1
+fi
+command -v python3 >/dev/null 2>&1 || stop "Python 3 is not installed."
+for program in vzlab-bench-3d vzlab-plsim vzlabctl; do
+    libraries=$(ldd "$app/$program" 2>&1) || true
+    case $libraries in
+        *GLIBC*"not found"*)
+            echo "This Linux is too old for the download. It needs Ubuntu 24.04, Fedora 40, Debian 13 or newer." >&2
+            exit 1 ;;
+        *"not found"*)
+            stop "A system library is missing: $(printf '%s\n' "$libraries" | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ')" ;;
+    esac
+done
+if [ "${1:-}" = doctor ]; then
+    shift
+    exec python3 "$here/scripts/lab.py" doctor --build "$app" "$@"
+fi
+if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
+    design=$1
+    if [ ! -e "$design" ]; then
+        echo "There is no file or folder called \"$design\" here." >&2
+        exit 1
+    fi
+    shift
+    has_compiler || stop "Opening your own design needs a C++ compiler, and none is installed."
+    if [ -d "$design" ]; then # a Vivado project folder is opened through its .xpr
+        for file in "$design"/*.xpr; do
+            if [ -f "$file" ]; then design=$file; break; fi
+        done
+    fi
+    case $design in
+        *.xpr|*.zip) set -- --xpr "$design" "$@" ;;
+        *) set -- --rtl "$design" "$@" ;;
+    esac
+elif ! has_compiler; then
+    printf 'Note: opening your own design needs a C++ compiler. To install it:\n    %s\n\n' "$(packages)" >&2
+fi
+exec python3 "$here/scripts/lab.py" --build "$app" --profile pl "$@"

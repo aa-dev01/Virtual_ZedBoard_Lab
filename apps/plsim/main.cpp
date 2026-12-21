@@ -1,3 +1,4 @@
+#include "common/installed_path.hpp"
 #include "sim/session.hpp"
 #include "worker/worker.hpp"
 #ifdef VZLAB_ARM_ENABLED
@@ -136,11 +137,12 @@ int sc_main(int argc, char** argv) {
             parse_worker_tail(argc, argv, 5, tail)) {
             const int worker_fd = parse_fd(argv[2]);
             const int visual_fd = tail.visual.release();
-            return vzlab::worker_main(worker_fd, argv[4], VZLAB_DEVICE_ROM, VZLAB_DEVICE_OD, visual_fd, tail.vga.release());
+            return vzlab::worker_main(worker_fd, argv[4], vzlab::installed_path(VZLAB_DEVICE_ROM),
+                vzlab::installed_path(VZLAB_DEVICE_OD), visual_fd, tail.vga.release());
         }
         uint64_t cycles = 8;
         std::optional<uint64_t> until, pause_at, steps;
-        std::filesystem::path model = VZLAB_DEFAULT_MODEL, trace;
+        std::filesystem::path model = vzlab::installed_path(VZLAB_DEFAULT_MODEL), trace;
         vzlab::Config config;
         config.half_period_ps = 5000; config.reset_release_ps = 2000;
         bool benchmark = false, repl = false, cycles_set = false;

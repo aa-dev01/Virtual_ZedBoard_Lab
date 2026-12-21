@@ -197,3 +197,10 @@ qualified native Fedora 44 setup. Use fresh validation output:
 ```bash
 python3 scripts/validate_launch.py --output build/new-launch-evidence --jobs 4
 ```
+
+## Building the Linux download
+
+`packaging/build.sh [version]` creates `build/package/virtual-zedboard-<version>-linux-x86_64.tar.xz` and its checksum. It needs `podman` and `rsync`. Everything compiles in an Ubuntu 24.04 container from a copy of the working tree, so this checkout and its `.deps/` stay as they are.
+
+- `VZLAB_PORTABLE=ON` lets the programs find their files relative to themselves (`src/common/installed_path.hpp`). It covers the PL profile only. Normal builds keep their compiled paths and the build identity check.
+- `packaging/smoke.sh <download> [image ...]` unpacks the download in clean containers as a normal user, installs only the packages named in the student guide, and opens designs with and without the studio.
