@@ -1409,6 +1409,48 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             ImGui::PopFont();
         }
 
+        // Nothing recorded yet: say so on the lanes themselves, with the one thing to do next.
+        if (live_empty && !offline) {
+            std::string head = "Nothing recorded yet";
+            std::string next = one_shot_needs_trigger ? "Choose what to trigger on, or switch One-shot to Continuous."
+                                                      : "Press Capture to start recording.";
+            if (is_armed) {
+                head = "Waiting for the trigger";
+                next = std::string("Recording starts when ") +
+                       (show_bit_sel ? bit_names[static_cast<std::size_t>(sel_bit)]
+                                     : std::string(kCanonicalNetItems[std::clamp(
+                                           selected_net_, 0, static_cast<int>(std::size(kCanonicalNetItems)) - 1)])) +
+                       (cur_kind == TriggerKind::rising_edge    ? " switches on."
+                        : cur_kind == TriggerKind::falling_edge ? " switches off."
+                                                           : " meets the condition above.");
+            } else if (is_freerun) {
+                head = "Recording";
+                next = "Signals appear here as soon as one of them changes.";
+            }
+            ImGui::PushFont(f_semi, ui_ctx_.font_px(15));
+            const ImVec2 hsz = ImGui::CalcTextSize(head.c_str());
+            ImGui::PopFont();
+            ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
+            const ImVec2 nsz = ImGui::CalcTextSize(next.c_str());
+            ImGui::PopFont();
+            const ImVec2 pad_px(ui_ctx_.px(20.0f), ui_ctx_.px(14.0f));
+            const float gap = ui_ctx_.px(4.0f);
+            const float bw = std::max(hsz.x, nsz.x) + pad_px.x * 2.0f;
+            const float bh = hsz.y + gap + nsz.y + pad_px.y * 2.0f;
+            if (bw <= l_wave_w && bh <= total_lanes_h) {
+                const float mid = lx_start + l_wave_w * 0.5f;
+                const ImVec2 a = ui_ctx_.snap(ImVec2(mid - bw * 0.5f, l0.y + (total_lanes_h - bh) * 0.5f));
+                dl->AddRectFilled(a, ImVec2(a.x + bw, a.y + bh), ui::to_imu32(t.raised), ui_ctx_.px(8.0f));
+                ImGui::PushFont(f_semi, ui_ctx_.font_px(15));
+                dl->AddText(ui_ctx_.snap(ImVec2(mid - hsz.x * 0.5f, a.y + pad_px.y)), ui::to_imu32(t.text_primary), head.c_str());
+                ImGui::PopFont();
+                ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
+                dl->AddText(ui_ctx_.snap(ImVec2(mid - nsz.x * 0.5f, a.y + pad_px.y + hsz.y + gap)),
+                            ui::to_imu32(t.text_secondary), next.c_str());
+                ImGui::PopFont();
+            }
+        }
+
         // Dead canvas below the lanes (> 60 pt): one calm centred cue instead of a card.
         {
             const ImVec2 win_pos = ImGui::GetWindowPos();
@@ -1417,17 +1459,10 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             const float dead_y1 = win_pos.y + win_sz.y;
             if (dead_y1 - dead_y0 > ui_ctx_.px(60.0f)) {
                 const char* cue = "Right-click any pin on the board to probe it";
-                const char* head = live_empty ? "No signals captured yet \xC2\xB7 Capture or press Space to run" : nullptr;
                 ImGui::PushFont(f_sans, ui_ctx_.font_px(13));
                 const ImVec2 csz = ImGui::CalcTextSize(cue);
-                const ImVec2 hsz = head != nullptr ? ImGui::CalcTextSize(head) : ImVec2(0.0f, 0.0f);
-                const float block_h = csz.y + (head != nullptr ? hsz.y + ui_ctx_.px(6.0f) : 0.0f);
-                float cy = dead_y0 + (dead_y1 - dead_y0 - block_h) * 0.5f;
+                const float cy = dead_y0 + (dead_y1 - dead_y0 - csz.y) * 0.5f;
                 const float cx_mid = lx_start + l_wave_w * 0.5f;
-                if (head != nullptr && hsz.x <= l_wave_w - ui_ctx_.px(16.0f)) {
-                    dl->AddText(ImVec2(ui_ctx_.snap(cx_mid - hsz.x * 0.5f), ui_ctx_.snap(cy)), ui::to_imu32(t.text_secondary), head);
-                    cy += hsz.y + ui_ctx_.px(6.0f);
-                }
                 if (csz.x <= l_wave_w - ui_ctx_.px(16.0f)) {
                     dl->AddText(ImVec2(ui_ctx_.snap(cx_mid - csz.x * 0.5f), ui_ctx_.snap(cy)), ui::to_imu32(t.text_tertiary), cue);
                 }

@@ -31,6 +31,7 @@
 #include "ipc/board_visual.hpp"
 #include "ipc/protocol.hpp"
 #include "ipc/vga_visual.hpp"
+#include "trace/decoder.hpp"
 #include "ui_widgets.hpp"
 
 #include <SDL3/SDL.h>
@@ -246,6 +247,7 @@ private:
     // What the Hardware Deck rings: the active target from any other surface (AR label, 3D click
     // pulse / hover, analyzer lane) -- never the Deck's own hover.
     bench::d3d::HighlightTarget deck_ring_target() const noexcept;
+    void save_workspace_file(const std::string& path);
     bool apply_workspace_file(const std::filesystem::path& path, bool from_preload = false);
 
     static void apply_pmod_fault_overlay(ipc::PmodPinVisual& pv, uint8_t fault) noexcept;
@@ -529,6 +531,20 @@ private:
     // Item whose press toggled a latch: it must not also start a momentary hold.
     ImGuiID latch_consumed_item_{0u};
     int protocol_decoder_{0};
+    // Decoding walks the whole capture, so the Protocols tab redoes it only when its input changed.
+    struct DecodeCache {
+        const void* source{nullptr};
+        std::size_t count{0u};
+        uint64_t first_seq{0u};
+        uint64_t last_seq{0u};
+        uint64_t last_ps{0u};
+        int protocol{-1};
+        uint32_t uart_net{0u};
+        uint64_t uart_baud{0u};
+        bool operator==(const DecodeCache&) const = default;
+    };
+    DecodeCache decode_key_{};
+    std::vector<trace::DecodeAnnotation> decoded_{};
     int fault_net_{0};
     int fault_kind_{1};
     char workspace_path_buf_[256]{"workspace.json"};
@@ -712,7 +728,7 @@ private:
 
     struct VgaMonitorState {
         bool open{false};
-        bool integer_scale{true};
+        bool integer_scale{false}; // fill the monitor; "Exact" is one click away
         bool linear{false};
         bool aspect_4x3{true};
         uint64_t last_epoch{0u};

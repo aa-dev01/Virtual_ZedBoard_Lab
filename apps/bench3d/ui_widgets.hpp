@@ -1100,7 +1100,7 @@ inline bool pill_button(
 //                                     inactive = text_secondary; no track, border or underline.
 //   nav_tabs                          top-level text tabs with a crisp 2 px underline sitting flush
 //                                     on the bar's bottom hairline; no box fill.
-//   hairline / draw_tracked_text      zone dividers and +0.6 px tracked 11 px caps labels.
+//   hairline                          zone dividers.
 //   draw_xray_badge                   compact mono shortcut badge for the Alt-hold Shortcut X-ray.
 // ---------------------------------------------------------------------------------------------
 
@@ -1154,22 +1154,6 @@ inline float tracked_text_width(const char* text, float tracking) {
 }
 
 // Draws `text` glyph by glyph with `tracking` extra space (current font); returns the width.
-inline float draw_tracked_text(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 pos, ImU32 col, const char* text, float tracking) {
-    if (dl == nullptr || text == nullptr) {
-        return 0.0f;
-    }
-    float x = ctx.snap(pos.x);
-    const float y = ctx.snap(pos.y);
-    const char* p = text;
-    while (*p != '\0') {
-        const int n = utf8_step(p);
-        dl->AddText(ImVec2(x, y), col, p, p + n);
-        x += ImGui::CalcTextSize(p, p + n).x + tracking;
-        p += n;
-    }
-    return std::max(0.0f, x - tracking - ctx.snap(pos.x));
-}
-
 // Compact Shortcut X-ray badge centred on `center`: mono 11 px on the raised surface with the
 // floating hairline (it floats over the control it labels).
 inline void draw_xray_badge(ImDrawList* dl, StudioUiContext& ctx, ImVec2 center, const char* text) {
@@ -2141,6 +2125,66 @@ inline bool studio_toggle(
         studio_tooltip(ctx, tooltip);
     }
     return toggled;
+}
+
+// Labelled slider: name on the left, value on the right, a thin filled track between them, so the
+// handle never covers the number. Arrow keys / gamepad nav work as on any ImGui slider.
+inline bool studio_slider(
+    StudioUiContext& ctx, const char* id, const char* label, float& value, float lo, float hi, const char* fmt, float width) {
+    const ThemeTokens& t = *ctx.theme;
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const float h = ctx.px(28.0f);
+    const float label_w = ctx.px(72.0f);
+    const float value_w = ctx.px(64.0f);
+    const float track_x0 = p0.x + label_w;
+    const float track_w = std::max(ctx.px(40.0f), width - label_w - value_w);
+
+    for (const ImGuiCol c : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab,
+                             ImGuiCol_SliderGrabActive, ImGuiCol_Border, ImGuiCol_NavCursor}) {
+        ImGui::PushStyleColor(c, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, std::max(0.0f, (h - ImGui::GetFontSize()) * 0.5f)));
+    ImGui::SetCursorScreenPos(ImVec2(track_x0, p0.y));
+    ImGui::SetNextItemWidth(track_w);
+    // Typing a value (Ctrl+click) would open a text field in the invisible frame: slider only.
+    const bool changed = ImGui::SliderFloat(id, &value, lo, hi, "", ImGuiSliderFlags_NoInput);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(7);
+    const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    const bool focus_ring = show_keyboard_focus_ring();
+
+    // Handle centre as ImGui maps it (2 px frame inset + half a grab at both ends).
+    const float inset = 2.0f + ImGui::GetStyle().GrabMinSize * 0.5f;
+    const float frac = hi > lo ? std::clamp((value - lo) / (hi - lo), 0.0f, 1.0f) : 0.0f;
+    const float cy = ctx.snap(p0.y + h * 0.5f);
+    const float x0 = track_x0 + inset;
+    const float x1 = track_x0 + track_w - inset;
+    const float kx = x0 + (x1 - x0) * frac;
+    // A range that crosses zero fills from its zero point, so "level" reads as an empty track.
+    const float zero = (lo < 0.0f && hi > 0.0f) ? x0 + (x1 - x0) * (-lo / (hi - lo)) : x0;
+    const float half = ctx.px(2.0f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // GetColorU32(ImVec4) applies the disabled alpha of BeginDisabled().
+    const auto col = [](ColorRgba c) { return ImGui::GetColorU32(to_imvec4(c)); };
+    dl->AddRectFilled(ImVec2(x0, cy - half), ImVec2(x1, cy + half), col(t.border_control), half);
+    dl->AddRectFilled(ImVec2(std::min(zero, kx), cy - half), ImVec2(std::max(zero, kx), cy + half), col(t.accent), half);
+    dl->AddCircleFilled(ImVec2(kx, cy), ctx.px(hot ? 8.0f : 7.0f), col(t.text_primary), 24);
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, ImVec2(track_x0, p0.y), ImVec2(track_x0 + track_w, p0.y + h), ctx.px(6.0f));
+    }
+
+    ImGui::PushFont(ctx.font_sans, ctx.font_px(13));
+    const float ty = ctx.snap(p0.y + (h - ImGui::GetTextLineHeight()) * 0.5f);
+    dl->AddText(ImVec2(ctx.snap(p0.x), ty), col(t.text_secondary), label);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), fmt, static_cast<double>(value));
+    const float bw = ImGui::CalcTextSize(buf).x;
+    dl->AddText(ImVec2(ctx.snap(p0.x + width - bw), ty), col(t.text_primary), buf);
+    ImGui::PopFont();
+
+    ImGui::SetCursorScreenPos(p0);
+    ImGui::Dummy(ImVec2(width, h));
+    return changed;
 }
 
 inline void section_label(StudioUiContext& ctx, const char* title, bool top_space = true) {

@@ -345,6 +345,17 @@ Phase 7 (`ADR-0002`, [`docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md`](docs
 - **PR #55 (`760096f1`) — 100× Unslop redesign:** flat benchtop faceplate; stroked boxes cut from 55 to 0; truthful Scope / Video / Inspector (`bit SW0 ▾` trigger, 100 MHz `clk` envelope, `Integer` VGA scaling, recessed `well` bezel, unframed `SIGNAL` telemetry). Verified on the NVIDIA GeForce RTX 5070 (`"tier": "gpu"`).
 - **Showcase refresh (`docs/unslop-showcase-refresh`, PR 4):** all six `docs/assets/readme/*.png` re-captured on the RTX 5070 via GLX PRIME offload (never `--software`; `window_summary.json` `"tier": "gpu"` verified for each); named `studio-release` CMake configure/build/test preset; README Trusted-RTL note and a repository-backed `vga_bars.vhd` + `zedboard_vga.xdc` quickstart; `S` documented as one full 100 MHz cycle (10 ns); **Hold view** (display freeze) distinguished from stopping worker acquisition; `docs/BUILD.md` `--i2c` corrected to `--profile i2c`.
 
+### Studio redesign (`feat/studio-redesign`)
+
+Plan and reasoning: [`docs/STUDIO_REDESIGN.md`](docs/STUDIO_REDESIGN.md).
+
+- **Text size:** `display_metrics.hpp` multiplies the display scale by `kComfortScale` (1.25) and the user's text zoom (`Ctrl +/-/0`, 75 to 200 %). `studio_settings.hpp` stores zoom, theme, lighting and recent projects.
+- **Layout:** `deck_layout.hpp` (144 pt deck, bus values as row headers), `top_bar_plan.hpp` (project button), `workbench_layout.hpp` (Scope may use 60 % of the height), `theme.hpp` (slate and gold palettes). All stay SDL/ImGui-free and are covered by `bench3d.*`.
+- **Open a project:** `project_launcher.{hpp,cpp}` classifies the path, starts `scripts/lab.py` in its own session, follows `VZLAB_PROGRESS` lines and turns failures into a headline, a hint and the tool output. `ui_project.cpp` draws it. The old window closes only after the new session reports that it is connected.
+- **Builds like Vivado:** `tools/user_rtl.py` treats Verilator style and width warnings as notes on stderr; multiple drivers and syntax errors still fail. Messages name the user's files, not the private snapshot.
+- **Pins:** a single `.xdc` next to the HDL is used automatically. Without one, a single clock-like input (`clk_100`, `sysclk`, ...) is the clock. `bindings.tsv` carries `# unbound` and `# deadclock` comment lines, which the studio shows.
+- **Protocols tab:** decodes the capture only when it changes, not every frame.
+
 ---
 
 ## 11. 5-Line Quickstart

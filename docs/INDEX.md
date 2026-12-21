@@ -24,6 +24,7 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
   - [`0002-phase7-user-rtl-firmware-vga-7seg.md`](adr/0002-phase7-user-rtl-firmware-vga-7seg.md) — Phase 7 User RTL/XDC Drop-In, Firmware/Linux Overlays, Pmod SSD & Virtual VGA Monitor.
 - **[Agent & Domain Conventions (`docs/agents/`)](agents/domain.md)**: [`issue-tracker.md`](agents/issue-tracker.md), [`triage-labels.md`](agents/triage-labels.md), and [`domain.md`](agents/domain.md).
 - **[Contributing & Workflow Guide](../CONTRIBUTING.md)**: Branching policy (`stable` vs. frozen `main`), exact head-SHA merge guards, hygiene rules, and PR ledger.
+- **[Studio Redesign](STUDIO_REDESIGN.md)**: What changed in the 3D studio and why.
 - **[Milestone & Handoff Ledger](PROGRESS.md)**: Chronological changelog across Phases 1A–7.5 and Studio UI Slices 1–4 (`stable @ 190265cc`).
 
 ---

@@ -1,5 +1,9 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
+## Studio redesign (`feat/studio-redesign`)
+
+Larger adjustable text, a new deck, top bar, Scope, Inspector and help, slate and gold themes, and opening Vivado or HDL projects from the app. The 3D board model is unchanged. Plan: [`STUDIO_REDESIGN.md`](STUDIO_REDESIGN.md). New tests: `bench3d.studio-settings`, `bench3d.project-launcher`.
+
 ## Vivado project import in progress
 
 The launcher and user RTL builder accept unpacked and archived Vivado projects. The `user_rtl.vivado` regression uses temporary projects to cover source selection, library handling, XDC merging, cache invalidation, archive rejection and a headless PL session.

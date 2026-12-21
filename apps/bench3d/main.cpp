@@ -418,7 +418,10 @@ int main(int argc, char** argv) {
                 const uint64_t elapsed_ns = now_ns - frame_start_ns;
                 const bool interactive = now_ns - last_input_ns < kInteractiveNs || app.camera_moving();
                 const uint64_t frame_budget_ns = interactive ? display_frame_ns(window) : kBackgroundFrameNs;
-                if (!(interactive && vsync_on) && elapsed_ns < frame_budget_ns) {
+                // Vsync paces interactive frames, unless the swap returned at once (hidden window or a
+                // driver that ignores the interval): then pace here instead of spinning a core.
+                const bool paced_by_swap = interactive && vsync_on && elapsed_ns * 2u >= frame_budget_ns;
+                if (!paced_by_swap && elapsed_ns < frame_budget_ns) {
                     SDL_DelayNS(frame_budget_ns - elapsed_ns);
                 }
             }

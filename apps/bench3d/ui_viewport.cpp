@@ -1143,7 +1143,7 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                         if (active_fault != ipc::PmodPinFault::kNone) {
                             ImGui::TextColored(
                                 ui::to_imvec4(t.accent_danger),
-                                "%s \xC2\xB7 FAULT: %s",
+                                "%s \xC2\xB7 Fault: %s",
                                 pmod_unavailable_label(),
                                 pmod_fault_label(active_fault));
                         } else {
@@ -1156,7 +1156,7 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                     } else if (active_fault != ipc::PmodPinFault::kNone) {
                         ImGui::TextColored(
                             ui::to_imvec4(t.accent_danger),
-                            "%s \xC2\xB7 %s \xC2\xB7 FAULT: %s",
+                            "%s \xC2\xB7 %s \xC2\xB7 Fault: %s",
                             pmod_level_label(pv.level),
                             pmod_dir_label(pv.direction),
                             pmod_fault_label(active_fault));
@@ -1173,35 +1173,35 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                 ImGui::Separator();
 
                 ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-                if (ImGui::MenuItem(probed ? "Remove Probe" : "Probe in Analyzer")) {
+                if (ImGui::MenuItem(probed ? "Remove from the Scope" : "Show in the Scope")) {
                     toggle_probe_net(net_id);
                 }
-                if (ImGui::MenuItem("Set as Analyzer Trigger")) {
+                if (ImGui::MenuItem("Trigger the Scope on this pin")) {
                     selected_net_ = static_cast<int>(net_id);
                     if (!layout_.bottom_open) {
                         set_workspace_mode(WorkspaceMode::Scope);
                     }
-                    show_toast(std::string("Analyzer trigger set to ") + (meta ? meta->name : ("Net " + std::to_string(net_id))));
+                    show_toast(std::string("The Scope now triggers on ") + (meta ? meta->name : ("Net " + std::to_string(net_id))));
                     external_dirty_ = true;
                 }
                 ImGui::Separator();
-                if (ImGui::MenuItem("Inject Stuck-0", nullptr, active_fault == ipc::PmodPinFault::kStuck0, can_fault)) {
+                if (ImGui::MenuItem("Break: stuck at 0", nullptr, active_fault == ipc::PmodPinFault::kStuck0, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::stuck_0);
                 }
-                if (ImGui::MenuItem("Inject Stuck-1", nullptr, active_fault == ipc::PmodPinFault::kStuck1, can_fault)) {
+                if (ImGui::MenuItem("Break: stuck at 1", nullptr, active_fault == ipc::PmodPinFault::kStuck1, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::stuck_1);
                 }
-                if (ImGui::MenuItem("Inject Open (Float Z)", nullptr, active_fault == ipc::PmodPinFault::kOpen, can_fault)) {
+                if (ImGui::MenuItem("Break: not connected", nullptr, active_fault == ipc::PmodPinFault::kOpen, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::open_z);
                 }
-                if (ImGui::MenuItem("Inject Stuck-X", nullptr, active_fault == ipc::PmodPinFault::kStuckX, can_fault)) {
+                if (ImGui::MenuItem("Break: unknown (X)", nullptr, active_fault == ipc::PmodPinFault::kStuckX, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::force_x);
                 }
-                if (ImGui::MenuItem("Inject Invert", nullptr, active_fault == ipc::PmodPinFault::kInvert, can_fault)) {
+                if (ImGui::MenuItem("Break: inverted", nullptr, active_fault == ipc::PmodPinFault::kInvert, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::invert);
                 }
                 ImGui::Separator();
-                if (ImGui::MenuItem("Clear Fault", nullptr, false, can_fault && active_fault != ipc::PmodPinFault::kNone)) {
+                if (ImGui::MenuItem("Repair", nullptr, false, can_fault && active_fault != ipc::PmodPinFault::kNone)) {
                     clear_pin_fault(net_id);
                 }
                 ImGui::PopFont();
@@ -1401,7 +1401,7 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
                     d.has_logic_level = false;
                 }
                 if (active_fault != ipc::PmodPinFault::kNone) {
-                    d.fault_badge = std::string("FAULT: ") + pmod_fault_label(active_fault);
+                    d.fault_badge = std::string("Fault: ") + pmod_fault_label(active_fault);
                 }
                 d.probed_badge = is_pmod_net_probed(pin.net_id);
                 d.hint = "Click: Probe \xC2\xB7 Right-click: Fault";
@@ -1721,13 +1721,13 @@ void Bench3dApp::draw_hover_leader_callout(
 
 float Bench3dApp::draw_camera_strip(const Rect& safe_r, float& strip_right_x) {
     const ThemeTokens& t = *ui_ctx_.theme;
-    static constexpr std::array<const char*, 5> kCamLabels{"Hero", "Top", "I/O", "Pmod", "Ports"};
+    static constexpr std::array<const char*, 5> kCamLabels{"Angle", "Top", "I/O", "Pmod", "Ports"};
     static constexpr std::array<const char*, 5> kCamTips{
-        "Hero 3/4 view",
-        "Top-down overview",
-        "OLED & I/O close-up",
-        "Pmod headers close-up",
-        "Ethernet & rear ports close-up",
+        "Three-quarter view",
+        "Straight from above",
+        "Close-up of switches, LEDs and display",
+        "Close-up of the Pmod ports",
+        "Close-up of the rear connectors",
     };
     static constexpr std::array<ShortcutAction, 5> kCamKeys{
         ShortcutAction::CameraHero, ShortcutAction::CameraTop, ShortcutAction::CameraIo,
@@ -1948,7 +1948,7 @@ HudRect Bench3dApp::draw_orientation_puck(const Rect& safe_r, const ImGuiIO& io)
     // Compact affordance: the view a click switches to, always visible (11 pt tertiary).
     {
         const bool at_top = active_preset_ == static_cast<int>(CameraPreset::TopDown);
-        const char* cap = at_top ? "Hero" : "Top";
+        const char* cap = at_top ? "Angle" : "Top";
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(11));
         const ImVec2 csz = ImGui::CalcTextSize(cap);
         dl->AddText(ImVec2(ui_ctx_.snap((p0.x + p1.x - csz.x) * 0.5f), ui_ctx_.snap(p1.y + (cap_h - csz.y) * 0.5f)),
@@ -1957,7 +1957,7 @@ HudRect Bench3dApp::draw_orientation_puck(const Rect& safe_r, const ImGuiIO& io)
     }
 
     if (hovered && !ImGui::IsItemActive()) {
-        ui::item_tooltip(ui_ctx_, "Click: Top/Hero \xC2\xB7 Drag: orbit", "");
+        ui::item_tooltip(ui_ctx_, "Click to switch between top and angled view, drag to turn the board", "");
     }
     ImGui::End();
     ImGui::PopStyleVar(1);

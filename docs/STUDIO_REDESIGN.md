@@ -21,14 +21,14 @@ signal meaning (green = driven high / running, cyan = net or probe, orange = war
 
 ## Slices
 
-- [ ] 1. Foundation: type ramp (13 pt floor, 15 pt body), text size control (Ctrl +/-/0), saved settings, slate/gold themes, ESD-mat floor, refresh-rate pacing
-- [ ] 2. Hardware deck: readouts as row headers, large lamps, switches, D-pad and Pmod bays
-- [ ] 3. Top bar and camera strip: project menu, larger transport, two-line clock
-- [ ] 4. Scope: waveform-first split, lanes that fill the space
-- [ ] 5. Inspector, Video, palette and help at the new scale
-- [ ] 6. Open a project from the app: drop, dialog, recents, build progress and readable build errors
-- [ ] 7. Bug and performance pass
-- [ ] 8. Tests, docs, screenshots, CodeRabbit, pull request
+- [x] 1. Foundation: type ramp (13 pt floor, 15 pt body), text size control (Ctrl +/-/0), saved settings, slate/gold themes, ESD-mat floor, refresh-rate pacing
+- [x] 2. Hardware deck: readouts as row headers, large lamps, switches, D-pad and Pmod bays
+- [x] 3. Top bar and camera strip: project menu, larger transport, two-line clock
+- [x] 4. Scope: waveform-first split, lanes that fill the space
+- [x] 5. Inspector, Video, palette and help at the new scale
+- [x] 6. Open a project from the app: drop, dialog, recents, build progress and readable build errors
+- [x] 7. Bug and performance pass
+- [x] 8. Tests, docs, screenshots, CodeRabbit, pull request
 
 ## Rules
 

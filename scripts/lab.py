@@ -139,6 +139,12 @@ def check_display(args):
   path=Path(name)if os.path.isabs(name)else Path(runtime)/name
   if not path.exists()or not stat.S_ISSOCK(path.stat().st_mode):raise Failure('Wayland socket missing: '+str(path)+'; use an actual graphical session or explicit --backend x11')
  if driver=='auto'and not(env.get('DISPLAY')or env.get('WAYLAND_DISPLAY')):raise Failure('No display environment. Use --headless or launch inside a desktop session; doctor reports details')
+def nearby_xdc(rtl):
+ """The one .xdc in (or next to) the given HDL, as the studio's Open project does. None if unclear."""
+ root=rtl if rtl.is_dir()else rtl.parent
+ try:found=sorted(p for p in root.iterdir()if p.suffix.lower()=='.xdc'and p.is_file())
+ except OSError:return None
+ return found[0]if len(found)==1 else None
 def project_args(args):
  """Lets the studio name the open project and rebuild it with the same options."""
  out=['--project',str(Path(args.rtl or args.xpr).resolve())];keep=[]
@@ -518,6 +524,9 @@ def main():
  if custom and a.profile not in('pl','bare','linux'):p.error('--rtl or --xpr is supported only for --profile pl, bare, or linux')
  if a.xdc and a.profile!='pl':p.error('--xdc is only supported with --profile pl')
  if not custom and(a.top or a.xdc or a.vhdl_std):p.error('--top, --xdc, and --vhdl-std require --rtl or --xpr')
+ if a.rtl and not a.xdc and a.profile=='pl':
+  a.xdc=nearby_xdc(a.rtl)
+  if a.xdc:print(f'Using pin constraints from {a.xdc}',flush=True)
  if a.rebuild and not(custom or a.firmware or a.linux_app):p.error('--rebuild requires --rtl, --firmware, or --linux-app')
  if any(not math.isfinite(x)or x<=0 or x>120 for x in(a.startup_timeout,a.frame_timeout,a.control_timeout))or not math.isfinite(a.duration)or a.duration<0:p.error('timeouts must be finite in (0,120], duration finite/nonnegative')
  if a.capture and a.profile=='pl':p.error('--capture uses the existing ARM capture path; PL capture remains a headless runner feature')

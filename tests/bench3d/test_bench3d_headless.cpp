@@ -6443,10 +6443,10 @@ void test_pmod_card_runtime() {
 }
 
 void test_cli() {
-    auto parse_vec = [](std::initializer_list<const char*> args) {
+    auto parse_vec = [](const std::vector<std::string>& args) {
         std::vector<std::string> storage;
         storage.emplace_back("vzlab-bench-3d");
-        for (const char* a : args) {
+        for (const std::string& a : args) {
             storage.emplace_back(a);
         }
         std::vector<char*> argv;
@@ -6556,6 +6556,27 @@ void test_cli() {
             threw = true;
         }
         require(threw, "--rtl-bindings without an operand must be rejected");
+    }
+
+    // Text size, start panel and the project hand-over from scripts/lab.py.
+    {
+        const auto o = parse_vec({"--text-size", "130", "--show", "help", "--project", "/p/top.v", "--project-arg", "--top",
+                                  "--project-arg", "top", "--open", "/p/next.xpr"});
+        require(o.text_zoom == 1.3f && o.open_panel == "help" && o.project_path == "/p/top.v" &&
+                    o.open_project == "/p/next.xpr" && o.project_args == std::vector<std::string>{"--top", "top"},
+                "--text-size / --show / --project / --project-arg / --open");
+        require(parse_vec({}).text_zoom == 0.0f, "without --text-size the saved preference applies");
+    }
+    for (const auto& bad : std::vector<std::vector<std::string>>{
+             {"--text-size"}, {"--text-size", "74"}, {"--text-size", "201"}, {"--text-size", "1.5"}, {"--text-size", "big"},
+             {"--show"}, {"--show", "everything"}, {"--project"}, {"--project", ""}, {"--open", ""}, {"--project-arg"}}) {
+        bool threw = false;
+        try {
+            (void)parse_vec(bad);
+        } catch (const vzlab::bench3d_app::CliUsageError&) {
+            threw = true;
+        }
+        require(threw, bad.front() + " must reject a missing or invalid value");
     }
 
     std::cout << "PASS bench3d.cli\n";
@@ -7008,6 +7029,13 @@ void test_rtl_bindings() {
                 rb.bit_label(*rb.switch_bit(5)) == "sparse(0)", "declared indices including singleton bit zero");
     require(ar_labels_of(infer_ar_bus_runs(rb.pin_bits(false))) ==
                 "sw(0:1) | high(15:14) | high(8) | sparse(0)", "range direction and sparse labels");
+    require(rb.unbound_inputs().empty() && rb.dead_clock().empty(), "no notes = every input has a pin");
+    require(RtlBindings::parse("ball\tsignal\tindex\tport_orig\tport_bit\tdirection\tinverted\n"
+                               "# unbound\tclk_x\n# unbound\tmode[1]\n# unbound\t\n# deadclock\tclk_x\n"
+                               "-\tleds\t0\tled\t0\tOUTPUT\t0\n",
+                               rb, err) &&
+                rb.unbound_inputs() == std::vector<std::string>{"clk_x", "mode[1]"} && rb.dead_clock() == "clk_x",
+            "inputs without a pin are reported to the user");
     require(RtlBindings::parse(good, rb, err), "parse failed: " + err);
     require(rb.top_module() == "counter_top", "top module from the comment header");
     require(rb.size() == 10u && rb.skipped_rows() == 7u,

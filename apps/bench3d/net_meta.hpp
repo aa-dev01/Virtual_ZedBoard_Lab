@@ -126,13 +126,13 @@ constexpr const char* pmod_dir_label(uint8_t dir) noexcept {
 
 constexpr const char* pmod_fault_label(uint8_t fault) noexcept {
     switch (fault) {
-    case ipc::PmodPinFault::kNone:   return "NONE";
-    case ipc::PmodPinFault::kStuck0: return "STUCK-0";
-    case ipc::PmodPinFault::kStuck1: return "STUCK-1";
-    case ipc::PmodPinFault::kOpen:   return "OPEN-Z";
-    case ipc::PmodPinFault::kStuckX: return "STUCK-X";
-    case ipc::PmodPinFault::kInvert: return "INVERT";
-    default:                         return "FAULT";
+    case ipc::PmodPinFault::kNone:   return "None";
+    case ipc::PmodPinFault::kStuck0: return "Stuck at 0";
+    case ipc::PmodPinFault::kStuck1: return "Stuck at 1";
+    case ipc::PmodPinFault::kOpen:   return "Not connected";
+    case ipc::PmodPinFault::kStuckX: return "Unknown (X)";
+    case ipc::PmodPinFault::kInvert: return "Inverted";
+    default:                         return "Fault";
     }
 }
 

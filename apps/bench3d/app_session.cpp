@@ -2251,6 +2251,85 @@ void Bench3dApp::trigger_arm_or_disarm() {
     }
 }
 
+void Bench3dApp::save_workspace_file(const std::string& path) {
+    Workspace3dConfig ws3d{};
+    bench::WorkspaceConfig& cfg = ws3d.base;
+    cfg = workspace_cfg_;
+    cfg.schema_version = 1u;
+    cfg.profile = opts_.demo_mode ? "demo" : (snapshot_.mode == 0u ? "pl" : "arm");
+    cfg.switches = physical_switches(); // includes positions moved while SW8 is off
+    cfg.buttons = opts_.demo_mode ? static_cast<uint8_t>(demo_buttons_) : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[17].bits) : 0u);
+    cfg.view_start_ps = view_start_ps_;
+    cfg.view_end_ps = view_end_ps_;
+    cfg.active_decoder = static_cast<uint32_t>(protocol_decoder_);
+    cfg.faults.clear();
+    cfg.trigger = build_current_trigger_config();
+    cfg.trigger.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
+    cfg.channel_mask = analyzer_channel_mask_ | required_probed_channel_mask();
+    cfg.trigger.channel_mask = cfg.channel_mask;
+    if (live()) {
+        for (uint32_t i = 0u; i < ipc::analyzer_max_nets; ++i) {
+            if ((analyzer_status_.active_fault_mask & (1ULL << i)) != 0ULL &&
+                analyzer_status_.net_fault_kind[i] != 0u) {
+                cfg.faults.push_back(bench::FaultPresetEntry{
+                    i,
+                    static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]),
+                    analyzer_status_.net_fault_mask[i]});
+            }
+        }
+        cfg.analyzer_freerun = (analyzer_status_.state == AnalyzerState::freerun);
+        cfg.analyzer_armed =
+            (analyzer_status_.state == AnalyzerState::armed ||
+             analyzer_status_.state == AnalyzerState::triggered);
+    } else {
+        cfg.analyzer_freerun = demo_freerun_;
+        cfg.analyzer_armed = demo_armed_;
+    }
+
+    ws3d.has_3d_state = true;
+    const OrbitCamera& cam = scene_.camera();
+    ws3d.camera = Camera3dState{
+        cam.target.x,
+        cam.target.y,
+        cam.target.z,
+        cam.yaw_deg,
+        cam.pitch_deg,
+        cam.distance_mm,
+        cam.fov_deg,
+        cam.ortho_mode,
+        active_preset_,
+    };
+    ws3d.layout = Layout3dState{
+        layout_.bottom_open,
+        layout_.right_open,
+        layout_.full_bleed,
+        layout_.bottom_px,
+        layout_.right_px,
+        static_cast<int>(active_theme_),
+        static_cast<int>(active_rig_),
+        show_pin_overlays_,
+        false,
+        static_cast<int>(layout_.mode),
+        layout_.vga_popped_out,
+        layout_.deck_open,
+    };
+    ws3d.probed_pmod_nets = probed_pmod_nets_;
+    ws3d.pmod_cards = pmod_cards_;
+    // Distinguish never-assigned cards (keys omitted) from explicit detach (-1 written).
+    ws3d.has_acl_oled_ports = (pmod_cards_.oled_port >= 0) || (pmod_cards_.acl_port >= 0) ||
+                              acl_oled_explicit_detach_intent_ ||
+                              acl_oled_explicit_detach_history_;
+    ws3d.has_ssd_port = (pmod_cards_.ssd_port >= 0) || ssd_explicit_detach_intent_ ||
+                        ssd_explicit_detach_history_;
+
+    std::string err;
+    if (save_workspace3d_file(path, ws3d, err)) {
+        workspace_status_ = "Saved " + path;
+    } else {
+        workspace_status_ = "Could not save: " + err;
+    }
+}
+
 bool Bench3dApp::apply_workspace_file(const std::filesystem::path& path, bool from_preload) {
     Workspace3dConfig ws3d{};
     std::string err;

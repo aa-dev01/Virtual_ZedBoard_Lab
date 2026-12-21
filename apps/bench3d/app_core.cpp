@@ -155,6 +155,11 @@ Bench3dApp::Bench3dApp(Options opts)
                 std::fprintf(stderr, "vzlab-bench-3d: --rtl-bindings: skipped %zu malformed row(s)\n",
                              rtl_bindings_.skipped_rows());
             }
+            if (!rtl_bindings_.dead_clock().empty()) {
+                show_toast("The clock \"" + rtl_bindings_.dead_clock() +
+                               "\" has no board pin, so the design stands still. Add an .xdc file.",
+                           true, 15.0f);
+            }
         } else {
             std::fprintf(stderr, "vzlab-bench-3d: --rtl-bindings %s: %s\n",
                          opts_.rtl_bindings_path.string().c_str(), err.c_str());
