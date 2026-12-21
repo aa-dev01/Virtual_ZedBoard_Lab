@@ -169,6 +169,14 @@ python3 scripts/lab.py --build build/launch-release --profile pl \
 
 Switch to the **Video** workspace (`Ctrl+3`) to see the design's `320×240` color bars on the virtual VGA monitor (`J10`). This is the same fixture pair exercised by `tests/vga/test_vga_e2e.py`. For a minimal switch-to-LED design, write a small top with `sw` inputs and `led` outputs plus a matching `.xdc`; the repository does not ship a dedicated switch-to-LED fixture under `tests/`.
 
+**Vivado project (`.xpr` or an archived `.xpr.zip`):**
+
+```bash
+python3 scripts/lab.py --build build/launch-release --profile pl --xpr project.xpr.zip
+```
+
+The launcher reads the active synthesis sources, top and XDC files directly, so pure VHDL, Verilog and SystemVerilog designs run without Vivado. GHDL and Verilator cannot compile proprietary Xilinx/AMD IP or Block Designs, so the importer names and rejects active `.xci`, `.xcix` and `.bd` files. See the [manual quickstart](docs/MANUAL_QUICKSTART.md) for overrides.
+
 - Run bare-metal ARM ELF/C firmware (`--profile bare --firmware my.elf`) or Linux user-space apps (`--profile linux --linux-app app.c`) on top of custom PL RTL (`--rtl`).
 - Run `python3 scripts/lab.py doctor --build build/launch-release --probe` to diagnose display backends (`--backend x11|wayland`), GPU offload (`--gpu auto|nvidia|amd`), or software rendering (`--software`).
 
@@ -186,14 +194,6 @@ Switch to the **Video** workspace (`Ctrl+3`) to see the design's `320×240` colo
 | `gem` | Linux guest exercising dual Cadence GEM0/GEM1 Ethernet controllers (`eth0`/`eth1`) via Marvell 88E1512 PHY and TAP/socketpair bridge. |
 
 ---
-
-### Launch a Vivado project
-
-```bash
-python3 scripts/lab.py --build build/full-release --profile pl --xpr project.xpr.zip
-```
-
-Use `--xpr project.xpr` for an unpacked project. The launcher reads the active synthesis sources, top and XDC files directly. Pure VHDL, Verilog and SystemVerilog designs can run without Vivado. GHDL and Verilator cannot compile proprietary Xilinx/AMD IP or Block Designs, so the importer names and rejects active `.xci`, `.xcix` and `.bd` files. See the [manual quickstart](docs/MANUAL_QUICKSTART.md) for overrides.
 
 ## Verified Performance Highlights
 
@@ -221,6 +221,18 @@ flowchart LR
 
 - **Strict Process Isolation:** `scripts/lab.py` owns child process groups via Linux `pidfd`; `vzlabctl` supervises simulation workers while `vzlab-bench-3d` communicates strictly over trusted Unix sockets (`SO_PEERCRED`) and companion `memfd` shared memory (`BoardVisualRegion` + `VZLABVGA` framebuffer).
 - **4-State & Batched Simulation:** `ClockReset::park()` advances SystemC time in O(1) across millions of batched RTL cycles (`vzlab_model_batch_entry_v1`), while full 4-state (`0/1/X/Z`) pin resolution, fault injection, and C11 Pmod/SPI/I²C plugins run deterministically inside the worker.
+
+---
+
+## Finding Your Way Around the Studio
+
+| Area | What it is for |
+| :--- | :--- |
+| **Bench** (`Ctrl+1`) | The 3D board with a control deck below it: LEDs, switches and D-pad with their bus values, and one bay per Pmod port. |
+| **Scope** (`Ctrl+2`) | The logic analyzer. Press **Capture** and choose the signal and edge to trigger on. The waveform can take up to 60 % of the window height. |
+| **Video** (`Ctrl+3`) | The VGA monitor. **Fit** fills the panel; **Exact** keeps whole-number pixel scaling. |
+| **Inspector** (`I`) | **Board** (pins, probes, inputs without a pin), **Pmod** (snap-on cards), **Protocols** (decoded SPI / I²C / UART) and **Faults** (break a signal on purpose, then repair it). |
+| **Project button** (`Ctrl+O`) | Open or rebuild a design. The current board keeps running until the new one is ready. |
 
 ---
 
@@ -256,7 +268,8 @@ Additional Studio behaviors:
   - [`docs/NATIVE_FEDORA.md`](docs/NATIVE_FEDORA.md) — Native Fedora 44 package list and bare-metal setup.
   - [`docs/DESKTOP_DIAGNOSTICS.md`](docs/DESKTOP_DIAGNOSTICS.md) — Display backend checks, GPU offload, and visibility diagnostics.
 - **Architecture, Benchmarks & History:**
-  - [`docs/INDEX.md`](docs/INDEX.md) — Complete documentation index across Phases 1A–7.5 and UI Slices 1–4.
+  - [`docs/INDEX.md`](docs/INDEX.md) — Complete documentation index across all phases and the studio redesign.
+  - [`docs/STUDIO_REDESIGN.md`](docs/STUDIO_REDESIGN.md) — What the studio redesign changed and why.
   - [`docs/benchmarks/phase75-realtime-100mhz-pl.md`](docs/benchmarks/phase75-realtime-100mhz-pl.md) — Phase 7.5 100+ MHz batched PL engine dossier.
   - [`IMPLEMENTATION.md`](IMPLEMENTATION.md) & [`docs/PROGRESS.md`](docs/PROGRESS.md) — Full module map, milestone ledger, and handoff history.
   - [`docs/adr/0001-phase6-3d-zedboard-bench.md`](docs/adr/0001-phase6-3d-zedboard-bench.md) & [`docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md`](docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md) — Architecture Decision Records.
