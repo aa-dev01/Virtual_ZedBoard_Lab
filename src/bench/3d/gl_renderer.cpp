@@ -211,9 +211,9 @@ vec3 eval_studio_env(vec3 dir, float rough, int rig, int is_light) {
     float r2 = rough * rough;
 
     // Studio dome with negative-fill horizon band (gives real contrast to brushed steel & anodized alu)
-    vec3 ceiling_col = (is_light != 0) ? vec3(0.38, 0.38, 0.39) : vec3(0.16, 0.20, 0.26);
-    vec3 horizon_col = (is_light != 0) ? vec3(0.09, 0.095, 0.105) : vec3(0.015, 0.019, 0.026);
-    vec3 ground_col  = (is_light != 0) ? vec3(0.32, 0.305, 0.285) : vec3(0.040, 0.046, 0.056);
+    vec3 ceiling_col = (is_light != 0) ? vec3(0.38, 0.38, 0.39) : vec3(0.24, 0.28, 0.34);
+    vec3 horizon_col = (is_light != 0) ? vec3(0.09, 0.095, 0.105) : vec3(0.045, 0.053, 0.066);
+    vec3 ground_col  = (is_light != 0) ? vec3(0.32, 0.305, 0.285) : vec3(0.12, 0.135, 0.155);
 
     float dome_scale = (rig == 2) ? 0.24 : ((rig == 1) ? 0.64 : 1.0);
     float box_scale  = (rig == 2) ? 0.36 : ((rig == 1) ? 1.45 : 1.0);
@@ -271,8 +271,8 @@ vec3 eval_studio_env(vec3 dir, float rough, int rig, int is_light) {
 
 vec3 eval_studio_irradiance(vec3 N, int rig, int is_light) {
     float rig_irr = (rig == 2) ? 0.28 : ((rig == 1) ? 0.88 : 1.0);
-    vec3 sky_col = (is_light != 0) ? vec3(0.62, 0.61, 0.59) : vec3(0.32, 0.36, 0.42);
-    vec3 gnd_col = (is_light != 0) ? vec3(0.30, 0.285, 0.265) : vec3(0.055, 0.062, 0.075);
+    vec3 sky_col = (is_light != 0) ? vec3(0.62, 0.61, 0.59) : vec3(0.46, 0.50, 0.56);
+    vec3 gnd_col = (is_light != 0) ? vec3(0.30, 0.285, 0.265) : vec3(0.15, 0.165, 0.19);
     vec3 key_tint = vec3(0.24, 0.23, 0.21) * max(dot(N, normalize(u_key_light_dir)), 0.0);
     vec3 rim_tint = vec3(0.09, 0.12, 0.17) * max(dot(N, normalize(vec3(0.68, 0.48, -0.55))), 0.0);
     vec3 hemi = mix(gnd_col, sky_col, N.y * 0.5 + 0.5);
@@ -330,6 +330,22 @@ void main() {
         float radial_t = rs * rs;
         vec3 cyc = mix(u_bg_center, u_bg_edge, radial_t);
 
+        // ESD-mat print: a 10 mm grid with a heavier 50 mm rule. Line coverage is integrated over
+        // the pixel footprint, so it fades to a flat tone instead of shimmering when far away.
+        {
+            vec2 mm = v_world_pos.xz;
+            vec2 fw = max(fwidth(mm), vec2(1e-4));
+            vec2 d10 = abs(fract(mm / 10.0 + 0.5) - 0.5) * 10.0;
+            vec2 d50 = abs(fract(mm / 50.0 + 0.5) - 0.5) * 50.0;
+            vec2 w10 = max(vec2(0.10), fw * 0.5);
+            vec2 w50 = max(vec2(0.18), fw * 0.5);
+            vec2 l10 = (1.0 - smoothstep(w10, w10 + fw, d10)) * clamp(0.20 / w10 * 0.5, 0.0, 1.0);
+            vec2 l50 = (1.0 - smoothstep(w50, w50 + fw, d50)) * clamp(0.36 / w50 * 0.5, 0.0, 1.0);
+            float ink = max(max(l10.x, l10.y) * 0.45, max(l50.x, l50.y));
+            float gain = (u_is_light_theme != 0) ? -0.16 : 0.42;
+            cyc *= 1.0 + gain * ink * (1.0 - smoothstep(0.35, 0.95, r_desk));
+        }
+
         // Real 2048^2 hardware PCF cast shadow from ZedBoard & tall connectors
         float cast_vis = sample_shadow_pcf(v_world_pos, vec3(0.0, 1.0, 0.0), u_key_light_dir, mix(2.35, 3.6, u_top_blend));
 
@@ -351,7 +367,7 @@ void main() {
                           mix(0.68, 1.0, contact) *
                           mix(0.45, 1.0, foot_ao);
         } else {
-            float cast_strength = (u_lighting_rig == 2) ? 0.50 : ((u_lighting_rig == 1) ? 0.30 : 0.38);
+            float cast_strength = (u_lighting_rig == 2) ? 0.50 : ((u_lighting_rig == 1) ? 0.36 : 0.46);
             shadow_mult = mix(cast_strength, 1.0, cast_vis) *
                           mix(mix(0.54, 0.72, u_top_blend), 1.0, penumbra) *
                           mix(mix(0.48, 0.62, u_top_blend), 1.0, contact) *

@@ -47,18 +47,18 @@ void draw_deck_hl_ring(ImDrawList* dl, const ui::StudioUiContext& ctx, ImVec2 a,
     dl->AddRect(ImVec2(a.x - o, a.y - o), ImVec2(b.x + o, b.y + o), ui::to_imu32(col), rounding + o, 0, w);
 }
 
-// 10 pt faceplate LED. Off: neutral lamp body + 6 % inner ring. On: `live` body with a two-ring
-// bloom (alpha 0.25 / 0.10, 18 pt outer diameter) scaled by the PWM duty. X = warn, Z = signal.
+// Faceplate LED of radius `r`. Off: neutral lamp body with a rim. On: `live` body with a soft bloom
+// scaled by the PWM duty. X = warn, Z = signal.
 void draw_faceplate_lamp(
     ImDrawList* dl,
     const ui::StudioUiContext& ctx,
     ImVec2 c,
+    float r,
     bool is_x,
     bool is_z,
     bool fault,
     float duty) {
     const ThemeTokens& t = *ctx.theme;
-    const float r = ctx.px(5.0f);
     ColorRgba col = t.live;
     float glow = std::clamp(duty, 0.0f, 1.0f);
     if (is_x) {
@@ -69,18 +69,17 @@ void draw_faceplate_lamp(
         glow = 1.0f;
     }
     if (glow > 0.01f) {
-        dl->AddCircleFilled(c, ctx.px(9.0f), ui::to_imu32(col, 0.10f * glow), 28);
-        dl->AddCircleFilled(c, ctx.px(7.0f), ui::to_imu32(col, 0.25f * glow), 24);
-        dl->AddCircleFilled(c, r, ui::to_imu32(ui::lerp_rgba(t.led_off_fill, col, std::pow(glow, 0.65f))), 20);
+        dl->AddCircleFilled(c, r * 1.75f, ui::to_imu32(col, 0.09f * glow), 32);
+        dl->AddCircleFilled(c, r * 1.35f, ui::to_imu32(col, 0.22f * glow), 32);
+        dl->AddCircleFilled(c, r, ui::to_imu32(ui::lerp_rgba(t.led_off_fill, col, std::pow(glow, 0.65f))), 28);
         dl->AddCircleFilled(
-            ImVec2(c.x - r * 0.32f, c.y - r * 0.32f), r * 0.30f, ui::to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, 0.55f * glow)), 10);
+            ImVec2(c.x - r * 0.30f, c.y - r * 0.32f), r * 0.28f, ui::to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, 0.60f * glow)), 12);
     } else {
-        dl->AddCircleFilled(c, r, ui::to_imu32(t.led_off_fill), 20);
-        const ColorRgba ring = t.is_dark ? ColorRgba(1.0f, 1.0f, 1.0f, 0.06f) : ColorRgba(0.0f, 0.0f, 0.0f, 0.10f);
-        dl->AddCircle(c, r - ctx.hairline() * 0.5f, ui::to_imu32(ring), 20, ctx.hairline());
+        dl->AddCircleFilled(c, r, ui::to_imu32(t.led_off_fill), 28);
+        dl->AddCircle(c, r - ctx.stroke() * 0.5f, ui::to_imu32(t.led_off_ring, 0.55f), 28, ctx.stroke());
     }
     if (fault) {
-        dl->AddCircle(c, r + ctx.px(3.0f), ui::to_imu32(t.fault), 20, ctx.stroke(1.5f));
+        dl->AddCircle(c, r + ctx.px(3.0f), ui::to_imu32(t.fault), 28, ctx.stroke(1.5f));
     }
 }
 
@@ -207,15 +206,68 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
         any_sw_bound = any_sw_bound || rtl_bindings_.switch_bit(b) != nullptr;
     }
     if (z.legend_visible()) {
-        ImGui::PushFont(mono, ui_ctx_.font_mono_px(11));
+        const float hx = ui_ctx_.snap(zb.x);
+        if (z.readout_visible()) {
+            // The row header names the bus and shows its value right beside the row it describes.
+            // The lamps and switches already are the binary digits, so only hex and decimal appear.
+            const auto ld_x = static_cast<uint8_t>((sin.has_visual_state ? sin.led_x_mask : sin.leds_x) & 0xFFu);
+            const auto ld_z = static_cast<uint8_t>((sin.has_visual_state ? sin.led_z_mask : sin.leds_z) & 0xFFu);
+            struct Header {
+                const char* name;
+                const char* id;
+                const char* bus;
+                Rect area;
+                DeckBusReadout value;
+            };
+            const std::array<Header, 2> headers{{
+                {"LEDs", "##DeckLdBus", "LD[7:0]",
+                 {zb.x, row_ld.y, z.bit_legend_w, row_ruler.y + row_ruler.h - row_ld.y},
+                 format_deck_bus_readout(powered ? sin.leds_val : uint8_t{0}, powered ? ld_x : uint8_t{0}, powered ? ld_z : uint8_t{0})},
+                {"Switches", "##DeckSwBus", "SW[7:0]",
+                 {zb.x, row_sw.y, z.bit_legend_w, row_sw.h},
+                 format_deck_bus_readout(sin.switches_val, sin.switches_x, sin.switches_z)},
+            }};
+            for (const Header& h : headers) {
+                ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+                const float name_h = ImGui::GetTextLineHeight();
+                ImGui::PopFont();
+                ImGui::PushFont(mono_semi, ui_ctx_.font_mono_px(20));
+                const ImVec2 hex_sz = ImGui::CalcTextSize(h.value.hex);
+                ImGui::PopFont();
+                const float top = h.area.y + (h.area.h - name_h - hex_sz.y) * 0.5f;
+                ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+                dl->AddText(ImVec2(hx, ui_ctx_.snap(top)), ui::to_imu32(t.text_secondary), h.name);
+                ImGui::PopFont();
+                const float hex_y = ui_ctx_.snap(top + name_h);
+                ImGui::PushFont(mono_semi, ui_ctx_.font_mono_px(20));
+                dl->AddText(ImVec2(hx, hex_y), ui::to_imu32(t.text_primary), h.value.hex);
+                ImGui::PopFont();
+                if (z.readout_decimal()) {
+                    ImGui::PushFont(mono, ui_ctx_.font_mono_px(13));
+                    dl->AddText(ImVec2(ui_ctx_.snap(hx + hex_sz.x + ui_ctx_.px(8.0f)),
+                                       ui_ctx_.snap(hex_y + (hex_sz.y - ImGui::GetTextLineHeight()) * 0.72f)),
+                                ui::to_imu32(t.text_tertiary), h.value.dec);
+                    ImGui::PopFont();
+                }
+                ImGui::SetCursorScreenPos(ImVec2(h.area.x, h.area.y));
+                ImGui::Dummy(ImVec2(h.area.w, h.area.h));
+                if (ImGui::IsItemHovered()) {
+                    const std::string tip = std::string(h.bus) + " = " + h.value.hex + kDot + h.value.bin + kDot + h.value.dec;
+                    ui::item_tooltip(ui_ctx_, tip.c_str());
+                }
+            }
+        }
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
         auto legend = [&](const char* txt, const Rect& row) {
             const ImVec2 ts = ImGui::CalcTextSize(txt);
-            dl->AddText(ImVec2(ui_ctx_.snap(zb.x), ui_ctx_.snap(row.y + (row.h - ts.y) * 0.5f)), legend_col, txt);
+            dl->AddText(ImVec2(hx, ui_ctx_.snap(row.y + (row.h - ts.y) * 0.5f)), legend_col, txt);
         };
-        legend("LD", row_ld);
-        legend("SW", row_sw);
-        // Honest legend: package pins until the student's RTL bindings name the ports.
-        legend(any_sw_bound ? "PORT" : "PIN", row_pin);
+        if (!z.readout_visible()) {
+            legend("LEDs", row_ld);
+            legend("SW", row_sw);
+        }
+        // Package pins until the RTL bindings name the ports.
+        legend(any_sw_bound ? "Port" : "Pin", row_pin);
         ImGui::PopFont();
     }
 
@@ -266,9 +318,9 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
                 std::snprintf(ld_tip, sizeof(ld_tip), "LD%d%s%s%s%s", b, kDot, kDeckLdPins[bi], kDot, ld_state);
             }
             const ImVec2 lamp_c = ui_ctx_.snap(ImVec2(cx, row_ld.y + row_ld.h * 0.5f));
-            draw_faceplate_lamp(dl, ui_ctx_, lamp_c, is_x, is_z, is_fault, duty);
+            draw_faceplate_lamp(dl, ui_ctx_, lamp_c, z.lamp_r, is_x, is_z, is_fault, duty);
             if (ring.lights_led(b)) {
-                dl->AddCircle(lamp_c, ui_ctx_.px(8.0f), ui::to_imu32(t.signal), 20, std::max(2.0f, ui_ctx_.stroke(2.0f)));
+                dl->AddCircle(lamp_c, z.lamp_r + ui_ctx_.px(3.0f), ui::to_imu32(t.signal), 20, std::max(2.0f, ui_ctx_.stroke(2.0f)));
             }
             ImGui::SetCursorScreenPos(ImVec2(col.x, row_ld.y));
             ImGui::Dummy(ImVec2(col.w, row_ld.h));
@@ -278,11 +330,11 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
             }
         }
 
-        // Bit-index ruler (mono 11 tertiary; the nibble gap sits between 4 and 3).
+        // Bit-index ruler ( the nibble gap sits between 4 and 3).
         {
             char idx[4];
             std::snprintf(idx, sizeof(idx), "%d", b);
-            ImGui::PushFont(mono, ui_ctx_.font_mono_px(11));
+            ImGui::PushFont(mono_semi, ui_ctx_.font_mono_px(14));
             const ImVec2 ts = ImGui::CalcTextSize(idx);
             dl->AddText(
                 ImVec2(ui_ctx_.snap(cx - ts.x * 0.5f), ui_ctx_.snap(row_ruler.y + (row_ruler.h - ts.y) * 0.5f)),
@@ -305,10 +357,10 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
                               sw_on ? "ON (1)" : "OFF (0)", kDot, key);
             }
             ImGui::SetCursorScreenPos(ImVec2(col.x, row_sw.y));
-            if (ui::vertical_slide_switch(ui_ctx_, sw_id, sw_on, col.w, sw_tip, 14.0f, 28.0f)) {
+            if (ui::vertical_slide_switch(ui_ctx_, sw_id, sw_on, col.w, sw_tip, z.switch_w / s, row_sw.h / s)) {
                 toggle_switch(static_cast<unsigned>(b));
             }
-            const float slot_w = ui_ctx_.px_snap(14.0f);
+            const float slot_w = ui_ctx_.snap(z.switch_w);
             const ImVec2 sa(ui_ctx_.snap(cx - slot_w * 0.5f), row_sw.y);
             const ImVec2 sb(sa.x + slot_w, row_sw.y + row_sw.h);
             if (ring.lights_sw(b)) {
@@ -346,7 +398,7 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
                 totals[static_cast<std::size_t>(i)] = total;
             }
         }
-        ImGui::PushFont(mono, ui_ctx_.font_mono_px(11));
+        ImGui::PushFont(mono, ui_ctx_.font_mono_px(12));
         const float ty = row_pin.y;
         const auto measure = [](const std::string& txt) { return ImGui::CalcTextSize(txt.c_str()).x; };
         for (const DeckPortSpan& sp : deck_port_spans(cols, totals)) {
@@ -383,60 +435,14 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
         ImGui::PopFont();
     }
 
-    // ---- Zone 2: inline readouts beside the LD and SW rows ----
-    if (z.readout_visible()) {
-        const Rect zr = abs_rect(z.readouts);
-        const auto ld_x = static_cast<uint8_t>((sin.has_visual_state ? sin.led_x_mask : sin.leds_x) & 0xFFu);
-        const auto ld_z = static_cast<uint8_t>((sin.has_visual_state ? sin.led_z_mask : sin.leds_z) & 0xFFu);
-        struct Line {
-            const Rect* row;
-            const char* id;
-            const char* tip;
-            uint8_t val;
-            uint8_t x;
-            uint8_t z;
-        };
-        const std::array<Line, 2> lines{{
-            {&row_ld, "##DeckLdBus", "LED bus LD[7:0] \xC2\xB7 hex \xC2\xB7 binary \xC2\xB7 decimal",
-             powered ? sin.leds_val : uint8_t{0}, powered ? ld_x : uint8_t{0}, powered ? ld_z : uint8_t{0}},
-            {&row_sw, "##DeckSwBus", "Switch bus SW[7:0] \xC2\xB7 hex \xC2\xB7 binary \xC2\xB7 decimal",
-             sin.switches_val, sin.switches_x, sin.switches_z},
-        }};
-        for (const Line& ln : lines) {
-            const DeckBusReadout ro = format_deck_bus_readout(ln.val, ln.x, ln.z);
-            const float mid_y = ln.row->y + ln.row->h * 0.5f;
-            ImGui::PushFont(mono_semi, ui_ctx_.font_mono_px(18));
-            const ImVec2 hs = ImGui::CalcTextSize(ro.hex);
-            dl->AddText(ImVec2(ui_ctx_.snap(zr.x + z.readout_hex_x), ui_ctx_.snap(mid_y - hs.y * 0.5f)),
-                        ui::to_imu32(t.text_primary), ro.hex);
-            ImGui::PopFont();
-            ImGui::PushFont(mono, ui_ctx_.font_mono_px(12));
-            const ImVec2 bs = ImGui::CalcTextSize(ro.bin);
-            dl->AddText(ImVec2(ui_ctx_.snap(zr.x + z.readout_bin_x), ui_ctx_.snap(mid_y - bs.y * 0.5f)),
-                        ui::to_imu32(t.text_secondary), ro.bin);
-            if (z.readout_decimal()) {
-                const ImVec2 ds = ImGui::CalcTextSize(ro.dec);
-                dl->AddText(ImVec2(ui_ctx_.snap(zr.x + z.readout_dec_x), ui_ctx_.snap(mid_y - ds.y * 0.5f)),
-                            ui::to_imu32(t.text_tertiary), ro.dec);
-            }
-            ImGui::PopFont();
-            const float hit_h = std::max(ln.row->h, ui_ctx_.px(22.0f));
-            ImGui::SetCursorScreenPos(ImVec2(zr.x, mid_y - hit_h * 0.5f));
-            ImGui::Dummy(ImVec2(zr.w, hit_h));
-            if (ImGui::IsItemHovered()) {
-                ui::item_tooltip(ui_ctx_, ln.tip);
-            }
-        }
-    }
-
-    // ---- Zone 3: plus-shaped tonal D-pad plate (bits: 0=BTNC, 1=BTND, 2=BTNL, 3=BTNR, 4=BTNU) ----
+    // ---- Zone 2: plus-shaped tonal D-pad plate (bits: 0=BTNC, 1=BTND, 2=BTNL, 3=BTNR, 4=BTNU) ----
     {
         const Rect plate = abs_rect(z.dpad);
         const float lobe = z.dpad_lobe;
-        const float rad = ui_ctx_.px(7.0f);
+        const float rad = ui_ctx_.px(9.0f);
         const ColorRgba plate_col = composite_over(t.hover.with_alpha(std::min(1.0f, t.hover.a * 1.5f)), t.chrome);
         const ImU32 none = IM_COL32(0, 0, 0, 0);
-        // Union of an 84 x 28 bar and a 28 x 84 bar: one cohesive plate, no strokes.
+        // Union of a horizontal and a vertical bar: one cohesive plate, no strokes.
         ui::crisp_frame(dl, ui_ctx_, ImVec2(plate.x, plate.y + lobe), ImVec2(plate.x + plate.w, plate.y + lobe * 2.0f),
                         ui::to_imu32(plate_col), none, rad);
         ui::crisp_frame(dl, ui_ctx_, ImVec2(plate.x + lobe, plate.y), ImVec2(plate.x + lobe * 2.0f, plate.y + plate.h),
@@ -459,8 +465,8 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
             {0u, "##DeckBtnC", "", "BTNC", "P16", "\xE2\x86\xB5"},
         }};
         for (const Key& k : kKeys) {
-            // Hit cells tile the plus exactly (BTNC owns its whole 28 x 28 centre cell: no dead
-            // strip around the 22 pt disc); the visible shapes come from dpad_key().
+            // Hit cells tile the plus exactly (BTNC owns its whole centre cell: no dead strip
+            // around the disc); the visible shapes come from dpad_key().
             const Rect kr = abs_rect(z.dpad_hit(static_cast<int>(k.bit)));
             const ImVec2 k0 = ui_ctx_.snap(ImVec2(kr.x, kr.y));
             const ImVec2 k1 = ui_ctx_.snap(ImVec2(kr.x + kr.w, kr.y + kr.h));
@@ -490,7 +496,7 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
 
             const bool center = k.bit == 0u;
             if (center) {
-                // Crisp round BTNC: a raised 22 pt disc on the plate, `pressed` tone when down.
+                // Crisp round BTNC: a raised disc on the plate, `pressed` tone when down.
                 const float cr = z.dpad_center_d * 0.5f;
                 ColorRgba disc = t.is_dark ? composite_over(ColorRgba(1.0f, 1.0f, 1.0f, 0.15f), t.raised) : t.raised;
                 if (down) {
@@ -503,7 +509,7 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
                 }
                 dl->AddCircleFilled(kc, cr, ui::to_imu32(disc), 28);
                 if (board_down || held) {
-                    dl->AddCircleFilled(kc, ui_ctx_.px(3.0f), ui::to_imu32(t.live), 14);
+                    dl->AddCircleFilled(kc, ui_ctx_.px(5.0f), ui::to_imu32(t.live), 20);
                 }
                 if (latched) {
                     dl->AddCircle(kc, cr - ui_ctx_.px(3.0f), ui::to_imu32(t.signal), 24, ui_ctx_.stroke(1.5f));
@@ -519,7 +525,7 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
                     const ColorRgba f = down ? t.pressed.with_alpha(std::min(1.0f, t.pressed.a * 1.6f)) : t.hover;
                     ui::crisp_frame(dl, ui_ctx_, k0, k1, ui::to_imu32(f), none, ui_ctx_.px(6.0f));
                 }
-                ImGui::PushFont(mono_semi, ui_ctx_.font_mono_px(14));
+                ImGui::PushFont(mono_semi, ui_ctx_.font_mono_px(18));
                 const ImVec2 gs = ImGui::CalcTextSize(k.glyph);
                 const ColorRgba gcol = (board_down || held) ? t.live : (hovered ? t.text_primary : t.text_secondary);
                 dl->AddText(ImVec2(ui_ctx_.snap(kc.x - gs.x * 0.5f), ui_ctx_.snap(kc.y - gs.y * 0.5f)), ui::to_imu32(gcol), k.glyph);
@@ -549,11 +555,7 @@ void Bench3dApp::draw_hardware_deck(const Rect& r) {
         }
     }
 
-    // ---- Hairline, then Zone 4: Pmod rack ----
-    {
-        const float dx = r.x + z.divider_x;
-        ui::hairline(dl, ui_ctx_, ImVec2(dx, r.y + z.bits.y), ImVec2(dx, r.y + z.bits.y + z.bits.h));
-    }
+    // ---- Zone 3: Pmod rack ----
     draw_deck_pmod_rack(z, r);
 
     ImGui::End();
@@ -640,7 +642,6 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
     bool open_menu_now = false;
     ImVec2 menu_anchor{};
     constexpr const char* kOverflowMenu = "##DeckBayOverflow";
-    const float tracking = ui_ctx_.px(0.6f);
     const float menu_w = ui_ctx_.px(236.0f);
     const float disp_w = ImGui::GetIO().DisplaySize.x;
     auto anchor_for = [&](float x, float top) {
@@ -673,7 +674,7 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
         const float cx = (p0.x + p1.x) * 0.5f;
         {
             ImFont* mono = fonts_.mono != nullptr ? fonts_.mono : fonts_.sans;
-            ImGui::PushFont(mono, ui_ctx_.font_mono_px(11));
+            ImGui::PushFont(mono, ui_ctx_.font_mono_px(12));
             const ImVec2 ls = ImGui::CalcTextSize("PMOD");
             dl->AddText(ImVec2(ui_ctx_.snap(cx - ls.x * 0.5f), ui_ctx_.snap(p0.y + ui_ctx_.px(8.0f))),
                         ui::to_imu32(t.text_tertiary), "PMOD");
@@ -720,7 +721,7 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
         ImGui::PushStyleColor(ImGuiCol_PopupBg, ui::to_imvec4(t.raised));
         ImGui::PushStyleColor(ImGuiCol_Border, ui::to_imvec4(composite_over(t.hairline_float, t.raised)));
         if (ImGui::BeginPopup(kOverflowMenu)) {
-            ui::section_label(ui_ctx_, "PMOD HEADERS", false);
+            ui::section_label(ui_ctx_, "Pmod headers", false);
             ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
             for (int b = 0; b < 4; ++b) {
                 const char* occ = pmod_bay_occupant(b);
@@ -749,8 +750,8 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
         const char* occ = pmod_bay_occupant(b);
         const char* bay_name = kDeckBayNames[static_cast<std::size_t>(b)];
 
-        // Generous click target: the whole bay (label, header and caption).
-        const float hit_pad = ui_ctx_.px(grid ? 2.0f : 4.0f);
+        // The whole card (or grid bay) is the click target.
+        const float hit_pad = grid ? ui_ctx_.px(2.0f) : 0.0f;
         const ImVec2 h0(p0.x - hit_pad, p0.y - hit_pad);
         const ImVec2 h1(p1.x + hit_pad, p1.y + hit_pad);
         char id[20];
@@ -765,7 +766,13 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
             deck_hover_next_ = highlight_from_deck_pmod(b);
         }
         const bool menu_here = deck_bay_popup_ == b && ImGui::IsPopupOpen(kDeckBayMenu);
-        const float rad = ui_ctx_.px(6.0f);
+        const float rad = ui_ctx_.px(grid ? 6.0f : 8.0f);
+        if (!grid) {
+            // Card at rest: occupied headers sit on a solid tone, empty ones only on an outline.
+            const ColorRgba edge = composite_over(menu_here ? t.accent.with_alpha(0.9f) : t.hairline_float, t.chrome);
+            const ColorRgba face = occ != nullptr ? t.raised : t.chrome;
+            ui::crisp_frame(dl, ui_ctx_, h0, h1, ui::to_imu32(face), ui::to_imu32(edge), rad);
+        }
         if (held || menu_here) {
             ui::crisp_frame(dl, ui_ctx_, h0, h1, ui::to_imu32(t.pressed), none, rad);
         } else if (hovered) {
@@ -775,34 +782,24 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
             ui::draw_focus_ring(ui_ctx_, dl, h0, h1, rad);
         }
 
-        // 11 pt caps label (JA..JD), tracked, tertiary. The Grid tier carries the occupant (or
-        // the hover-only ghost "+") on the same line instead of a caption row.
-        ImGui::PushFont(semibold, ui_ctx_.font_label_px(11));
-        const float lbl_h = ImGui::GetTextLineHeight();
-        const float label_y = p0.y + (z.bay_label_h - lbl_h) * 0.5f;
-        if (grid) {
-            const char* extra = occ != nullptr ? occ : ((hovered || menu_here) ? "+" : nullptr);
-            const float name_w = ui::tracked_text_width(bay_name, tracking);
-            const float gap = ui_ctx_.px(4.0f);
-            float extra_w = 0.0f;
-            std::string extra_s;
-            if (extra != nullptr) {
-                extra_s = fit_text(extra, std::max(0.0f, (p1.x - p0.x) - name_w - gap));
-                extra_w = ImGui::CalcTextSize(extra_s.c_str()).x;
-            }
-            const float total_w = name_w + (extra != nullptr ? gap + extra_w : 0.0f);
-            const float lx = p0.x + (p1.x - p0.x - total_w) * 0.5f;
-            ui::draw_tracked_text(dl, ui_ctx_, ImVec2(lx, label_y), ui::to_imu32(t.text_tertiary), bay_name, tracking);
-            if (extra != nullptr) {
-                dl->AddText(ImVec2(ui_ctx_.snap(lx + name_w + gap), ui_ctx_.snap(label_y)),
-                            ui::to_imu32(occ != nullptr ? t.text_secondary : t.text_primary), extra_s.c_str());
-            }
-        } else {
-            const float name_w = ui::tracked_text_width(bay_name, tracking);
-            ui::draw_tracked_text(dl, ui_ctx_, ImVec2(p0.x + (p1.x - p0.x - name_w) * 0.5f, label_y),
-                                  ui::to_imu32(t.text_tertiary), bay_name, tracking);
+        // Name line: port on the left, the attached module (or a call to attach one) on the right.
+        {
+            const float pad = grid ? 0.0f : z.bay_pad;
+            const float line_y = p0.y + pad;
+            ImGui::PushFont(semibold, ui_ctx_.font_px(grid ? 12 : 14));
+            const ImVec2 ns = ImGui::CalcTextSize(bay_name);
+            dl->AddText(ImVec2(ui_ctx_.snap(p0.x + pad), ui_ctx_.snap(line_y + (z.bay_label_h - ns.y) * 0.5f)),
+                        ui::to_imu32(t.text_primary), bay_name);
+            ImGui::PopFont();
+            ImGui::PushFont(occ != nullptr ? semibold : fonts_.sans, ui_ctx_.font_px(12));
+            const bool lit = hovered || menu_here;
+            const std::string extra = fit_text(occ != nullptr ? occ : (grid && !lit ? "" : "Add"),
+                                               (p1.x - p0.x) - pad * 2.0f - ns.x - ui_ctx_.px(6.0f));
+            const ImVec2 es = ImGui::CalcTextSize(extra.c_str());
+            dl->AddText(ImVec2(ui_ctx_.snap(p1.x - pad - es.x), ui_ctx_.snap(line_y + (z.bay_label_h - es.y) * 0.5f)),
+                        ui::to_imu32(occ != nullptr ? t.signal : (lit ? t.text_primary : t.text_tertiary)), extra.c_str());
+            ImGui::PopFont();
         }
-        ImGui::PopFont();
 
         // 6 x 2 header pictogram: `well` housing, 12 square contacts. Columns 0..3 carry signals
         // (pins 1-4 / 7-10), column 4 is GND and 5 is VCC (pins 5/11, 6/12). Each signal pin:
@@ -812,7 +809,7 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
         const ImVec2 hh1 = ui_ctx_.snap(ImVec2(r.x + hr.x + hr.w, r.y + hr.y + hr.h));
         ui::crisp_frame(dl, ui_ctx_, hh0, hh1, ui::to_imu32(t.well), none, ui_ctx_.px(3.0f));
         const float pitch = z.pin_pitch;
-        const float half = std::max(ui_ctx_.px(1.5f), std::round(pitch * 0.28f * ui_ctx_.safe_fb_scale()) / ui_ctx_.safe_fb_scale());
+        const float half = std::max(ui_ctx_.px(1.5f), std::round(pitch * 0.32f * ui_ctx_.safe_fb_scale()) / ui_ctx_.safe_fb_scale());
         const float hl = ui_ctx_.hairline();
         for (int row = 0; row < 2; ++row) {
             for (int c = 0; c < 6; ++c) {
@@ -863,21 +860,6 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
             draw_deck_hl_ring(dl, ui_ctx_, hh0, hh1, ui_ctx_.px(3.0f), t.signal);
         }
 
-        // Row tier caption: the attached card, or a ghost "+" that appears on hover only.
-        const char* caption = occ;
-        if (caption == nullptr && (hovered || menu_here)) {
-            caption = "+";
-        }
-        if (!grid && caption != nullptr) {
-            ImGui::PushFont(occ != nullptr ? fonts_.sans : semibold, ui_ctx_.font_px(occ != nullptr ? 12 : 14));
-            const std::string cap = fit_text(caption, p1.x - p0.x);
-            const ImVec2 cs = ImGui::CalcTextSize(cap.c_str());
-            const float cy = p1.y - z.bay_name_h + (z.bay_name_h - cs.y) * 0.5f;
-            dl->AddText(ImVec2(ui_ctx_.snap(p0.x + (p1.x - p0.x - cs.x) * 0.5f), ui_ctx_.snap(cy)),
-                        ui::to_imu32(occ != nullptr ? t.text_secondary : t.text_primary), cap.c_str());
-            ImGui::PopFont();
-        }
-
         if (hovered && !menu_here && !clicked) {
             char tip[160];
             const char* legend = "\nPin: bright = high \xC2\xB7 dim = low \xC2\xB7 hollow = Z \xC2\xB7 rim = activity";
@@ -910,7 +892,7 @@ void Bench3dApp::draw_deck_pmod_rack(const DeckZoneRects& z, const Rect& r) {
     if (ImGui::BeginPopup(kDeckBayMenu)) {
         const int b = std::clamp(deck_bay_popup_, 0, 3);
         char title[48];
-        std::snprintf(title, sizeof(title), "%s \xC2\xB7 PMOD HEADER", kDeckBayNames[static_cast<std::size_t>(b)]);
+        std::snprintf(title, sizeof(title), "Pmod header %s", kDeckBayNames[static_cast<std::size_t>(b)]);
         ui::section_label(ui_ctx_, title, false);
         draw_deck_bay_menu_items(b);
         ImGui::EndPopup();

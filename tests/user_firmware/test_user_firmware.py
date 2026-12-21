@@ -693,7 +693,7 @@ endmodule
             (["--build", str(fake_build), "--profile", "bare", "--linux-app", str(dummy_app)], "--linux-app requires --profile linux"),
             (["--build", str(fake_build), "--profile", "bare", "--firmware", str(broken_c), "--linux-app", str(dummy_app)], "--firmware cannot be combined with --linux-app"),
             (["--build", str(fake_build), "--profile", "bare", "--rtl", str(rtl_ok), "--xdc", str(xdc)], "--xdc is only supported with --profile pl"),
-            (["--build", str(fake_build), "--profile", "dma", "--rtl", str(rtl_ok)], "--rtl is supported only for --profile pl, bare, or linux"),
+            (["--build", str(fake_build), "--profile", "dma", "--rtl", str(rtl_ok)], "--rtl or --xpr is supported only for --profile pl, bare, or linux"),
             (["--build", str(fake_build), "--profile", "bare", "--rebuild"], "--rebuild requires --rtl, --firmware, or --linux-app"),
             (["doctor", "--build", str(fake_build), "--profile", "bare", "--firmware", str(broken_c)], "--rtl, --firmware, and --linux-app cannot be used with doctor"),
         ]

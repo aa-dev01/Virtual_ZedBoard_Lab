@@ -160,6 +160,7 @@ enum class IconId : uint8_t {
     Plus,
     Minus,
     Record, // filled dot (start capture)
+    Folder, // open project
 };
 
 inline void draw_soft_shadow(
@@ -463,6 +464,15 @@ inline void draw_vector_icon(ImDrawList* dl, IconId icon, ImVec2 c, float size, 
         dl->AddLine(ImVec2(c.x, c.y - o), ImVec2(c.x, c.y + o), col, stroke);
         break;
     }
+    case IconId::Folder: {
+        const ImVec2 pts[7]{
+            {c.x - r * 0.86f, c.y + r * 0.66f}, {c.x - r * 0.86f, c.y - r * 0.62f}, {c.x - r * 0.26f, c.y - r * 0.62f},
+            {c.x - r * 0.02f, c.y - r * 0.32f}, {c.x + r * 0.86f, c.y - r * 0.32f}, {c.x + r * 0.86f, c.y + r * 0.66f},
+            {c.x - r * 0.86f, c.y + r * 0.66f},
+        };
+        dl->AddPolyline(pts, 7, col, ImDrawFlags_None, stroke);
+        break;
+    }
     case IconId::Save: {
         // Down arrow dropping into an open tray.
         dl->AddLine(ImVec2(c.x, c.y - r * 0.78f), ImVec2(c.x, c.y + r * 0.22f), col, stroke);
@@ -567,21 +577,21 @@ struct StudioUiContext {
         return 1.0f / safe_fb_scale();
     }
 
-    // Strict integer pixel type scale (12 px minimum everywhere)
+    // Type scale in design points; 12 pt (about 14.4 units at the default size) is the floor.
     float font_px(int logical_px) const noexcept {
         const int clamped = std::max(12, logical_px);
         return std::round(static_cast<float>(clamped) * dpi_scale);
     }
 
-    // Caps section labels (tracked +0.6 px) are the only sans text allowed at 11 px.
+    // Tracked caps section labels.
     float font_label_px(int logical_px) const noexcept {
-        const int clamped = std::max(11, logical_px);
+        const int clamped = std::max(12, logical_px);
         return std::round(static_cast<float>(clamped) * dpi_scale);
     }
 
-    // Mono silkscreen captions (pin names, keycaps) may go down to 11 px.
+    // Mono captions (pin names, keycaps).
     float font_mono_px(int logical_px) const noexcept {
-        const int clamped = std::max(11, logical_px);
+        const int clamped = std::max(12, logical_px);
         return std::round(static_cast<float>(clamped) * dpi_scale);
     }
 
@@ -1090,7 +1100,7 @@ inline bool pill_button(
 //                                     inactive = text_secondary; no track, border or underline.
 //   nav_tabs                          top-level text tabs with a crisp 2 px underline sitting flush
 //                                     on the bar's bottom hairline; no box fill.
-//   hairline / draw_tracked_text      zone dividers and +0.6 px tracked 11 px caps labels.
+//   hairline                          zone dividers.
 //   draw_xray_badge                   compact mono shortcut badge for the Alt-hold Shortcut X-ray.
 // ---------------------------------------------------------------------------------------------
 
@@ -1144,22 +1154,6 @@ inline float tracked_text_width(const char* text, float tracking) {
 }
 
 // Draws `text` glyph by glyph with `tracking` extra space (current font); returns the width.
-inline float draw_tracked_text(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 pos, ImU32 col, const char* text, float tracking) {
-    if (dl == nullptr || text == nullptr) {
-        return 0.0f;
-    }
-    float x = ctx.snap(pos.x);
-    const float y = ctx.snap(pos.y);
-    const char* p = text;
-    while (*p != '\0') {
-        const int n = utf8_step(p);
-        dl->AddText(ImVec2(x, y), col, p, p + n);
-        x += ImGui::CalcTextSize(p, p + n).x + tracking;
-        p += n;
-    }
-    return std::max(0.0f, x - tracking - ctx.snap(pos.x));
-}
-
 // Compact Shortcut X-ray badge centred on `center`: mono 11 px on the raised surface with the
 // floating hairline (it floats over the control it labels).
 inline void draw_xray_badge(ImDrawList* dl, StudioUiContext& ctx, ImVec2 center, const char* text) {
@@ -1455,11 +1449,11 @@ inline int nav_tabs(
         dl->AddText(ImVec2(ctx.snap(x + (w - ts.x) * 0.5f), ctx.snap(mid_y - ts.y * 0.5f)), to_imu32(fg), labels[i]);
         ImGui::PopFont();
         if (active) {
-            const float ul_h = ctx.stroke(2.0f);
+            const float ul_h = ctx.stroke(ctx.px(2.5f));
             const float y1 = ctx.snap(bar_bottom) - hairline_px;
             const float inset = ctx.px(item_pad_logical) - ctx.px(2.0f);
             dl->AddRectFilled(
-                ImVec2(ctx.snap(x + inset), y1 - ul_h), ImVec2(ctx.snap(x + w - inset), y1), to_imu32(t.text_primary));
+                ImVec2(ctx.snap(x + inset), y1 - ul_h), ImVec2(ctx.snap(x + w - inset), y1), to_imu32(t.accent));
         }
         if (focus_ring) {
             const float fy0 = mid_y - ts.y * 0.5f - ctx.px(5.0f);
@@ -2133,23 +2127,81 @@ inline bool studio_toggle(
     return toggled;
 }
 
+// Labelled slider: name on the left, value on the right, a thin filled track between them, so the
+// handle never covers the number. Arrow keys / gamepad nav work as on any ImGui slider.
+inline bool studio_slider(
+    StudioUiContext& ctx, const char* id, const char* label, float& value, float lo, float hi, const char* fmt, float width) {
+    const ThemeTokens& t = *ctx.theme;
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const float h = ctx.px(28.0f);
+    const float label_w = ctx.px(72.0f);
+    const float value_w = ctx.px(64.0f);
+    const float track_x0 = p0.x + label_w;
+    const float track_w = std::max(ctx.px(40.0f), width - label_w - value_w);
+
+    for (const ImGuiCol c : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab,
+                             ImGuiCol_SliderGrabActive, ImGuiCol_Border, ImGuiCol_NavCursor}) {
+        ImGui::PushStyleColor(c, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, std::max(0.0f, (h - ImGui::GetFontSize()) * 0.5f)));
+    ImGui::SetCursorScreenPos(ImVec2(track_x0, p0.y));
+    ImGui::SetNextItemWidth(track_w);
+    // Typing a value (Ctrl+click) would open a text field in the invisible frame: slider only.
+    const bool changed = ImGui::SliderFloat(id, &value, lo, hi, "", ImGuiSliderFlags_NoInput);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(7);
+    const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    const bool focus_ring = show_keyboard_focus_ring();
+
+    // Handle centre as ImGui maps it (2 px frame inset + half a grab at both ends).
+    const float inset = 2.0f + ImGui::GetStyle().GrabMinSize * 0.5f;
+    const float frac = hi > lo ? std::clamp((value - lo) / (hi - lo), 0.0f, 1.0f) : 0.0f;
+    const float cy = ctx.snap(p0.y + h * 0.5f);
+    const float x0 = track_x0 + inset;
+    const float x1 = track_x0 + track_w - inset;
+    const float kx = x0 + (x1 - x0) * frac;
+    // A range that crosses zero fills from its zero point, so "level" reads as an empty track.
+    const float zero = (lo < 0.0f && hi > 0.0f) ? x0 + (x1 - x0) * (-lo / (hi - lo)) : x0;
+    const float half = ctx.px(2.0f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // GetColorU32(ImVec4) applies the disabled alpha of BeginDisabled().
+    const auto col = [](ColorRgba c) { return ImGui::GetColorU32(to_imvec4(c)); };
+    dl->AddRectFilled(ImVec2(x0, cy - half), ImVec2(x1, cy + half), col(t.border_control), half);
+    dl->AddRectFilled(ImVec2(std::min(zero, kx), cy - half), ImVec2(std::max(zero, kx), cy + half), col(t.accent), half);
+    dl->AddCircleFilled(ImVec2(kx, cy), ctx.px(hot ? 8.0f : 7.0f), col(t.text_primary), 24);
+    if (focus_ring) {
+        draw_focus_ring(ctx, dl, ImVec2(track_x0, p0.y), ImVec2(track_x0 + track_w, p0.y + h), ctx.px(6.0f));
+    }
+
+    ImGui::PushFont(ctx.font_sans, ctx.font_px(13));
+    const float ty = ctx.snap(p0.y + (h - ImGui::GetTextLineHeight()) * 0.5f);
+    dl->AddText(ImVec2(ctx.snap(p0.x), ty), col(t.text_secondary), label);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), fmt, static_cast<double>(value));
+    const float bw = ImGui::CalcTextSize(buf).x;
+    dl->AddText(ImVec2(ctx.snap(p0.x + width - bw), ty), col(t.text_primary), buf);
+    ImGui::PopFont();
+
+    ImGui::SetCursorScreenPos(p0);
+    ImGui::Dummy(ImVec2(width, h));
+    return changed;
+}
+
 inline void section_label(StudioUiContext& ctx, const char* title, bool top_space = true) {
     const ThemeTokens& t = *ctx.theme;
     if (top_space) {
         ImGui::Dummy(ImVec2(0.0f, ctx.px(8.0f)));
     }
-    // v2 section label: Inter SemiBold 11 px caps, +0.6 px tracking, text_tertiary.
     ImFont* f = ctx.font_semibold ? ctx.font_semibold : ctx.font_sans;
-    ImGui::PushFont(f, ctx.font_label_px(11));
-    const float tracking = ctx.px(0.6f);
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float w = tracked_text_width(title, tracking);
-    draw_tracked_text(ImGui::GetWindowDrawList(), ctx, pos, to_imu32(t.text_tertiary), title, tracking);
-    ImGui::Dummy(ImVec2(w, ImGui::GetTextLineHeight()));
+    ImGui::PushFont(f, ctx.font_px(14));
+    const ImVec2 pos = ctx.snap(ImGui::GetCursorScreenPos());
+    const ImVec2 ts = ImGui::CalcTextSize(title);
+    ImGui::GetWindowDrawList()->AddText(pos, to_imu32(t.text_primary), title);
+    ImGui::Dummy(ts);
     ImGui::PopFont();
 }
 
-// v2 "card": a frameless section body. Content aligns with its tracked caps section label; the
+// v2 "card": a frameless section body. Content aligns with its section label; the
 // next section starts 24 pt below (16 pt here + the section label's 8 pt top space).
 inline void begin_studio_card(StudioUiContext& ctx, const char* id_str, float pad_y_logical = 11.0f) {
     (void)pad_y_logical;
@@ -2255,12 +2307,13 @@ inline bool vertical_slide_switch(
 
     const ImVec2 tp0 = ctx.snap(ImVec2(p0.x + (hit_w - sw_w) * 0.5f, p0.y + (hit_h - sw_h) * 0.5f));
     const ImVec2 tp1(tp0.x + sw_w, tp0.y + sw_h);
-    const float slot_r = ctx.px(3.0f);
+    const float slot_r = ctx.px(4.0f);
 
     // Slot: the recess tone (a touch lighter under the cursor) with a 1 px inner top shade.
-    ColorRgba slot = t.switch_recess;
+    // An ON switch uncovers a `live` slot below the cap, so the row reads as a bit pattern.
+    ColorRgba slot = lerp_rgba(t.switch_recess, lerp_rgba(t.live, t.switch_recess, t.is_dark ? 0.35f : 0.15f), anim_t);
     if (hovered || held) {
-        slot = composite_over(t.hover.with_alpha(t.hover.a * (held ? 1.6f : 1.0f)), t.switch_recess);
+        slot = composite_over(t.hover.with_alpha(t.hover.a * (held ? 1.6f : 1.0f)), slot);
     }
     crisp_frame(dl, ctx, tp0, tp1, to_imu32(slot), none, slot_r);
     top_bevel(dl, ctx, tp0, tp1, IM_COL32(0, 0, 0, t.is_dark ? 120 : 70), slot_r, 0.0f);
@@ -2277,7 +2330,7 @@ inline bool vertical_slide_switch(
     const float ay = ctx.snap(y_off + (y_on - y_off) * anim_t);
     const ImVec2 a0(tp0.x + inset, ay);
     const ImVec2 a1(a0.x + act, ay + act);
-    const float act_r = ctx.px(2.0f);
+    const float act_r = ctx.px(3.0f);
     ColorRgba act_col = t.switch_actuator;
     if (hovered) {
         act_col = lerp_rgba(act_col, t.is_dark ? t.text_primary : t.raised, 0.18f);

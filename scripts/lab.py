@@ -139,6 +139,25 @@ def check_display(args):
   path=Path(name)if os.path.isabs(name)else Path(runtime)/name
   if not path.exists()or not stat.S_ISSOCK(path.stat().st_mode):raise Failure('Wayland socket missing: '+str(path)+'; use an actual graphical session or explicit --backend x11')
  if driver=='auto'and not(env.get('DISPLAY')or env.get('WAYLAND_DISPLAY')):raise Failure('No display environment. Use --headless or launch inside a desktop session; doctor reports details')
+def nearby_xdc(rtl):
+ """The one .xdc in (or next to) the given HDL, as the studio's Open project does. None if unclear."""
+ root=rtl if rtl.is_dir()else rtl.parent
+ try:found=sorted(p for p in root.iterdir()if p.suffix.lower()=='.xdc'and p.is_file())
+ except OSError:return None
+ return found[0]if len(found)==1 else None
+def project_args(args):
+ """Lets the studio name the open project and rebuild it with the same options."""
+ out=['--project',str(Path(args.rtl or args.xpr).resolve())];keep=[]
+ for name in('top','xdc','vhdl_std'):
+  value=getattr(args,name,None)
+  if value:keep+=['--'+name.replace('_','-'),str(Path(value).resolve())if name=='xdc'else str(value)]
+ for name,default in(('backend','auto'),('gpu','auto'),('pacing','auto')):
+  value=getattr(args,name,default)
+  if value!=default:keep+=['--'+name,value]
+ for name in('software','init_zero','paused'):
+  if getattr(args,name,False):keep.append('--'+name.replace('_','-'))
+ for item in keep:out+=['--project-arg',item]
+ return out
 def select_bench(info,legacy_2d=False):
  if legacy_2d:
   if not info.get('bench'):raise Failure('Legacy 2D bench not built; configure VZLAB_BENCH=ON with pinned desktop dependencies, or use --headless')
@@ -298,6 +317,7 @@ class Run:
     if not getattr(self.args,'legacy_2d',False) and user_rtl_res is not None:
      bindings_tsv=getattr(user_rtl_res,'bindings_tsv_path',None)
      if bindings_tsv is not None and Path(bindings_tsv).is_file():gui_cmd+=['--rtl-bindings',str(bindings_tsv)]
+    if not getattr(self.args,'legacy_2d',False) and user_rtl_res is not None and self.args.profile=='pl':gui_cmd+=project_args(self.args)
     gui=self.spawn('gui',gui_cmd,gui_env(self.args));self.wait_gui(gui)
     self.emit('First frame rendered; desktop visibility UNCONFIRMED. If visible, press F2 (3D bench: the Verify window visibility: F2 chip; legacy 2D bench: Window visible / F2). COPY MODE is a WSLg transport diagnostic, not a GPU success check.')
    args=[self.build/'vzlabctl','--socket',self.socket,*self.info['profiles'][self.args.profile]['args']]
@@ -504,6 +524,9 @@ def main():
  if custom and a.profile not in('pl','bare','linux'):p.error('--rtl or --xpr is supported only for --profile pl, bare, or linux')
  if a.xdc and a.profile!='pl':p.error('--xdc is only supported with --profile pl')
  if not custom and(a.top or a.xdc or a.vhdl_std):p.error('--top, --xdc, and --vhdl-std require --rtl or --xpr')
+ if a.rtl and not a.xdc and a.profile=='pl':
+  a.xdc=nearby_xdc(a.rtl)
+  if a.xdc:print(f'Using pin constraints from {a.xdc}',flush=True)
  if a.rebuild and not(custom or a.firmware or a.linux_app):p.error('--rebuild requires --rtl, --firmware, or --linux-app')
  if any(not math.isfinite(x)or x<=0 or x>120 for x in(a.startup_timeout,a.frame_timeout,a.control_timeout))or not math.isfinite(a.duration)or a.duration<0:p.error('timeouts must be finite in (0,120], duration finite/nonnegative')
  if a.capture and a.profile=='pl':p.error('--capture uses the existing ARM capture path; PL capture remains a headless runner feature')

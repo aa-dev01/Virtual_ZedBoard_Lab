@@ -11,6 +11,7 @@
 #endif
 #include <fcntl.h>
 #include <iostream>
+#include <sys/socket.h>
 #include <unistd.h>
 namespace vzlab::control {
 struct ArmConsoleTest {
@@ -70,6 +71,28 @@ struct ArmConsoleTest {
             feed("VZLAB FAIL LIN");transport=pair.start(124);pair.stop();pipe();feed("UX-UIO {\"assertion\":\"stale\"}\n");
             check(pair.guest_diagnostic().empty(),"new generation clears partial marker");
             feed(std::string("VZLAB FAIL LINUX-UIO ")+std::string(1000,'a')+"\n");check(pair.guest_diagnostic().size()==170,"long diagnostic bounded");
+        }else if(mode=="resume-confirmation"){
+            // A guest that reaches the PL first holds back the return of "cont" until the worker
+            // runs, and the worker runs only after resume(). The RESUME event must be enough.
+            auto resume=[](const std::string& before,const std::string& answer){
+                int fds[2];check(!socketpair(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0,fds),"QMP socket pair");
+                ArmPair sample(ArmConfig{});sample.qmp_=ipc::Fd(fds[0]);ipc::Fd qemu(fds[1]);
+                const pid_t peer=fork();check(peer>=0,"QMP peer fork");
+                if(peer==0){
+                    std::string request;char c;
+                    while(request.find('\n')==std::string::npos)if(read(qemu.value,&c,1)==1)request+=c;else usleep(500);
+                    (void)!write(qemu.value,answer.data(),answer.size());for(;;)::pause();
+                }
+                if(!before.empty())check(write(qemu.value,before.data(),before.size())==ssize_t(before.size()),"stale event write");
+                sample.pid_=peer; // stop() reaps it, as it does QEMU
+                try{sample.resume();}catch(const ipc::Error&){return false;}
+                return sample.input_running_;
+            };
+            const std::string event="{\"timestamp\": {\"seconds\": 1, \"microseconds\": 2}, \"event\": \"RESUME\"}\r\n";
+            check(resume("",event),"RESUME confirms a held-back return");
+            check(resume("",event+"{\"return\": {}, \"id\": 1}\r\n"),"ordinary cont outcome");
+            check(!resume("","{\"error\": {\"class\": \"GenericError\"}, \"id\": 1}\r\n"),"rejected cont is reported");
+            check(!resume(event,""),"an older RESUME confirms nothing");
         }else throw ipc::Error("unknown console fixture");
         std::cout<<"PASS production console "<<mode<<"\n";
     }

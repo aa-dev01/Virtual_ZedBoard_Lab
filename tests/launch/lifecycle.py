@@ -49,6 +49,14 @@ def main():
    finally:os.environ.clear();os.environ.update(saved)
    # Pacing, init-zero, and GPU offload policy checks (without requiring physical GPU).
    assert lab.resolve_pacing(argparse.Namespace(headless=False,profile='pl',legacy_2d=False,pacing='auto'))=='realtime'
+   # The studio learns which project is open and how to rebuild it the same way.
+   hdl=out/'nearby';hdl.mkdir();(hdl/'top.v').write_text('module top; endmodule\n')
+   assert lab.nearby_xdc(hdl)is None and lab.nearby_xdc(out/'missing')is None
+   (hdl/'pins.XDC').write_text('# pins\n');assert lab.nearby_xdc(hdl)==lab.nearby_xdc(hdl/'top.v')==hdl/'pins.XDC'
+   given=argparse.Namespace(rtl=hdl/'top.v',xpr=None,top='top',xdc=hdl/'pins.XDC',vhdl_std=None,backend='auto',gpu='amd',pacing='max',software=True,init_zero=False,paused=False)
+   got=lab.project_args(given);assert got[:2]==['--project',str((hdl/'top.v').resolve())],got
+   assert got[2::2]==['--project-arg']*(len(got)//2-1)and got[3::2]==['--top','top','--xdc',str((hdl/'pins.XDC').resolve()),'--gpu','amd','--pacing','max','--software'],got
+   (hdl/'other.xdc').write_text('');assert lab.nearby_xdc(hdl)is None,'two .xdc files must never be guessed'
    assert lab.resolve_pacing(argparse.Namespace(headless=True,profile='pl',legacy_2d=False,pacing='auto'))=='max'
    assert lab.resolve_pacing(argparse.Namespace(headless=False,profile='linux',legacy_2d=False,pacing='auto'))=='max'
    assert lab.resolve_pacing(argparse.Namespace(headless=False,profile='pl',legacy_2d=True,pacing='auto'))=='max'

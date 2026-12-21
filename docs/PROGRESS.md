@@ -1,14 +1,22 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
-## Vivado project import in progress
+## Studio redesign (PR #58)
+
+Larger adjustable text, a new deck, top bar, Scope, Inspector and help, slate and gold themes, and opening Vivado or HDL projects from the app. The 3D board model is unchanged. Details: [`STUDIO_REDESIGN.md`](STUDIO_REDESIGN.md). New tests: `bench3d.studio-settings`, `bench3d.project-launcher`, `linux.console-resume-confirmation`.
+
+Also fixed: starting an ARM session could end it after 500 ms on a busy machine, because the supervisor waited for the QMP return of `cont` while QEMU waited for the paused PL worker. The `RESUME` event now confirms the start.
+
+Verified: 438 / 438 `full-release` and 273 / 273 `vhdl-ubsan` at `b84c9ac3`.
+
+## Vivado project import (PR #57)
 
 The launcher and user RTL builder accept unpacked and archived Vivado projects. The `user_rtl.vivado` regression uses temporary projects to cover source selection, library handling, XDC merging, cache invalidation, archive rejection and a headless PL session.
 
-## PR 3a in progress
+## Core instrumentation (PR 3a, landed as PR #54)
 
-The core instrumentation branch separates worker event ordinals from peer ring positions, consumes manual trigger pauses before acknowledgment, and isolates failed client handshakes. Regression coverage lives in the IPC, launcher, user RTL and Studio binding suites. The Phase 4 analyzer fixture remains sealed. Studio cycle-step controls are deferred to PR 3b.
+This separates worker event ordinals from peer ring positions, consumes manual trigger pauses before acknowledgment, and isolates failed client handshakes. Regression coverage lives in the IPC, launcher, user RTL and Studio binding suites. The Phase 4 analyzer fixture remains sealed. Studio cycle-step controls are deferred to PR 3b.
 
-## 1. Current Baseline (Phases 1A–7.5 & Studio UI Slices 1–4 Landed on `stable @ 190265cc`)
+## 1. Earlier Baseline (Phases 1A–7.5 & Studio UI Slices 1–4 Landed on `stable @ 190265cc`)
 
 - **Integration Baseline:** `stable` at commit `190265cc` (PRs #46–#50 merging Phase 7.5 and Studio UI Slices 1–4 on top of Phase 7 M4c `7a1ce32e` / PR #45, Phase 6 M4 `0d0ac3f6` / PR #30, and Phase 4/5 `adb773ad` / PR #21).
 - **Latest Landed Milestones on `stable` (`190265cc`):**

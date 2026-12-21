@@ -87,207 +87,10 @@ void Bench3dApp::draw_right_drawer(const Rect& r) {
     ImGui::PopStyleVar(2);
 }
 
-void Bench3dApp::draw_tab_inspector() {
+void Bench3dApp::draw_inspector_board_io(const SceneInput& sin) {
     const ThemeTokens& t = *ui_ctx_.theme;
-    const SceneInput sin = build_scene_input();
-
-    // ---- 1. SELECTION Card ----
-    ui::section_label(ui_ctx_, "SELECTION", false);
-    ui::begin_studio_card(ui_ctx_, "##CardSelection", 10.0f);
-    const auto& sel = scene_.selected();
-    if (!sel) {
-        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
-        ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(t.text_secondary));
-        ImGui::TextWrapped("Click any component or Pmod pin on the 3D board to inspect.");
-        ImGui::PopStyleColor();
-        ImGui::PopFont();
-    } else if (sel->kind == PickHit::Kind::PmodCard) {
-        const char* pname = pmod_port_name(sel->card_port);
-        if (sel->card_part_id == kPmodCardPartIdOled) {
-            ui::pin_badge(ui_ctx_, pname);
-            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-            ImGui::TextUnformatted("Pmod OLED (SSD1306)");
-            ImGui::PopFont();
-            const bool on = opts_.demo_mode
-                ? (pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on)
-                : (has_live_pmod_oled_ && live_pmod_oled_.display_on != 0u);
-            const unsigned contrast = opts_.demo_mode
-                ? static_cast<unsigned>(pmod_oled_demo_.contrast)
-                : (has_live_pmod_oled_ ? static_cast<unsigned>(live_pmod_oled_.contrast) : 0u);
-            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
-            ImGui::TextColored(
-                ui::to_imvec4(t.text_secondary),
-                "128x32 SPI \xC2\xB7 %s \xC2\xB7 Contrast %u",
-                on ? "ON" : "OFF",
-                contrast);
-            ImGui::PopFont();
-        } else if (sel->card_part_id == kPmodCardPartIdAcl) {
-            ui::pin_badge(ui_ctx_, pname);
-            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-            ImGui::TextUnformatted("Pmod ACL (ADXL345)");
-            ImGui::PopFont();
-            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
-            ImGui::TextColored(
-                ui::to_imvec4(t.text_secondary),
-                "Pitch %+.1f\xC2\xB0 \xC2\xB7 Roll %+.1f\xC2\xB0 \xC2\xB7 Drag LMB to tilt",
-                static_cast<double>(pmod_cards_.acl_pitch_deg),
-                static_cast<double>(pmod_cards_.acl_roll_deg));
-            ImGui::PopFont();
-        } else if (sel->card_part_id == kPmodCardPartIdSsd) {
-            char ssd_badge[24];
-            if (pmod_cards_.ssd_dual_port >= 0) {
-                std::snprintf(ssd_badge, sizeof(ssd_badge), "%s+%s", pname, pmod_port_name(pmod_cards_.ssd_dual_port));
-            } else {
-                std::snprintf(ssd_badge, sizeof(ssd_badge), "%s", pname);
-            }
-            ui::pin_badge(ui_ctx_, ssd_badge);
-            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-            ImGui::TextUnformatted("Pmod SSD (Dual 7-Seg)");
-            ImGui::PopFont();
-            const bool ssd_live_match = has_live_pmod_ssd_ &&
-                pmod_ssd_live_ports_match(pmod_cards_.ssd_port, pmod_cards_.ssd_dual_port, live_pmod_ssd_);
-            const uint8_t m0 = opts_.demo_mode
-                ? ssd_hex_seg_mask(demo_ssd_value_ & 0x0Fu)
-                : (ssd_live_match
-                    ? live_pmod_ssd_.digit_seg_mask[0] : 0u);
-            const uint8_t m1 = opts_.demo_mode
-                ? ssd_hex_seg_mask((demo_ssd_value_ >> 4u) & 0x0Fu)
-                : (ssd_live_match
-                    ? live_pmod_ssd_.digit_seg_mask[1] : 0u);
-            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
-            ImGui::TextColored(
-                ui::to_imvec4(t.text_secondary),
-                "Digits [%c%c] \xC2\xB7 Mask 0x%02X / 0x%02X",
-                ssd_decode_seg_char(m1),
-                ssd_decode_seg_char(m0),
-                static_cast<unsigned>(m1),
-                static_cast<unsigned>(m0));
-            ImGui::PopFont();
-        }
-    } else if (sel->kind == PickHit::Kind::PmodPin) {
-        const auto pins = pmod_pin_specs();
-        for (const auto& pin : pins) {
-            if (pin.net_id == sel->id) {
-                const PmodPinMeta* meta = find_pmod_pin_meta(pin.net_id);
-                const bool pmod_valid = has_valid_pmod_visual();
-                const ipc::PmodPinVisual pv = pmod_valid ? current_pmod_pin_visual(pin.net_id) : ipc::PmodPinVisual{};
-                const uint8_t active_fault = pmod_valid
-                    ? pv.fault
-                    : (live() && ((analyzer_status_.active_fault_mask & (1ULL << pin.net_id)) != 0ULL)
-                        ? pmod_pin_fault_from_kind(static_cast<FaultKind>(analyzer_status_.net_fault_kind[pin.net_id]))
-                        : static_cast<uint8_t>(ipc::PmodPinFault::kNone));
-                const bool probed = is_pmod_net_probed(pin.net_id);
-                const bool can_fault = opts_.demo_mode || live();
-
-                char badge[24];
-                if (meta != nullptr) {
-                    std::snprintf(badge, sizeof(badge), "%s \xC2\xB7 %s", meta->name, meta->ball);
-                } else {
-                    std::snprintf(badge, sizeof(badge), "%.*s P%u",
-                                  static_cast<int>(pin.port_name.size()), pin.port_name.data(),
-                                  static_cast<unsigned>(pin.pin_number));
-                }
-                ui::pin_badge(ui_ctx_, badge);
-                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-                ImGui::Text("%s", meta != nullptr ? meta->role : "Pmod Signal Pin");
-                ImGui::PopFont();
-                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
-                if (pmod_valid) {
-                    ImGui::TextColored(
-                        ui::to_imvec4(t.text_secondary),
-                        "Net %u \xC2\xB7 %s \xC2\xB7 %s%s%s",
-                        pin.net_id,
-                        pmod_level_label(pv.level),
-                        pmod_dir_label(pv.direction),
-                        active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 FAULT: " : "",
-                        active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
-                } else {
-                    ImGui::TextColored(
-                        ui::to_imvec4(t.text_secondary),
-                        "Net %u \xC2\xB7 %s%s%s",
-                        pin.net_id,
-                        pmod_unavailable_label(),
-                        active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 FAULT: " : "",
-                        active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
-                }
-                ImGui::PopFont();
-
-                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
-                if (ui::pill_button(ui_ctx_, "##SelPinProbe", probed ? "Unprobe" : "Probe", probed, std::nullopt, !probed, false, "Toggle Logic Analyzer probe for this pin", 26.0f)) {
-                    toggle_probe_net(pin.net_id);
-                }
-                ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
-                if (ui::pill_button(ui_ctx_, "##SelPinTrig", "Trigger", selected_net_ == static_cast<int>(pin.net_id), std::nullopt, false, false, "Set as Logic Analyzer trigger net", 26.0f)) {
-                    selected_net_ = static_cast<int>(pin.net_id);
-                    if (!layout_.bottom_open) {
-                        set_workspace_mode(WorkspaceMode::Scope);
-                    }
-                    external_dirty_ = true;
-                }
-                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
-                if (ui::pill_button(ui_ctx_, "##SelPinS0", "S0", active_fault == ipc::PmodPinFault::kStuck0, std::nullopt, false, !can_fault, "Inject Stuck-0 fault", 24.0f)) {
-                    inject_pin_fault(pin.net_id, FaultKind::stuck_0);
-                }
-                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
-                if (ui::pill_button(ui_ctx_, "##SelPinS1", "S1", active_fault == ipc::PmodPinFault::kStuck1, std::nullopt, false, !can_fault, "Inject Stuck-1 fault", 24.0f)) {
-                    inject_pin_fault(pin.net_id, FaultKind::stuck_1);
-                }
-                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
-                if (ui::pill_button(ui_ctx_, "##SelPinOz", "Open", active_fault == ipc::PmodPinFault::kOpen, std::nullopt, false, !can_fault, "Inject Open-Z fault", 24.0f)) {
-                    inject_pin_fault(pin.net_id, FaultKind::open_z);
-                }
-                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
-                if (ui::pill_button(ui_ctx_, "##SelPinClr", "Clear", false, std::nullopt, false, !can_fault || active_fault == ipc::PmodPinFault::kNone, "Clear pin fault", 24.0f)) {
-                    clear_pin_fault(pin.net_id);
-                }
-                break;
-            }
-        }
-    } else if (const PartSpec* part = find_part_by_id(sel->id)) {
-        const std::string part_name(part->name);
-        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
-        const ImVec2 dsz = ImGui::CalcTextSize(part_name.c_str());
-        const ImVec2 dp0 = ImGui::GetCursorScreenPos();
-        const float dw = dsz.x + ui_ctx_.px(12.0f);
-        const float dh = ui_ctx_.px(22.0f);
-        ImGui::Dummy(ImVec2(dw, dh));
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(dp0, ImVec2(dp0.x + dw, dp0.y + dh), ui::to_imu32(t.amber_tint), ui_ctx_.px(5.0f));
-        dl->AddText(
-            ImVec2(std::round(dp0.x + ui_ctx_.px(6.0f)), std::round(dp0.y + (dh - dsz.y) * 0.5f)),
-            ui::to_imu32(t.amber_tint_text),
-            part_name.c_str());
-        ImGui::PopFont();
-
-        if (!part->pin_label.empty()) {
-            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-            const std::string pin_str(part->pin_label);
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ui_ctx_.px(2.0f));
-            ui::pin_badge(ui_ctx_, pin_str.c_str());
-        }
-        if (!part->silkscreen.empty() && part->silkscreen != part->name) {
-            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
-            ImGui::TextColored(ui::to_imvec4(t.text_primary), "%.*s", static_cast<int>(part->silkscreen.size()), part->silkscreen.data());
-            ImGui::PopFont();
-        }
-        if (part->signal_net_id >= 0) {
-            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
-            ImGui::TextColored(
-                ui::to_imvec4(t.text_secondary),
-                "Net %d  \xC2\xB7  Bit %d  \xC2\xB7  Val %s",
-                part->signal_net_id, static_cast<int>(part->bit_index),
-                (part->bit_index >= 0) ? format_net_bit(static_cast<uint32_t>(part->signal_net_id), static_cast<uint32_t>(part->bit_index)).c_str() : "-");
-            ImGui::PopFont();
-        }
-    }
-    ui::end_studio_card(ui_ctx_);
-
     // ---- 2. BOARD I/O Card (Responsive 8x1 or 4x2 Grid: LD7..LD0 directly above SW7..SW0 + Pin Badges) ----
-    ui::section_label(ui_ctx_, "BOARD I/O");
+    ui::section_label(ui_ctx_, "Switches and LEDs");
     ui::begin_studio_card(ui_ctx_, "##CardBoardIo", 10.0f);
     static constexpr std::array<const char*, 8> kSwPins{"F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"};
     static constexpr std::array<const char*, 8> kLdPins{"T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"};
@@ -389,7 +192,7 @@ void Bench3dApp::draw_tab_inspector() {
     ui::end_studio_card(ui_ctx_);
 
     // ---- 3. PUSH BUTTONS Card (5-Way D-Pad Cross; Shift+Click latches) ----
-    ui::section_label(ui_ctx_, "PUSH BUTTONS");
+    ui::section_label(ui_ctx_, "Push buttons");
     ui::begin_studio_card(ui_ctx_, "##CardButtons", 11.0f);
     const float pb_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
     const ImVec2 pb_org = ImGui::GetCursorScreenPos();
@@ -440,11 +243,243 @@ void Bench3dApp::draw_tab_inspector() {
     ImGui::SetCursorScreenPos(ImVec2(pb_org.x, pb_org.y + pb_block_h));
     ImGui::Dummy(ImVec2(pb_w, 0.0f));
     ui::end_studio_card(ui_ctx_);
+}
 
+void Bench3dApp::draw_tab_inspector() {
+    const ThemeTokens& t = *ui_ctx_.theme;
+    const SceneInput sin = build_scene_input();
+
+    // ---- 0. Inputs of the open design that no board pin drives ----
+    if (!rtl_bindings_.unbound_inputs().empty()) {
+        ui::section_label(ui_ctx_, "Inputs without a pin", false);
+        std::string names;
+        constexpr std::size_t kMaxNames = 8u;
+        const auto& unbound = rtl_bindings_.unbound_inputs();
+        for (std::size_t i = 0u; i < std::min(unbound.size(), kMaxNames); ++i) {
+            names += (i > 0u ? ", " : "") + unbound[i];
+        }
+        if (unbound.size() > kMaxNames) {
+            names += " and " + std::to_string(unbound.size() - kMaxNames) + " more";
+        }
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::PushFont(fonts_.mono, ui_ctx_.font_mono_px(13));
+        ImGui::TextColored(ui::to_imvec4(t.warn), "%s", names.c_str());
+        ImGui::PopFont();
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+        ImGui::TextColored(ui::to_imvec4(t.text_secondary), "%s",
+                           rtl_bindings_.dead_clock().empty()
+                               ? "These stay at 0. Give them a PACKAGE_PIN in your .xdc file."
+                               : "These stay at 0, and one is your clock, so nothing moves. Put the clock on pin Y9 "
+                                 "in an .xdc file next to your code, or name it clk.");
+        ImGui::PopFont();
+        ImGui::PopTextWrapPos();
+    }
+
+    // ---- 1. SELECTION Card ----
+    ui::section_label(ui_ctx_, "Selected part", !rtl_bindings_.unbound_inputs().empty());
+    ui::begin_studio_card(ui_ctx_, "##CardSelection", 10.0f);
+    const auto& sel = scene_.selected();
+    if (!sel) {
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(t.text_secondary));
+        ImGui::TextWrapped("Click any component or Pmod pin on the 3D board to inspect.");
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+    } else if (sel->kind == PickHit::Kind::PmodCard) {
+        const char* pname = pmod_port_name(sel->card_port);
+        if (sel->card_part_id == kPmodCardPartIdOled) {
+            ui::pin_badge(ui_ctx_, pname);
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextUnformatted("Pmod OLED (SSD1306)");
+            ImGui::PopFont();
+            const bool on = opts_.demo_mode
+                ? (pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on)
+                : (has_live_pmod_oled_ && live_pmod_oled_.display_on != 0u);
+            const unsigned contrast = opts_.demo_mode
+                ? static_cast<unsigned>(pmod_oled_demo_.contrast)
+                : (has_live_pmod_oled_ ? static_cast<unsigned>(live_pmod_oled_.contrast) : 0u);
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+            ImGui::TextColored(
+                ui::to_imvec4(t.text_secondary),
+                "128x32 SPI \xC2\xB7 %s \xC2\xB7 Contrast %u",
+                on ? "ON" : "OFF",
+                contrast);
+            ImGui::PopFont();
+        } else if (sel->card_part_id == kPmodCardPartIdAcl) {
+            ui::pin_badge(ui_ctx_, pname);
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextUnformatted("Pmod ACL (accelerometer)");
+            ImGui::PopFont();
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+            ImGui::TextColored(
+                ui::to_imvec4(t.text_secondary),
+                "Pitch %+.1f\xC2\xB0 \xC2\xB7 Roll %+.1f\xC2\xB0 \xC2\xB7 Drag LMB to tilt",
+                static_cast<double>(pmod_cards_.acl_pitch_deg),
+                static_cast<double>(pmod_cards_.acl_roll_deg));
+            ImGui::PopFont();
+        } else if (sel->card_part_id == kPmodCardPartIdSsd) {
+            char ssd_badge[24];
+            if (pmod_cards_.ssd_dual_port >= 0) {
+                std::snprintf(ssd_badge, sizeof(ssd_badge), "%s+%s", pname, pmod_port_name(pmod_cards_.ssd_dual_port));
+            } else {
+                std::snprintf(ssd_badge, sizeof(ssd_badge), "%s", pname);
+            }
+            ui::pin_badge(ui_ctx_, ssd_badge);
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextUnformatted("Pmod SSD (two digits)");
+            ImGui::PopFont();
+            const bool ssd_live_match = has_live_pmod_ssd_ &&
+                pmod_ssd_live_ports_match(pmod_cards_.ssd_port, pmod_cards_.ssd_dual_port, live_pmod_ssd_);
+            const uint8_t m0 = opts_.demo_mode
+                ? ssd_hex_seg_mask(demo_ssd_value_ & 0x0Fu)
+                : (ssd_live_match
+                    ? live_pmod_ssd_.digit_seg_mask[0] : 0u);
+            const uint8_t m1 = opts_.demo_mode
+                ? ssd_hex_seg_mask((demo_ssd_value_ >> 4u) & 0x0Fu)
+                : (ssd_live_match
+                    ? live_pmod_ssd_.digit_seg_mask[1] : 0u);
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+            ImGui::TextColored(
+                ui::to_imvec4(t.text_secondary),
+                "Digits [%c%c] \xC2\xB7 Mask 0x%02X / 0x%02X",
+                ssd_decode_seg_char(m1),
+                ssd_decode_seg_char(m0),
+                static_cast<unsigned>(m1),
+                static_cast<unsigned>(m0));
+            ImGui::PopFont();
+        }
+    } else if (sel->kind == PickHit::Kind::PmodPin) {
+        const auto pins = pmod_pin_specs();
+        for (const auto& pin : pins) {
+            if (pin.net_id == sel->id) {
+                const PmodPinMeta* meta = find_pmod_pin_meta(pin.net_id);
+                const bool pmod_valid = has_valid_pmod_visual();
+                const ipc::PmodPinVisual pv = pmod_valid ? current_pmod_pin_visual(pin.net_id) : ipc::PmodPinVisual{};
+                const uint8_t active_fault = pmod_valid
+                    ? pv.fault
+                    : (live() && ((analyzer_status_.active_fault_mask & (1ULL << pin.net_id)) != 0ULL)
+                        ? pmod_pin_fault_from_kind(static_cast<FaultKind>(analyzer_status_.net_fault_kind[pin.net_id]))
+                        : static_cast<uint8_t>(ipc::PmodPinFault::kNone));
+                const bool probed = is_pmod_net_probed(pin.net_id);
+                const bool can_fault = opts_.demo_mode || live();
+
+                char badge[24];
+                if (meta != nullptr) {
+                    std::snprintf(badge, sizeof(badge), "%s \xC2\xB7 %s", meta->name, meta->ball);
+                } else {
+                    std::snprintf(badge, sizeof(badge), "%.*s P%u",
+                                  static_cast<int>(pin.port_name.size()), pin.port_name.data(),
+                                  static_cast<unsigned>(pin.pin_number));
+                }
+                ui::pin_badge(ui_ctx_, badge);
+                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+                ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+                ImGui::Text("%s", meta != nullptr ? meta->role : "Pmod Signal Pin");
+                ImGui::PopFont();
+                ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(12));
+                if (pmod_valid) {
+                    ImGui::TextColored(
+                        ui::to_imvec4(t.text_secondary),
+                        "Net %u \xC2\xB7 %s \xC2\xB7 %s%s%s",
+                        pin.net_id,
+                        pmod_level_label(pv.level),
+                        pmod_dir_label(pv.direction),
+                        active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 Fault: " : "",
+                        active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
+                } else {
+                    ImGui::TextColored(
+                        ui::to_imvec4(t.text_secondary),
+                        "Net %u \xC2\xB7 %s%s%s",
+                        pin.net_id,
+                        pmod_unavailable_label(),
+                        active_fault != ipc::PmodPinFault::kNone ? " \xC2\xB7 Fault: " : "",
+                        active_fault != ipc::PmodPinFault::kNone ? pmod_fault_label(active_fault) : "");
+                }
+                ImGui::PopFont();
+
+                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
+                if (ui::pill_button(ui_ctx_, "##SelPinProbe", probed ? "Unprobe" : "Probe", probed, std::nullopt, !probed, false, "Show or hide the logic analyzer probe for this pin", 26.0f)) {
+                    toggle_probe_net(pin.net_id);
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
+                if (ui::pill_button(ui_ctx_, "##SelPinTrig", "Trigger", selected_net_ == static_cast<int>(pin.net_id), std::nullopt, false, false, "Set as Logic Analyzer trigger net", 26.0f)) {
+                    selected_net_ = static_cast<int>(pin.net_id);
+                    if (!layout_.bottom_open) {
+                        set_workspace_mode(WorkspaceMode::Scope);
+                    }
+                    external_dirty_ = true;
+                }
+                ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
+                if (ui::pill_button(ui_ctx_, "##SelPinS0", "S0", active_fault == ipc::PmodPinFault::kStuck0, std::nullopt, false, !can_fault, "Inject Stuck-0 fault", 24.0f)) {
+                    inject_pin_fault(pin.net_id, FaultKind::stuck_0);
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                if (ui::pill_button(ui_ctx_, "##SelPinS1", "S1", active_fault == ipc::PmodPinFault::kStuck1, std::nullopt, false, !can_fault, "Inject Stuck-1 fault", 24.0f)) {
+                    inject_pin_fault(pin.net_id, FaultKind::stuck_1);
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                if (ui::pill_button(ui_ctx_, "##SelPinOz", "Open", active_fault == ipc::PmodPinFault::kOpen, std::nullopt, false, !can_fault, "Inject Open-Z fault", 24.0f)) {
+                    inject_pin_fault(pin.net_id, FaultKind::open_z);
+                }
+                ImGui::SameLine(0.0f, ui_ctx_.px(4.0f));
+                if (ui::pill_button(ui_ctx_, "##SelPinClr", "Clear", false, std::nullopt, false, !can_fault || active_fault == ipc::PmodPinFault::kNone, "Clear pin fault", 24.0f)) {
+                    clear_pin_fault(pin.net_id);
+                }
+                break;
+            }
+        }
+    } else if (const PartSpec* part = find_part_by_id(sel->id)) {
+        const std::string part_name(part->name);
+        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+        const ImVec2 dsz = ImGui::CalcTextSize(part_name.c_str());
+        const ImVec2 dp0 = ImGui::GetCursorScreenPos();
+        const float dw = dsz.x + ui_ctx_.px(12.0f);
+        const float dh = ui_ctx_.px(22.0f);
+        ImGui::Dummy(ImVec2(dw, dh));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(dp0, ImVec2(dp0.x + dw, dp0.y + dh), ui::to_imu32(t.amber_tint), ui_ctx_.px(5.0f));
+        dl->AddText(
+            ImVec2(std::round(dp0.x + ui_ctx_.px(6.0f)), std::round(dp0.y + (dh - dsz.y) * 0.5f)),
+            ui::to_imu32(t.amber_tint_text),
+            part_name.c_str());
+        ImGui::PopFont();
+
+        if (!part->pin_label.empty()) {
+            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+            const std::string pin_str(part->pin_label);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ui_ctx_.px(2.0f));
+            ui::pin_badge(ui_ctx_, pin_str.c_str());
+        }
+        if (!part->silkscreen.empty() && part->silkscreen != part->name) {
+            ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
+            ImGui::TextColored(ui::to_imvec4(t.text_primary), "%.*s", static_cast<int>(part->silkscreen.size()), part->silkscreen.data());
+            ImGui::PopFont();
+        }
+        if (part->signal_net_id >= 0) {
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
+            ImGui::TextColored(
+                ui::to_imvec4(t.text_secondary),
+                "Net %d  \xC2\xB7  Bit %d  \xC2\xB7  Val %s",
+                part->signal_net_id, static_cast<int>(part->bit_index),
+                (part->bit_index >= 0) ? format_net_bit(static_cast<uint32_t>(part->signal_net_id), static_cast<uint32_t>(part->bit_index)).c_str() : "-");
+            ImGui::PopFont();
+        }
+    }
+    ui::end_studio_card(ui_ctx_);
+
+    // The Hardware Deck already shows these controls; repeat them only while it is hidden.
+    if (last_deck_h_ <= 0.0f) {
+        draw_inspector_board_io(sin);
+    }
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
     // ---- 3b. PS MIO buttons (PB1/PB2): PS-side only, hidden while a live PL design runs ----
     const bool live_pl = !opts_.demo_mode && has_snapshot_ && snapshot_.mode == 0u;
     if (!live_pl) {
-        ui::section_label(ui_ctx_, "PS \xC2\xB7 MIO (not wired to PL)");
+        ui::section_label(ui_ctx_, "PS buttons (not wired to the PL)");
         ui::begin_studio_card(ui_ctx_, "##CardPsMio", 10.0f);
         const ImVec2 mio_org = ImGui::GetCursorScreenPos();
         const float mio_w = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
@@ -468,7 +503,7 @@ void Bench3dApp::draw_tab_inspector() {
     }
 
     if (!opts_.demo_mode && has_snapshot_ && snapshot_.mode == 0u) {
-        ui::section_label(ui_ctx_, "PL 7-SEGMENT PANEL");
+        ui::section_label(ui_ctx_, "7-segment display");
         ui::begin_studio_card(ui_ctx_, "##CardSevenSeg");
         const auto pos = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##SevenSegMini", ImVec2(ui_ctx_.px(166.0f), ui_ctx_.px(78.0f)));
@@ -482,7 +517,7 @@ void Bench3dApp::draw_tab_inspector() {
                 const bool is_x = v.width && ((v.x >> n) & 1u);
                 const bool is_z = v.width && ((v.z >> n) & 1u);
                 const bool is_1 = v.width && ((v.bits >> n) & 1u);
-                const ImU32 c = is_x ? ui::to_imu32(t.accent_primary) :
+                const ImU32 c = is_x ? ui::to_imu32(t.warn) :
                                 is_z ? IM_COL32(83, 164, 240, 255) :
                                 is_1 ? ui::to_imu32(t.accent_live) : ui::to_imu32(t.surface3);
                 dl->AddRectFilled(
@@ -509,13 +544,13 @@ void Bench3dApp::draw_tab_inspector() {
         ColorRgba ipc_fg = t.text_primary;
         if (!opts_.demo_mode) {
             if (client_ && client_->visual_attached()) {
-                ipc_lbl = "IPC v12";
+                ipc_lbl = "Live";
                 ipc_dot = t.accent_live;
                 ipc_bg = t.accent_live.with_alpha(t.is_dark ? 0.16f : 0.12f);
                 ipc_fg = t.text_primary;
             } else if (client_) {
                 ipc_lbl = "IPC v11";
-                ipc_dot = t.accent_primary;
+                ipc_dot = t.warn;
                 ipc_bg = t.surface3;
                 ipc_fg = t.text_primary;
             } else {
@@ -525,11 +560,9 @@ void Bench3dApp::draw_tab_inspector() {
                 ipc_fg = t.text_secondary;
             }
         }
-        // Same tracked 11 px caps header as SELECTION / BOARD I/O.
-        constexpr const char* kTelemetryTitle = "TELEMETRY";
-        const float tel_tracking = ui_ctx_.px(0.6f);
-        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_label_px(11));
-        const ImVec2 title_sz(ui::tracked_text_width(kTelemetryTitle, tel_tracking), ImGui::GetTextLineHeight());
+        constexpr const char* kTelemetryTitle = "Status";
+        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_px(14));
+        const ImVec2 title_sz = ImGui::CalcTextSize(kTelemetryTitle);
         ImGui::PopFont();
         const ImVec2 bdg_sz = ImGui::CalcTextSize(ipc_lbl);
         const float bdg_h = ui_ctx_.px(18.0f);
@@ -540,9 +573,9 @@ void Bench3dApp::draw_tab_inspector() {
         const float row_h_hdr = std::max(title_sz.y, bdg_h);
 
         ImGui::PopFont(); // the 12 px badge face; the title uses its own label face
-        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_label_px(11));
-        ui::draw_tracked_text(dl, ui_ctx_, ImVec2(std::round(hdr_p.x), std::round(hdr_p.y + (row_h_hdr - title_sz.y) * 0.5f)),
-                              ui::to_imu32(t.text_tertiary), kTelemetryTitle, tel_tracking);
+        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_px(14));
+        dl->AddText(ui_ctx_.snap(ImVec2(hdr_p.x, hdr_p.y + (row_h_hdr - title_sz.y) * 0.5f)), ui::to_imu32(t.text_primary),
+                    kTelemetryTitle);
         ImGui::PopFont();
         ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
 
@@ -609,7 +642,7 @@ void Bench3dApp::draw_tab_inspector() {
     } else {
         std::snprintf(rate_buf, sizeof(rate_buf), "Disconnected");
     }
-    draw_metric_row("Mode / Rate", rate_buf);
+    draw_metric_row("Speed", rate_buf);
 
     char cyc_buf[48];
     {
@@ -617,7 +650,7 @@ void Bench3dApp::draw_tab_inspector() {
         const uint64_t clk_ps = opts_.demo_mode ? demo_time_ps_ : (has_snapshot_ ? snapshot_.time_ps : 0ULL);
         std::snprintf(cyc_buf, sizeof(cyc_buf), "%s cyc", bench::d3d::group_thousands(bench::d3d::studio_cycles(clk_ps)).c_str());
     }
-    draw_metric_row("Sim Clock", cyc_buf);
+    draw_metric_row("Clock cycles", cyc_buf);
 
     char phy_buf[64];
     if (opts_.demo_mode) {
@@ -663,7 +696,7 @@ void Bench3dApp::draw_tab_inspector() {
     } else {
         std::snprintf(tier_buf, sizeof(tier_buf), "SW FXAA \xC2\xB7 %s", rate);
     }
-    draw_metric_row("Render Tier", tier_buf);
+    draw_metric_row("Graphics", tier_buf);
 
     if ((!opts_.demo_mode || status_is_error_) && !status_message_.empty()) {
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
@@ -676,7 +709,7 @@ void Bench3dApp::draw_tab_inspector() {
         ImGui::TextColored(
             ui::to_imvec4(status_is_error_ ? t.accent_danger : t.text_secondary),
             "%s",
-            status_is_error_ ? "WORKER DIAGNOSTIC" : "WORKER STATUS");
+            status_is_error_ ? "Simulator problem" : "Simulator");
         ImGui::PopFont();
         if (status_is_error_) {
             ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
@@ -696,7 +729,7 @@ void Bench3dApp::draw_tab_inspector() {
 
     ui::end_studio_card(ui_ctx_);
 
-    // ---- 5. 3D PMOD CARDS (SNAP-ON) Collapsible Studio Section ----
+    // ---- 5. Pmod cards Collapsible Studio Section ----
     {
         ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(8.0f)));
         const ImVec2 hdr_p = ImGui::GetCursorScreenPos();
@@ -729,15 +762,14 @@ void Bench3dApp::draw_tab_inspector() {
             };
             dl->AddPolyline(pts, 3, chev_col, ImDrawFlags_None, ui_ctx_.px(1.5f));
         }
-        const char* sec_title = "3D PMOD CARDS (SNAP-ON)";
-        ImGui::PopFont(); // switch to the tracked 11 px caps label face used by every section header
-        ImGui::PushFont(ui_ctx_.font_semibold ? ui_ctx_.font_semibold : ui_ctx_.font_sans, ui_ctx_.font_label_px(11));
-        const float pmod_tracking = ui_ctx_.px(0.6f);
-        const float tsz_y = ImGui::GetTextLineHeight();
-        ui::draw_tracked_text(dl, ui_ctx_, ImVec2(std::round(hdr_p.x + ui_ctx_.px(14.0f)), std::round(hdr_p.y + (hdr_h - tsz_y) * 0.5f)),
-                              ui::to_imu32(t.text_tertiary), sec_title, pmod_tracking);
+        const char* sec_title = "Pmod cards";
         ImGui::PopFont();
-        ImGui::PushFont(f_semi, ui_ctx_.font_px(12));
+        ImGui::PushFont(f_semi, ui_ctx_.font_px(14));
+        dl->AddText(
+            ui_ctx_.snap(ImVec2(hdr_p.x + ui_ctx_.px(16.0f), hdr_p.y + (hdr_h - ImGui::GetTextLineHeight()) * 0.5f)),
+            ui::to_imu32(t.text_primary), sec_title);
+        ImGui::PopFont();
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
         const int attached_cnt = (pmod_cards_.oled_port >= 0 ? 1 : 0) +
                                  (pmod_cards_.acl_port >= 0 ? 1 : 0) +
                                  (pmod_cards_.ssd_port >= 0 ? 1 : 0);
@@ -753,7 +785,7 @@ void Bench3dApp::draw_tab_inspector() {
     if (pmod_cards_section_open_) {
         ui::begin_studio_card(ui_ctx_, "##CardPmodCards3d", 10.0f);
         const float cw = std::max(ui_ctx_.px(120.0f), ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f);
-        static constexpr const char* kPortItems[] = {"Detached", "JA", "JB", "JC", "JD"};
+        static constexpr const char* kPortItems[] = {"Not attached", "JA", "JB", "JC", "JD"};
 
         // --- Pmod OLED Card Controls ---
         {
@@ -768,17 +800,13 @@ void Bench3dApp::draw_tab_inspector() {
             ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
             ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod OLED");
             ImGui::PopFont();
-            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-            char oled_badge[36];
-            if (!oled_attached) {
-                std::snprintf(oled_badge, sizeof(oled_badge), "DETACHED");
-            } else {
-                std::snprintf(oled_badge, sizeof(oled_badge), "%s \xC2\xB7 C:%u", oled_on ? "ON" : "OFF", contrast);
+            if (oled_attached) {
+                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+                char oled_badge[36];
+                std::snprintf(
+                    oled_badge, sizeof(oled_badge), "%s \xC2\xB7 contrast %u", oled_on ? "On" : "Off", contrast);
+                ui::status_chip(ui_ctx_, oled_badge, oled_on ? t.accent_live : t.warn);
             }
-            ui::status_chip(
-                ui_ctx_,
-                oled_badge,
-                !oled_attached ? t.text_muted : (oled_on ? t.accent_live : t.accent_primary));
 
             int oled_idx = oled_attached ? (pmod_cards_.oled_port + 1) : 0;
             if (ui::studio_combo(
@@ -789,7 +817,7 @@ void Bench3dApp::draw_tab_inspector() {
             if (opts_.demo_mode && oled_attached) {
                 ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
                 const bool demo_on = pmod_oled_demo_.display_on && pmod_oled_demo_.vdd_on && pmod_oled_demo_.vbat_on;
-                if (ui::pill_button(ui_ctx_, "##CardOledDemoPat", "Demo Pattern", demo_on && !pmod_oled_demo_.inverted, std::nullopt, false, false, "Toggle 3D Pmod OLED demo pattern", 26.0f)) {
+                if (ui::pill_button(ui_ctx_, "##CardOledDemoPat", "Test pattern", demo_on && !pmod_oled_demo_.inverted, std::nullopt, false, false, "Toggle 3D Pmod OLED demo pattern", 26.0f)) {
                     if (demo_on) {
                         pmod_oled_demo_.display_on = false;
                     } else {
@@ -817,7 +845,7 @@ void Bench3dApp::draw_tab_inspector() {
         {
             const bool acl_attached = (pmod_cards_.acl_port >= 0 && pmod_cards_.acl_port <= 3);
             ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
-            ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod ACL (ADXL345)");
+            ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod ACL (accelerometer)");
             ImGui::PopFont();
 
             int acl_idx = acl_attached ? (pmod_cards_.acl_port + 1) : 0;
@@ -831,21 +859,18 @@ void Bench3dApp::draw_tab_inspector() {
                 bool acl_changed = false;
                 bool card_acl_shock = false;
                 ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
-                ImGui::SetNextItemWidth(cw);
-                if (ImGui::SliderFloat("##CardAclPitch", &pmod_cards_.acl_pitch_deg, -85.0f, 85.0f, "Pitch %+.1f deg")) {
+                if (ui::studio_slider(ui_ctx_, "##CardAclPitch", "Pitch", pmod_cards_.acl_pitch_deg, -85.0f, 85.0f, "%.0f\xC2\xB0", cw)) {
                     acl_changed = true;
                 }
-                ImGui::SetNextItemWidth(cw);
-                if (ImGui::SliderFloat("##CardAclRoll", &pmod_cards_.acl_roll_deg, -85.0f, 85.0f, "Roll %+.1f deg")) {
+                if (ui::studio_slider(ui_ctx_, "##CardAclRoll", "Roll", pmod_cards_.acl_roll_deg, -85.0f, 85.0f, "%.0f\xC2\xB0", cw)) {
                     acl_changed = true;
                 }
-                ImGui::SetNextItemWidth(cw);
-                if (ImGui::SliderFloat("##CardAclYaw", &pmod_cards_.acl_yaw_deg, -180.0f, 180.0f, "Yaw %+.1f deg")) {
+                if (ui::studio_slider(ui_ctx_, "##CardAclYaw", "Yaw", pmod_cards_.acl_yaw_deg, -180.0f, 180.0f, "%.0f\xC2\xB0", cw)) {
                     acl_changed = true;
                 }
                 ImGui::PopFont();
 
-                if (ui::pill_button(ui_ctx_, "##CardAclFlat", "Reset Flat", false, std::nullopt, false, false, "Reset ACL card pitch/roll/yaw to 0 deg", 26.0f)) {
+                if (ui::pill_button(ui_ctx_, "##CardAclFlat", "Lay flat", false, std::nullopt, false, false, "Reset ACL card pitch/roll/yaw to 0 deg", 26.0f)) {
                     pmod_cards_.acl_pitch_deg = 0.0f;
                     pmod_cards_.acl_roll_deg = 0.0f;
                     pmod_cards_.acl_yaw_deg = 0.0f;
@@ -854,11 +879,11 @@ void Bench3dApp::draw_tab_inspector() {
                     acl_changed = true;
                 }
                 ImGui::SameLine(0.0f, ui_ctx_.px(6.0f));
-                if (ui::pill_button(ui_ctx_, "##CardAclShock", "Shock Impulse", false, std::nullopt, false, false, "Inject +4g 40 ms shock impulse into ADXL345", 26.0f)) {
+                if (ui::pill_button(ui_ctx_, "##CardAclShock", "Shock", false, std::nullopt, false, false, "Inject +4g 40 ms shock impulse into ADXL345", 26.0f)) {
                     card_acl_shock = true;
                 }
 
-                if (ui::studio_toggle(ui_ctx_, "##CardAclFF", "Free-Fall", pmod_cards_.acl_free_fall, "Simulate 0 g free-fall condition", false)) {
+                if (ui::studio_toggle(ui_ctx_, "##CardAclFF", "Free fall", pmod_cards_.acl_free_fall, "Simulate 0 g free-fall condition", false)) {
                     acl_changed = true;
                 }
                 ImGui::SameLine(0.0f, ui_ctx_.px(10.0f));
@@ -867,12 +892,10 @@ void Bench3dApp::draw_tab_inspector() {
                 }
                 if (pmod_cards_.acl_vibration) {
                     ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
-                    ImGui::SetNextItemWidth(cw);
-                    if (ImGui::SliderFloat("##CardAclVibAmp", &pmod_cards_.acl_vib_amp_g, 0.0f, 4.0f, "Vib Amp %.2f g")) {
+                    if (ui::studio_slider(ui_ctx_, "##CardAclVibAmp", "Strength", pmod_cards_.acl_vib_amp_g, 0.0f, 4.0f, "%.2f g", cw)) {
                         acl_changed = true;
                     }
-                    ImGui::SetNextItemWidth(cw);
-                    if (ImGui::SliderFloat("##CardAclVibFreq", &pmod_cards_.acl_vib_freq_hz, 1.0f, 100.0f, "Vib Freq %.1f Hz")) {
+                    if (ui::studio_slider(ui_ctx_, "##CardAclVibFreq", "Rate", pmod_cards_.acl_vib_freq_hz, 1.0f, 100.0f, "%.0f Hz", cw)) {
                         acl_changed = true;
                     }
                     ImGui::PopFont();
@@ -972,26 +995,23 @@ void Bench3dApp::draw_tab_inspector() {
             const bool mux_active = live_ssd && ((live_pmod_ssd_.flags & ipc::kPmodSsdVisualMuxActive) != 0u);
 
             ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
-            ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod SSD (Dual 7-Seg)");
+            ImGui::TextColored(ui::to_imvec4(t.text_primary), "Pmod SSD (two digits)");
             ImGui::PopFont();
-            ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-            char ssd_badge[36];
-            if (!ssd_attached) {
-                std::snprintf(ssd_badge, sizeof(ssd_badge), "DETACHED");
-            } else if (opts_.demo_mode) {
-                std::snprintf(ssd_badge, sizeof(ssd_badge), "DEMO %02X", static_cast<unsigned>(demo_ssd_value_));
-            } else if (live_ssd) {
-                std::snprintf(ssd_badge, sizeof(ssd_badge), "%s", mux_active ? "MUX" : "STATIC");
-            } else {
-                std::snprintf(ssd_badge, sizeof(ssd_badge), "SYNC");
+            if (ssd_attached) {
+                ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
+                char ssd_badge[36];
+                if (opts_.demo_mode) {
+                    std::snprintf(ssd_badge, sizeof(ssd_badge), "Demo %02X", static_cast<unsigned>(demo_ssd_value_));
+                } else {
+                    std::snprintf(
+                        ssd_badge, sizeof(ssd_badge), "%s",
+                        !live_ssd ? "Syncing" : (mux_active ? "Multiplexed" : "Static"));
+                }
+                ui::status_chip(ui_ctx_, ssd_badge, (opts_.demo_mode || mux_active) ? t.accent_live : t.warn);
             }
-            ui::status_chip(
-                ui_ctx_,
-                ssd_badge,
-                !ssd_attached ? t.text_muted : ((opts_.demo_mode || mux_active) ? t.accent_live : t.accent_primary));
 
             static constexpr const char* kSsdPortItems[] = {
-                "Detached", "JA", "JB", "JC", "JD", "JA+JB", "JC+JD"
+                "Not attached", "JA", "JB", "JC", "JD", "JA+JB", "JC+JD"
             };
             int ssd_idx = 0;
             if (ssd_attached) {
@@ -1095,7 +1115,7 @@ void Bench3dApp::draw_tab_inspector() {
 void Bench3dApp::draw_tab_pmod() {
     const ThemeTokens& t = *ui_ctx_.theme;
 
-    ui::section_label(ui_ctx_, "Onboard OLED \xC2\xB7 DISP1 128\xC3\x97" "32", false);
+    ui::section_label(ui_ctx_, "Display on the board", false);
     ui::begin_studio_card(ui_ctx_, "##CardOled");
     const bool live_oled_active =
         !opts_.demo_mode && live() && has_visual_state_ &&
@@ -1135,12 +1155,11 @@ void Bench3dApp::draw_tab_pmod() {
         external_dirty_ = true;
     }
 
-    int contrast_i = static_cast<int>(oled_.contrast);
+    float contrast = static_cast<float>(oled_.contrast);
     ImGui::BeginDisabled(live_oled_active);
     ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-    ImGui::SetNextItemWidth(inner_w);
-    if (ImGui::SliderInt("##OledContrast", &contrast_i, 0, 255, "Contrast %d")) {
-        oled_.contrast = static_cast<uint8_t>(std::clamp(contrast_i, 0, 255));
+    if (ui::studio_slider(ui_ctx_, "##OledContrast", "Contrast", contrast, 0.0f, 255.0f, "%.0f", inner_w)) {
+        oled_.contrast = static_cast<uint8_t>(std::clamp(std::lround(contrast), 0L, 255L));
         oled_dirty_ = true;
         external_dirty_ = true;
     }
@@ -1188,11 +1207,11 @@ void Bench3dApp::draw_tab_pmod() {
     ImGui::TextColored(
         ui::to_imvec4(t.text_secondary),
         "%s",
-        live_oled_active ? kLiveOledHint : "Paint pixels directly onto 3D DISP1");
+        live_oled_active ? kLiveOledHint : "Draw on the display: left button paints, right erases");
     ImGui::PopFont();
     ui::end_studio_card(ui_ctx_);
 
-    ui::section_label(ui_ctx_, "PMOD ACL  ADXL345");
+    ui::section_label(ui_ctx_, "Accelerometer (Pmod ACL)");
     ui::begin_studio_card(ui_ctx_, "##CardAcl");
     const float sbox = ui_ctx_.px(116.0f);
     const float rad = ui_ctx_.px(48.0f);
@@ -1255,18 +1274,16 @@ void Bench3dApp::draw_tab_pmod() {
     ImGui::PopFont();
 
     ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Drag sphere to tilt ADXL345");
-    ImGui::SetNextItemWidth(acl_w);
-    if (ImGui::SliderFloat("##AclPitch", &acl_.pitch_deg, -85.0f, 85.0f, "Pitch %.1f deg")) {
+    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Drag the sphere to tilt the sensor");
+    if (ui::studio_slider(ui_ctx_, "##AclPitch", "Pitch", acl_.pitch_deg, -85.0f, 85.0f, "%.0f\xC2\xB0", acl_w)) {
         pmod_tab_acl_changed = true;
     }
-    ImGui::SetNextItemWidth(acl_w);
-    if (ImGui::SliderFloat("##AclRoll", &acl_.roll_deg, -85.0f, 85.0f, "Roll %.1f deg")) {
+    if (ui::studio_slider(ui_ctx_, "##AclRoll", "Roll", acl_.roll_deg, -85.0f, 85.0f, "%.0f\xC2\xB0", acl_w)) {
         pmod_tab_acl_changed = true;
     }
     ImGui::PopFont();
 
-    if (ui::studio_toggle(ui_ctx_, "##AclFF", "Free-Fall", acl_.free_fall, "Simulate 0 g free-fall condition", false)) {
+    if (ui::studio_toggle(ui_ctx_, "##AclFF", "Free fall", acl_.free_fall, "Simulate 0 g free-fall condition", false)) {
         pmod_tab_acl_changed = true;
     }
     ImGui::SameLine(0.0f, ui_ctx_.px(12.0f));
@@ -1285,7 +1302,7 @@ void Bench3dApp::draw_tab_pmod() {
     ImGui::EndDisabled();
     if (!acl_attached) {
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
-        ImGui::TextColored(ui::to_imvec4(t.text_muted), "ACL detached \xC2\xB7 attach it to a Pmod header in the Hardware Deck");
+        ImGui::TextColored(ui::to_imvec4(t.text_muted), "Not attached. Choose Add on a Pmod port below the board.");
         ImGui::PopFont();
         pmod_tab_acl_changed = false;
         pmod_tab_shock = false;
@@ -1304,34 +1321,87 @@ void Bench3dApp::draw_tab_pmod() {
     }
     ui::end_studio_card(ui_ctx_);
 
-    ui::section_label(ui_ctx_, "3D PIN OVERLAYS");
+    ui::section_label(ui_ctx_, "Pin states on the board");
     ui::begin_studio_card(ui_ctx_, "##CardPinOverlays");
     if (ui::studio_toggle(
             ui_ctx_,
             "##ShowPinOverlays",
-            "Pin Overlays",
+            "Show on the Pmod pins",
             show_pin_overlays_,
-            "Toggle live 0/1/X/Z logic beads and fault/probe rings on JA..JD",
+            "Coloured dots on the JA to JD pins of the 3D board",
             false)) {
         external_dirty_ = true;
     }
-    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(11));
-    ImGui::TextColored(
-        ui::to_imvec4(t.text_secondary),
-        "1:Green \xC2\xB7 0:Slate \xC2\xB7 X:Amber \xC2\xB7 Z:Ring");
-    ImGui::TextColored(
-        ui::to_imvec4(t.text_secondary),
-        "Probe:Cyan \xC2\xB7 Fault:Crimson \xC2\xB7 Probed: %zu",
-        probed_pmod_nets_.size());
-    ImGui::PopFont();
+    {
+        // Legend in the renderer's own bead colours (gl_renderer.cpp, Pmod pin beads).
+        struct Key {
+            ImU32 col;
+            bool ring;
+            const char* label;
+        };
+        static constexpr std::array<Key, 6> kKeys{{
+            {IM_COL32(0x22, 0xD4, 0x7E, 255), false, "High (1)"},
+            {IM_COL32(0x52, 0x60, 0x71, 255), false, "Low (0)"},
+            {IM_COL32(0xF5, 0xA5, 0x24, 255), false, "Unknown (X)"},
+            {IM_COL32(0x8B, 0x94, 0x9E, 255), true, "Not driven (Z)"},
+            {IM_COL32(0x38, 0xBD, 0xF8, 255), true, "Probed"},
+            {IM_COL32(0xEF, 0x44, 0x44, 255), true, "Fault"},
+        }};
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        const float row_h = ui_ctx_.px(24.0f);
+        const float col_w = inner_w * 0.5f;
+        const float rad = ui_ctx_.px(5.0f);
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+        for (std::size_t i = 0u; i < kKeys.size(); ++i) {
+            const float x = p0.x + (i % 2u == 1u ? col_w : 0.0f);
+            const float y = p0.y + static_cast<float>(i / 2u) * row_h;
+            const ImVec2 c(x + rad + ui_ctx_.px(1.0f), y + row_h * 0.5f);
+            if (kKeys[i].ring) {
+                dl->AddCircle(c, rad, kKeys[i].col, 24, ui_ctx_.px(2.0f));
+            } else {
+                dl->AddCircleFilled(c, rad, kKeys[i].col, 24);
+            }
+            dl->AddText(ui_ctx_.snap(ImVec2(x + ui_ctx_.px(20.0f), y + (row_h - ImGui::GetTextLineHeight()) * 0.5f)),
+                        ui::to_imu32(t.text_secondary), kKeys[i].label);
+        }
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(inner_w, row_h * 3.0f));
+    }
     ui::end_studio_card(ui_ctx_);
 }
+
+namespace {
+
+bool is_decode_error(trace::DecodeEventKind k) noexcept {
+    using K = trace::DecodeEventKind;
+    return k == K::spi_error || k == K::i2c_error || k == K::uart_framing_error || k == K::uart_unknown_error;
+}
+
+// One decoded event as a phrase ("Byte 0x3C 'x'"). Kinds whose decoder label already carries the
+// value or the reason keep that label.
+std::string decode_event_text(const trace::DecodeAnnotation& a) {
+    using K = trace::DecodeEventKind;
+    switch (a.kind) {
+    case K::spi_frame_start: return "Transfer starts (chip select low)";
+    case K::spi_frame_end: return "Transfer ends (chip select high)";
+    case K::i2c_start: return "Start";
+    case K::i2c_repeated_start: return "Repeated start";
+    case K::i2c_ack: return "Acknowledged (ACK)";
+    case K::i2c_nack: return "Not acknowledged (NACK)";
+    case K::i2c_stop: return "Stop";
+    case K::uart_start_bit: return "Start bit";
+    case K::uart_stop_bit: return "Stop bit";
+    default: return a.label;
+    }
+}
+
+} // namespace
 
 void Bench3dApp::draw_tab_decoders() {
     const ThemeTokens& t = *ui_ctx_.theme;
     const auto& events = opts_.demo_mode ? demo_events_ : analyzer_events_;
 
-    ui::section_label(ui_ctx_, "PROTOCOL DECODER", false);
+    ui::section_label(ui_ctx_, "Protocol decoder", false);
     static constexpr std::array<const char*, 3> kProtoNames{"SPI", "I2C", "UART"};
     static constexpr std::array<const char*, 3> kProtoTips{
         "Decode SPI SCLK / CS_N / MOSI frames",
@@ -1346,35 +1416,65 @@ void Bench3dApp::draw_tab_decoders() {
     }
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
 
-    std::vector<trace::DecodeAnnotation> anns;
-    if (protocol_decoder_ == 0) {
-        anns = trace::decode_spi(events);
-    } else if (protocol_decoder_ == 1) {
-        anns = trace::decode_i2c(events);
-    } else {
-        const uint64_t bit_ps = 1'000'000'000'000ULL / std::max<uint64_t>(1u, workspace_cfg_.uart_baud);
-        anns = trace::decode_uart(events, trace::UartDecodeConfig{workspace_cfg_.uart_rx_net, bit_ps, 0u});
+    DecodeCache key{};
+    key.source = &events;
+    key.count = events.size();
+    if (!events.empty()) {
+        key.first_seq = events.front().sequence;
+        key.last_seq = events.back().sequence;
+        key.last_ps = events.back().time_ps;
+    }
+    key.protocol = protocol_decoder_;
+    key.uart_net = workspace_cfg_.uart_rx_net;
+    key.uart_baud = workspace_cfg_.uart_baud;
+    if (key != decode_key_) {
+        decode_key_ = key;
+        if (protocol_decoder_ == 0) {
+            decoded_ = trace::decode_spi(events);
+        } else if (protocol_decoder_ == 1) {
+            decoded_ = trace::decode_i2c(events);
+        } else {
+            const uint64_t bit_ps = 1'000'000'000'000ULL / std::max<uint64_t>(1u, workspace_cfg_.uart_baud);
+            decoded_ = trace::decode_uart(events, trace::UartDecodeConfig{workspace_cfg_.uart_rx_net, bit_ps, 0u});
+        }
     }
 
-    ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
-    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Decoded frames: %zu", anns.size());
+    ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+    if (decoded_.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(t.text_secondary));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::Text("No %s traffic in this recording yet. Run the design while its pins are active.",
+                    kProtoNames[static_cast<std::size_t>(std::clamp(protocol_decoder_, 0, 2))]);
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        return;
+    }
+    constexpr std::size_t kMaxRows = 64u;
+    if (decoded_.size() > kMaxRows) {
+        ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Newest %zu of %zu events", kMaxRows, decoded_.size());
+    } else {
+        ImGui::TextColored(ui::to_imvec4(t.text_secondary), "%zu event%s, newest first", decoded_.size(),
+                           decoded_.size() == 1u ? "" : "s");
+    }
     const float tbl_h = std::max(ui_ctx_.px(240.0f), ImGui::GetContentRegionAvail().y - ui_ctx_.px(8.0f));
-    if (ImGui::BeginTable("##DecTable", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersOuter, ImVec2(0.0f, tbl_h))) {
-        ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, ui_ctx_.px(112.0f));
-        ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthFixed, ui_ctx_.px(86.0f));
-        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthStretch);
+    if (ImGui::BeginTable("##DecTable", 2, ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH, ImVec2(0.0f, tbl_h))) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, ui_ctx_.px(104.0f));
+        ImGui::TableSetupColumn("What happened", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableHeadersRow();
-        const std::size_t n = std::min<std::size_t>(anns.size(), 64u);
+        const std::size_t n = std::min(decoded_.size(), kMaxRows);
         for (std::size_t i = 0; i < n; ++i) {
-            const auto& a = anns[anns.size() - 1u - i];
+            const auto& a = decoded_[decoded_.size() - 1u - i];
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             const std::string t_str = format_time_ps(a.start_time_ps);
             ImGui::TextUnformatted(t_str.c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(trace::decode_event_kind_name(a.kind));
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(a.label.c_str());
+            const bool error = is_decode_error(a.kind);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::to_imvec4(error ? t.fault : t.text_primary));
+            ImGui::TextWrapped("%s", decode_event_text(a).c_str());
+            ImGui::PopStyleColor();
         }
         ImGui::EndTable();
     }
@@ -1384,27 +1484,34 @@ void Bench3dApp::draw_tab_decoders() {
 void Bench3dApp::draw_tab_faults_ws() {
     const ThemeTokens& t = *ui_ctx_.theme;
 
-    ui::section_label(ui_ctx_, "FAULT INJECTION", false);
+    ui::section_label(ui_ctx_, "Break a signal on purpose", false);
     ui::begin_studio_card(ui_ctx_, "##CardFaults", 12.0f);
     const float fw = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
     const bool is_live = live();
     // Demo injects into the synthesized Pmod pins (the same model the 3D beads / pin menu use).
     const bool can_inject = is_live || opts_.demo_mode;
+    const auto field_name = [&](const char* name) {
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
+        ImGui::TextColored(ui::to_imvec4(t.text_secondary), "%s", name);
+        ImGui::PopFont();
+    };
+    field_name("Signal");
     ui::studio_combo(
         ui_ctx_, "##FaultNet", fault_net_, kCanonicalNetItems, static_cast<int>(std::size(kCanonicalNetItems)),
-        fw, "Target net for pin/protocol fault injection", !can_inject, 30.0f);
+        fw, "The signal to break", !can_inject, 30.0f);
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(2.0f)));
     static constexpr const char* kFaultKinds[] = {
-        "none", "stuck_0", "stuck_1", "force_x", "open_z", "invert"
+        "None", "Stuck at 0", "Stuck at 1", "Unknown (X)", "Not connected (Z)", "Inverted"
     };
+    field_name("Fault");
     ui::studio_combo(
         ui_ctx_, "##FaultKind", fault_kind_, kFaultKinds, static_cast<int>(std::size(kFaultKinds)),
-        fw, "Fault mode to force on target net", !can_inject, 30.0f);
+        fw, "How it is broken", !can_inject, 30.0f);
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
 
-    if (ui::pill_button(ui_ctx_, "##FaultInj", "Inject Fault", false, std::nullopt, can_inject, !can_inject,
-                        opts_.demo_mode ? "Inject selected fault into the Demo Pmod pins (JA..JD)"
-                                        : "Inject selected fault into live simulation", 30.0f)) {
+    if (ui::pill_button(ui_ctx_, "##FaultInj", "Break it", false, std::nullopt, can_inject, !can_inject,
+                        opts_.demo_mode ? "Apply this fault to a demo Pmod pin"
+                                        : "Apply this fault to the running design", 30.0f)) {
         if (opts_.demo_mode) {
             const auto kind = static_cast<FaultKind>(fault_kind_);
             if (kind == FaultKind::none) {
@@ -1422,7 +1529,7 @@ void Bench3dApp::draw_tab_faults_ws() {
         }
     }
     ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-    if (ui::pill_button(ui_ctx_, "##FaultClr", "Clear All", false, ui::IconId::Clear, false, !can_inject, "Clear all active injected faults", 30.0f)) {
+    if (ui::pill_button(ui_ctx_, "##FaultClr", "Repair all", false, ui::IconId::Clear, false, !can_inject, "Remove every fault", 30.0f)) {
         if (opts_.demo_mode) {
             for (std::size_t i = 0u; i < demo_pmod_faults_.size(); ++i) {
                 if (demo_pmod_faults_[i] != ipc::PmodPinFault::kNone) {
@@ -1454,7 +1561,7 @@ void Bench3dApp::draw_tab_faults_ws() {
     if (opts_.demo_mode) {
         if (!demo_fault_listed) {
             ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-            ImGui::TextColored(ui::to_imvec4(t.text_secondary), "No active faults \xC2\xB7 Demo faults apply to Pmod JA..JD nets");
+            ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Nothing is broken. In the demo, only Pmod pins react.");
             ImGui::PopFont();
         }
     } else if (analyzer_status_.active_fault_mask != 0u) {
@@ -1469,13 +1576,13 @@ void Bench3dApp::draw_tab_faults_ws() {
         ImGui::PopFont();
     } else {
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-        ImGui::TextColored(ui::to_imvec4(t.text_secondary), is_live ? "No active faults" : "Connect to a live worker to inject pin faults.");
+        ImGui::TextColored(ui::to_imvec4(t.text_secondary), is_live ? "Nothing is broken." : "Open a project to try faults on your design.");
         ImGui::PopFont();
     }
     ui::end_studio_card(ui_ctx_);
 
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(6.0f)));
-    ui::section_label(ui_ctx_, "WORKSPACE PRESETS", false);
+    ui::section_label(ui_ctx_, "Saved setup", false);
     ui::begin_studio_card(ui_ctx_, "##CardWs", 12.0f);
     const float wsw = ui_ctx_.card.width - ui_ctx_.card.pad_x * 2.0f;
     ImGui::PushFont(fonts_.mono, ui_ctx_.font_px(13));
@@ -1483,86 +1590,11 @@ void Bench3dApp::draw_tab_faults_ws() {
     ImGui::InputText("##WsPath", workspace_path_buf_, sizeof(workspace_path_buf_));
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0.0f, ui_ctx_.px(4.0f)));
-    if (ui::pill_button(ui_ctx_, "##WsSave", "Save Preset", false, std::nullopt, false, false, "Save switches, triggers, camera, layout, probes & 3D Pmod cards to JSON", 30.0f)) {
-        Workspace3dConfig ws3d{};
-        bench::WorkspaceConfig& cfg = ws3d.base;
-        cfg = workspace_cfg_;
-        cfg.schema_version = 1u;
-        cfg.profile = opts_.demo_mode ? "demo" : (snapshot_.mode == 0u ? "pl" : "arm");
-        cfg.switches = physical_switches(); // includes positions moved while SW8 is off
-        cfg.buttons = opts_.demo_mode ? static_cast<uint8_t>(demo_buttons_) : (has_snapshot_ ? static_cast<uint8_t>(snapshot_.signals[17].bits) : 0u);
-        cfg.view_start_ps = view_start_ps_;
-        cfg.view_end_ps = view_end_ps_;
-        cfg.active_decoder = static_cast<uint32_t>(protocol_decoder_);
-        cfg.faults.clear();
-        cfg.trigger = build_current_trigger_config();
-        cfg.trigger.pause_on_trigger = pause_on_trigger_ ? 1u : 0u;
-        cfg.channel_mask = analyzer_channel_mask_ | required_probed_channel_mask();
-        cfg.trigger.channel_mask = cfg.channel_mask;
-        if (live()) {
-            for (uint32_t i = 0u; i < ipc::analyzer_max_nets; ++i) {
-                if ((analyzer_status_.active_fault_mask & (1ULL << i)) != 0ULL &&
-                    analyzer_status_.net_fault_kind[i] != 0u) {
-                    cfg.faults.push_back(bench::FaultPresetEntry{
-                        i,
-                        static_cast<FaultKind>(analyzer_status_.net_fault_kind[i]),
-                        analyzer_status_.net_fault_mask[i]});
-                }
-            }
-            cfg.analyzer_freerun = (analyzer_status_.state == AnalyzerState::freerun);
-            cfg.analyzer_armed =
-                (analyzer_status_.state == AnalyzerState::armed ||
-                 analyzer_status_.state == AnalyzerState::triggered);
-        } else {
-            cfg.analyzer_freerun = demo_freerun_;
-            cfg.analyzer_armed = demo_armed_;
-        }
-
-        ws3d.has_3d_state = true;
-        const OrbitCamera& cam = scene_.camera();
-        ws3d.camera = Camera3dState{
-            cam.target.x,
-            cam.target.y,
-            cam.target.z,
-            cam.yaw_deg,
-            cam.pitch_deg,
-            cam.distance_mm,
-            cam.fov_deg,
-            cam.ortho_mode,
-            active_preset_,
-        };
-        ws3d.layout = Layout3dState{
-            layout_.bottom_open,
-            layout_.right_open,
-            layout_.full_bleed,
-            layout_.bottom_px,
-            layout_.right_px,
-            static_cast<int>(active_theme_),
-            static_cast<int>(active_rig_),
-            show_pin_overlays_,
-            false,
-            static_cast<int>(layout_.mode),
-            layout_.vga_popped_out,
-            layout_.deck_open,
-        };
-        ws3d.probed_pmod_nets = probed_pmod_nets_;
-        ws3d.pmod_cards = pmod_cards_;
-        // Distinguish never-assigned cards (keys omitted) from explicit detach (-1 written).
-        ws3d.has_acl_oled_ports = (pmod_cards_.oled_port >= 0) || (pmod_cards_.acl_port >= 0) ||
-                                  acl_oled_explicit_detach_intent_ ||
-                                  acl_oled_explicit_detach_history_;
-        ws3d.has_ssd_port = (pmod_cards_.ssd_port >= 0) || ssd_explicit_detach_intent_ ||
-                            ssd_explicit_detach_history_;
-
-        std::string err;
-        if (save_workspace3d_file(workspace_path_buf_, ws3d, err)) {
-            workspace_status_ = std::string("Saved ") + workspace_path_buf_;
-        } else {
-            workspace_status_ = "Save error: " + err;
-        }
+    if (ui::pill_button(ui_ctx_, "##WsSave", "Save", false, std::nullopt, false, false, "Save switches, trigger, camera, layout, probes and Pmod cards to this file", 30.0f)) {
+        save_workspace_file(workspace_path_buf_);
     }
     ImGui::SameLine(0.0f, ui_ctx_.px(8.0f));
-    if (ui::pill_button(ui_ctx_, "##WsLoad", "Load Preset", false, std::nullopt, false, false, "Restore workspace preset JSON (v1 or 3D)", 30.0f)) {
+    if (ui::pill_button(ui_ctx_, "##WsLoad", "Load", false, std::nullopt, false, false, "Restore the setup from this file", 30.0f)) {
         (void)apply_workspace_file(workspace_path_buf_, false);
     }
     if (!workspace_status_.empty()) {
@@ -1642,7 +1674,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
     ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
     const bool query_edited = ImGui::InputTextWithHint(
         "##PalQuery",
-        "Search commands (camera, lighting, theme, simulation, export)\xE2\x80\xA6",
+        "What do you want to do?",
         palette_query_,
         sizeof(palette_query_));
     ImGui::PopFont();
@@ -1662,42 +1694,47 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         int action_id;
     };
     // Keycaps come straight from the canonical keymap so the palette can never drift from it.
-    static const std::array<CmdItem, 35> kCommands{{
-        {"WORKSPACE",   "Bench \xC2\xB7 board only",                   shortcut_keycap(ShortcutAction::WorkspaceBench), 21},
-        {"WORKSPACE",   "Scope \xC2\xB7 board + logic analyzer",       shortcut_keycap(ShortcutAction::WorkspaceScope), 22},
-        {"WORKSPACE",   "Video \xC2\xB7 board + VGA monitor",          shortcut_keycap(ShortcutAction::WorkspaceVideo), 23},
-        {"SIMULATION",  "Run / Pause",                                  shortcut_keycap(ShortcutAction::RunPause),       14},
-        {"SIMULATION",  "Step",                                         shortcut_keycap(ShortcutAction::Step),           15},
-        {"SIMULATION",  "Reset",                                        shortcut_keycap(ShortcutAction::Reset),          16},
-        {"SIMULATION",  "Toggle PL Speed (1\xC3\x97 RT / Turbo)",        "",                                              20},
-        {"SIMULATION",  "Slow Motion 0.5 Hz \xE2\x80\x94 Watch Counter",   "",                                              31},
-        {"SIMULATION",  "Slow Motion 2 Hz",                             "",                                              32},
-        {"SIMULATION",  "Slow Motion 10 Hz",                            "",                                              33},
-        {"SIMULATION",  "Slow Motion 100 Hz",                           "",                                              34},
-        {"CAMERA",      "Fit Board in View",                            shortcut_keycap(ShortcutAction::FitBoard),       24},
-        {"CAMERA",      "Hero 3/4",                                     shortcut_keycap(ShortcutAction::CameraHero),     0},
-        {"CAMERA",      "Top-Down",                                     shortcut_keycap(ShortcutAction::CameraTop),      1},
-        {"CAMERA",      "OLED & I/O",                                   shortcut_keycap(ShortcutAction::CameraIo),       2},
-        {"CAMERA",      "Pmod Edge",                                    shortcut_keycap(ShortcutAction::CameraPmod),     3},
-        {"CAMERA",      "Top Ports",                                    shortcut_keycap(ShortcutAction::CameraPorts),    4},
-        {"CAMERA",      "Toggle Orthographic",                          shortcut_keycap(ShortcutAction::ToggleOrtho),    5},
-        {"LIGHTING",    "Studio Lighting",                              "",                                              6},
-        {"LIGHTING",    "Bright Lighting",                              "",                                              7},
-        {"LIGHTING",    "Dramatic Lighting",                            "",                                              8},
-        {"THEME",       "Obsidian Studio (Dark)",                       "",                                              9},
-        {"THEME",       "Precision Lab (Light)",                        "",                                              10},
-        {"PANELS",      "Toggle Logic Analyzer",                        "",                                              11},
-        {"PANELS",      "Toggle Inspector",                             shortcut_keycap(ShortcutAction::ToggleInspector), 12},
-        {"PANELS",      "Toggle VGA Monitor",                           "",                                              19},
-        {"PANELS",      "Help & Keyboard Shortcuts",                    shortcut_keycap(ShortcutAction::Help),           25},
-        {"ANALYZER",    "Freeze / Resume Capture",                      shortcut_keycap(ShortcutAction::FreezeAnalyzer), 26},
-        {"ANALYZER",    "Arm / Disarm Trigger",                         shortcut_keycap(ShortcutAction::ArmTrigger),     27},
-        {"ANALYZER",    "Fit Waveform",                                 shortcut_keycap(ShortcutAction::FitWaveform),    28},
-        {"DIAGNOSTICS", "Toggle Telemetry HUD",                         shortcut_keycap(ShortcutAction::TelemetryHud),   13},
-        {"OVERLAYS",    "Toggle Pin Overlays",                          "",                                              18},
-        {"OVERLAYS",    "Cycle Pin Labels (Off \xC2\xB7 Bound \xC2\xB7 All)",  shortcut_keycap(ShortcutAction::ArPinLabels),    30},
-        {"EXPORT",      "Export Viewport Screenshot (.png)",            "",                                              17},
-        {"PANELS",      "Pop Out / Dock VGA Monitor",                   "",                                              29},
+    static const std::array<CmdItem, 40> kCommands{{
+        {"Project", "Open a project", shortcut_keycap(ShortcutAction::OpenProject), 38},
+        {"Project", "Rebuild the open project", shortcut_keycap(ShortcutAction::RebuildProject), 39},
+        {"Workspace", "Bench \xC2\xB7 board only",                   shortcut_keycap(ShortcutAction::WorkspaceBench), 21},
+        {"Workspace", "Scope \xC2\xB7 board + logic analyzer",       shortcut_keycap(ShortcutAction::WorkspaceScope), 22},
+        {"Workspace", "Video \xC2\xB7 board + VGA monitor",          shortcut_keycap(ShortcutAction::WorkspaceVideo), 23},
+        {"Simulation", "Run or pause",                                  shortcut_keycap(ShortcutAction::RunPause),       14},
+        {"Simulation", "Step",                                         shortcut_keycap(ShortcutAction::Step),           15},
+        {"Simulation", "Reset",                                        shortcut_keycap(ShortcutAction::Reset),          16},
+        {"Simulation", "Switch between real time and Turbo",        "",                                              20},
+        {"Simulation", "Slow motion 0.5 Hz (watch a counter)",   "",                                              31},
+        {"Simulation", "Slow motion 2 Hz",                             "",                                              32},
+        {"Simulation", "Slow motion 10 Hz",                            "",                                              33},
+        {"Simulation", "Slow motion 100 Hz",                           "",                                              34},
+        {"Camera", "Fit board in view",                            shortcut_keycap(ShortcutAction::FitBoard),       24},
+        {"Camera", "Three-quarter view",                                     shortcut_keycap(ShortcutAction::CameraHero),     0},
+        {"Camera", "Top view",                                     shortcut_keycap(ShortcutAction::CameraTop),      1},
+        {"Camera", "Switches and OLED",                                   shortcut_keycap(ShortcutAction::CameraIo),       2},
+        {"Camera", "Pmod edge",                                    shortcut_keycap(ShortcutAction::CameraPmod),     3},
+        {"Camera", "Ports edge",                                    shortcut_keycap(ShortcutAction::CameraPorts),    4},
+        {"Camera", "Perspective on/off",                          shortcut_keycap(ShortcutAction::ToggleOrtho),    5},
+        {"Lighting", "Studio lighting",                              "",                                              6},
+        {"Lighting", "Bright lighting",                              "",                                              7},
+        {"Lighting", "Dramatic lighting",                            "",                                              8},
+        {"Appearance", "Dark theme",                       "",                                              9},
+        {"Appearance", "Larger text", shortcut_keycap(ShortcutAction::TextLarger), 35},
+        {"Appearance", "Smaller text", shortcut_keycap(ShortcutAction::TextSmaller), 36},
+        {"Appearance", "Default text size", shortcut_keycap(ShortcutAction::TextReset), 37},
+        {"Appearance", "Light theme",                        "",                                              10},
+        {"Panels",      "Show or hide the logic analyzer",                        "",                                              11},
+        {"Panels",      "Show or hide the Inspector",                             shortcut_keycap(ShortcutAction::ToggleInspector), 12},
+        {"Panels",      "Show or hide the VGA monitor",                           "",                                              19},
+        {"Panels",      "Keyboard shortcuts",                    shortcut_keycap(ShortcutAction::Help),           25},
+        {"Logic analyzer", "Freeze or resume capture",                      shortcut_keycap(ShortcutAction::FreezeAnalyzer), 26},
+        {"Logic analyzer", "Arm or disarm the trigger",                         shortcut_keycap(ShortcutAction::ArmTrigger),     27},
+        {"Logic analyzer", "Fit waveform",                                 shortcut_keycap(ShortcutAction::FitWaveform),    28},
+        {"Overlays", "Show frame rate and render details",                         shortcut_keycap(ShortcutAction::TelemetryHud),   13},
+        {"Overlays", "Show or hide pin overlays",                          "",                                              18},
+        {"Overlays", "Pin labels: off, bound, all",  shortcut_keycap(ShortcutAction::ArPinLabels),    30},
+        {"Export", "Save a picture of the board (.png)",            "",                                              17},
+        {"Panels",      "Pop out or dock the VGA monitor",                   "",                                              29},
     }};
 
     struct MatchedCmd {
@@ -1783,6 +1820,11 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
         case 32: set_speed_mode(SpeedMode::Slow2Hz); break;
         case 33: set_speed_mode(SpeedMode::Slow10Hz); break;
         case 34: set_speed_mode(SpeedMode::Slow100Hz); break;
+        case 35: set_text_zoom(step_user_zoom(text_zoom_, 1)); break;
+        case 36: set_text_zoom(step_user_zoom(text_zoom_, -1)); break;
+        case 37: set_text_zoom(1.0f); break;
+        case 38: open_project_sheet(); return;
+        case 39: palette_open_ = false; rebuild_project(); return;
         case 29:
             if (layout_.vga_popped_out) {
                 layout_.vga_popped_out = false;
@@ -1814,7 +1856,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
 
         if (matches.empty()) {
             ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(14));
-            ImGui::TextColored(ui::to_imvec4(t.text_muted), "No matching studio commands.");
+            ImGui::TextColored(ui::to_imvec4(t.text_muted), "No command matches. Try a shorter word.");
             ImGui::PopFont();
         }
 
@@ -1901,7 +1943,7 @@ void Bench3dApp::draw_command_palette(float win_w, float win_h) {
     ImGui::EndChild();
 
     ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
-    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "Up/Down navigate  \xC2\xB7  Enter execute  \xC2\xB7  Esc close");
+    ImGui::TextColored(ui::to_imvec4(t.text_secondary), "\xE2\x86\x91 \xE2\x86\x93 to move  \xC2\xB7  Enter to run  \xC2\xB7  Esc to close");
     ImGui::PopFont();
 
     if (trigger_action >= 0) {

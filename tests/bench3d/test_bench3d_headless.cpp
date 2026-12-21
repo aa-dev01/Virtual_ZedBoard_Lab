@@ -1,5 +1,6 @@
 #include "artifacts.hpp"
 #include "cli.hpp"
+#include "project_launcher.hpp"
 #include "rtl_bindings.hpp"
 #include "bench/3d/analyzer_lanes.hpp"
 #include "bench/3d/board_model.hpp"
@@ -23,6 +24,7 @@
 #include "bench/3d/scope_truth.hpp"
 #include "bench/3d/silkscreen.hpp"
 #include "bench/3d/slow_motion.hpp"
+#include "bench/3d/studio_settings.hpp"
 #include "bench/3d/theme.hpp"
 #include "bench/3d/top_bar_plan.hpp"
 #include "bench/3d/workbench_layout.hpp"
@@ -735,11 +737,11 @@ void test_workbench_layout() {
         const WorkbenchLayoutState st{};
         require(st.mode == WorkspaceMode::Bench && !st.bottom_open && !st.right_open && st.deck_open &&
                 !st.vga_popped_out, "board-first defaults: Bench + Hardware Deck with all drawers closed");
-        require(approx(st.top_bar_px, 48.0f) && approx(st.deck_px, 124.0f) && approx(st.side_stage_px, 560.0f),
+        require(approx(st.top_bar_px, 48.0f) && approx(st.deck_px, 144.0f) && approx(st.side_stage_px, 560.0f),
                 "default top_bar/deck/side_stage preferences");
     }
 
-    // Desktop 1920x1080 Bench: full-bleed board under a 48 pt bar, 124 pt Hardware Deck beneath it
+    // Desktop 1920x1080 Bench: full-bleed board under a 48 pt bar, 144 pt Hardware Deck beneath it
     {
         WorkbenchLayoutState st{};
         const WorkbenchRects r = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
@@ -747,10 +749,10 @@ void test_workbench_layout() {
         require(approx(r.viewport.x, 0.0f) && approx(r.viewport.y, 0.0f) &&
                 approx(r.viewport.w, 1920.0f) && approx(r.viewport.h, 1080.0f),
                 "full_bleed viewport must span entire window");
-        require(approx(r.deck.h, 124.0f, 0.5f) && approx(r.deck.w, 1920.0f, 0.5f) &&
+        require(approx(r.deck.h, 144.0f, 0.5f) && approx(r.deck.w, 1920.0f, 0.5f) &&
                 approx(r.deck.y + r.deck.h, 1080.0f, 0.5f),
-                "Bench deck must be a 124 pt strip along the bottom edge");
-        require(approx(r.safe_viewport.w, 1920.0f) && approx(r.safe_viewport.h, 1032.0f - 124.0f, 0.5f) &&
+                "Bench deck must be a 144 pt strip along the bottom edge");
+        require(approx(r.safe_viewport.w, 1920.0f) && approx(r.safe_viewport.h, 1032.0f - 144.0f, 0.5f) &&
                 approx(r.safe_viewport.y + r.safe_viewport.h, r.deck.y, 0.5f),
                 "Bench safe_viewport must end directly above the deck");
         require(r.top_bar.contains(100.0f, 10.0f) && !r.safe_viewport.contains(100.0f, 10.0f),
@@ -770,7 +772,7 @@ void test_workbench_layout() {
         st.right_open = true;
         const WorkbenchRects r = compute_workbench_rects(st, 1920.0f, 1080.0f, 1.0f);
         require(approx(r.right_drawer.w, 360.0f, 0.5f), "right_drawer width should be 360px on wide windows");
-        require(approx(r.bottom_drawer.h, 286.0f, 0.5f), "bottom_drawer height should be 286px");
+        require(approx(r.bottom_drawer.h, 470.0f, 0.5f), "bottom_drawer height should be 470px");
         require(approx(r.bottom_drawer.x + r.bottom_drawer.w, r.right_drawer.x, 0.5f),
                 "bottom_drawer must sit flush against right_drawer edge");
         require(approx(r.bottom_drawer.y + r.bottom_drawer.h, 1080.0f, 0.5f),
@@ -788,7 +790,7 @@ void test_workbench_layout() {
         require(approx(narrow.right_drawer.w, 260.0f, 0.5f), "proportional right_drawer floor should be 260px");
     }
 
-    // Proportional drawers below 1440 pt: right <= 30 % width, bottom <= 42 % of the area below the bar
+    // Proportional drawers below 1440 pt: right <= 30 % width, bottom <= 60 % of the area below the bar
     for (const auto& [w, h] : {std::pair{1366.0f, 768.0f}, std::pair{1280.0f, 720.0f}, std::pair{1100.0f, 700.0f}}) {
         WorkbenchLayoutState st{};
         st.right_open = true;
@@ -797,8 +799,8 @@ void test_workbench_layout() {
         const WorkbenchRects r = compute_workbench_rects(st, w, h, 1.0f);
         require(r.right_drawer.w > 0.0f && r.right_drawer.w <= 0.30f * w + 0.5f,
                 "proportional right_drawer must stay <= 30% of the window width");
-        require(r.bottom_drawer.h > 0.0f && r.bottom_drawer.h <= 0.42f * (h - r.top_bar.h) + 0.5f,
-                "proportional bottom_drawer must stay <= 42% of the height below the top bar");
+        require(r.bottom_drawer.h > 0.0f && r.bottom_drawer.h <= 0.60f * (h - r.top_bar.h) + 0.5f,
+                "proportional bottom_drawer must stay <= 60% of the height below the top bar");
     }
 
     // Viewport-area budget: bare Bench ~95 %; >= 78 % @1440x900 and >= 72 % @1280x720 with the deck
@@ -810,19 +812,20 @@ void test_workbench_layout() {
         require(safe_area_frac(compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f), 1280.0f, 720.0f) >= 0.93f,
                 "Bench safe viewport should be ~94% at 1280x720");
         st.deck_open = true;
-        st.deck_px = 124.0f;
+        st.deck_px = 144.0f;
         const WorkbenchRects r1440 = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
         const WorkbenchRects r1280 = compute_workbench_rects(st, 1280.0f, 720.0f, 1.0f);
-        require(approx(r1440.deck.h, 124.0f, 0.5f) && approx(r1440.deck.y + r1440.deck.h, 900.0f, 0.5f),
+        require(approx(r1440.deck.h, 144.0f, 0.5f) && approx(r1440.deck.y + r1440.deck.h, 900.0f, 0.5f),
                 "deck must sit at the bottom edge with its preferred height");
         require(!rects_overlap(r1440.deck, r1440.safe_viewport), "deck must not overlap the safe viewport");
         require(safe_area_frac(r1440, 1440.0f, 900.0f) >= 0.78f, "Bench+deck must keep >= 78% at 1440x900");
         require(safe_area_frac(r1280, 1280.0f, 720.0f) >= 0.72f, "Bench+deck must keep >= 72% at 1280x720");
-        require(approx(r1280.deck.h, 112.0f, 0.5f), "below 1360 pt the deck must use its 112 pt compact height");
-        require(approx(compute_workbench_rects(st, 1360.0f, 900.0f, 1.0f).deck.h, 124.0f, 0.5f),
-                "at 1360 pt the deck must keep its full 124 pt height");
-        require(approx(compute_workbench_rects(st, 2560.0f, 1600.0f, 2.0f).deck.h, 112.0f * 2.0f, 1.0f),
-                "the compact breakpoint is in logical points (1280 pt @2x stays compact)");
+        const WorkbenchRects r1024 = compute_workbench_rects(st, 1024.0f, 720.0f, 1.0f);
+        require(approx(r1024.deck.h, 128.0f, 0.5f), "below 1100 pt the deck must use its 128 pt compact height");
+        require(approx(compute_workbench_rects(st, 1100.0f, 900.0f, 1.0f).deck.h, 144.0f, 0.5f),
+                "at 1100 pt the deck must keep its full 144 pt height");
+        require(approx(compute_workbench_rects(st, 2048.0f, 1600.0f, 2.0f).deck.h, 128.0f * 2.0f, 1.0f),
+                "the compact breakpoint is in logical points (1024 pt @2x stays compact)");
         const WorkbenchRects def1440 = compute_workbench_rects(WorkbenchLayoutState{}, 1440.0f, 900.0f, 1.0f);
         require(def1440.deck.h > 0.0f && safe_area_frac(def1440, 1440.0f, 900.0f) >= 0.78f,
                 "default Bench (deck open) must keep >= 78% at 1440x900");
@@ -836,8 +839,8 @@ void test_workbench_layout() {
         st.deck_open = false;
         const WorkbenchRects r = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
         require(r.deck.h == 0.0f, "Scope must collapse the Hardware Deck");
-        require(approx(r.bottom_drawer.h, 286.0f, 0.5f), "Scope analyzer should keep 286px at 1440x900");
-        require(safe_area_frac(r, 1440.0f, 900.0f) >= 0.60f, "Scope safe viewport should stay >= 60% at 1440x900");
+        require(approx(r.bottom_drawer.h, 470.0f, 0.5f), "Scope analyzer should keep 470px at 1440x900");
+        require(safe_area_frac(r, 1440.0f, 900.0f) >= 0.40f, "Scope must leave the board >= 40% at 1440x900");
         require(!rects_overlap(r.bottom_drawer, r.safe_viewport), "analyzer must not overlap the safe viewport");
 
         // Deck re-enabled in Scope: board -> deck -> splitter -> analyzer, no overlaps.
@@ -915,7 +918,7 @@ void test_workbench_layout() {
         require(approx(r.right_splitter.w, 5.0f * scale, 0.5f), "right_splitter did not scale with dpi_scale");
         require(approx(r.bottom_splitter.h, 5.0f * scale, 0.5f), "bottom_splitter did not scale with dpi_scale");
         require(approx(r.right_drawer.w, 360.0f * scale, 1.0f), "right_drawer did not scale with dpi_scale");
-        require(approx(r.bottom_drawer.h, 286.0f * scale, 1.0f), "bottom_drawer did not scale with dpi_scale");
+        require(approx(r.bottom_drawer.h, 470.0f * scale, 1.0f), "bottom_drawer did not scale with dpi_scale");
         require(r.safe_viewport.w >= 320.0f * scale && r.safe_viewport.h >= 220.0f * scale,
                 "safe_viewport violated scaled minimum floor");
         WorkbenchLayoutState vs{};
@@ -930,11 +933,11 @@ void test_workbench_layout() {
         st.bottom_open = true;
         st.right_open = true;
         const WorkbenchRects clamped = compute_workbench_rects(st, 1440.0f, 900.0f, 2.0f);
-        require(clamped.bottom_drawer.h < 286.0f * 2.0f, "expected bottom drawer to clamp at 1440x900 @ 2x");
-        require(approx(st.bottom_px, 286.0f, 1e-3f), "clamping must not overwrite requested bottom_px");
+        require(clamped.bottom_drawer.h < 470.0f * 2.0f, "expected bottom drawer to clamp at 1440x900 @ 2x");
+        require(approx(st.bottom_px, 470.0f, 1e-3f), "clamping must not overwrite requested bottom_px");
         require(approx(st.right_px, 360.0f, 1e-3f), "clamping must not overwrite requested right_px");
         const WorkbenchRects restored = compute_workbench_rects(st, 1440.0f, 900.0f, 1.0f);
-        require(approx(restored.bottom_drawer.h, 286.0f, 0.5f), "restored 1x bottom_drawer height should recover 286px");
+        require(approx(restored.bottom_drawer.h, 470.0f, 0.5f), "restored 1x bottom_drawer height should recover 470px");
         require(approx(restored.right_drawer.w, 360.0f, 0.5f), "restored 1x right_drawer width should recover 360px");
     }
 
@@ -1006,32 +1009,22 @@ void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, con
     require(z.valid, tag + ": deck must be valid");
     const Rect deck{0.0f, 0.0f, w, h};
     std::vector<Rect> zones{z.bits, z.dpad, z.pmod_rack};
-    if (z.readout_visible()) {
-        zones.push_back(z.readouts);
-    } else {
-        require(z.readouts.w == 0.0f && !z.readout_decimal(), tag + ": hidden readouts must be empty");
-    }
     for (std::size_t i = 0; i < zones.size(); ++i) {
         require(rect_inside(zones[i], deck), tag + ": zone overflows the deck (no scrolling allowed)");
         for (std::size_t j = i + 1u; j < zones.size(); ++j) {
             require(!rects_overlap(zones[i], zones[j]), tag + ": deck zones overlap");
         }
     }
-    // Left-to-right order: bank | readouts | D-pad | hairline | Pmod rack.
-    const float bits_end = z.bits.x + z.bits.w;
-    if (z.readout_visible()) {
-        require(bits_end <= z.readouts.x + kEps && z.readouts.x + z.readouts.w <= z.dpad.x + kEps,
-                tag + ": readouts must sit between the switch bank and the D-pad");
-    } else {
-        require(bits_end <= z.dpad.x + kEps, tag + ": D-pad must follow the switch bank");
-    }
-    require(z.dpad.x + z.dpad.w < z.divider_x && z.divider_x + 1.0f < z.pmod_rack.x,
-            tag + ": the 1 pt hairline must separate the D-pad from the Pmod rack");
+    // Left-to-right order: bank (with its row headers) | D-pad | Pmod rack.
+    require(z.bits.x + z.bits.w <= z.dpad.x + kEps && z.dpad.x + z.dpad.w <= z.pmod_rack.x + kEps,
+            tag + ": deck zones out of order");
 
-    // Four faceplate rows (LD 16 / ruler 14 / SW 28 / PIN 14 pt), stacked top-down inside the bank
-    // with 2..6 pt gaps. There is no KEY row and no 1/0 digit row any more.
+    // Four faceplate rows (lamps / bit numbers / switches / pins), stacked top-down inside the bank
+    // with 2..6 pt gaps: large rows whenever the deck is tall enough, a compact set otherwise.
     const std::array<Rect, 4> rows{z.row_ld, z.row_ruler, z.row_sw, z.row_pin};
-    const std::array<float, 4> row_h{16.0f, 14.0f, 28.0f, 14.0f};
+    const bool tall = h / scale >= detail_deck::kTallRowsMinH;
+    const std::array<float, 4> row_h = tall ? std::array<float, 4>{22.0f, 16.0f, 40.0f, 16.0f}
+                                            : std::array<float, 4>{16.0f, 14.0f, 28.0f, 14.0f};
     require(z.row_gap >= 2.0f * scale - kEps && z.row_gap <= 6.0f * scale + kEps, tag + ": row gap outside 2..6 pt");
     for (std::size_t i = 0; i < rows.size(); ++i) {
         require(rect_inside(rows[i], z.bits), tag + ": faceplate row outside the bank");
@@ -1045,14 +1038,19 @@ void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, con
     }
     require(z.pad_y >= 4.0f * scale - kEps, tag + ": faceplate rows need >= 4 pt vertical padding");
 
-    // Eight bit columns (7 6 5 4 . 3 2 1 0) with a real nibble gap; each fits a 14 pt switch slot
-    // with room to spare and the 36 pt row legend (LD / SW / PIN / PORT) sits left of bit 7.
+    // Eight bit columns (7 6 5 4 . 3 2 1 0) with a real nibble gap; each holds its slide switch
+    // and lamp with room to spare, right of the row headers.
     require(z.bit_col_w >= 20.0f * scale - kEps && z.nibble_gap >= 6.0f * scale - kEps,
             tag + ": bit columns / nibble gap below their minimums");
-    require(z.bit_col_w >= 14.0f * scale + 6.0f * scale - kEps, tag + ": a bit column must hold the 14 pt switch slot");
-    require(!z.legend_visible() || z.bit_legend_w >= 32.0f * scale - kEps, tag + ": row legend column too narrow for PORT");
-    if (z.bit_col_w < 24.0f * scale - kEps) {
-        require(z.rack == DeckRack::Overflow && !z.legend_visible(), tag + ": compact columns only in the narrowest tier");
+    require(z.switch_w >= 14.0f * scale - kEps && z.switch_w <= z.bit_col_w + kEps, tag + ": switch wider than its column");
+    require(z.lamp_r >= 5.0f * scale - kEps && z.lamp_r * 2.0f <= z.bit_col_w + kEps && z.lamp_r * 2.0f <= z.row_ld.h + kEps,
+            tag + ": lamp larger than its cell");
+    // Row headers: bus values need the wide column, the short names 40 pt.
+    const float header_min = z.readout_decimal() ? 104.0f : (z.readout_visible() ? 72.0f : 40.0f);
+    require(!z.legend_visible() || z.bit_legend_w >= header_min * scale - kEps, tag + ": row header column too narrow");
+    require(z.legend_visible() || !z.readout_visible(), tag + ": readouts live in the row headers");
+    if (z.bit_col_w < 28.0f * scale - kEps) {
+        require(z.rack == DeckRack::Overflow, tag + ": compact columns only in the narrowest tiers");
     }
     for (int i = 0; i < 8; ++i) {
         const Rect c = z.bit_column(i);
@@ -1066,26 +1064,11 @@ void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, con
     const Rect c3 = z.bit_column(3);
     require(z.bit_column(4).x - (c3.x + c3.w) >= z.nibble_gap - kEps, tag + ": missing nibble gap between bit 4 and 3");
 
-    // Inline readouts: hex | binary | (decimal) side by side, no overlap, inside the column.
-    if (z.readout_visible()) {
-        const float hx1 = z.readout_hex_x + z.readout_hex_w;
-        const float bx1 = z.readout_bin_x + z.readout_bin_w;
-        require(z.readout_hex_w > 0.0f && z.readout_bin_w > 0.0f && hx1 <= z.readout_bin_x + kEps,
-                tag + ": hex and binary readouts must sit side by side");
-        if (z.readout_decimal()) {
-            const float dx1 = z.readout_dec_x + z.readout_dec_w;
-            require(z.readout_dec_w > 0.0f && bx1 <= z.readout_dec_x + kEps && dx1 <= z.readouts.w + kEps,
-                    tag + ": decimal readout must follow the binary inside the column");
-        } else {
-            require(z.readout_dec_w == 0.0f && bx1 <= z.readouts.w + kEps, tag + ": dropped decimal must take no space");
-        }
-    }
-
-    // D-pad: one 84 x 84 plus-shaped plate (84 x 28 U 28 x 84) with a round 22 pt BTNC.
-    require(std::abs(z.dpad.w - 84.0f * scale) < kEps && std::abs(z.dpad.h - 84.0f * scale) < kEps,
-            tag + ": D-pad plate must be 84 x 84 pt");
-    require(std::abs(z.dpad_lobe - 28.0f * scale) < kEps && std::abs(z.dpad_center_d - 22.0f * scale) < kEps,
-            tag + ": D-pad lobes 28 pt, centre button 22 pt");
+    // D-pad: one plus-shaped plate (3 x 3 lobes, 28..36 pt each) with a round BTNC.
+    require(z.dpad_lobe >= 28.0f * scale - kEps && z.dpad_lobe <= 36.0f * scale + kEps, tag + ": D-pad lobe outside 28..36 pt");
+    require(std::abs(z.dpad.w - z.dpad_lobe * 3.0f) < kEps && std::abs(z.dpad.h - z.dpad_lobe * 3.0f) < kEps,
+            tag + ": D-pad plate must be three lobes square");
+    require(z.dpad_center_d >= 22.0f * scale - kEps && z.dpad_center_d < z.dpad_lobe, tag + ": BTNC must fit its cell");
     // Overlap with a float tolerance (shared seams may differ by one ulp after x + w).
     const auto shrink = [](Rect r) { return Rect{r.x + kEps, r.y + kEps, r.w - 2.0f * kEps, r.h - 2.0f * kEps}; };
     const Rect centre_lobe{z.dpad.x + z.dpad_lobe, z.dpad.y + z.dpad_lobe, z.dpad_lobe, z.dpad_lobe};
@@ -1101,7 +1084,7 @@ void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, con
     require(std::abs(z.dpad_key(4).x - z.dpad_key(1).x) < kEps && std::abs(z.dpad_key(2).y - z.dpad_key(3).y) < kEps &&
                 z.dpad_key(4).y < z.dpad_key(1).y && z.dpad_key(2).x < z.dpad_key(3).x,
             tag + ": D-pad lobes must form a plus");
-    // Hit cells: BTNC owns its whole 28 x 28 centre cell and every seam is shared bit-exactly
+    // Hit cells: BTNC owns its whole centre cell and every seam is shared bit-exactly
     // (zero dead pixels between the centre and the four lobes at any DPI).
     {
         const Rect c = z.dpad_hit(0);
@@ -1110,7 +1093,7 @@ void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, con
         const Rect l = z.dpad_hit(2);
         const Rect r = z.dpad_hit(3);
         require(std::abs(c.w - z.dpad_lobe) < kEps && std::abs(c.h - z.dpad_lobe) < kEps,
-                tag + ": BTNC hit target must fill the 28 x 28 centre cell");
+                tag + ": BTNC hit target must fill the centre cell");
         require(rect_inside(z.dpad_key(0), c), tag + ": the visible BTNC disc sits inside its hit cell");
         const auto seam = [](float a, float b) { return std::abs(a - b) <= 1e-3f; };
         require(seam(u.y + u.h, c.y) && seam(c.y + c.h, d.y) && seam(l.x + l.w, c.x) && seam(c.x + c.w, r.x),
@@ -1133,7 +1116,7 @@ void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, con
         require(z.bay_header(0).w == 0.0f, tag + ": overflow tier draws no header pictograms");
         return;
     }
-    const float max_pitch = z.rack == DeckRack::Row ? 10.0f : 8.0f;
+    const float max_pitch = z.rack == DeckRack::Row ? 13.0f : 8.0f;
     require(z.pin_pitch >= 6.0f * scale - kEps && z.pin_pitch <= max_pitch * scale + kEps, tag + ": header pin pitch");
     for (int b = 0; b < 4; ++b) {
         const Rect bay = z.rack_bay(b);
@@ -1156,8 +1139,8 @@ void check_deck_zones(const DeckZoneRects& z, float w, float h, float scale, con
         require(std::abs(hdr.w - (z.pin_pitch * 6.0f + z.housing_pad * 2.0f)) < kEps &&
                     std::abs(hdr.h - (z.pin_pitch * 2.0f + z.housing_pad * 2.0f)) < kEps,
                 tag + ": header housing must hold exactly 6 x 2 pins");
-        require(hdr.y >= bay.y + z.bay_label_h - kEps, tag + ": header overlaps the JA..JD caps label");
-        require(hdr.y + hdr.h + z.bay_name_h <= bay.y + bay.h + kEps, tag + ": no room for the occupant caption");
+        require(hdr.y >= bay.y + z.bay_pad + z.bay_label_h - kEps, tag + ": header overlaps the port name");
+        require(hdr.y + hdr.h + z.bay_pad <= bay.y + bay.h + kEps, tag + ": header must keep the card padding");
     }
 }
 
@@ -1165,42 +1148,43 @@ void test_deck_layout() {
     // Bench-width decks at both deck heights and three UI scales: all four zones, no overflow.
     for (const float scale : {1.0f, 1.5f, 2.0f}) {
         for (const float width_pt : {960.0f, 1120.0f, 1280.0f, 1440.0f, 1920.0f}) {
-            for (const float height_pt : {112.0f, 124.0f}) {
+            for (const float height_pt : {128.0f, 144.0f}) {
                 const std::string tag = "deck " + std::to_string(static_cast<int>(width_pt)) + "x" +
                                         std::to_string(static_cast<int>(height_pt)) + " @" + std::to_string(scale);
                 const DeckZoneRects z = compute_deck_zones(width_pt * scale, height_pt * scale, scale);
                 check_deck_zones(z, width_pt * scale, height_pt * scale, scale, tag);
-                require(z.readout_visible() && z.readout_decimal(),
-                        tag + ": Bench-width decks show the full hex . binary . decimal readout");
-                require(std::abs(z.row_gap - 6.0f * scale) < 0.01f, tag + ": Bench decks keep the 6 pt row rhythm");
+                require(z.readout_visible() && z.rack == DeckRack::Row,
+                        tag + ": Bench-width decks show the bus values and all four Pmod cards");
+                require(z.readout_decimal() || width_pt < 1000.0f, tag + ": 1120 pt and wider also show the decimal");
             }
         }
     }
-    // The 124 pt deck: 16 pt top / bottom padding around the 90 pt row stack.
+    // The standard 144 pt deck shows every control at its full size.
     {
-        const DeckZoneRects z = compute_deck_zones(1440.0f, 124.0f, 1.0f);
-        require(std::abs(z.pad_y - 16.0f) < 0.01f && std::abs(z.bits.h - 90.0f) < 0.01f,
-                "124 pt deck: 16 pt padding around 90 pt of faceplate rows");
-        require(std::abs(z.pin_pitch - 10.0f) < 0.01f, "wide decks draw the header at its full 10 pt pin pitch");
+        const DeckZoneRects z = compute_deck_zones(1440.0f, 144.0f, 1.0f);
+        require(std::abs(z.row_gap - 6.0f) < 0.01f && std::abs(z.pad_y - 16.0f) < 0.01f, "144 pt deck: 6 pt rows, 16 pt padding");
+        require(std::abs(z.pin_pitch - 13.0f) < 0.01f && std::abs(z.dpad_lobe - 36.0f) < 0.01f &&
+                    std::abs(z.bit_col_w - 46.0f) < 0.01f,
+                "144 pt deck: full-size header pictograms, D-pad and bit columns");
     }
 
     // Narrow Video-split decks (board column beside the VGA side stage) degrade without
-    // overflowing: the decimal goes first, then (last resort) the whole readout column.
-    DeckReadout prev = DeckReadout::HexBinDec;
+    // overflowing: the decimal goes first, then (last resort) the bus values.
+    DeckReadout prev = DeckReadout::HexDec;
     for (const float width_pt : {880.0f, 782.0f, 720.0f, 640.0f, 600.0f}) {
         for (const float scale : {1.0f, 2.0f}) {
             const std::string tag = "video deck " + std::to_string(static_cast<int>(width_pt)) + " @" + std::to_string(scale);
-            const DeckZoneRects z = compute_deck_zones(width_pt * scale, 112.0f * scale, scale);
-            check_deck_zones(z, width_pt * scale, 112.0f * scale, scale, tag);
+            const DeckZoneRects z = compute_deck_zones(width_pt * scale, 128.0f * scale, scale);
+            check_deck_zones(z, width_pt * scale, 128.0f * scale, scale, tag);
             require(static_cast<int>(z.readout) <= static_cast<int>(prev), tag + ": readout must degrade monotonically");
             if (scale == 2.0f) {
                 prev = z.readout;
             }
         }
     }
-    require(compute_deck_zones(880.0f, 112.0f, 1.0f).readout == DeckReadout::HexBinDec, "880 pt keeps the full readout");
-    require(compute_deck_zones(782.0f, 112.0f, 1.0f).readout == DeckReadout::HexBin, "782 pt drops the decimal first");
-    require(compute_deck_zones(640.0f, 112.0f, 1.0f).readout == DeckReadout::Hidden, "640 pt hides the readout column");
+    require(compute_deck_zones(1120.0f, 128.0f, 1.0f).readout == DeckReadout::HexDec, "1120 pt keeps the full readout");
+    require(compute_deck_zones(782.0f, 128.0f, 1.0f).readout == DeckReadout::Hex, "782 pt drops the decimal first");
+    require(compute_deck_zones(560.0f, 128.0f, 1.0f).readout == DeckReadout::Hidden, "560 pt shows the row names only");
 
     // Short (cramped-window) decks tighten the row rhythm instead of vanishing.
     for (const float height_pt : {86.0f, 96.0f, 104.0f}) {
@@ -1210,11 +1194,11 @@ void test_deck_layout() {
     }
 
     // Degenerate inputs never produce a half-drawn deck.
-    require(!compute_deck_zones(200.0f, 112.0f, 1.0f).valid, "too-narrow deck must be invalid");
+    require(!compute_deck_zones(200.0f, 128.0f, 1.0f).valid, "too-narrow deck must be invalid");
     require(!compute_deck_zones(1440.0f, 80.0f, 1.0f).valid, "too-short deck must be invalid");
     require(!compute_deck_zones(1440.0f, 48.0f, 1.0f).valid, "too-short deck must be invalid");
-    require(!compute_deck_zones(std::nanf(""), 124.0f, 1.0f).valid, "NaN deck width must be invalid");
-    require(compute_deck_zones(1440.0f, 124.0f, std::nanf("")).valid, "NaN UI scale must fall back to 1.0");
+    require(!compute_deck_zones(std::nanf(""), 144.0f, 1.0f).valid, "NaN deck width must be invalid");
+    require(compute_deck_zones(1440.0f, 144.0f, std::nanf("")).valid, "NaN UI scale must fall back to 1.0");
 
     // Real workbench geometry -> deck planner: the Video split (with and without the Inspector)
     // at 960 / 1280 / 1440 and every common window, at 1x and fractional UI scales. Switches,
@@ -1230,7 +1214,7 @@ void test_deck_layout() {
         const std::array<Case, 3> named{{
             {"960 Video", 960.0f, false, 586.67f, DeckRack::Grid},
             {"1440 Video + Inspector", 1440.0f, true, 576.0f, DeckRack::Grid},
-            {"1280 Video + Inspector", 1280.0f, true, -1.0f, DeckRack::Grid},
+            {"1280 Video + Inspector", 1280.0f, true, 512.0f, DeckRack::Overflow},
         }};
         for (const Case& c : named) {
             WorkbenchLayoutState st{};
@@ -1243,7 +1227,7 @@ void test_deck_layout() {
             }
             const DeckZoneRects z = compute_deck_zones(wr.deck.w, wr.deck.h, 1.0f);
             check_deck_zones(z, wr.deck.w, wr.deck.h, 1.0f, c.name);
-            require(z.rack == c.expect_rack, std::string(c.name) + ": expected the compact 2 x 2 Pmod rack");
+            require(z.rack == c.expect_rack, std::string(c.name) + ": unexpected Pmod rack form");
         }
         int layouts = 0;
         bool saw_grid = false;
@@ -1285,18 +1269,18 @@ void test_deck_layout() {
         for (float w = 900.0f; w >= 316.0f; w -= 4.0f) {
             for (const float scale : {1.0f, 1.25f, 4.0f / 3.0f, 1.5f}) {
                 const std::string tag = "tier sweep " + std::to_string(static_cast<int>(w)) + " @" + std::to_string(scale);
-                const DeckZoneRects z = compute_deck_zones(w * scale, 112.0f * scale, scale);
-                check_deck_zones(z, w * scale, 112.0f * scale, scale, tag);
+                const DeckZoneRects z = compute_deck_zones(w * scale, 128.0f * scale, scale);
+                check_deck_zones(z, w * scale, 128.0f * scale, scale, tag);
                 if (scale == 1.0f) {
                     require(static_cast<int>(z.rack) <= static_cast<int>(prev_rack), tag + ": the Pmod rack must degrade monotonically");
                     prev_rack = z.rack;
                 }
             }
         }
-        require(compute_deck_zones(600.0f, 112.0f, 1.0f).rack == DeckRack::Row, "600 pt keeps the single-row rack");
-        require(compute_deck_zones(560.0f, 112.0f, 1.0f).rack == DeckRack::Grid, "560 pt uses the 2 x 2 rack");
-        require(compute_deck_zones(480.0f, 112.0f, 1.0f).rack == DeckRack::Overflow, "480 pt collapses the rack to a trigger");
-        const DeckZoneRects narrow = compute_deck_zones(320.0f, 112.0f, 1.0f);
+        require(compute_deck_zones(880.0f, 128.0f, 1.0f).rack == DeckRack::Row, "880 pt keeps the single-row rack");
+        require(compute_deck_zones(640.0f, 128.0f, 1.0f).rack == DeckRack::Grid, "640 pt uses the 2 x 2 rack");
+        require(compute_deck_zones(440.0f, 128.0f, 1.0f).rack == DeckRack::Overflow, "440 pt collapses the rack to a trigger");
+        const DeckZoneRects narrow = compute_deck_zones(320.0f, 128.0f, 1.0f);
         require(narrow.valid && !narrow.legend_visible() && narrow.rack == DeckRack::Overflow,
                 "320 pt keeps switches, LEDs and the D-pad (legend dropped, Pmod overflow)");
     }
@@ -1402,12 +1386,12 @@ void test_deck_layout() {
 
 void test_analyzer_lanes() {
     using Lanes = std::vector<uint32_t>;
-    const Lanes base{0u, 16u, 18u};
-    const Lanes spi{0u, 16u, 18u, 21u, 22u, 23u};
-    const Lanes i2c{0u, 16u, 18u, 10u, 11u};
-    const Lanes all{0u, 16u, 18u, 21u, 22u, 23u, 10u, 11u};
+    const Lanes base{0u, 16u, 18u, 17u};
+    const Lanes spi{0u, 16u, 18u, 17u, 21u, 22u, 23u};
+    const Lanes i2c{0u, 16u, 18u, 17u, 10u, 11u};
+    const Lanes all{0u, 16u, 18u, 17u, 21u, 22u, 23u, 10u, 11u};
 
-    require(select_default_analyzer_lanes(true, false, false, 0u) == base, "demo default must be CLK, SW, LD only");
+    require(select_default_analyzer_lanes(true, false, false, 0u) == base, "demo default must be CLK, SW, LD and BTN");
     require(select_default_analyzer_lanes(true, false, false, 1u) == base, "demo mode must ignore the session mode");
     require(select_default_analyzer_lanes(true, true, false, 0u) == spi, "Pmod OLED must add the SPI lanes");
     require(select_default_analyzer_lanes(true, false, true, 0u) == i2c, "Pmod ACL must add the I2C lanes");
@@ -1421,8 +1405,8 @@ void test_analyzer_lanes() {
             for (const bool acl : {false, true}) {
                 for (const uint32_t mode : {0u, 1u}) {
                     const Lanes l = select_default_analyzer_lanes(demo, oled, acl, mode);
-                    require(l.size() >= 3u && l[0] == 0u && l[1] == 16u && l[2] == 18u,
-                            "CLK, SW and LD must always lead the default lanes");
+                    require(l.size() >= 4u && l[0] == 0u && l[1] == 16u && l[2] == 18u && l[3] == 17u,
+                            "CLK, SW, LD and BTN must always lead the default lanes");
                     require(std::set<uint32_t>(l.begin(), l.end()).size() == l.size(), "default lanes must be unique");
                 }
             }
@@ -1438,14 +1422,13 @@ void test_top_bar_plan() {
     };
     const TopBarMetrics m{};
 
-    // The 1-click Theme icon is part of the right-zone budget: status + gap + search + Inspector,
-    // Theme and ••• (3 x 32 pt icons, 4 pt gaps) + edge pad.
+    // The right-zone budget: Open Project button + status + search + Inspector, Theme and ••• (3 x 32 pt icons, 4 pt gaps) + edge pad.
     {
         const TopBarPlan p = plan_top_bar(1440.0f, 1.0f, m);
-        const float expected_right = m.status_full + m.status_gap + m.icon_btn + m.icon_gap +
+        const float expected_right = m.project + m.project_gap + m.status_short + m.status_gap + m.icon_btn + m.icon_gap +
                                      3.0f * m.icon_btn + 2.0f * m.icon_gap + p.edge_pad;
         require(p.show_theme && p.show_search && !p.search_field && p.status_text && p.show_design_name,
-                "1440: full status text + search icon + Theme");
+                "1440: project name, status text, search icon and Theme");
         require(approx(p.right_w, expected_right, 0.01f), "1440: right zone must budget the Theme icon + gap");
         TopBarMetrics wider = m;
         wider.icon_btn += 10.0f;
@@ -1453,7 +1436,7 @@ void test_top_bar_plan() {
         const TopBarPlan wide1500 = plan_top_bar(1500.0f, 1.0f, wider);
         require(base1500.show_design_name == wide1500.show_design_name && wide1500.right_w > base1500.right_w + 39.0f,
                 "icon_btn must scale all four right-zone icons (search, Inspector, Theme, •••)");
-        require(p.free_w >= 0.30f * p.effective_w, "1440: at least 30% of the bar must stay free whitespace");
+        require(p.free_w >= 0.20f * p.effective_w, "1440: at least 20% of the bar must stay free whitespace");
         require(p.tier == TopBarTier::Full && p.run_label && p.tabs_full && p.show_cycles && p.speed_text,
                 "1440: Full tier keeps every readout");
         require(!p.show_wordmark, "1440: wordmark only at >= 1920");
@@ -1462,7 +1445,7 @@ void test_top_bar_plan() {
         const TopBarPlan p = plan_top_bar(1920.0f, 1.0f, m);
         require(p.tier == TopBarTier::Wide && p.search_field && p.show_wordmark && p.edge_pad == m.edge_pad_wide,
                 "1920: Wide tier with 220 pt search field + wordmark");
-        require(p.free_w >= 0.25f * p.effective_w, "1920: comfortable whitespace");
+        require(p.free_w >= 0.20f * p.effective_w, "1920: comfortable whitespace");
     }
     {
         const TopBarPlan p = plan_top_bar(1280.0f, 1.0f, m);
@@ -1571,8 +1554,8 @@ void test_top_bar_plan() {
         const TopBarPlan below = plan_top_bar(min_pt - 8.0f, 1.0f, m);
         require(!below.fits && tier0(below), "plan below the minimum must report !fits and keep Tier 0");
         require(!plan_top_bar(960.0f, 3.0f, m).fits, "960 units at 3x is below the minimum (window must grow)");
-        require(std::ceil(min_pt * 3.0f) > 960.0f && std::ceil(min_pt * 1.5f) <= 960.0f,
-                "scale-aware window minimum must only exceed 960 units above ~1.5x");
+        require(std::ceil(min_pt * 3.0f) > 960.0f && std::ceil(min_pt * 1.4f) <= 960.0f,
+                "scale-aware window minimum must only exceed 960 units above ~1.4x");
     }
     // Persistent session source label (Demo / PL / ARM / Offline) in the status text.
     {
@@ -1648,6 +1631,18 @@ void test_keymap_uniqueness() {
     require(action_of(keycode::k3, ModCtrl) == ShortcutAction::WorkspaceVideo, "Ctrl+3 = Video");
     require(action_of(keycode::k1, ModAlt) == ShortcutAction::CameraHero, "Alt+1 = Hero");
     require(action_of(keycode::k5, ModAlt) == ShortcutAction::CameraPorts, "Alt+5 = Ports");
+    require(action_of(keycode::kO, ModCtrl) == ShortcutAction::OpenProject, "Ctrl+O = Open project");
+    require(action_of(keycode::kF5, ModNone) == ShortcutAction::RebuildProject, "F5 = Rebuild project");
+    // Text size: the '+' key works with and without Shift, on the main block and the number pad.
+    for (const auto& [key, mods] : {std::pair<int, uint8_t>{keycode::kEquals, ModCtrl},
+                                    std::pair<int, uint8_t>{keycode::kEquals, ModCtrl | ModShift},
+                                    std::pair<int, uint8_t>{keycode::kKpPlus, ModCtrl}}) {
+        require(action_of(key, mods) == ShortcutAction::TextLarger, "Ctrl++ = larger text");
+    }
+    require(action_of(keycode::kMinus, ModCtrl) == ShortcutAction::TextSmaller &&
+                action_of(keycode::kKpMinus, ModCtrl) == ShortcutAction::TextSmaller &&
+                action_of(keycode::k0, ModCtrl) == ShortcutAction::TextReset,
+            "Ctrl+- / Ctrl+0 = smaller / default text");
     require(find_shortcut(keycode::kF2, ModNone) == nullptr, "F2 must stay out of the table");
 
     // 1..8 map to SW7..SW0 (left-to-right on the board).
@@ -2106,66 +2101,238 @@ void test_theme_contrast() {
 
 void test_display_metrics() {
     auto near = [](float a, float b) { return std::abs(a - b) <= 1e-5f; };
+    constexpr float kC = kComfortScale; // panel text is drawn larger than one window unit per point
 
     // Compile-time evaluation proves the policy stays constexpr / SDL-free.
-    static_assert(derive_display_metrics(2.0f, 2.0f, 1.0f, false).ui_scale == 1.0f,
+    static_assert(kC >= 1.2f, "12 pt panel text must never fall back to magnifier size");
+    static_assert(derive_display_metrics(2.0f, 2.0f, 1.0f, false).ui_scale == kC,
                   "Wayland 200% HPD must not double-scale");
-    static_assert(derive_display_metrics(1.5f, 1.0f, 1.0f, false).ui_scale == 1.5f,
+    static_assert(derive_display_metrics(1.5f, 1.0f, 1.0f, false).ui_scale == 1.5f * kC,
                   "X11 150% must scale logical UI by 1.5");
-    static_assert(derive_display_metrics(2.0f, 2.0f, 1.0f, true) == DisplayMetrics{1.0f, 1.0f, 1.0f},
-                  "deterministic capture must be 1x");
+    static_assert(derive_display_metrics(2.0f, 2.0f, 1.0f, true) == DisplayMetrics{1.0f, 1.0f, kC},
+                  "deterministic capture must be 1x at the size a user sees");
 
-    // Wayland 200% with HIGH_PIXEL_DENSITY: framebuffer already 2x, UI must stay 1x.
+    // Wayland 200% with HIGH_PIXEL_DENSITY: framebuffer already 2x, UI must not scale again.
     {
         const DisplayMetrics m = derive_display_metrics(2.0f, 2.0f, 1.0f, false);
         require(near(m.pixel_density, 2.0f) && near(m.display_scale, 2.0f), "Wayland 200%: pd/ds passthrough");
-        require(near(m.ui_scale, 1.0f), "Wayland 200%: ui_scale must be 1.0 (no double scaling)");
+        require(near(m.ui_scale, kC), "Wayland 200%: no double scaling");
     }
-    // Wayland 150% fractional HPD.
-    require(near(derive_display_metrics(1.5f, 1.5f, 1.0f, false).ui_scale, 1.0f), "Wayland 150%: ui_scale must be 1.0");
-    // X11 150%: no pixel density, logical UI scales up.
-    require(near(derive_display_metrics(1.5f, 1.0f, 1.0f, false).ui_scale, 1.5f), "X11 150%: ui_scale must be 1.5");
-    // Plain 100% desktop.
-    require(near(derive_display_metrics(1.0f, 1.0f, 1.0f, false).ui_scale, 1.0f), "100%: ui_scale must be 1.0");
+    require(near(derive_display_metrics(1.5f, 1.5f, 1.0f, false).ui_scale, kC), "Wayland 150%: no double scaling");
+    require(near(derive_display_metrics(1.5f, 1.0f, 1.0f, false).ui_scale, 1.5f * kC), "X11 150%: UI scales up");
+    require(near(derive_display_metrics(1.0f, 1.0f, 1.0f, false).ui_scale, kC), "100%: comfort scale only");
 
-    // User zoom multiplies the content scale and is clamped to [0.75, 2.0].
-    require(near(derive_display_metrics(1.0f, 1.0f, 1.25f, false).ui_scale, 1.25f), "zoom 1.25 must apply");
-    require(near(derive_display_metrics(1.0f, 1.0f, 5.0f, false).ui_scale, 2.0f), "user zoom must clamp to 2.0");
-    require(near(derive_display_metrics(1.0f, 1.0f, 0.10f, false).ui_scale, 0.75f), "user zoom must clamp to 0.75");
+    // The user's text size multiplies the content scale and is clamped to [0.75, 2.0].
+    require(near(derive_display_metrics(1.0f, 1.0f, 1.2f, false).ui_scale, 1.2f * kC), "text size 120% must apply");
+    require(near(derive_display_metrics(1.0f, 1.0f, 5.0f, false).ui_scale, 2.0f * kC), "text size must clamp to 200%");
+    require(near(derive_display_metrics(1.0f, 1.0f, 0.10f, false).ui_scale, 0.75f * kC), "text size must clamp to 75%");
     // Final ui_scale is clamped to [0.75, 3.0].
     require(near(derive_display_metrics(2.0f, 1.0f, 2.0f, false).ui_scale, 3.0f), "ui_scale must clamp to 3.0");
     require(near(derive_display_metrics(4.0f, 1.0f, 1.0f, false).ui_scale, 3.0f), "ui_scale must clamp to 3.0 (ds=4)");
-    require(near(derive_display_metrics(0.5f, 1.0f, 1.0f, false).ui_scale, 0.75f), "ui_scale must clamp to 0.75");
+    require(near(derive_display_metrics(0.25f, 1.0f, 1.0f, false).ui_scale, 0.75f), "ui_scale must clamp to 0.75");
 
     // Invalid inputs fall back safely (<= 0, NaN, inf).
     {
         const DisplayMetrics m = derive_display_metrics(0.0f, 0.0f, 0.0f, false);
-        require(near(m.pixel_density, 1.0f) && near(m.display_scale, 1.0f) && near(m.ui_scale, 1.0f),
+        require(near(m.pixel_density, 1.0f) && near(m.display_scale, 1.0f) && near(m.ui_scale, kC),
                 "zero inputs must fall back to 1x");
     }
     {
-        // Missing display scale inherits pixel density -> ui_scale 1.0 (never double-scale).
+        // Missing display scale inherits pixel density (never double-scale).
         const DisplayMetrics m = derive_display_metrics(-1.0f, 2.0f, -3.0f, false);
-        require(near(m.pixel_density, 2.0f) && near(m.display_scale, 2.0f) && near(m.ui_scale, 1.0f),
+        require(near(m.pixel_density, 2.0f) && near(m.display_scale, 2.0f) && near(m.ui_scale, kC),
                 "invalid display scale must inherit pixel density");
     }
     {
         const float nan = std::numeric_limits<float>::quiet_NaN();
         const float inf = std::numeric_limits<float>::infinity();
         const DisplayMetrics m = derive_display_metrics(nan, inf, nan, false);
-        require(std::isfinite(m.ui_scale) && near(m.ui_scale, 1.0f) && near(m.pixel_density, 1.0f),
+        require(std::isfinite(m.ui_scale) && near(m.ui_scale, kC) && near(m.pixel_density, 1.0f),
                 "NaN/inf inputs must fall back to 1x");
     }
 
-    // Deterministic captures are always 1x regardless of host display.
+    // Captures never depend on the host display, only on the requested text size.
     for (float ds : {0.0f, 1.0f, 1.5f, 2.0f, 3.0f}) {
         for (float pd : {0.0f, 1.0f, 2.0f}) {
-            require(derive_display_metrics(ds, pd, 1.75f, true) == DisplayMetrics{1.0f, 1.0f, 1.0f},
-                    "deterministic must return {1,1,1}");
+            require(derive_display_metrics(ds, pd, 1.0f, true) == DisplayMetrics{1.0f, 1.0f, kC},
+                    "deterministic output must ignore the host display");
         }
     }
+    require(near(derive_display_metrics(1.0f, 1.0f, 1.5f, true).ui_scale, 1.5f * kC), "--text-size applies to captures");
+
+    // Ctrl + / Ctrl - walk a clean 10 % grid, stop at the limits and return to exactly 100 %.
+    require(near(step_user_zoom(1.0f, 1), 1.1f) && near(step_user_zoom(1.1f, -1), 1.0f), "one step is 10 %");
+    require(near(step_user_zoom(kMaxUserZoom, 1), kMaxUserZoom) && near(step_user_zoom(kMinUserZoom, -1), kMinUserZoom),
+            "text size stops at its limits");
+    require(near(step_user_zoom(kMinUserZoom, 1), 0.8f) && near(step_user_zoom(0.8f, -1), kMinUserZoom) &&
+                near(step_user_zoom(0.95f, -1), 0.9f),
+            "a size between two steps goes to the next one without skipping it");
+    require(near(step_user_zoom(std::numeric_limits<float>::quiet_NaN(), 0), 1.0f), "NaN text size recovers to 100 %");
 
     std::cout << "PASS bench3d.display-metrics\n";
+}
+
+void test_studio_settings() {
+    // Round trip.
+    StudioSettings s{};
+    s.text_zoom = 1.3f;
+    s.theme = ThemeId::PrecisionLab;
+    s.rig = LightingRig::DarkLab;
+    s.note_project("/work/a.xpr");
+    s.note_project("/work/b dir/b.xpr.zip");
+    require(parse_studio_settings(serialize_studio_settings(s)) == s, "settings must survive a round trip");
+    require(s.recent_projects.front() == "/work/b dir/b.xpr.zip", "the newest project comes first");
+
+    // Reopening moves a project to the front instead of listing it twice; the list is bounded.
+    s.note_project("/work/a.xpr");
+    require(s.recent_projects.size() == 2u && s.recent_projects.front() == "/work/a.xpr", "recents must be unique");
+    for (int i = 0; i < 20; ++i) {
+        s.note_project("/work/p" + std::to_string(i));
+    }
+    require(s.recent_projects.size() == kMaxRecentProjects && s.recent_projects.front() == "/work/p19", "recents are bounded");
+    s.note_project("evil\ntheme=light");
+    s.note_project("");
+    require(s.recent_projects.front() == "/work/p19", "paths that cannot be stored on one line are ignored");
+
+    // The file never outgrows what read_private_state_file() accepts.
+    StudioSettings big{};
+    for (int i = 0; i < 6; ++i) {
+        big.note_project("/" + std::string(1500, 'x') + std::to_string(i));
+    }
+    require(serialize_studio_settings(big).size() <= kMaxSettingsBytes, "settings must stay below the reader's limit");
+    StudioSettings mixed;
+    mixed.note_project("/short");
+    mixed.note_project("/" + std::string(kMaxRecentPathBytes - 1u, 'y'));
+    mixed.note_project("/" + std::string(kMaxRecentPathBytes, 'z')); // cannot be stored: ignored
+    require(mixed.recent_projects.size() == 2u, "a path that can never be stored is not remembered");
+    require(parse_studio_settings(serialize_studio_settings(mixed)).recent_projects.size() == 2u,
+            "a long path must not push out a short one that fits");
+
+    // Damaged or foreign files fall back to defaults line by line.
+    require(parse_studio_settings("") == StudioSettings{}, "empty file = defaults");
+    const StudioSettings odd = parse_studio_settings("version=9\ntext=banana\ntheme=purple\nrig=7\nfuture=1\nrecent=\ntext=900\r\n");
+    require(odd.text_zoom == kMaxUserZoom && odd.theme == ThemeId::ObsidianStudio && odd.rig == LightingRig::Studio &&
+                odd.recent_projects.empty(),
+            "bad values are ignored, out-of-range text sizes clamped");
+    std::cout << "PASS bench3d.studio-settings\n";
+}
+
+void test_project_launcher() {
+    namespace fs = std::filesystem;
+    using namespace vzlab::bench3d_app;
+    std::string tmpl = (fs::temp_directory_path() / "vzlab_bench3d_project_XXXXXX").string();
+    require(::mkdtemp(tmpl.data()) != nullptr, "mkdtemp failed for the project launcher test");
+    const fs::path root(tmpl);
+    struct Cleanup {
+        fs::path p;
+        ~Cleanup() { std::error_code ec; fs::remove_all(p, ec); }
+    } cleanup{root};
+    const auto touch = [](const fs::path& p, const std::string& text = "x\n") {
+        fs::create_directories(p.parent_path());
+        std::ofstream(p) << text;
+    };
+
+    // ---- What was dropped? ----
+    std::string why;
+    touch(root / "viv" / "lab.xpr");
+    touch(root / "viv" / "lab.srcs" / "top.vhd");
+    auto src = classify_project(root / "viv", why);
+    require(src && src->vivado && src->path == root / "viv" / "lab.xpr" && src->name == "lab", "folder with one .xpr");
+    src = classify_project(root / "viv" / "lab.xpr", why);
+    require(src && src->vivado && src->name == "lab", ".xpr file");
+    touch(root / "two" / "a.xpr");
+    touch(root / "two" / "b.xpr");
+    require(!classify_project(root / "two", why) && why.find("2 Vivado projects") != std::string::npos, "ambiguous folder");
+    touch(root / "rtl" / "counter.v");
+    touch(root / "rtl" / "pins.xdc");
+    src = classify_project(root / "rtl", why);
+    require(src && !src->vivado && src->xdc == root / "rtl" / "pins.xdc" && src->name == "rtl", "HDL folder finds its .xdc");
+    src = classify_project(root / "rtl" / "counter.v", why);
+    require(src && src->path == root / "rtl" / "counter.v" && src->xdc.filename() == "pins.xdc" && src->name == "counter",
+            "a single HDL file uses the .xdc next to it");
+    src = classify_project(root / "rtl" / "pins.xdc", why);
+    require(src && src->path == root / "rtl", "dropping the .xdc opens its folder");
+    touch(root / "rtl" / "other.xdc");
+    require(classify_project(root / "rtl", why)->xdc.empty(), "several .xdc files are never guessed");
+    touch(root / "docs" / "notes.txt");
+    require(!classify_project(root / "docs", why) && !why.empty(), "folder without HDL");
+    require(!classify_project(root / "docs" / "notes.txt", why) && !why.empty(), "unrelated file");
+    require(!classify_project(root / "missing", why) && !classify_project("", why), "missing path");
+
+    require(project_display_name("/x/tz_lib.xpr.zip") == "tz_lib" && project_display_name("/x/my.rtl/") == "my.rtl" &&
+                project_display_name("/x/top.SV") == "top",
+            "display names drop project suffixes only");
+    require(normalize_typed_path("  '/a b/c.v' \n") == fs::path("/a b/c.v") &&
+                normalize_typed_path("file:///a%20b/c.v") == fs::path("/a b/c.v"),
+            "typed paths: blanks, quotes and file:// URIs");
+
+    // ---- Launcher output ----
+    LauncherOutput out = parse_launcher_output("Virtual ZedBoard Lab\nVZLAB_PROGRESS tool\n");
+    require(out.step == 0 && !out.failed && !out.connected, "first step");
+    out = parse_launcher_output("VZLAB_PROGRESS verilator-ast\nVZLAB_PROGRESS verilator-cc\nVZLAB_PROGRESS cxx-");
+    require(out.step == 2, "steps never go back, a partial last line is harmless");
+    out = parse_launcher_output("Custom RTL (pl) cached: top=x\nOwned session connected. Closing this window\n");
+    require(out.step == kProjectSteps - 1 && out.connected && !out.failed, "cached build connects");
+    out = parse_launcher_output("Launch failed: [stage: ghdl-analyze] a.vhd:3:1: bad\n  detail\nSession ended: x\nmore\n");
+    require(out.failed && out.failure == "[stage: ghdl-analyze] a.vhd:3:1: bad\n  detail", "failure text without the epilogue");
+    ProjectProblem prob = explain_project_failure(out.failure);
+    require(prob.headline == "The VHDL code has an error" && prob.details.starts_with("a.vhd:3:1"), "VHDL problem in words");
+    for (const char* f : {"", "[stage: tool] GHDL binary not found", "[stage: xdc-parse] p.xdc:4: bad", "[stage: cxx-link] x",
+                          "[stage: vivado] Unsupported Xilinx/AMD IP or Block Design: clk_wiz", "GUI exited before first frame",
+                          "[stage: ", "anything else"}) {
+        prob = explain_project_failure(f);
+        require(!prob.headline.empty() && !prob.hint.empty() && !prob.details.empty(), "every failure gets a full explanation");
+    }
+
+    const std::vector<std::string> args{"--top", "t", "--gpu", "amd", "--xdc", "/p.xdc", "--software"};
+    require(machine_launch_args(args) == std::vector<std::string>{"--gpu", "amd", "--software"},
+            "a new project keeps machine options, not the old design's");
+
+    // ---- Real child process: a stand-in lab.py plays success, failure and a long build ----
+    const fs::path lab = root / "repo" / "scripts" / "lab.py";
+    touch(lab,
+          "import os,sys,time\n"
+          "mode=os.path.basename(sys.argv[sys.argv.index('--rtl')+1])\n"
+          "assert os.environ['VZLAB_PROGRESS']=='1' and os.getsid(0)==os.getpid()\n"
+          "print('VZLAB_PROGRESS verilator-cc',flush=True)\n"
+          "if mode=='bad.v':print('Launch failed: [stage: verilator-ast] bad.v:1: oops');sys.exit(1)\n"
+          "if mode=='good.v':print('Owned session connected. ok',flush=True);time.sleep(0.3);sys.exit(0)\n"
+          "time.sleep(20)\n");
+    fs::create_directories(root / "repo" / "build" / "p");
+    require(find_lab_script(root / "repo" / "build" / "p") == lab, "lab.py is found from the build directory");
+    require(find_lab_script(root / "docs").empty() || find_lab_script(root / "docs") != lab, "no unrelated lab.py");
+    const auto run_to_end = [&](ProjectLauncher& l, const char* file) {
+        touch(root / "repo" / file);
+        const auto s = classify_project(root / "repo" / file, why);
+        require(s && l.start(*s, lab, root / "repo" / "build" / "p", {}, 1u), "launcher must start");
+        for (int i = 0; i < 500 && l.phase() == ProjectLauncher::Phase::Working; ++i) {
+            (void)l.poll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    };
+    {
+        ProjectLauncher l;
+        run_to_end(l, "bad.v");
+        require(l.phase() == ProjectLauncher::Phase::Failed && l.problem().headline == "The design does not compile" &&
+                    l.problem().details == "bad.v:1: oops",
+                "a failed build reports the compiler's message");
+        run_to_end(l, "good.v");
+        require(l.phase() == ProjectLauncher::Phase::Ready && l.problem().headline.empty(), "a retry can succeed");
+    }
+    {
+        ProjectLauncher l;
+        touch(root / "repo" / "slow.v");
+        const auto s = classify_project(root / "repo" / "slow.v", why);
+        require(l.start(*s, lab, root, {}, 1u), "slow build must start");
+        require(l.phase() == ProjectLauncher::Phase::Working, "slow build is running");
+        const auto t0 = std::chrono::steady_clock::now();
+        l.dismiss();
+        require(l.phase() == ProjectLauncher::Phase::Idle &&
+                    std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500),
+                "stopping a build never blocks the window");
+        require(!l.start(*s, {}, root, {}, 1u) && l.phase() == ProjectLauncher::Phase::Failed, "missing lab.py is explained");
+    }
+    std::cout << "PASS bench3d.project-launcher\n";
 }
 
 void test_board_visual_ipc() {
@@ -6286,10 +6453,10 @@ void test_pmod_card_runtime() {
 }
 
 void test_cli() {
-    auto parse_vec = [](std::initializer_list<const char*> args) {
+    auto parse_vec = [](const std::vector<std::string>& args) {
         std::vector<std::string> storage;
         storage.emplace_back("vzlab-bench-3d");
-        for (const char* a : args) {
+        for (const std::string& a : args) {
             storage.emplace_back(a);
         }
         std::vector<char*> argv;
@@ -6399,6 +6566,27 @@ void test_cli() {
             threw = true;
         }
         require(threw, "--rtl-bindings without an operand must be rejected");
+    }
+
+    // Text size, start panel and the project hand-over from scripts/lab.py.
+    {
+        const auto o = parse_vec({"--text-size", "130", "--show", "help", "--project", "/p/top.v", "--project-arg", "--top",
+                                  "--project-arg", "top", "--open", "/p/next.xpr"});
+        require(o.text_zoom == 1.3f && o.open_panel == "help" && o.project_path == "/p/top.v" &&
+                    o.open_project == "/p/next.xpr" && o.project_args == std::vector<std::string>{"--top", "top"},
+                "--text-size / --show / --project / --project-arg / --open");
+        require(parse_vec({}).text_zoom == 0.0f, "without --text-size the saved preference applies");
+    }
+    for (const auto& bad : std::vector<std::vector<std::string>>{
+             {"--text-size"}, {"--text-size", "74"}, {"--text-size", "201"}, {"--text-size", "1.5"}, {"--text-size", "big"},
+             {"--show"}, {"--show", "everything"}, {"--project"}, {"--project", ""}, {"--open", ""}, {"--project-arg"}}) {
+        bool threw = false;
+        try {
+            (void)parse_vec(bad);
+        } catch (const vzlab::bench3d_app::CliUsageError&) {
+            threw = true;
+        }
+        require(threw, bad.front() + " must reject a missing or invalid value");
     }
 
     std::cout << "PASS bench3d.cli\n";
@@ -6851,6 +7039,13 @@ void test_rtl_bindings() {
                 rb.bit_label(*rb.switch_bit(5)) == "sparse(0)", "declared indices including singleton bit zero");
     require(ar_labels_of(infer_ar_bus_runs(rb.pin_bits(false))) ==
                 "sw(0:1) | high(15:14) | high(8) | sparse(0)", "range direction and sparse labels");
+    require(rb.unbound_inputs().empty() && rb.dead_clock().empty(), "no notes = every input has a pin");
+    require(RtlBindings::parse("ball\tsignal\tindex\tport_orig\tport_bit\tdirection\tinverted\n"
+                               "# unbound\tclk_x\n# unbound\tmode[1]\n# unbound\t\n# deadclock\tclk_x\n"
+                               "-\tleds\t0\tled\t0\tOUTPUT\t0\n",
+                               rb, err) &&
+                rb.unbound_inputs() == std::vector<std::string>{"clk_x", "mode[1]"} && rb.dead_clock() == "clk_x",
+            "inputs without a pin are reported to the user");
     require(RtlBindings::parse(good, rb, err), "parse failed: " + err);
     require(rb.top_module() == "counter_top", "top module from the comment header");
     require(rb.size() == 10u && rb.skipped_rows() == 7u,
@@ -7945,6 +8140,12 @@ int sc_main(int argc, char** argv) {
         if (selected_case.empty() || selected_case == "display-metrics") {
             test_display_metrics();
         }
+        if (selected_case.empty() || selected_case == "studio-settings") {
+            test_studio_settings();
+        }
+        if (selected_case.empty() || selected_case == "project-launcher") {
+            test_project_launcher();
+        }
         if (selected_case.empty() || selected_case == "board-visual-ipc") {
             test_board_visual_ipc();
         }
@@ -8034,6 +8235,8 @@ int sc_main(int argc, char** argv) {
             selected_case != "theme-contrast" &&
             selected_case != "scope-truth" &&
             selected_case != "display-metrics" &&
+            selected_case != "studio-settings" &&
+            selected_case != "project-launcher" &&
             selected_case != "board-visual-ipc" &&
             selected_case != "probe-mask-sync" &&
             selected_case != "png-writer" &&

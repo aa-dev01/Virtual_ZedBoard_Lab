@@ -9,6 +9,8 @@
 //   ball  signal  index  port_orig  port_bit  direction  inverted
 //   # range<TAB>sw<TAB>to   (optional vector direction, to or downto)
 //   F22   switches 0     en         0         INPUT      0
+//   # unbound<TAB>btn_x   (optional: an input without a board pin, held low)
+//   # deadclock<TAB>clk_x (optional: an input named like a clock that is not on the clock pin)
 //
 // `ball` is "-" when the bit is bound by naming convention instead of an explicit XDC ball.
 // The file is read through a strict, size-capped, no-follow loader; malformed rows are skipped.
@@ -57,6 +59,9 @@ public:
     const std::vector<RtlPinBinding>& rows() const noexcept { return rows_; }
     const std::string& top_module() const noexcept { return top_module_; }
     std::size_t skipped_rows() const noexcept { return skipped_; }
+    // Inputs the board does not drive; `dead_clock()` is the one that looks like the clock ("" = fine).
+    const std::vector<std::string>& unbound_inputs() const noexcept { return unbound_; }
+    const std::string& dead_clock() const noexcept { return dead_clock_; }
 
     const RtlPinBinding* find(bench::d3d::ArPinGroup g, int pos) const noexcept;
     const RtlPinBinding* switch_bit(int bit) const noexcept { return find(bench::d3d::ArPinGroup::Switch, bit); }
@@ -76,6 +81,8 @@ public:
 private:
     std::vector<RtlPinBinding> rows_{};
     std::string top_module_{};
+    std::vector<std::string> unbound_{};
+    std::string dead_clock_{};
     std::size_t skipped_{0u};
 };
 

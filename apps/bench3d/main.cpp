@@ -20,12 +20,23 @@
 #include <stdexcept>
 #include <string>
 
+namespace {
+
+// One refresh period of the display the window is on (60 Hz when SDL does not know).
+uint64_t display_frame_ns(SDL_Window* window) {
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    const float hz = (mode != nullptr && mode->refresh_rate >= 24.0f) ? mode->refresh_rate : 60.0f;
+    return static_cast<uint64_t>(1e9 / static_cast<double>(hz));
+}
+
+} // namespace
+
 int main(int argc, char** argv) {
     using namespace vzlab::bench3d_app;
     using namespace vzlab::bench::d3d;
 
     try {
-        const Bench3dOptions opts = parse_cli(argc, argv);
+        Bench3dOptions opts = parse_cli(argc, argv);
         const bool is_smoke = !opts.smoke_out.empty();
         const bool is_window_out = !opts.window_out.empty();
         const bool is_screenshot = !opts.screenshot_out.empty();
@@ -87,6 +98,15 @@ int main(int argc, char** argv) {
             ? ("Virtual ZedBoard Lab / " + opts.profile_label)
             : std::string("Virtual ZedBoard Lab \xE2\x80\x94 3D Studio Workbench");
 
+        if (!is_capture && !opts.size_explicit) {
+            // Open large on the current desktop instead of at a fixed laptop-era size.
+            SDL_Rect usable{};
+            if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable) && usable.w > 0 && usable.h > 0) {
+                opts.window_width = std::clamp(usable.w * 9 / 10, std::min(960, usable.w), 2400);
+                opts.window_height = std::clamp(usable.h * 9 / 10, std::min(620, usable.h), 1500);
+            }
+        }
+
         SDL_Window* window = SDL_CreateWindow(
             title.c_str(),
             opts.window_width, opts.window_height, win_flags);
@@ -113,6 +133,8 @@ int main(int argc, char** argv) {
             throw std::runtime_error(SDL_GetError());
         }
         SDL_GL_SetSwapInterval(is_capture ? 0 : 1);
+        int swap_interval = 0;
+        const bool vsync_on = !is_capture && SDL_GL_GetSwapInterval(&swap_interval) && swap_interval != 0;
 
         const DisplayMetrics dm = derive_display_metrics(
             SDL_GetWindowDisplayScale(window),
@@ -229,6 +251,11 @@ int main(int argc, char** argv) {
         uint64_t last_report_ns = 0u;
         bool reported_confirmed = false;
         std::string close_reason = "quit";
+        // Camera moves and hover fades run at the panel's refresh rate; a simulation that is only
+        // blinking its LEDs is redrawn at about 60 Hz, which looks the same and costs far less.
+        constexpr uint64_t kInteractiveNs = 700'000'000ULL;
+        constexpr uint64_t kBackgroundFrameNs = 16'000'000ULL;
+        uint64_t last_input_ns = capture_start_ns;
 
         while (running) {
             SDL_Event ev{};
@@ -246,6 +273,7 @@ int main(int argc, char** argv) {
                         close_reason = "window-close";
                     }
                     needs_redraw = true;
+                    last_input_ns = SDL_GetTicksNS();
                 }
             }
 
@@ -261,6 +289,7 @@ int main(int argc, char** argv) {
                     close_reason = "window-close";
                 }
                 needs_redraw = true;
+                last_input_ns = SDL_GetTicksNS();
             }
             if (!running) {
                 break;
@@ -274,6 +303,11 @@ int main(int argc, char** argv) {
 
             if (app.tick(dt_s)) {
                 needs_redraw = true;
+            }
+            if (app.quit_requested()) { // the opened project now runs in its own window
+                running = false;
+                close_reason = "project-opened";
+                break;
             }
             if ((is_window_out || is_screenshot) && app.workspace_preload_failed()) {
                 std::fprintf(stderr, "vzlab-bench-3d: workspace preload failed: %s\n", app.workspace_status().c_str());
@@ -380,9 +414,15 @@ int main(int argc, char** argv) {
 
             needs_redraw = app.wants_redraw();
             if (!is_capture && needs_redraw) {
-                const uint64_t elapsed_ns = SDL_GetTicksNS() - frame_start_ns;
-                if (elapsed_ns < 16'000'000ULL) {
-                    SDL_DelayNS(16'000'000ULL - elapsed_ns);
+                const uint64_t now_ns = SDL_GetTicksNS();
+                const uint64_t elapsed_ns = now_ns - frame_start_ns;
+                const bool interactive = now_ns - last_input_ns < kInteractiveNs || app.camera_moving();
+                const uint64_t frame_budget_ns = interactive ? display_frame_ns(window) : kBackgroundFrameNs;
+                // Vsync paces interactive frames, unless the swap returned at once (hidden window or a
+                // driver that ignores the interval): then pace here instead of spinning a core.
+                const bool paced_by_swap = interactive && vsync_on && elapsed_ns * 2u >= frame_budget_ns;
+                if (!paced_by_swap && elapsed_ns < frame_budget_ns) {
+                    SDL_DelayNS(frame_budget_ns - elapsed_ns);
                 }
             }
         }

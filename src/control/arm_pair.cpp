@@ -97,12 +97,23 @@ std::string ArmPair::line(int timeout_ms){
         if(n>0)pending_.append(buf,size_t(n));else if(n==0)throw Error("QMP disconnected");else if(errno!=EAGAIN && errno!=EINTR)throw Error("QMP read failed");
     }
 }
-std::string ArmPair::command(const char* operation){
+std::string ArmPair::command(const char* operation,std::string_view confirming_event){
+    // Only events caused by this request may confirm it: drop older ones first.
+    if(!confirming_event.empty()) {
+        char stale[2048];while(read(qmp_.value,stale,sizeof(stale))>0){}
+        pending_.clear();
+    }
+    const std::string event=confirming_event.empty()?std::string():"\"event\": \""+std::string(confirming_event)+"\"";
     const auto id=std::to_string(next_id_++);const std::string request="{\"execute\":\""+std::string(operation)+"\",\"id\":"+id+"}\r\n";
     if(send(qmp_.value,request.data(),request.size(),MSG_NOSIGNAL)!=ssize_t(request.size()))throw Error("QMP command admission failed");
     std::cout<<"qmp_request "<<operation<<" id="<<id<<std::endl;
     const auto end=monotonic_ns()+500000000;
-    do{auto response=line(500);std::cout<<"qmp_response "<<response<<std::endl;if(response.find("\"return\"")!=std::string::npos || response.find("\"error\"")!=std::string::npos) {
+    do{auto response=line(500);std::cout<<"qmp_response "<<response<<std::endl;
+        // "cont" releases the vCPU before QEMU writes its return. A guest that reaches the PL first
+        // holds that return back until the worker answers, and the worker is only resumed after us.
+        // The event is written before the vCPU runs, so it is the confirmation that cannot deadlock.
+        if(!event.empty() && response.find(event)!=std::string::npos)return response;
+        if(response.find("\"return\"")!=std::string::npos || response.find("\"error\"")!=std::string::npos) {
             auto pos=response.find("\"id\"");if(pos==std::string::npos)throw Error("QMP outcome has no identity");
             pos=response.find(':',pos);if(pos==std::string::npos)throw Error("QMP malformed identity");++pos;
             while(pos<response.size() && std::isspace(static_cast<unsigned char>(response[pos])))++pos;
@@ -141,7 +152,7 @@ void ArmPair::resume(){
     // Only the cold -S boot needs QMP cont. A process-paused VM retains its
     // internal runstate; issuing QMP here can wait on its suspended RP exchange.
     // A debugger halt remains a debugger halt until GDB explicitly continues.
-    if(!boot_started_){command("cont");boot_started_=true;}
+    if(!boot_started_){command("cont","RESUME");boot_started_=true;}
     input_running_=true;
 }
 void ArmPair::reset_console(){

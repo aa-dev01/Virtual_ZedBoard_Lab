@@ -130,10 +130,10 @@ struct WorkbenchLayoutState {
     bool deck_open{true};
     bool full_bleed{true};
     bool vga_popped_out{false};
-    float bottom_px{286.0f};
+    float bottom_px{470.0f};
     float right_px{360.0f};
     float top_bar_px{48.0f};
-    float deck_px{124.0f};
+    float deck_px{144.0f};
     float side_stage_px{560.0f};
 };
 
@@ -152,11 +152,11 @@ struct WorkbenchRects {
 // Below this logical width the drawers become proportional so small windows keep the board.
 inline constexpr float kProportionalBreakpointPt = 1440.0f;
 inline constexpr float kRightDrawerMaxFrac = 0.30f;
-inline constexpr float kBottomDrawerMaxFrac = 0.42f;
+inline constexpr float kBottomDrawerMaxFrac = 0.60f;
 inline constexpr float kVideoMinSafeFrac = 0.40f;
 // Below this logical width the Hardware Deck uses its compact height.
-inline constexpr float kDeckCompactBreakpointPt = 1360.0f;
-inline constexpr float kDeckCompactPx = 112.0f;
+inline constexpr float kDeckCompactBreakpointPt = 1100.0f;
+inline constexpr float kDeckCompactPx = 128.0f;
 
 // Shortest window (logical pt) where Scope still shows the analyzer at its 100 pt minimum:
 // default 48 pt top bar + 220 pt board + 5 pt splitter + 100 pt drawer. The app keeps
@@ -247,7 +247,7 @@ inline WorkbenchRects compute_workbench_rects(
     if (state.deck_open) {
         const float max_deck = std::max(0.0f, avail_h - kMinViewportH);
         if (max_deck >= kMinDeckH) {
-            float pref = std::isfinite(state.deck_px) ? state.deck_px : 124.0f;
+            float pref = std::isfinite(state.deck_px) ? state.deck_px : 144.0f;
             if (logical_w < kDeckCompactBreakpointPt - 0.5f) {
                 pref = std::min(pref, kDeckCompactPx);
             }
@@ -260,12 +260,12 @@ inline WorkbenchRects compute_workbench_rects(
     if (state.bottom_open) {
         const float max_bottom = std::max(0.0f, avail_h - deck_h - kMinViewportH - kSplitterPx);
         if (max_bottom >= kCollapseBottomThreshold) {
-            // Analyzer never takes more than 42 % of the area below the top bar.
+            // The analyzer is what the Scope is for: it may take up to 60 % of the area below the bar.
             const float upper = std::min(
                 max_bottom,
                 std::max(kBottomDrawerMaxFrac * avail_h, std::min(kMinDrawerH, max_bottom)));
             const float lower = std::min(kMinDrawerH, upper);
-            const float desired = std::isfinite(state.bottom_px) ? state.bottom_px * scale : 286.0f * scale;
+            const float desired = std::isfinite(state.bottom_px) ? state.bottom_px * scale : 470.0f * scale;
             bottom_h = std::clamp(desired, lower, upper);
             bottom_split_h = kSplitterPx;
         }

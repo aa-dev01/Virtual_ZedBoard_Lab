@@ -12,8 +12,9 @@ For custom RTL, `PinBinding.port_bit` remains the packed model offset. The v1 TS
 
 ## 1. System Status & Verification Baseline
 
-- **Integration Baseline:** `stable` branch at commit `190265cc` (PRs #46–#50 merging Phase 7.5 `perf/phase75-realtime-100mhz-pl` and Studio UI Slices 1–4 on top of Phase 7 M4c `7a1ce32e` / PR #45, Phase 6 M4 `0d0ac3f6` / PR #30, and Phase 1A–5C `adb773ad` / PR #21).
-- **Latest Landed Milestones on `stable` (`190265cc`):**
+- **Latest on `stable`:** the studio redesign (PR #58), native Vivado project import (PR #57) and the showcase series (PRs #52–#56), all described in section 10. Full suites at the redesign: **438** `full-release` / **273** `vhdl-ubsan`.
+- **Phase 7.5 Baseline:** `stable` branch at commit `190265cc` (PRs #46–#50 merging Phase 7.5 `perf/phase75-realtime-100mhz-pl` and Studio UI Slices 1–4 on top of Phase 7 M4c `7a1ce32e` / PR #45, Phase 6 M4 `0d0ac3f6` / PR #30, and Phase 1A–5C `adb773ad` / PR #21).
+- **Milestones up to `190265cc`:**
   - **Phase 7.5 (PR #46 `ac9b1f39`):** 100+ MHz Real-Time PL Fast-Path Engine (`vzlab_model_batch_entry_v1`, 4-tier `user-rtl-v2`, `ClockReset::park()`, bulk `VgaCapture`, `kOpSimPacingSet`, RTX 5070 GLX PRIME offload `--gpu`, `--init-zero`, `--pacing`, Vivado `library tzlib;` sanitization, historical Phase 7 provenance pin `7a1ce32ed319dd5c251a2de7ceeb2ad32b5b7d6a`). See [`docs/benchmarks/phase75-realtime-100mhz-pl.md`](docs/benchmarks/phase75-realtime-100mhz-pl.md).
   - **Studio UI Slices 1–4 (PRs #47–#50 `f66bfc54`..`190265cc`):** Native HiDPI & WCAG 1.4.11 contrast (`PR #47`), board-first `Bench | Scope | Video` workspaces & Keymap v2 (`PR #48`), tactile Hardware Deck, onboarding & smart analyzer lanes (`PR #49`), and live 3D XDC AR pin labels & bus brackets, client-side slow-motion clock (`0.5/2/10/100 Hz`), tri-surface `HighlightBus`, and cause-and-effect scope markers (`PR #50`).
 - **Test Coverage:**
@@ -344,6 +345,18 @@ Phase 7 (`ADR-0002`, [`docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md`](docs
 - **PR #54 (`f7893fb1`) — Core P0 instrumentation / RTL / launcher hardening:** supervisor cursor sync, hello isolation, trigger pause, launcher trust and RTL bit-index fixes.
 - **PR #55 (`760096f1`) — 100× Unslop redesign:** flat benchtop faceplate; stroked boxes cut from 55 to 0; truthful Scope / Video / Inspector (`bit SW0 ▾` trigger, 100 MHz `clk` envelope, `Integer` VGA scaling, recessed `well` bezel, unframed `SIGNAL` telemetry). Verified on the NVIDIA GeForce RTX 5070 (`"tier": "gpu"`).
 - **Showcase refresh (`docs/unslop-showcase-refresh`, PR 4):** all six `docs/assets/readme/*.png` re-captured on the RTX 5070 via GLX PRIME offload (never `--software`; `window_summary.json` `"tier": "gpu"` verified for each); named `studio-release` CMake configure/build/test preset; README Trusted-RTL note and a repository-backed `vga_bars.vhd` + `zedboard_vga.xdc` quickstart; `S` documented as one full 100 MHz cycle (10 ns); **Hold view** (display freeze) distinguished from stopping worker acquisition; `docs/BUILD.md` `--i2c` corrected to `--profile i2c`.
+
+### Studio redesign (PR #58)
+
+What changed and why: [`docs/STUDIO_REDESIGN.md`](docs/STUDIO_REDESIGN.md).
+
+- **Text size:** `display_metrics.hpp` multiplies the display scale by `kComfortScale` (1.25) and the user's text zoom (`Ctrl +/-/0`, 75 to 200 %). `studio_settings.hpp` stores zoom, theme, lighting and recent projects.
+- **Layout:** `deck_layout.hpp` (144 pt deck, bus values as row headers), `top_bar_plan.hpp` (project button), `workbench_layout.hpp` (Scope may use 60 % of the height), `theme.hpp` (slate and gold palettes). All stay SDL/ImGui-free and are covered by `bench3d.*`.
+- **Open a project:** `project_launcher.{hpp,cpp}` classifies the path, starts `scripts/lab.py` in its own session, follows `VZLAB_PROGRESS` lines and turns failures into a headline, a hint and the tool output. `ui_project.cpp` draws it. The old window closes only after the new session reports that it is connected.
+- **Builds like Vivado:** `tools/user_rtl.py` treats Verilator style and width warnings as notes on stderr; multiple drivers and syntax errors still fail. Messages name the user's files, not the private snapshot.
+- **Pins:** a single `.xdc` next to the HDL is used automatically. Without one, a single clock-like input (`clk_100`, `sysclk`, ...) is the clock. `bindings.tsv` carries `# unbound` and `# deadclock` comment lines, which the studio shows.
+- **Protocols tab:** decodes the capture only when it changes, not every frame.
+- **ARM start:** `ArmPair::resume()` takes the QMP `RESUME` event as confirmation of `cont`. Its return can be held back by a guest access to the PL, and the PL worker is resumed only afterwards (`linux.console-resume-confirmation`).
 
 ---
 

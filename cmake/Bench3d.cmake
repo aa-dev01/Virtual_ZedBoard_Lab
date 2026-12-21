@@ -3,7 +3,8 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_LIST_DIR}/../tests/bench3d/test_bench3d_headless.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/cli.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/artifacts.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/rtl_bindings.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/rtl_bindings.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/project_launcher.cpp")
   vzlab_library(vzlab-bench3d-tests)
   target_include_directories(vzlab-bench3d-tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d")
   target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_sim vzlab_plugin_api vzlab_common ${CMAKE_DL_LIBS})
@@ -28,6 +29,8 @@ if(BUILD_TESTING)
       theme-contrast
       scope-truth
       display-metrics
+      studio-settings
+      project-launcher
       board-visual-ipc
       probe-mask-sync
       vga-caps-gating
@@ -95,6 +98,7 @@ if(VZLAB_BENCH)
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/fonts.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/artifacts.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/rtl_bindings.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/project_launcher.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_core.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_session.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_demo.cpp"
@@ -102,6 +106,7 @@ if(VZLAB_BENCH)
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_analyzer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_inspector.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_deck.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_project.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_vga.cpp")
   vzlab_library(vzlab-bench-3d)
   target_include_directories(vzlab-bench-3d PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d")

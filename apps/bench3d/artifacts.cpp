@@ -185,20 +185,28 @@ std::optional<std::filesystem::path> ensure_private_dir(const std::filesystem::p
     return ensure_private_dir_impl(base);
 }
 
-std::filesystem::path onboarding_state_path() {
+static std::filesystem::path private_state_path(const char* file_name) {
     if (const char* xdg = std::getenv("XDG_STATE_HOME"); xdg != nullptr && xdg[0] != '\0') {
         const std::filesystem::path p(xdg);
         if (p.is_absolute()) {
-            return p / "vzlab" / "onboarding.state";
+            return p / "vzlab" / file_name;
         }
     }
     if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
         const std::filesystem::path p(home);
         if (p.is_absolute()) {
-            return p / ".local" / "state" / "vzlab" / "onboarding.state";
+            return p / ".local" / "state" / "vzlab" / file_name;
         }
     }
     return {};
+}
+
+std::filesystem::path onboarding_state_path() {
+    return private_state_path("onboarding.state");
+}
+
+std::filesystem::path studio_settings_path() {
+    return private_state_path("studio.state");
 }
 
 std::optional<std::string> read_private_state_file(const std::filesystem::path& path) {

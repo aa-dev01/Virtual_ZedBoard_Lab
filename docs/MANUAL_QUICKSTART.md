@@ -14,7 +14,7 @@ Explore the procedural ZedBoard Rev D, workspaces, snap-on Pmod cards, and virtu
 
 ```bash
 ./build/launch-release/vzlab-bench-3d --demo --vga-monitor --pmod-oled JA --pmod-ssd JB
-# Add --light for the Precision Lab light theme, or --pmod-acl JC --acl-tilt 15,-10
+# Add --light for the light theme, or --pmod-acl JC --acl-tilt 15,-10
 ```
 
 ## Launch Profiles (`--profile <name>`)
@@ -84,10 +84,15 @@ If you can actually see the window and its controls, press **F2** (3D Studio: th
 
 Canonical shortcuts for the default 3D Studio bench (`vzlab-bench-3d`, from [`src/bench/3d/keymap.hpp`](../src/bench/3d/keymap.hpp)):
 
+- **Project:** `Ctrl+O` (or dropping a Vivado `.xpr` / `.xpr.zip`, an HDL file or a folder on the window) builds and opens your own design. The current board keeps running until the new one is ready, then its window takes over. If the build fails, the studio shows the reason and the compiler's message with your file names. `F5` rebuilds the open project after you edit it.
+- **Text size:** `Ctrl` `+`, `Ctrl` `-` and `Ctrl` `0`, from 75 to 200 %. The size, theme, lighting and recent projects are remembered in `$XDG_STATE_HOME/vzlab/studio.state` (`~/.local/state` by default).
 - **Simulation:** `Space` runs/pauses; `S` steps exactly one full 100 MHz clock cycle (10 ns, both edges; `--profile pl`); `Ctrl+R` resets the board; `F9` cold-restarts the owned platform with a fresh session generation and paused state (firmware, RAM, and device state are lost; press `Space` to resume; pending actions are not replayed).
 - **Board I/O:** Click 3D switches/buttons or use the bottom **Hardware Deck**. Keys `1`–`8` toggle `SW7`–`SW0` left-to-right; arrow keys / `Enter` (`↑` `←` `Enter` `→` `↓`) hold `BTNU` / `BTNL` / `BTNC` / `BTNR` / `BTND`. `Shift+Click` on a D-pad button latches it (plain click unlatches). Confirmed input/indicator state comes from settled worker snapshots.
 - **Workspaces & AR Pins:** `Ctrl+1` (**Bench**), `Ctrl+2` (**Scope**), `Ctrl+3` (**Video**). Press `P` to cycle 3D XDC AR pin labels (`Off · Bound · All`).
-- **Camera & Panels:** `Home` fits the board; `Alt+1`–`5` jump to Hero / Top / I/O / Pmod / Ports presets; `O` toggles orthographic projection; `I` toggles the right **Inspector**; `Ctrl+K` opens the **Command Palette**; `F1` or `?` opens the Help overlay; `F3` toggles the **Telemetry HUD**.
+- **Camera & Panels:** `Home` fits the board; `Alt+1`–`5` jump to Angle / Top / I/O / Pmod / Ports presets; `O` toggles orthographic projection; `I` toggles the right **Inspector**; `Ctrl+K` opens the **Command Palette**; `F1` or `?` opens the Help overlay; `F3` toggles the **Telemetry HUD**.
+- **Inspector tabs:** **Board** shows pins, probes and inputs that have no pin; **Pmod** attaches cards; **Protocols** lists decoded SPI, I²C and UART traffic; **Faults** breaks a signal on purpose (**Break it**) and undoes it (**Repair all**).
+- **Video:** **Fit** (default) fills the panel. **Exact** uses whole-number scaling, so every VGA pixel has the same size.
+- **Clock and pins without an `.xdc`:** a single `.xdc` next to the HDL is used automatically. Otherwise ports are matched by name, and one clock-like input (`clk_100`, `sysclk`, ...) is taken as the clock. If no clock is connected, the studio shows a warning.
 - **Logic Analyzer:** `Shift+Space` toggles **Hold view**, which freezes the *displayed* waveform history only; it does not pause the simulation or stop worker acquisition (use `Space` to pause the run, and `A` to disarm the trigger). It also resumes the live view; `A` arms/disarms the trigger; `F` fits the waveform view.
 - **Legacy 2D Bench (`--legacy-2d`):** Uses `F5` (resume), `F8` (pause), `F7` (step one edge), `F6` (advance six cycles in PL-only), `F9` (cold restart), `F10` (shut down platform), `1`–`8` (switches), and `Q`/`W`/`E`/`R`/`T` (hold the five PL buttons).
 - Closing the bench or pressing `Ctrl+C` in its launcher terminal cleans up that launch's owned supervisor/peers and GUI. Other lab/agent processes are not terminated.

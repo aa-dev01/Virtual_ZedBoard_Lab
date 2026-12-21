@@ -253,29 +253,20 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
     // Sim clock readout: "64.000 µs  6,400 cyc" (PL FCLK0 cycles at 100 MHz).
     const uint64_t clk_ps = opts_.demo_mode ? demo_time_ps_ : (has_snapshot_ ? snapshot_.time_ps : 0ULL);
     const std::string time_str = format_clock_ps(clk_ps);
-    const std::string cyc_str = group_thousands(clk_ps / kPlClockPeriodPs) + " cyc";
+    const std::string cyc_str = group_thousands(clk_ps / kPlClockPeriodPs) + " cycles";
     ImFont* clk_font = fonts_.mono_bold ? fonts_.mono_bold : fonts_.mono;
     ImFont* sans = fonts_.sans;
     ImFont* semi = fonts_.semibold ? fonts_.semibold : fonts_.sans;
-    ImGui::PushFont(clk_font, ui_ctx_.font_px(15));
+    ImGui::PushFont(clk_font, ui_ctx_.font_px(17));
     const ImVec2 time_sz = ImGui::CalcTextSize(time_str.c_str());
     ImGui::PopFont();
-    ImGui::PushFont(fonts_.mono, ui_ctx_.font_mono_px(12));
+    ImGui::PushFont(fonts_.mono, ui_ctx_.font_mono_px(13));
     const ImVec2 cyc_sz = ImGui::CalcTextSize(cyc_str.c_str());
     ImGui::PopFont();
     const float hb_slot = ui_ctx_.px(14.0f); // heartbeat dot + gap before the numerals
 
-    // Design name (RTL top module / profile label), truncated on a UTF-8 boundary.
     const std::string design = design_chip_text();
-    std::string design_shown = design;
-    if (design_shown.size() > 24u) {
-        std::size_t cut = 23u;
-        while (cut > 0u && (static_cast<unsigned char>(design_shown[cut]) & 0xC0u) == 0x80u) {
-            --cut;
-        }
-        design_shown = design_shown.substr(0, cut) + "\xE2\x80\xA6";
-    }
-    const std::string design_prefix = design_shown.empty() ? std::string{} : design_shown + " \xC2\xB7 ";
+    const std::string project_label = project_button_label();
 
     // ---- Measured metrics (logical points) -> deterministic plan ----
     static constexpr std::array<const char*, 3> kWsLabels{"Bench", "Scope", "Video"};
@@ -311,7 +302,6 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         for (const char* lbl : kStatusLabels) {
             status_w = std::max(status_w, ImGui::CalcTextSize(lbl).x);
         }
-        const float design_w = ImGui::CalcTextSize(design_prefix.c_str()).x;
         float source_w = 0.0f;
         for (const SessionSource src : {SessionSource::Demo, SessionSource::Pl, SessionSource::Arm, SessionSource::Offline}) {
             const std::string_view lbl = session_source_label(src);
@@ -323,8 +313,8 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         const float dot_w = ui_ctx_.px(6.0f + 7.0f);
         m.status_source = (source_w + dot_w) / s;
         m.status_short = (source_w + sep_w + status_w + dot_w) / s;
-        m.status_full = (design_w + source_w + sep_w + status_w + dot_w) / s;
     }
+    m.project = ui::ghost_button_width(ui_ctx_, ui::IconId::Folder, project_label.c_str(), 0.0f) / s;
 
     const TopBarPlan plan = plan_top_bar(r.w / s, 1.0f, m);
     // render_frame keeps resizable windows at least this wide (x ui scale); monotonic so the
@@ -368,9 +358,22 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         r.x + r.w - plan.right_w * s, left_end_x + ui_ctx_.px(m.zone_gap) * 2.0f + center_w);
     float rx = right_start_x;
     {
-        // Plain status text with a persistent source: "zed_demo · Demo · Paused ●" (design and
-        // separators quiet, source secondary, state + 6 pt dot semantic).
-        const float sw = ui_ctx_.px(plan.status_text ? (plan.show_design_name ? m.status_full : m.status_short)
+        // The open project (or an invitation to open one): one click to the project sheet.
+        const float pw = plan.show_design_name ? m.project : m.icon_btn;
+        ImGui::SetCursorScreenPos(ImVec2(rx, ctrl_y));
+        const std::string tip = opts_.project_path.empty() ? std::string("Open a Vivado project or HDL files")
+                                                           : "Open or rebuild a project \xC2\xB7 " + opts_.project_path.string();
+        if (ui::ghost_button(
+                ui_ctx_, "##TopProject", ui::IconId::Folder, plan.show_design_name ? project_label.c_str() : nullptr,
+                tip.c_str(), shortcut_keycap(ShortcutAction::OpenProject), 32.0f, pw,
+                project_open_ ? ui::GhostTone::Selected : ui::GhostTone::Ghost, false)) {
+            toggle_project_sheet();
+        }
+        rx += ui_ctx_.px(pw + m.project_gap);
+
+        // Plain status text with a persistent source: "Demo · Paused ●" (source secondary,
+        // state + 6 pt dot semantic).
+        const float sw = ui_ctx_.px(plan.status_text ? m.status_short
                                                      : (plan.show_source ? m.status_source : m.status_dot));
         ImGui::SetCursorScreenPos(ImVec2(rx, ctrl_y));
         ImGui::Dummy(ImVec2(sw, ctrl_h));
@@ -387,10 +390,6 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         const std::string src_lbl(session_source_label(session_src));
         const bool offline_src = session_src == SessionSource::Offline;
         if (plan.status_text || plan.show_source) {
-            if (plan.status_text && plan.show_design_name && !design_shown.empty() && !offline_src) {
-                put(design_shown, t.text_secondary);
-                put(sep, t.text_tertiary);
-            }
             put(src_lbl, offline_src ? (status_semantic ? status_col : t.text_secondary) : t.text_secondary);
             if (plan.status_text && !offline_src) {
                 put(sep, t.text_tertiary);
@@ -481,7 +480,7 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
     ImGui::SetCursorScreenPos(ImVec2(rx, ctrl_y));
     if (ui::ghost_icon_button(
             ui_ctx_, "##TopTheme", is_dark ? ui::IconId::Sun : ui::IconId::Moon,
-            is_dark ? "Switch to Drafting Vellum (light)" : "Switch to Obsidian Lab (dark)", nullptr, m.icon_btn)) {
+            is_dark ? "Switch to the light theme" : "Switch to the dark theme", nullptr, m.icon_btn)) {
         set_theme(is_dark ? ThemeId::PrecisionLab : ThemeId::ObsidianStudio);
     }
     rx += ui_ctx_.px(m.icon_btn) + icon_gap;
@@ -568,14 +567,14 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             dl->AddCircleFilled(dot_c, dot_r * (1.6f + 1.0f * beat), ui::to_imu32(dot_col, 0.20f + 0.28f * beat), 16);
             dl->AddCircleFilled(dot_c, dot_r, ui::to_imu32(dot_col), 14);
         }
-        ImGui::PushFont(clk_font, ui_ctx_.font_px(15));
+        ImGui::PushFont(clk_font, ui_ctx_.font_px(17));
         dl->AddText(ui_ctx_.snap(ImVec2(cx + hb_slot, mid_y - time_sz.y * 0.5f)), ui::to_imu32(t.text_primary), time_str.c_str());
         ImGui::PopFont();
         cx += clk_w;
         if (plan.show_cycles) {
             cx += ui_ctx_.px(m.readout_inner_gap);
-            ImGui::PushFont(fonts_.mono, ui_ctx_.font_mono_px(12));
-            dl->AddText(ui_ctx_.snap(ImVec2(cx, mid_y - cyc_sz.y * 0.5f)), ui::to_imu32(t.text_tertiary), cyc_str.c_str());
+            ImGui::PushFont(fonts_.mono, ui_ctx_.font_mono_px(13));
+            dl->AddText(ui_ctx_.snap(ImVec2(cx, mid_y - cyc_sz.y * 0.5f)), ui::to_imu32(t.text_secondary), cyc_str.c_str());
             ImGui::PopFont();
             cx += ui_ctx_.px(m.cycles);
         }
@@ -637,7 +636,7 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_ctx_.px(12.0f), ui_ctx_.px(10.0f)));
         if (ImGui::BeginPopup("##SpeedMenu")) {
             ImGui::PushFont(sans, ui_ctx_.font_px(13));
-            ui::section_label(ui_ctx_, "SIM SPEED", false);
+            ui::section_label(ui_ctx_, "Simulation speed", false);
             draw_speed_menu_items();
             ImGui::PopFont();
             ImGui::EndPopup();
@@ -658,24 +657,32 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
         };
         ImGui::PushFont(sans, ui_ctx_.font_px(13));
 
+        section("Project");
+        if (ImGui::MenuItem("Open\xE2\x80\xA6", shortcut_keycap(ShortcutAction::OpenProject))) {
+            open_project_sheet();
+        }
+        if (ImGui::MenuItem("Rebuild", shortcut_keycap(ShortcutAction::RebuildProject), false, !opts_.project_path.empty())) {
+            rebuild_project();
+        }
+
         if (!plan.speed_text) {
-            section("SIM SPEED");
+            section("Simulation speed");
             draw_speed_menu_items();
         }
 
-        section("VIEW");
-        if (ImGui::MenuItem("Fit Board", shortcut_keycap(ShortcutAction::FitBoard))) {
+        section("View");
+        if (ImGui::MenuItem("Fit board in view", shortcut_keycap(ShortcutAction::FitBoard))) {
             fit_board_to_view();
         }
         bool ortho = scene_.camera().ortho_mode;
-        if (ImGui::MenuItem("Orthographic Projection", shortcut_keycap(ShortcutAction::ToggleOrtho), &ortho)) {
+        if (ImGui::MenuItem("Flat (orthographic) view", shortcut_keycap(ShortcutAction::ToggleOrtho), &ortho)) {
             scene_.camera().ortho_mode = ortho;
             if (auto_frame_) {
                 request_board_fit(false);
             }
             external_dirty_ = true;
         }
-        if (ImGui::BeginMenu("AR Pin Labels")) {
+        if (ImGui::BeginMenu("Pin labels")) {
             static constexpr std::array<const char*, 3> kArModes{"Off", "Bound pins", "All pins"};
             for (int i = 0; i < 3; ++i) {
                 if (ImGui::MenuItem(kArModes[static_cast<std::size_t>(i)], nullptr, static_cast<int>(ar_pin_mode_) == i)) {
@@ -685,7 +692,7 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Lighting Rig")) {
+        if (ImGui::BeginMenu("Lighting")) {
             for (int i = 0; i < 3; ++i) {
                 const auto rig = static_cast<LightingRig>(i);
                 if (ImGui::MenuItem(lighting_rig_ui_label(rig), nullptr, active_rig_ == rig)) {
@@ -695,34 +702,34 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             ImGui::EndMenu();
         }
 
-        section("PANELS");
-        if (ImGui::MenuItem("Hardware Inspector", kc_inspector, layout_.right_open)) {
+        section("Panels");
+        if (ImGui::MenuItem("Inspector", kc_inspector, layout_.right_open)) {
             layout_.right_open = !layout_.right_open;
             external_dirty_ = true;
         }
-        if (ImGui::MenuItem("Hardware Deck", nullptr, layout_.deck_open)) {
+        if (ImGui::MenuItem("Switch and LED panel", nullptr, layout_.deck_open)) {
             layout_.deck_open = !layout_.deck_open;
             external_dirty_ = true;
         }
-        if (ImGui::MenuItem("Logic Analyzer", shortcut_keycap(ShortcutAction::WorkspaceScope), layout_.bottom_open)) {
+        if (ImGui::MenuItem("Logic analyzer", shortcut_keycap(ShortcutAction::WorkspaceScope), layout_.bottom_open)) {
             set_workspace_mode(layout_.bottom_open ? WorkspaceMode::Bench : WorkspaceMode::Scope);
         }
-        if (ImGui::MenuItem("VGA Monitor", shortcut_keycap(ShortcutAction::WorkspaceVideo), vga_.open)) {
+        if (ImGui::MenuItem("VGA monitor", shortcut_keycap(ShortcutAction::WorkspaceVideo), vga_.open)) {
             toggle_vga_monitor();
         }
         if (vga_.open) {
             if (layout_.vga_popped_out) {
-                if (ImGui::MenuItem("Dock VGA Monitor")) {
+                if (ImGui::MenuItem("Dock the VGA monitor")) {
                     layout_.vga_popped_out = false;
                     set_workspace_mode(WorkspaceMode::Video);
                 }
-            } else if (ImGui::MenuItem("Pop Out VGA Monitor")) {
+            } else if (ImGui::MenuItem("Pop out the VGA monitor")) {
                 layout_.vga_popped_out = true;
                 set_workspace_mode(layout_.bottom_open ? WorkspaceMode::Scope : WorkspaceMode::Bench);
                 vga_.open = true;
             }
         }
-        if (ImGui::MenuItem("Reset Layout")) {
+        if (ImGui::MenuItem("Reset layout")) {
             const WorkspaceMode keep_mode = layout_.mode;
             const bool keep_vga = vga_.open;
             const bool keep_popped = layout_.vga_popped_out;
@@ -736,24 +743,43 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             external_dirty_ = true;
         }
 
-        section("APPEARANCE");
-        if (ImGui::MenuItem("Dark \xC2\xB7 Obsidian Lab", nullptr, is_dark) && !is_dark) {
+        section("Appearance");
+        if (ImGui::MenuItem("Dark theme", nullptr, is_dark) && !is_dark) {
             set_theme(ThemeId::ObsidianStudio);
         }
-        if (ImGui::MenuItem("Light \xC2\xB7 Drafting Vellum", nullptr, !is_dark) && is_dark) {
+        if (ImGui::MenuItem("Light theme", nullptr, !is_dark) && is_dark) {
             set_theme(ThemeId::PrecisionLab);
         }
 
-        section("HELP & DEBUG");
-        if (ImGui::MenuItem("Keyboard Shortcuts", kc_help)) {
+        if (ImGui::BeginMenu("Text size")) {
+            for (const int pct : {80, 90, 100, 110, 125, 150, 175}) {
+                char lbl[24];
+                std::snprintf(lbl, sizeof(lbl), pct == 100 ? "%d%% (default)" : "%d%%", pct);
+                const float z = static_cast<float>(pct) / 100.0f;
+                if (ImGui::MenuItem(lbl, nullptr, std::abs(text_zoom_ - z) < 0.005f)) {
+                    set_text_zoom(z);
+                }
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Larger", shortcut_keycap(ShortcutAction::TextLarger))) {
+                set_text_zoom(step_user_zoom(text_zoom_, 1));
+            }
+            if (ImGui::MenuItem("Smaller", shortcut_keycap(ShortcutAction::TextSmaller))) {
+                set_text_zoom(step_user_zoom(text_zoom_, -1));
+            }
+            ImGui::EndMenu();
+        }
+
+        section("Help and diagnostics");
+        if (ImGui::MenuItem("Keyboard shortcuts", kc_help)) {
             if (!help_open_) {
                 toggle_help_overlay();
             }
         }
-        if (ImGui::MenuItem("Command Palette", kc_palette)) {
+        if (ImGui::MenuItem("Search commands", kc_palette)) {
             open_command_palette();
         }
-        if (ImGui::MenuItem("Quick-Start Guide", nullptr, !quick_start_dismissed_, onboarding_interactive())) {
+        if (ImGui::MenuItem("Quick start", nullptr, !quick_start_dismissed_, onboarding_interactive())) {
             quick_start_dismissed_ = !quick_start_dismissed_;
             if (!quick_start_dismissed_ &&
                 std::all_of(quick_start_done_.begin(), quick_start_done_.end(), [](bool d) { return d; })) {
@@ -763,11 +789,11 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             save_onboarding_state();
             external_dirty_ = true;
         }
-        if (ImGui::MenuItem("Telemetry Overlay", shortcut_keycap(ShortcutAction::TelemetryHud), &show_telemetry_)) {
+        if (ImGui::MenuItem("Frame rate and render details", shortcut_keycap(ShortcutAction::TelemetryHud), &show_telemetry_)) {
             external_dirty_ = true;
         }
-        if (ImGui::BeginMenu("Quality Tier")) {
-            if (ImGui::MenuItem("Auto Detect", nullptr, tier_choice_ == 0)) {
+        if (ImGui::BeginMenu("Graphics quality")) {
+            if (ImGui::MenuItem("Automatic", nullptr, tier_choice_ == 0)) {
                 tier_choice_ = 0;
                 renderer_.set_tier_override(std::nullopt);
                 external_dirty_ = true;
@@ -784,7 +810,7 @@ void Bench3dApp::draw_top_bar(const Rect& r) {
             }
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Export Viewport Screenshot")) {
+        if (ImGui::MenuItem("Save a picture of the board")) {
             export_viewport_screenshot();
         }
         ImGui::PopFont();
@@ -862,7 +888,7 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
     const bool active = ImGui::IsItemActive();
 
     // No stale hover (and no hover card) under an open popup / palette / help.
-    const bool overlay_blocking = palette_open_ || help_open_ || ui::any_popup_open();
+    const bool overlay_blocking = modal_open() || ui::any_popup_open();
     std::optional<PickHit> current_hover;
     if (overlay_blocking) {
         // keep current_hover empty
@@ -1117,7 +1143,7 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                         if (active_fault != ipc::PmodPinFault::kNone) {
                             ImGui::TextColored(
                                 ui::to_imvec4(t.accent_danger),
-                                "%s \xC2\xB7 FAULT: %s",
+                                "%s \xC2\xB7 Fault: %s",
                                 pmod_unavailable_label(),
                                 pmod_fault_label(active_fault));
                         } else {
@@ -1130,7 +1156,7 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                     } else if (active_fault != ipc::PmodPinFault::kNone) {
                         ImGui::TextColored(
                             ui::to_imvec4(t.accent_danger),
-                            "%s \xC2\xB7 %s \xC2\xB7 FAULT: %s",
+                            "%s \xC2\xB7 %s \xC2\xB7 Fault: %s",
                             pmod_level_label(pv.level),
                             pmod_dir_label(pv.direction),
                             pmod_fault_label(active_fault));
@@ -1147,35 +1173,35 @@ void Bench3dApp::draw_viewport(const Rect& r, const Rect& safe_r, const SceneFra
                 ImGui::Separator();
 
                 ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
-                if (ImGui::MenuItem(probed ? "Remove Probe" : "Probe in Analyzer")) {
+                if (ImGui::MenuItem(probed ? "Remove from the Scope" : "Show in the Scope")) {
                     toggle_probe_net(net_id);
                 }
-                if (ImGui::MenuItem("Set as Analyzer Trigger")) {
+                if (ImGui::MenuItem("Trigger the Scope on this pin")) {
                     selected_net_ = static_cast<int>(net_id);
                     if (!layout_.bottom_open) {
                         set_workspace_mode(WorkspaceMode::Scope);
                     }
-                    show_toast(std::string("Analyzer trigger set to ") + (meta ? meta->name : ("Net " + std::to_string(net_id))));
+                    show_toast(std::string("The Scope now triggers on ") + (meta ? meta->name : ("Net " + std::to_string(net_id))));
                     external_dirty_ = true;
                 }
                 ImGui::Separator();
-                if (ImGui::MenuItem("Inject Stuck-0", nullptr, active_fault == ipc::PmodPinFault::kStuck0, can_fault)) {
+                if (ImGui::MenuItem("Break: stuck at 0", nullptr, active_fault == ipc::PmodPinFault::kStuck0, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::stuck_0);
                 }
-                if (ImGui::MenuItem("Inject Stuck-1", nullptr, active_fault == ipc::PmodPinFault::kStuck1, can_fault)) {
+                if (ImGui::MenuItem("Break: stuck at 1", nullptr, active_fault == ipc::PmodPinFault::kStuck1, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::stuck_1);
                 }
-                if (ImGui::MenuItem("Inject Open (Float Z)", nullptr, active_fault == ipc::PmodPinFault::kOpen, can_fault)) {
+                if (ImGui::MenuItem("Break: not connected", nullptr, active_fault == ipc::PmodPinFault::kOpen, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::open_z);
                 }
-                if (ImGui::MenuItem("Inject Stuck-X", nullptr, active_fault == ipc::PmodPinFault::kStuckX, can_fault)) {
+                if (ImGui::MenuItem("Break: unknown (X)", nullptr, active_fault == ipc::PmodPinFault::kStuckX, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::force_x);
                 }
-                if (ImGui::MenuItem("Inject Invert", nullptr, active_fault == ipc::PmodPinFault::kInvert, can_fault)) {
+                if (ImGui::MenuItem("Break: inverted", nullptr, active_fault == ipc::PmodPinFault::kInvert, can_fault)) {
                     inject_pin_fault(net_id, FaultKind::invert);
                 }
                 ImGui::Separator();
-                if (ImGui::MenuItem("Clear Fault", nullptr, false, can_fault && active_fault != ipc::PmodPinFault::kNone)) {
+                if (ImGui::MenuItem("Repair", nullptr, false, can_fault && active_fault != ipc::PmodPinFault::kNone)) {
                     clear_pin_fault(net_id);
                 }
                 ImGui::PopFont();
@@ -1375,7 +1401,7 @@ std::optional<Bench3dApp::CalloutDetails> Bench3dApp::describe_hover_callout(con
                     d.has_logic_level = false;
                 }
                 if (active_fault != ipc::PmodPinFault::kNone) {
-                    d.fault_badge = std::string("FAULT: ") + pmod_fault_label(active_fault);
+                    d.fault_badge = std::string("Fault: ") + pmod_fault_label(active_fault);
                 }
                 d.probed_badge = is_pmod_net_probed(pin.net_id);
                 d.hint = "Click: Probe \xC2\xB7 Right-click: Fault";
@@ -1695,13 +1721,13 @@ void Bench3dApp::draw_hover_leader_callout(
 
 float Bench3dApp::draw_camera_strip(const Rect& safe_r, float& strip_right_x) {
     const ThemeTokens& t = *ui_ctx_.theme;
-    static constexpr std::array<const char*, 5> kCamLabels{"Hero", "Top", "I/O", "Pmod", "Ports"};
+    static constexpr std::array<const char*, 5> kCamLabels{"Angle", "Top", "I/O", "Pmod", "Ports"};
     static constexpr std::array<const char*, 5> kCamTips{
-        "Hero 3/4 view",
-        "Top-down overview",
-        "OLED & I/O close-up",
-        "Pmod headers close-up",
-        "Ethernet & rear ports close-up",
+        "Three-quarter view",
+        "Straight from above",
+        "Close-up of switches, LEDs and display",
+        "Close-up of the Pmod ports",
+        "Close-up of the rear connectors",
     };
     static constexpr std::array<ShortcutAction, 5> kCamKeys{
         ShortcutAction::CameraHero, ShortcutAction::CameraTop, ShortcutAction::CameraIo,
@@ -1922,7 +1948,7 @@ HudRect Bench3dApp::draw_orientation_puck(const Rect& safe_r, const ImGuiIO& io)
     // Compact affordance: the view a click switches to, always visible (11 pt tertiary).
     {
         const bool at_top = active_preset_ == static_cast<int>(CameraPreset::TopDown);
-        const char* cap = at_top ? "Hero" : "Top";
+        const char* cap = at_top ? "Angle" : "Top";
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(11));
         const ImVec2 csz = ImGui::CalcTextSize(cap);
         dl->AddText(ImVec2(ui_ctx_.snap((p0.x + p1.x - csz.x) * 0.5f), ui_ctx_.snap(p1.y + (cap_h - csz.y) * 0.5f)),
@@ -1931,7 +1957,7 @@ HudRect Bench3dApp::draw_orientation_puck(const Rect& safe_r, const ImGuiIO& io)
     }
 
     if (hovered && !ImGui::IsItemActive()) {
-        ui::item_tooltip(ui_ctx_, "Click: Top/Hero \xC2\xB7 Drag: orbit", "");
+        ui::item_tooltip(ui_ctx_, "Click to switch between top and angled view, drag to turn the board", "");
     }
     ImGui::End();
     ImGui::PopStyleVar(1);
@@ -2022,8 +2048,8 @@ void Bench3dApp::draw_viewport_overlays(
 
     // ---- 1c. First-launch onboarding: rim pulse + Quick-Start strip (interactive sessions only) ----
     const bool quick_start_visible =
-        !quick_start_dismissed_ && onboarding_interactive() && !help_open_ && !palette_open_;
-    if (!help_open_ && !palette_open_) {
+        !quick_start_dismissed_ && onboarding_interactive() && !modal_open();
+    if (!modal_open()) {
         draw_launch_rim_pulse(vp_r, safe_r, frame);
     }
     if (quick_start_visible) {
@@ -2065,7 +2091,7 @@ void Bench3dApp::draw_viewport_overlays(
     if (viewport_hint_dismissed() && hint_alpha_ > 0.0f) {
         hint_alpha_ = opts_.deterministic ? 0.0f : std::max(0.0f, hint_alpha_ - ui_ctx_.dt_s / 0.40f);
     }
-    if (hint_alpha_ > 0.0f && !toast_visible && !palette_open_ && !help_open_ && !quick_start_visible) {
+    if (hint_alpha_ > 0.0f && !toast_visible && !modal_open() && !quick_start_visible) {
         const char* hint = "Drag to orbit \xC2\xB7 Scroll to zoom \xC2\xB7 F1";
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
         const ImVec2 h_sz = ImGui::CalcTextSize(hint);
@@ -2169,7 +2195,7 @@ void Bench3dApp::draw_viewport_overlays(
     // Suppressed while any popup / palette / help is open (the card would float over it) and the
     // hover stays valid for --hover-part captures when nothing is open.
     {
-        const bool blocked = palette_open_ || help_open_ || ui::any_popup_open();
+        const bool blocked = modal_open() || ui::any_popup_open();
         bench::d3d::HudRegionAllocator hud_alloc(
             bench::d3d::HudRect::from_size(safe_r.x, safe_r.y, safe_r.w, safe_r.h), ui_ctx_.px(10.0f));
         // The scrim's control row and the orientation puck are fixed HUD regions.
@@ -2209,7 +2235,7 @@ void Bench3dApp::draw_viewport_overlays(
     (void)strip_y;
 
     // ---- 5. AR pin labels (P): drawn into the 3D viewport window, beneath every HUD element ----
-    if (ar_pin_mode_ != ArPinMode::Off && !help_open_ && !palette_open_) {
+    if (ar_pin_mode_ != ArPinMode::Off && !modal_open()) {
         const ArRect safe_ar{safe_r.x, safe_r.y, safe_r.x + safe_r.w, safe_r.y + safe_r.h};
         for (ImGuiWindow* w : GImGui->Windows) {
             if (w == nullptr || !(w->Active || w->WasActive) || w->Hidden ||
@@ -2928,13 +2954,13 @@ void Bench3dApp::draw_help_overlay(
         }});
 
     const float margin = ui_ctx_.px(32.0f);
-    const float card_w = std::max(ui_ctx_.px(300.0f), std::min(ui_ctx_.px(900.0f), win_w - margin * 2.0f));
+    const float card_w = std::max(ui_ctx_.px(300.0f), std::min(ui_ctx_.px(1040.0f), win_w - margin * 2.0f));
     const int n_cols = card_w >= ui_ctx_.px(820.0f) ? 3 : (card_w >= ui_ctx_.px(540.0f) ? 2 : 1);
     static constexpr std::array<std::array<int, 4>, 3> kCols3{{{0, 2, 5, -1}, {1, 3, -1, -1}, {4, 6, -1, -1}}};
     static constexpr std::array<std::array<int, 4>, 2> kCols2{{{0, 2, 3, 5}, {1, 4, 6, -1}}};
 
-    const float row_h = ui_ctx_.px(26.0f);
-    const float title_h = ui_ctx_.px(24.0f);
+    const float row_h = ui_ctx_.px(28.0f);
+    const float title_h = ui_ctx_.px(26.0f);
     const float section_gap = ui_ctx_.px(14.0f);
     const float pad = ui_ctx_.px(22.0f);
     const float header_h = ui_ctx_.px(58.0f);
@@ -2967,7 +2993,7 @@ void Bench3dApp::draw_help_overlay(
     const float strip_title_h = ui_ctx_.px(20.0f);
     const float strip_cap_h = ui_ctx_.px(22.0f);
     const float strip_lbl_h = ui_ctx_.px(15.0f);
-    const float strip_h = strip_lead + strip_title_h + strip_cap_h + ui_ctx_.px(3.0f) + strip_lbl_h;
+    float strip_h = strip_lead + strip_title_h + strip_cap_h + ui_ctx_.px(3.0f) + strip_lbl_h;
 
     auto caps_width = [&](const HelpRow& row) {
         float w = 0.0f;
@@ -3009,7 +3035,9 @@ void Bench3dApp::draw_help_overlay(
     float card_y = std::max(margin, (win_h - card_h) * 0.42f);
 
     // Project the switch row + BTNC. When they are visible, lift the card above them so every
-    // leader line has a clear run from its keycap down to the part (the body scrolls if needed).
+    // leader line has a clear run from its keycap down to the part. If the full shortcut list and
+    // the leaders cannot both fit, the list wins: a sheet that never scrolls beats a diagram.
+    bool show_strip = true;
     std::array<std::optional<PartAnchor>, kStripKeys.size()> anchors{};
     float min_anchor_y = FLT_MAX;
     for (std::size_t k = 0; k < kStripKeys.size(); ++k) {
@@ -3030,13 +3058,15 @@ void Bench3dApp::draw_help_overlay(
             if (max_bottom - card_h >= margin) {
                 card_y = max_bottom - card_h;
             } else {
-                const float min_card_h = header_h + strip_h + pad * 2.0f + ui_ctx_.px(150.0f);
-                if (max_bottom - margin >= min_card_h) {
-                    card_h = max_bottom - margin;
-                    card_y = margin;
-                }
+                show_strip = false;
             }
         }
+    }
+    show_strip = show_strip && min_anchor_y < FLT_MAX;
+    if (!show_strip) {
+        strip_h = 0.0f;
+        card_h = std::min(win_h - margin * 2.0f, header_h + body_h + pad * 2.0f);
+        card_y = std::max(margin, (win_h - card_h) * 0.42f);
     }
     const ImVec2 cpos(std::round((win_w - card_w) * 0.5f), std::round(card_y));
 
@@ -3064,7 +3094,7 @@ void Bench3dApp::draw_help_overlay(
     const float inner_w = card_w - pad * 2.0f;
 
     // Header: title + subtitle + [Close  Esc]
-    ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(17));
+    ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(20));
     dl->AddText(ImVec2(ui_ctx_.snap(origin.x), ui_ctx_.snap(origin.y)), ui::to_imu32(t.text_primary), "Keyboard & mouse");
     const float title_line = ImGui::GetTextLineHeight();
     ImGui::PopFont();
@@ -3072,7 +3102,7 @@ void Bench3dApp::draw_help_overlay(
     dl->AddText(
         ImVec2(ui_ctx_.snap(origin.x), ui_ctx_.snap(origin.y + title_line + ui_ctx_.px(4.0f))),
         ui::to_imu32(t.text_secondary),
-        "Board keys work whenever no text field or focused control owns them. Ctrl+K searches every command.");
+        "Press Ctrl+K to search every command.");
     ImGui::PopFont();
     const float close_w = ui::action_pill_width(ui_ctx_, std::nullopt, "Close", "Esc", 0.0f);
     ImGui::SetCursorScreenPos(ImVec2(origin.x + inner_w - close_w, origin.y - ui_ctx_.px(2.0f)));
@@ -3115,12 +3145,8 @@ void Bench3dApp::draw_help_overlay(
                 continue;
             }
             const HelpSection& sec = sections[static_cast<std::size_t>(id)];
-            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(11));
-            std::string upper(sec.title);
-            for (char& ch : upper) {
-                ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-            }
-            bdl->AddText(ImVec2(ui_ctx_.snap(x0), ui_ctx_.snap(y + ui_ctx_.px(2.0f))), ui::to_imu32(t.accent_primary), upper.c_str());
+            ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(14));
+            bdl->AddText(ImVec2(ui_ctx_.snap(x0), ui_ctx_.snap(y)), ui::to_imu32(t.accent_primary), sec.title);
             ImGui::PopFont();
             y += title_h;
             for (const HelpRow& row : sec.rows) {
@@ -3166,13 +3192,13 @@ void Bench3dApp::draw_help_overlay(
     ImGui::EndChild();
 
     // ---- Footer: mini keyboard strip with leader lines to the 3D parts ----
-    {
+    if (show_strip) {
         const float strip_top = cmax.y - pad - strip_h;
         ui::crisp_hline(dl, ui_ctx_, origin.x, origin.x + inner_w, strip_top + ui_ctx_.px(4.0f), ui::to_imu32(t.border));
         const float title_y = strip_top + strip_lead;
-        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(11));
-        dl->AddText(ImVec2(ui_ctx_.snap(origin.x), ui_ctx_.snap(title_y)), ui::to_imu32(t.accent_primary), "BOARD KEYS");
-        const float title_w = ImGui::CalcTextSize("BOARD KEYS").x;
+        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+        dl->AddText(ImVec2(ui_ctx_.snap(origin.x), ui_ctx_.snap(title_y)), ui::to_imu32(t.accent_primary), "Board keys");
+        const float title_w = ImGui::CalcTextSize("Board keys").x;
         ImGui::PopFont();
         ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
         const char* sub = "Lines point at the matching switch or button on the board";

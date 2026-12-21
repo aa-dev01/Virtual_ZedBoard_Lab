@@ -7,7 +7,7 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 ## 1. Start Here & Daily Usage
 
 - **[Landing Showcase](../README.md)**: Flagship overview, 60-second quickstart, 3D Studio gallery, architecture diagram, and Keymap v2 controls.
-- **[Project Entry Point](../IMPLEMENTATION.md)**: Current system status (`stable @ 190265cc`), repository module map, architecture overview, and 5-line quickstart.
+- **[Project Entry Point](../IMPLEMENTATION.md)**: Current system status repository module map, architecture overview, and 5-line quickstart.
 - **[Build & Setup Guide](BUILD.md)**: Host requirements, pinned dependency bootstrap (SystemC, Verilator, GHDL, SDL3, ImGui, QEMU), and CMake presets.
 - **[Manual Quickstart](MANUAL_QUICKSTART.md)**: All 8 launch profiles, Keymap v2 shortcuts, custom `--rtl` / `--xdc` / `--firmware` / `--linux-app` usage, GPU selection, and UART/GDB attachment.
 - **[Desktop & Display Diagnostics](DESKTOP_DIAGNOSTICS.md)**: Display backend verification, OpenGL/D3D12 render validation, and `scripts/lab.py doctor --probe` guide.
@@ -24,7 +24,8 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
   - [`0002-phase7-user-rtl-firmware-vga-7seg.md`](adr/0002-phase7-user-rtl-firmware-vga-7seg.md) — Phase 7 User RTL/XDC Drop-In, Firmware/Linux Overlays, Pmod SSD & Virtual VGA Monitor.
 - **[Agent & Domain Conventions (`docs/agents/`)](agents/domain.md)**: [`issue-tracker.md`](agents/issue-tracker.md), [`triage-labels.md`](agents/triage-labels.md), and [`domain.md`](agents/domain.md).
 - **[Contributing & Workflow Guide](../CONTRIBUTING.md)**: Branching policy (`stable` vs. frozen `main`), exact head-SHA merge guards, hygiene rules, and PR ledger.
-- **[Milestone & Handoff Ledger](PROGRESS.md)**: Chronological changelog across Phases 1A–7.5 and Studio UI Slices 1–4 (`stable @ 190265cc`).
+- **[Studio Redesign](STUDIO_REDESIGN.md)**: What changed in the 3D studio and why.
+- **[Milestone & Handoff Ledger](PROGRESS.md)**: Chronological changelog across Phases 1A–7.5, the Studio UI slices and the studio redesign.
 
 ---
 
@@ -53,6 +54,9 @@ Welcome to the `Virtual_ZedBoard_Lab` documentation index. Use this guide to nav
 | **7 (M0a–M4c)** | User RTL/XDC Drop-In, Firmware/Linux Overlays, Pmod SSD, Virtual VGA Monitor & Phase 7 Seal | [`adr/0002-phase7-user-rtl-firmware-vga-7seg.md`](adr/0002-phase7-user-rtl-firmware-vga-7seg.md) · [`validation/phase7/qualification-summary.md`](validation/phase7/qualification-summary.md) | PRs #37–#45 (`daccb042`..`7a1ce32e`) | 407 (`full-release`); 243 (`vhdl-ubsan`) |
 | **7.5** | 100+ MHz Real-Time PL Fast-Path (`1× RT` + `1,648.22 Mcyc/s` Turbo) | [`benchmarks/phase75-realtime-100mhz-pl.md`](benchmarks/phase75-realtime-100mhz-pl.md) | PR #46 (`ac9b1f39`) | 113 / 113 targeted (`full-release`), 107 / 107 targeted (`vhdl-ubsan`), `99.99 MHz` `1× RT` |
 | **UI Slices 1–4** | HiDPI Contrast, Board-First Workspaces, Tactile Deck, Live 3D XDC AR Pins, Slow-Mo & `HighlightBus` | [`../IMPLEMENTATION.md`](../IMPLEMENTATION.md) · [`PROGRESS.md`](PROGRESS.md) | PRs #47–#50 (`f66bfc54`..`190265cc`) | `stable @ 190265cc` |
+| **Showcase** | Ship-Ready Fixes, Core Hardening & Precision Lab Instrument | [`../IMPLEMENTATION.md`](../IMPLEMENTATION.md) | PRs #52–#56 (`b14c0d72`..`1f356e5a`) | `bench3d.*`, `ipc.*`, `user_rtl.*` |
+| **Vivado import** | Native `.xpr` / `.xpr.zip` Projects | [`MANUAL_QUICKSTART.md`](MANUAL_QUICKSTART.md) | PR #57 (`1a8331f0`) | `user_rtl.vivado` |
+| **Studio redesign** | Larger Text, New Studio UI & Opening Projects from the App | [`STUDIO_REDESIGN.md`](STUDIO_REDESIGN.md) | PR #58 | 438 / 438 (`full-release`), 273 / 273 (`vhdl-ubsan`) |
 
 ---
 

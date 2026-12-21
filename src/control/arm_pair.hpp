@@ -3,6 +3,7 @@
 #include "control/uart_pty.hpp"
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace vzlab::control {
 struct ArmConfig {
@@ -61,7 +62,7 @@ public:
 private:
     friend struct ArmConsoleTest; // focused pipe/lifetime fixture; no public ABI
     std::string line(int timeout_ms);
-    std::string command(const char* operation);
+    std::string command(const char* operation,std::string_view confirming_event={});
     void console_bytes(const char* bytes,size_t count);
     void reset_console();
     ArmConfig config_;

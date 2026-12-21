@@ -2,8 +2,10 @@
 
 #include "cli.hpp"
 #include "fonts.hpp"
+#include "project_launcher.hpp"
 #include "rtl_bindings.hpp"
 
+#include "bench/3d/studio_settings.hpp"
 #include "bench/3d/control_client.hpp"
 #include "bench/3d/board_power.hpp"
 #include "bench/3d/deck_layout.hpp"
@@ -29,6 +31,7 @@
 #include "ipc/board_visual.hpp"
 #include "ipc/protocol.hpp"
 #include "ipc/vga_visual.hpp"
+#include "trace/decoder.hpp"
 #include "ui_widgets.hpp"
 
 #include <SDL3/SDL.h>
@@ -40,6 +43,7 @@
 #include <filesystem>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -71,6 +75,8 @@ public:
 
     bench::d3d::GlRenderer& renderer() noexcept { return renderer_; }
     const bench::d3d::GlRenderer& renderer() const noexcept { return renderer_; }
+    bool quit_requested() const noexcept { return quit_requested_; }
+    bool camera_moving() const noexcept { return scene_.camera().is_animating(); }
     bench::d3d::ThemeId active_theme() const noexcept { return active_theme_; }
 
     bool live_cli_cards_satisfied(std::string* missing_reason = nullptr) const;
@@ -113,8 +119,14 @@ private:
 
     static bool same_rect(const bench::d3d::Rect& a, const bench::d3d::Rect& b) noexcept;
 
-    void set_theme(bench::d3d::ThemeId next) noexcept;
-    void set_lighting_rig(bench::d3d::LightingRig next) noexcept;
+    void set_theme(bench::d3d::ThemeId next);
+    void set_lighting_rig(bench::d3d::LightingRig next);
+    // Text size: Ctrl + / Ctrl - / Ctrl 0 and the ••• menu. Persisted with theme and rig.
+    void set_text_zoom(float zoom);
+    void load_studio_settings();
+    void save_studio_settings(std::string_view opened_project = {});
+    // First-frame panel requested with --show (captures of states a click normally opens).
+    void open_requested_panel();
     void release_ui_held_buttons();
     // Panel (Hardware Deck / Inspector) momentary holds + Shift+Click latches.
     bool ui_button_engaged(unsigned bit) const noexcept;
@@ -235,6 +247,7 @@ private:
     // What the Hardware Deck rings: the active target from any other surface (AR label, 3D click
     // pulse / hover, analyzer lane) -- never the Deck's own hover.
     bench::d3d::HighlightTarget deck_ring_target() const noexcept;
+    void save_workspace_file(const std::string& path);
     bool apply_workspace_file(const std::filesystem::path& path, bool from_preload = false);
 
     static void apply_pmod_fault_overlay(ipc::PmodPinVisual& pv, uint8_t fault) noexcept;
@@ -271,6 +284,24 @@ private:
     void set_analyzer_paused(bool paused);
     void emit_demo_spi_pmod_events();
 
+    // Project sheet: open a Vivado / HDL project, follow its build, read what went wrong.
+    void open_project_sheet();
+    void toggle_project_sheet();
+    void close_project_sheet();
+    void open_project(const std::filesystem::path& path);
+    void rebuild_project();
+    void start_project(const ProjectSource& source, const std::vector<std::string>& extra);
+    void show_project_dialog(bool folder);
+    bool tick_project();
+    void draw_project_sheet(float win_w, float win_h);
+    void draw_project_chooser(float w);
+    void draw_project_progress(float w);
+    void draw_project_problem(float w, float h);
+    void draw_drop_target(float win_w, float win_h);
+    std::string project_button_label() const;
+    // A sheet that owns the keyboard and hides viewport hints is on screen.
+    bool modal_open() const noexcept { return palette_open_ || help_open_ || project_open_; }
+
     void draw_top_bar(const bench::d3d::Rect& r);
     void draw_viewport(const bench::d3d::Rect& r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame, const ImGuiIO& io, float dt_s);
     void show_toast(std::string message, bool is_error = false, float duration_s = 2.5f);
@@ -306,6 +337,7 @@ private:
     void draw_bottom_drawer(const bench::d3d::Rect& r);
     void draw_right_drawer(const bench::d3d::Rect& r);
     void draw_tab_inspector();
+    void draw_inspector_board_io(const bench::d3d::SceneInput& sin);
     void draw_tab_pmod();
     void draw_tab_decoders();
     void draw_tab_faults_ws();
@@ -363,6 +395,8 @@ private:
     StudioFonts fonts_{};
     bench::d3d::ui::StudioUiContext ui_ctx_{};
 
+    bench::d3d::StudioSettings settings_{};
+    float text_zoom_{1.0f};
     bench::d3d::ThemeId active_theme_{bench::d3d::ThemeId::ObsidianStudio};
     bench::d3d::LightingRig active_rig_{bench::d3d::LightingRig::Studio};
     bool theme_dirty_{true};
@@ -497,6 +531,20 @@ private:
     // Item whose press toggled a latch: it must not also start a momentary hold.
     ImGuiID latch_consumed_item_{0u};
     int protocol_decoder_{0};
+    // Decoding walks the whole capture, so the Protocols tab redoes it only when its input changed.
+    struct DecodeCache {
+        const void* source{nullptr};
+        std::size_t count{0u};
+        uint64_t first_seq{0u};
+        uint64_t last_seq{0u};
+        uint64_t last_ps{0u};
+        int protocol{-1};
+        uint32_t uart_net{0u};
+        uint64_t uart_baud{0u};
+        bool operator==(const DecodeCache&) const = default;
+    };
+    DecodeCache decode_key_{};
+    std::vector<trace::DecodeAnnotation> decoded_{};
     int fault_net_{0};
     int fault_kind_{1};
     char workspace_path_buf_[256]{"workspace.json"};
@@ -589,6 +637,24 @@ private:
     int last_framed_acl_port_{-1};
     int last_framed_ssd_port_{-1};
     uint32_t viewport_interactions_{0u};
+    // ---- Project sheet ----
+    struct DialogInbox { // filled by the desktop's file dialog, possibly from another thread
+        std::mutex mutex{};
+        std::vector<std::string> paths{};
+        std::string error{};
+        bool done{false};
+    };
+    ProjectLauncher launcher_{};
+    ProjectProblem project_problem_{}; // a path that could not be opened at all
+    std::shared_ptr<DialogInbox> dialog_inbox_{std::make_shared<DialogInbox>()};
+    SDL_Window* window_{nullptr};
+    std::array<char, 2048> project_input_{};
+    std::filesystem::path last_project_try_{};
+    float project_card_h_{0.0f};
+    bool project_open_{false};
+    bool project_focus_input_{false};
+    bool drop_hover_{false};
+    bool quit_requested_{false};
     bool palette_open_{false};
     bool palette_focus_input_{false};
     char palette_query_[128]{};
@@ -662,7 +728,7 @@ private:
 
     struct VgaMonitorState {
         bool open{false};
-        bool integer_scale{true};
+        bool integer_scale{false}; // fill the monitor; "Exact" is one click away
         bool linear{false};
         bool aspect_4x3{true};
         uint64_t last_epoch{0u};

@@ -238,9 +238,9 @@ void Bench3dApp::draw_vga_controls_row(float content_w, bool raw_raster, bool ca
     const bool integer_fits = !have_frame || !screen_known || k >= 1;
     char int_lbl[32];
     if (have_frame && screen_known && k >= 1) {
-        std::snprintf(int_lbl, sizeof(int_lbl), "Integer (%d\xC3\x97)", k);
+        std::snprintf(int_lbl, sizeof(int_lbl), "Exact %d\xC3\x97", k);
     } else {
-        std::snprintf(int_lbl, sizeof(int_lbl), "Integer");
+        std::snprintf(int_lbl, sizeof(int_lbl), "Exact");
     }
 
     struct Choice {
@@ -255,11 +255,11 @@ void Bench3dApp::draw_vga_controls_row(float content_w, bool raw_raster, bool ca
     const std::array<std::array<Choice, 2>, 3> groups{{
         {{{"##VgaFit", "Fit", "Scale the frame to fit the screen", !scale_int, false, 0},
           {"##VgaInt", int_lbl,
-           integer_fits ? "Integer pixel scaling (whole multiples of the native frame)"
-                        : "The screen is smaller than the native frame \xE2\x80\x94 showing Fit",
+           integer_fits ? "Every signal pixel becomes a whole number of screen pixels"
+                        : "Needs more room: this area is smaller than the picture",
            scale_int, !integer_fits, 1}}},
-        {{{"##VgaCrisp", "Crisp", "Nearest-neighbour sampling (pixel-exact)", !vga_.linear, false, 2},
-          {"##VgaSmooth", "Smooth", "Bilinear sampling", vga_.linear, false, 3}}},
+        {{{"##VgaCrisp", "Crisp", "Hard pixel edges", !vga_.linear, false, 2},
+          {"##VgaSmooth", "Smooth", "Blend neighbouring pixels", vga_.linear, false, 3}}},
         {{{"##VgaAsp43", "4:3", raw_raster ? "4:3 CRT aspect for custom raw raster" : "Aspect applies to custom raw raster modes",
            vga_.aspect_4x3, !raw_raster, 4},
           {"##VgaAspSq", "Square", raw_raster ? "Square pixels for custom raw raster" : "Aspect applies to custom raw raster modes",
@@ -267,16 +267,16 @@ void Bench3dApp::draw_vga_controls_row(float content_w, bool raw_raster, bool ca
     }};
 
     const ImVec2 start = ImGui::GetCursorScreenPos();
-    // Ghost buttons carry 12 pt of inner padding: pull the strip left by that much so the first
-    // label's text (Fit) shares its left edge with the SIGNAL column below.
-    const float strip_x0 = start.x - ui_ctx_.px(12.0f);
+    const float strip_x0 = start.x; // the selected chip is filled: its edge aligns with the screen
     float x = strip_x0;
     float y = start.y;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::PushFont(ui_ctx_.font_sans, ui_ctx_.font_px(13));
     const float sep_w = ImGui::CalcTextSize("\xC2\xB7").x + group_gap * 2.0f;
     ImGui::PopFont();
-    for (std::size_t g = 0; g < groups.size(); ++g) {
+    // The pixel-aspect choice only means something for custom rasters: hide it otherwise.
+    const std::size_t group_count = raw_raster ? groups.size() : groups.size() - 1u;
+    for (std::size_t g = 0; g < group_count; ++g) {
         float gw = 0.0f;
         for (const Choice& c : groups[g]) {
             gw += ui::ghost_button_width(ui_ctx_, std::nullopt, c.label, 0.0f) + gap;
@@ -492,12 +492,12 @@ void Bench3dApp::draw_vga_telemetry_card(const ImVec2& p0, float w, float max_h,
     } else {
         rows[n++] = {"Signal", vga_footer_text(vga_conn)};
     }
-    rows[n++] = {"Colour", "12-bit RGB444 \xC2\xB7 nearest-neighbour"};
+    rows[n++] = {"Colour", "12-bit RGB444 \xC2\xB7 crisp"};
     if (vga_.linear) {
-        rows[n - 1].second = "12-bit RGB444 \xC2\xB7 bilinear";
+        rows[n - 1].second = "12-bit RGB444 \xC2\xB7 smooth";
     }
 
-    // Unframed two-column telemetry under a tracked 11 pt "SIGNAL" caps label.
+    // Unframed two-column telemetry under a "Signal" heading.
     const float title_h = ui_ctx_.px(24.0f);
     const float row_h = ui_ctx_.px(22.0f);
     // Rows are in priority order: drop the tail (colour, frame, ...) before giving up the table.
@@ -520,17 +520,16 @@ void Bench3dApp::draw_vga_telemetry_card(const ImVec2& p0, float w, float max_h,
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     {
-        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_label_px(11));
-        ui::draw_tracked_text(dl, ui_ctx_, ImVec2(p0.x, p0.y + ui_ctx_.px(4.0f)), ui::to_imu32(t.text_tertiary), "SIGNAL",
-                              ui_ctx_.px(0.6f));
+        ImGui::PushFont(fonts_.semibold ? fonts_.semibold : fonts_.sans, ui_ctx_.font_px(13));
+        dl->AddText(ui_ctx_.snap(p0), ui::to_imu32(t.text_primary), "Signal");
         ImGui::PopFont();
     }
     const float key_w = ui_ctx_.px(92.0f);
     float y = p0.y + title_h;
     for (std::size_t i = 0; i < n; ++i) {
-        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(12));
+        ImGui::PushFont(fonts_.sans, ui_ctx_.font_px(13));
         const float ky = y + (row_h - ImGui::GetTextLineHeight()) * 0.5f;
-        dl->AddText(ImVec2(ui_ctx_.snap(p0.x), ui_ctx_.snap(ky)), ui::to_imu32(t.text_tertiary), rows[i].first);
+        dl->AddText(ImVec2(ui_ctx_.snap(p0.x), ui_ctx_.snap(ky)), ui::to_imu32(t.text_secondary), rows[i].first);
         ImGui::PopFont();
         ImGui::PushFont(fonts_.mono ? fonts_.mono : fonts_.sans, ui_ctx_.font_mono_px(12));
         const float vy = y + (row_h - ImGui::GetTextLineHeight()) * 0.5f;
@@ -618,7 +617,7 @@ void Bench3dApp::draw_vga_docked(const Rect& stage) {
 
         // ---- Controls strip ----
         const float content_w = std::max(ui_ctx_.px(120.0f), stage.w - inset * 2.0f);
-        ImGui::SetCursorScreenPos(ImVec2(stage.x + inset - ui_ctx_.px(4.0f), stage.y + header_h));
+        ImGui::SetCursorScreenPos(ImVec2(stage.x + inset, stage.y + header_h));
         const bool raw_raster = vga_.has_frame && ((vga_.info.flags & ipc::kVgaFrameRawRaster) != 0u);
         const bool can_save = vga_.has_frame && vga_.info.width > 0u && vga_.info.height > 0u;
         draw_vga_controls_row(content_w, raw_raster, can_save);

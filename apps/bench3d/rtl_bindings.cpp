@@ -173,6 +173,14 @@ bool RtlBindings::parse(std::string_view text, RtlBindings& out, std::string& er
                 printable_field(fields[1]) && (fields[2] == "to" || fields[2] == "downto")) {
                 ranges.emplace(fields[1], fields[2] == "to" ? bench::d3d::ArRange::To : bench::d3d::ArRange::Downto);
             }
+            std::array<std::string_view, 2> note{};
+            if (header_seen && split_tabs(line, note) && printable_field(note[1])) {
+                if (note[0] == "# unbound" && out.unbound_.size() < kRtlBindingsMaxRows) {
+                    out.unbound_.emplace_back(note[1]);
+                } else if (note[0] == "# deadclock" && out.dead_clock_.empty()) {
+                    out.dead_clock_.assign(note[1]);
+                }
+            }
             if (!header_seen) {
                 const std::size_t t = line.find("top=");
                 if (t != std::string_view::npos) {

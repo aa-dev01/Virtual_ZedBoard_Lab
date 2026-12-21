@@ -109,6 +109,7 @@ def _source_bindings(ports: list[RtlPort], bindings: list[PinBinding]) -> list[P
 def _binding_report(ports: list[RtlPort], bindings: list[PinBinding], ignored_clocks: int) -> str:
     pins = {(b.port_cxx, b.port_bit): b for b in bindings}
     driven, unbound, clocks = [], [], []
+    has_clock = any(b.signal == "clk" for b in bindings)
     for port in ports:
         if port.direction != "INPUT":
             continue
@@ -120,13 +121,15 @@ def _binding_report(ports: list[RtlPort], bindings: list[PinBinding], ignored_cl
                 driven.append(f"{name}<-{source}" + (" (inverted)" if pin.inverted else ""))
             else:
                 unbound.append(name)
-            if re.match(r"(?:g?clk|clock)", port.orig_name, re.I) and (not pin or pin.signal != "clk"):
+            looks_like_clock = re.match(r"(?:g?clk|clock)", port.orig_name, re.I) or (
+                not has_clock and port.width == 1 and re.search(r"clk|clock", port.orig_name, re.I))
+            if looks_like_clock and (not pin or pin.signal != "clk"):
                 clocks.append(name)
     lines = ["RTL inputs (fixed 100 MHz clock on Y9)",
              "Driven: " + (", ".join(driven) or "none"),
-             "Unbound (held low): " + (", ".join(unbound) or "none")]
+             _UNBOUND_PREFIX + (", ".join(unbound) or _NONE_UNBOUND)]
     if clocks:
-        lines.append("WARNING: probable dead clock: " + ", ".join(clocks) + " not bound to Y9")
+        lines.append(_DEAD_CLOCK_PREFIX + ", ".join(clocks) + " not bound to Y9")
     if ignored_clocks:
         lines.append(f"Ignored {ignored_clocks} XDC create_clock directive(s). Simulation clock is fixed at 100 MHz.")
     return "\n".join(lines)
@@ -183,12 +186,27 @@ def _tsv_field(value: object) -> str:
     return text.strip() or "-"
 
 
-def render_bindings_tsv(bindings: list[PinBinding], top_module: str) -> str:
+_UNBOUND_PREFIX = "Unbound (held low): "
+_NONE_UNBOUND = "(none)"  # not a legal port name, unlike "none"
+_DEAD_CLOCK_PREFIX = "WARNING: probable dead clock: "
+_CLOCK_PORT = re.compile(r"(?:i_)?(?:g|sys_?|fpga_?|board_?)?(?:clk|clock)(?:_?(?:i|in|100|100_?mhz))?", re.I)
+_MAX_UNBOUND_NOTES = 64
+
+
+def render_bindings_tsv(bindings: list[PinBinding], top_module: str, report: str = "") -> str:
     """Pin bindings as the bench3d `--rtl-bindings` TSV (sanitized; `ball` is `-` when unbound)."""
     lines = [f"# vzlab-rtl-bindings v1 top={_tsv_field(top_module)}", BINDINGS_TSV_HEADER]
     # Keep the seven v1 columns. Older readers ignore per-port range comments.
     ranges = {b.port_orig: b.range_direction for b in bindings if b.range_direction}
     lines.extend(f"# range\t{_tsv_field(name)}\t{direction}" for name, direction in ranges.items())
+    # Inputs nothing drives, as `_binding_report` listed them (the report is what a cache hit keeps).
+    for line in report.splitlines():
+        if line.startswith(_UNBOUND_PREFIX) and line != _UNBOUND_PREFIX + _NONE_UNBOUND:
+            names = line[len(_UNBOUND_PREFIX):].split(", ")
+            lines.extend(f"# unbound\t{_tsv_field(name)}" for name in names[:_MAX_UNBOUND_NOTES])
+        elif line.startswith(_DEAD_CLOCK_PREFIX):
+            names = line[len(_DEAD_CLOCK_PREFIX):].removesuffix(" not bound to Y9").split(", ")
+            lines.append(f"# deadclock\t{_tsv_field(names[0])}")
     for b in bindings:
         lines.append(
             "\t".join(
@@ -310,6 +328,8 @@ def _run(
     stdout_path: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Drain both pipes incrementally. Synthesis output is a file, not a diagnostic."""
+    if os.environ.get("VZLAB_PROGRESS") == "1":  # followed by the studio's Open Project sheet
+        print(f"VZLAB_PROGRESS {stage}", flush=True)
     tails = [bytearray(), bytearray()]
     deadline = time.monotonic() + timeout
     try:
@@ -344,7 +364,8 @@ def _run(
                             selector.unregister(key.fileobj)
                             continue
                         key.data.extend(chunk)
-                        del key.data[:-8192]
+                        # Keep both ends: the first error explains the rest, the last one the exit.
+                        del key.data[8192:-8192]
             except BaseException:
                 # The unreaped leader reserves the process group ID through teardown.
                 if child.returncode is None:
@@ -359,8 +380,52 @@ def _run(
     stdout, stderr = (data.decode(errors="replace") for data in tails)
     if rc:
         detail = (stderr or stdout or f"exit status {rc}").strip()
-        raise UserRtlError(f"[stage: {stage}] {detail[-2500:]}")
+        if len(detail) > 6000:
+            detail = f"{detail[:4500]}\n[...]\n{detail[-1200:]}"
+        raise UserRtlError(f"[stage: {stage}] {detail}")
     return subprocess.CompletedProcess(cmd, rc, stdout, stderr)
+
+
+# Vivado reports these as warnings and builds the design, so this lab does too: an initial value
+# on a register, a truncated assignment or an incomplete case is ordinary student HDL. What Vivado
+# rejects (syntax, unknown names, several drivers on one net) stays an error.
+VERILATOR_LINT = [
+    "-Wno-fatal",
+    "-Werror-MULTIDRIVEN",
+    "-Wwarn-MULTIDRIVENPROC",  # off by default: two blocks on the same clock edge
+    "-Werror-MULTIDRIVENPROC",
+    "-Wno-DECLFILENAME",
+    "-Wno-UNUSEDSIGNAL",
+    "-Wno-SYNCASYNCNET",
+    "-Wno-PINCONNECTEMPTY",
+    "-Wno-ASCRANGE",
+]
+
+
+def _user_paths(text: str, snapshot_root: Path, base_dir: Path | None) -> str:
+    """Name the user's own files instead of the private snapshot, and drop tool boilerplate."""
+    text = text.replace(f"{snapshot_root}/src/", f"{base_dir}/" if base_dir else "")
+    text = text.replace(f"{snapshot_root}/cwd/", f"{Path.cwd().resolve()}/")
+    text = re.sub(re.escape(str(snapshot_root)) + r"/ext/[0-9a-f]{12}/", "", text)
+    lines = []
+    for line in text.splitlines():
+        if any(noise in line for noise in ("description see https://verilator", "verilator lint_off",
+                                           "... See the manual at", "%Error: Exiting due to")):
+            continue
+        lines.append(re.sub(r"^\s+: \.\.\. ", "    ", line).rstrip())
+    return "\n".join(lines)
+
+
+def _design_notes(stderr: str, limit: int = 12) -> list[str]:
+    """One line per distinct linter warning: 'counter.v:14: Operator ASSIGNW expects ...'."""
+    notes: list[str] = []
+    for match in re.finditer(r"^%Warning-(\w+): (.+?):(\d+):\d+: (.+)$", stderr, re.M):
+        note = f"{match[2]}:{match[3]}: {match[4]} [{match[1]}]"
+        if note not in notes:
+            notes.append(note)
+    if len(notes) > limit:
+        notes = [*notes[:limit], f"... and {len(notes) - limit} more"]
+    return notes
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -1103,11 +1168,7 @@ def _discover_ports_ast(
         str(ast_mdir),
         "--json-only-output",
         str(ast_json),
-        "-Wno-DECLFILENAME",
-        "-Wno-UNUSEDSIGNAL",
-        "-Wno-SYNCASYNCNET",
-        "-Wno-PINCONNECTEMPTY",
-        "-Wno-ASCRANGE",
+        *VERILATOR_LINT,
     ]
     for inc in include_dirs:
         cmd.append(f"-I{inc}")
@@ -1317,13 +1378,19 @@ def _map_ports_conventional(ports: list[RtlPort], top_module: str) -> list[PinBi
             bound_outputs[(signal, index)] = binding
         bindings.append(binding)
 
-    single_btn = {"btnc": 0, "btnd": 1, "btnl": 2, "btnr": 3, "btnu": 4}
+    single_btn = {"btnc": 0, "btnd": 1, "btnl": 2, "btnr": 3, "btnu": 4,
+                  "btncenter": 0, "btndown": 1, "btnleft": 2, "btnright": 3, "btnup": 4}
+    # Exact names win; otherwise a single clock-like input (clk_100, sysclk, clk_i, ...) is the clock.
+    one_bit_inputs = [p for p in ports if p.direction == "INPUT" and p.width == 1]
+    clock_like = [p for p in one_bit_inputs if _CLOCK_PORT.fullmatch(p.orig_name)]
+    if any(p.orig_name.lower() in ("clk", "gclk", "clock") for p in one_bit_inputs) or len(clock_like) != 1:
+        clock_like = []
     pmod_bases = {"ja": 0, "jb": 8, "jc": 16, "jd": 24, "pmod": 0}
 
     for port in ports:
         lname = port.orig_name.lower()
         if port.direction == "INPUT":
-            if lname in ("clk", "gclk", "clock") and port.width == 1:
+            if (lname in ("clk", "gclk", "clock") and port.width == 1) or port in clock_like:
                 bind_bit("clk", 0, port, 0)
             elif lname in _ACTIVE_LOW_RESETS and port.width == 1:
                 bind_bit("reset_n", 0, port, 0, inverted=False)
@@ -1335,8 +1402,8 @@ def _map_ports_conventional(ports: list[RtlPort], top_module: str) -> list[PinBi
             elif lname in ("btn", "buttons", "btns"):
                 for bit in range(min(port.width, 5)):
                     bind_bit("buttons", bit, port, bit)
-            elif lname in single_btn and port.width == 1:
-                bind_bit("buttons", single_btn[lname], port, 0)
+            elif lname.replace("_", "") in single_btn and port.width == 1:
+                bind_bit("buttons", single_btn[lname.replace("_", "")], port, 0)
             elif lname in pmod_bases:
                 base = pmod_bases[lname]
                 limit = 32 if lname == "pmod" else 8
@@ -3929,7 +3996,8 @@ def _try_load_cached(cache_key: str, cache_dir: Path, final_manifest: Path, mode
         if _sha256_file(so_path) != so_sha256_norm:
             return None
         bindings = [PinBinding(**item) for item in cached["bindings"]]
-        bindings_tsv = _ensure_bindings_tsv(cache_dir, render_bindings_tsv(bindings, str(cached["top_module"])))
+        bindings_tsv = _ensure_bindings_tsv(cache_dir, render_bindings_tsv(
+            bindings, str(cached["top_module"]), str(cached.get("binding_report") or "")))
         return UserRtlResult(
             so_path=so_path,
             manifest_path=final_manifest,
@@ -4123,6 +4191,8 @@ def build_user_rtl(
 
             tmp_dir = cache_root / f".tmp-{cache_key[:12]}-{os.getpid()}-{secrets.token_hex(4)}"
             tmp_dir.mkdir(parents=True, exist_ok=False)
+            # Archives are unpacked to a temporary place: name their files relative to the archive.
+            user_dir = None if project and project.archive_root else search_root
             try:
                 staged_verilog, staged_vhdl, inc_dirs, staged_xdc = _materialize_snapshot(
                     tmp_dir / "snapshot", effective_sources, verilog_keys, vhdl_keys, xdc_bytes
@@ -4213,17 +4283,14 @@ def build_user_rtl(
                     "fast",
                     "--x-initial",
                     "unique",
-                    "-Wall",
-                    "-Wno-DECLFILENAME",
-                    "-Wno-UNUSEDSIGNAL",
-                    "-Wno-SYNCASYNCNET",
-                    "-Wno-PINCONNECTEMPTY",
-                    "-Wno-ASCRANGE",
+                    *VERILATOR_LINT,
                 ]
                 for inc in inc_dirs:
                     verilator_cc_cmd.append(f"-I{inc}")
                 verilator_cc_cmd.extend(str(p) for p in all_verilog)
-                _run(verilator_cc_cmd, stage="verilator-cc", cwd=mdir, env=env, cancel_check=cancel_check)
+                lint = _run(verilator_cc_cmd, stage="verilator-cc", cwd=mdir, env=env, cancel_check=cancel_check)
+                for note in _design_notes(_user_paths(lint.stderr, tmp_dir / "snapshot", user_dir)):
+                    print(f"Design note: {note}", file=sys.stderr, flush=True)
 
                 verilated_model_srcs = [
                     p
@@ -4383,7 +4450,7 @@ def build_user_rtl(
                 )
 
                 manifest_payload = json.dumps(result.to_manifest_dict(), indent=2) + "\n"
-                bindings_payload = render_bindings_tsv(bindings, top_module)
+                bindings_payload = render_bindings_tsv(bindings, top_module, result.binding_report)
                 if not cache_dir.exists():
                     os.replace(tmp_so, tmp_dir / so_name)
                     (tmp_dir / "manifest.json").write_text(manifest_payload, encoding="utf-8")
@@ -4403,6 +4470,8 @@ def build_user_rtl(
                         stage_so.unlink(missing_ok=True)
                         stage_manifest.unlink(missing_ok=True)
                 return result
+            except UserRtlError as exc:
+                raise UserRtlError(_user_paths(str(exc), tmp_dir / "snapshot", user_dir)) from exc
             finally:
                 if tmp_dir.exists():
                     shutil.rmtree(tmp_dir, ignore_errors=True)

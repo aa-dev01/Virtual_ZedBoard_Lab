@@ -20,12 +20,12 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/hero-light.png">
-    <img alt="Virtual ZedBoard Lab 3D Studio showing live VHDL counter_top with 3D XDC pin labels and Hardware Deck" src="docs/assets/readme/hero-dark.png" width="100%">
+    <img alt="The studio running a VHDL counter: the 3D ZedBoard with pin labels, and switches, buttons and Pmod ports below it" src="docs/assets/readme/hero-dark.png" width="100%">
   </picture>
 </p>
 
 <p align="center">
-  <em>Live VHDL <code>counter_top</code> running on the Zynq PL in <strong>Obsidian Studio</strong> (dark) and <strong>Precision Lab</strong> (light) — featuring collapsed <code>led(5:0)</code> bus brackets, projected 3D Vivado <code>.xdc</code> pin labels, interactive Hardware Deck, and <code>100 MHz</code> PL pacing.</em>
+  <em>A VHDL counter running at 100 MHz. The labels on the board are the port names from the design.</em>
 </p>
 
 ---
@@ -34,7 +34,8 @@
 
 | Capability | What It Delivers |
 | :--- | :--- |
-| **Photoreal 3D ZedBoard Rev D Studio (`vzlab-bench-3d`)** | Procedural **67-part / 31,252-triangle** PBR ZedBoard Rev D with native HiDPI scaling, Dark (**Obsidian Studio**) & Light (**Precision Lab**) themes, and 3 progressive workspaces (**Bench**, **Scope**, **Video**). |
+| **Photoreal 3D ZedBoard Rev D Studio (`vzlab-bench-3d`)** | Procedural **67-part / 31,252-triangle** PBR ZedBoard Rev D with native HiDPI scaling, adjustable text size (`Ctrl` `+` / `-`), dark and light themes, and 3 workspaces (**Bench**, **Scope**, **Video**). |
+| **Open a project from the app (`Ctrl+O`)** | Drop a Vivado `.xpr` / `.xpr.zip`, an HDL file or a folder on the window. The studio builds it, shows compiler errors in plain words with your own file names, and switches to the new board when it is ready. `F5` rebuilds. |
 | **Turnkey RTL & Vivado `.xdc` Drop-In (`--rtl`, `--xdc`)** | Compile Verilog, SystemVerilog, or VHDL (`--vhdl-std 08\|93\|93c`) directly with **Verilator 5.052** & **GHDL 6.0.0** — automatically projecting your HDL/XDC signal names and collapsed bus brackets onto the 3D PCB. |
 | **100 MHz Exact-Time PL Engine + Slow-Mo Debugger** | Lock to true **`1× RT`** (`99.99 MHz`), sprint at **`1,648.22 Mcyc/s`** (`16.48×` faster than physical silicon) in **Turbo** mode, or dial down to **`0.5 / 2 / 10 / 100 Hz` Slow-Motion** to watch fast counters step bit-by-bit on the 3D LEDs. |
 | **Snap-On 3D Pmods & 12-Bit Virtual VGA** | Attach interactive 3D **Pmod OLED** (`128×32` SSD1306), draggable tilted **Pmod ACL** (ADXL345), glowing dual 7-segment **Pmod SSD** (`JA..JD` / `JA+JB` / `JC+JD`), and a docked 4:3 **VGA Monitor** on `J10`. |
@@ -47,10 +48,10 @@
 
 | | |
 | :---: | :---: |
-| ![Tri-Surface HighlightBus Cross-Highlighting](docs/assets/readme/gallery-highlight-bus.png) | ![Docked VGA Monitor and Snap-On 3D Pmods](docs/assets/readme/gallery-vga-pmods.png) |
-| **Tri-Surface `HighlightBus`:** Datasheet-style AR margin callouts (`clk_100 · Y9 · 100 MHz`, `led(2:0)`, `btn_c`) with a `PORT ─── sw(2:0) ───` bracket under the Hardware Deck, driven by `--rtl-bindings`. | **Video Workspace & 3D Pmods:** Docked `640×480` 12-bit RGB444 `VGA · J10` monitor (`Integer`/`Crisp`/`Smooth` scaling, unframed `SIGNAL` telemetry) alongside live snap-on `OLED` (`JA`) and `ACL` (`JB`) cards. |
+| ![The Open a project sheet](docs/assets/readme/gallery-open-project.png) | ![Docked VGA Monitor and Snap-On 3D Pmods](docs/assets/readme/gallery-vga-pmods.png) |
+| **Open a project:** drop a Vivado project, an HDL file or a folder, or pick a recent one. | **Video:** a VGA design on the virtual monitor, with OLED and accelerometer Pmods attached to `JA` and `JB`. |
 | ![Scope Workspace and Smart Analyzer Lanes](docs/assets/readme/gallery-scope-analyzer.png) | ![Top-Down PCB View with 3D XDC Labels](docs/assets/readme/gallery-top-view.png) |
-| **Scope Workspace:** 64-net raw-event capture with smart default lanes (`clk`, `switches`, `leds`), the `bit SW0 ▾` trigger source, a 100 MHz `clk` envelope, hex bus waveforms, and 4-state edge triggers. | **Top-Down XDC Inspection:** High-res procedural PCB silkscreen under a fixed overhead lamp, crisp readable `SW0..7` sliders and ball callouts, and a compact Hardware Deck. |
+| **Scope:** 64-net logic analyzer with triggers on edges, values and unknown levels. | **Top view:** the light theme with the design's ports labelled on the board. |
 
 ---
 
@@ -137,7 +138,7 @@ cmake --build build/full-release -j6
 
 ```bash
 ./build/launch-release/vzlab-bench-3d --demo --vga-monitor --pmod-oled JA --pmod-ssd JB
-# Add --light for Precision Lab light mode
+# Add --light for the light theme, --text-size 130 for larger text
 ```
 
 **Live PL Simulation:**
@@ -146,9 +147,13 @@ cmake --build build/full-release -j6
 python3 scripts/lab.py --build build/launch-release --profile pl
 ```
 
+Then press `Ctrl+O`, or drop a project onto the window, to open your own design. The command line does the same:
+
 **Drop In Your Own Verilog / SystemVerilog / VHDL + `.xdc` Constraints:**
 
 > **Trusted RTL only.** Custom VHDL/Verilog/SystemVerilog and `.xdc` input is compiled by GHDL/Verilator into a native shared library that is loaded **into the worker process** and runs with your user's privileges. Only build and run RTL projects you trust.
+>
+> **Pins.** A single `.xdc` next to your HDL is found automatically. Without one, ports are matched by name (`clk`, `clk_100`, `sw`, `led`, `btn_c`, `ja`, `vga_r`, ...); inputs without a pin are listed in the Inspector.
 
 ```bash
 python3 scripts/lab.py --build build/launch-release --profile pl \
@@ -163,6 +168,14 @@ python3 scripts/lab.py --build build/launch-release --profile pl \
 ```
 
 Switch to the **Video** workspace (`Ctrl+3`) to see the design's `320×240` color bars on the virtual VGA monitor (`J10`). This is the same fixture pair exercised by `tests/vga/test_vga_e2e.py`. For a minimal switch-to-LED design, write a small top with `sw` inputs and `led` outputs plus a matching `.xdc`; the repository does not ship a dedicated switch-to-LED fixture under `tests/`.
+
+**Vivado project (`.xpr` or an archived `.xpr.zip`):**
+
+```bash
+python3 scripts/lab.py --build build/launch-release --profile pl --xpr project.xpr.zip
+```
+
+The launcher reads the active synthesis sources, top and XDC files directly, so pure VHDL, Verilog and SystemVerilog designs run without Vivado. GHDL and Verilator cannot compile proprietary Xilinx/AMD IP or Block Designs, so the importer names and rejects active `.xci`, `.xcix` and `.bd` files. See the [manual quickstart](docs/MANUAL_QUICKSTART.md) for overrides.
 
 - Run bare-metal ARM ELF/C firmware (`--profile bare --firmware my.elf`) or Linux user-space apps (`--profile linux --linux-app app.c`) on top of custom PL RTL (`--rtl`).
 - Run `python3 scripts/lab.py doctor --build build/launch-release --probe` to diagnose display backends (`--backend x11|wayland`), GPU offload (`--gpu auto|nvidia|amd`), or software rendering (`--software`).
@@ -181,14 +194,6 @@ Switch to the **Video** workspace (`Ctrl+3`) to see the design's `320×240` colo
 | `gem` | Linux guest exercising dual Cadence GEM0/GEM1 Ethernet controllers (`eth0`/`eth1`) via Marvell 88E1512 PHY and TAP/socketpair bridge. |
 
 ---
-
-### Launch a Vivado project
-
-```bash
-python3 scripts/lab.py --build build/full-release --profile pl --xpr project.xpr.zip
-```
-
-Use `--xpr project.xpr` for an unpacked project. The launcher reads the active synthesis sources, top and XDC files directly. Pure VHDL, Verilog and SystemVerilog designs can run without Vivado. GHDL and Verilator cannot compile proprietary Xilinx/AMD IP or Block Designs, so the importer names and rejects active `.xci`, `.xcix` and `.bd` files. See the [manual quickstart](docs/MANUAL_QUICKSTART.md) for overrides.
 
 ## Verified Performance Highlights
 
@@ -219,6 +224,18 @@ flowchart LR
 
 ---
 
+## Finding Your Way Around the Studio
+
+| Area | What it is for |
+| :--- | :--- |
+| **Bench** (`Ctrl+1`) | The 3D board with a control deck below it: LEDs, switches and D-pad with their bus values, and one bay per Pmod port. |
+| **Scope** (`Ctrl+2`) | The logic analyzer. Press **Capture** and choose the signal and edge to trigger on. The waveform can take up to 60 % of the window height. |
+| **Video** (`Ctrl+3`) | The VGA monitor. **Fit** fills the panel; **Exact** keeps whole-number pixel scaling. |
+| **Inspector** (`I`) | **Board** (pins, probes, inputs without a pin), **Pmod** (snap-on cards), **Protocols** (decoded SPI / I²C / UART) and **Faults** (break a signal on purpose, then repair it). |
+| **Project button** (`Ctrl+O`) | Open or rebuild a design. The current board keeps running until the new one is ready. |
+
+---
+
 ## 3D Studio Controls & Shortcuts (Keymap v2)
 
 Canonical shortcuts defined in [`src/bench/3d/keymap.hpp`](src/bench/3d/keymap.hpp):
@@ -228,6 +245,8 @@ Canonical shortcuts defined in [`src/bench/3d/keymap.hpp`](src/bench/3d/keymap.h
 | **Workspaces** | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Switch **Bench** · **Scope** · **Video** workspace |
 | **Simulation** | `Space` · `S` · `Ctrl+R` · `F9` | **Run/Pause** · **Step 1 full 100 MHz clock cycle (10 ns)** · **Reset** · **Restart session** |
 | **Board I/O** | `1`–`8` · `↑ ← Enter → ↓` · `Shift+Click` | Toggle **SW7..SW0** · Hold **D-pad (U/L/C/R/D)** · **Latch button** |
+| **Project** | `Ctrl+O` · `F5` | **Open a project** · **Rebuild it after editing** |
+| **Text size** | `Ctrl +` / `Ctrl -` / `Ctrl 0` | **Larger** · **Smaller** · **Default** (75 to 200 %, remembered) |
 | **AR & Panels** | `P` · `I` · `Ctrl+K` · `F1` / `?` · `F3` | Cycle **AR Pin Labels (`Off·Bound·All`)** · **Inspector** · **Command Palette** · **Help** · **Telemetry HUD** |
 | **Camera** | `Home` · `Alt+1`–`5` · `O` · `=` / `-` · Scroll | **Fit board** · **Camera presets** · **Orthographic toggle** · **Zoom in / out** · **Cursor-anchored scroll zoom** |
 | **Analyzer & Gate** | `Shift+Space` · `A` · `F` · `F2` | **Freeze/Resume capture** · **Arm trigger** · **Fit waveform** · **Confirm window visibility** |
@@ -236,7 +255,7 @@ Additional Studio behaviors:
 
 - **`PWR_SW` (`SW8`):** the board's virtual power rail slide switch. Powering it off pauses the worker and darkens the board (LEDs, OLED, VGA "No signal"); powering it on performs a cold-boot reset. `SW0..SW7` stay movable while off, like the real board.
 - **Shortcut X-Ray:** hold `Alt` for 400 ms to overlay every available shortcut on the UI.
-- **Orientation Puck:** the live `56×56` corner puck (top-right of the board view) tracks the camera; click toggles **Top / Hero**, drag orbits.
+- **Orientation Puck:** the live `56×56` corner puck (top-right of the board view) tracks the camera; click toggles **Top / Angle**, drag orbits.
 - **Stepping:** one `S` press advances exactly one full 100 MHz clock cycle (10 ns), not a single clock edge.
 
 ---
@@ -249,7 +268,8 @@ Additional Studio behaviors:
   - [`docs/NATIVE_FEDORA.md`](docs/NATIVE_FEDORA.md) — Native Fedora 44 package list and bare-metal setup.
   - [`docs/DESKTOP_DIAGNOSTICS.md`](docs/DESKTOP_DIAGNOSTICS.md) — Display backend checks, GPU offload, and visibility diagnostics.
 - **Architecture, Benchmarks & History:**
-  - [`docs/INDEX.md`](docs/INDEX.md) — Complete documentation index across Phases 1A–7.5 and UI Slices 1–4.
+  - [`docs/INDEX.md`](docs/INDEX.md) — Complete documentation index across all phases and the studio redesign.
+  - [`docs/STUDIO_REDESIGN.md`](docs/STUDIO_REDESIGN.md) — What the studio redesign changed and why.
   - [`docs/benchmarks/phase75-realtime-100mhz-pl.md`](docs/benchmarks/phase75-realtime-100mhz-pl.md) — Phase 7.5 100+ MHz batched PL engine dossier.
   - [`IMPLEMENTATION.md`](IMPLEMENTATION.md) & [`docs/PROGRESS.md`](docs/PROGRESS.md) — Full module map, milestone ledger, and handoff history.
   - [`docs/adr/0001-phase6-3d-zedboard-bench.md`](docs/adr/0001-phase6-3d-zedboard-bench.md) & [`docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md`](docs/adr/0002-phase7-user-rtl-firmware-vga-7seg.md) — Architecture Decision Records.

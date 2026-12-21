@@ -24,6 +24,9 @@ from tools.user_rtl import (
     _run,
     build_user_rtl,
     render_bindings_tsv,
+    RtlPort,
+    _binding_report,
+    _map_ports_conventional,
 )
 from tools.zedboard_xdc import XdcParseError, parse_xdc
 
@@ -371,6 +374,39 @@ set_property PACKAGE_PIN P16 [get_ports btnc]
         assert tsv_lines[4] == "-\treset_n\t0\trst\t0\tINPUT\t1", tsv_lines[4]
         assert tsv_lines[5] == "T22\tleds\t0\tbad name\t0\tOUTPUT\t0", tsv_lines[5]
         assert all(len(line.split("\t")) == 7 for line in tsv_lines[1:]) and tsv.endswith("\n")
+        # 9. Inputs without a pin travel to the studio as comment lines older readers ignore
+        def one_bit(name: str, direction: str = "INPUT") -> RtlPort:
+            return RtlPort(orig_name=name, cxx_name=name, direction=direction, width=1, left=0, right=0, is_vector=False)
+
+        led = one_bit("led", "OUTPUT")
+        for name in ("clk_100", "CLK100MHZ", "sysclk", "sys_clk", "clk_i", "i_clk", "clk_in", "GCLK"):
+            got = _map_ports_conventional([one_bit(name), led], "top")
+            assert [(b.signal, b.port_orig) for b in got] == [("clk", name), ("leds", "led")], (name, got)
+        for ports, clocks in (
+            ([one_bit("clk"), one_bit("clk_100")], ["clk"]),  # an exact name wins
+            ([one_bit("clk_100"), one_bit("sysclk")], []),  # two candidates: never guess
+            ([one_bit("clk_en"), one_bit("clk_div")], []),  # not clocks by name
+        ):
+            got = _map_ports_conventional([*ports, led], "top")
+            assert [b.port_orig for b in got if b.signal == "clk"] == clocks, got
+        got = _map_ports_conventional([one_bit("btn_c"), one_bit("btn_up"), led], "top")
+        assert [(b.signal, b.index) for b in got if b.signal == "buttons"] == [("buttons", 0), ("buttons", 4)], got
+
+        ports = [one_bit("clk_100"), one_bit("sysclk"), one_bit("mode"), led]
+        bound = _map_ports_conventional(ports, "top")
+        notes = render_bindings_tsv(bound, "top", _binding_report(ports, bound, 0)).splitlines()[2:]
+        assert notes == ["# unbound\tclk_100", "# unbound\tsysclk", "# unbound\tmode", "# deadclock\tclk_100",
+                         "-\tleds\t0\tled\t0\tOUTPUT\t0"], notes
+        for names, noted in ((["none"], ["# unbound\tnone"]), (["clk"], [])):  # a port may be called "none"
+            ports = [*(one_bit(name) for name in names), led]
+            bound = _map_ports_conventional(ports, "top")
+            tsv = render_bindings_tsv(bound, "top", _binding_report(ports, bound, 0))
+            assert [line for line in tsv.splitlines() if line.startswith("# unbound")] == noted, tsv
+        for names, dead in ((["my_clock"], "my_clock"), (["clk", "my_clock"], None), (["mode"], None)):
+            ports = [*(one_bit(n) for n in names), led]
+            bound = _map_ports_conventional(ports, "top")
+            assert ("probable dead clock: " + dead if dead else "Driven") in _binding_report(ports, bound, 0), names
+            assert dead or "dead clock" not in _binding_report(ports, bound, 0), names
     print("PASS user_rtl.xdc-parser")
 
 
@@ -950,9 +986,11 @@ end rtl;
 
 def case_error_diagnostics(build_dir: Path | None = None) -> None:
     env = os.environ.copy()
-    noisy = [sys.executable, "-c", "import sys; print('a'*1000000); print('b'*1000000,file=sys.stderr)"]
+    noisy = [sys.executable, "-c", "import sys; print('a'*1000000); print('FIRST'+'b'*1000000+'LAST',file=sys.stderr)"]
     output = _run(noisy, "bounded", env)
-    assert len(output.stdout) == len(output.stderr) == 8192
+    assert len(output.stdout) == len(output.stderr) == 16384
+    # The first error explains the rest, so a long log keeps its beginning as well as its end.
+    assert output.stderr.startswith("FIRST") and output.stderr.endswith("LAST\n")
     with tempfile.TemporaryDirectory() as td:
         target = Path(td) / "synthesis.v"
         _run(noisy, "stream", env, stdout_path=target)
@@ -976,8 +1014,8 @@ def case_error_diagnostics(build_dir: Path | None = None) -> None:
                 try:
                     if status.read_text().split()[2] == "Z":
                         break
-                except FileNotFoundError:
-                    break
+                except (FileNotFoundError, ProcessLookupError):
+                    break  # gone before the open, or between the open and the read
                 time.sleep(0.01)
             else:
                 raise AssertionError("compiler descendant survived")
@@ -993,8 +1031,44 @@ def case_error_diagnostics(build_dir: Path | None = None) -> None:
             build_user_rtl(bad_v, cache_build)
         except UserRtlError as exc:
             assert "[stage: verilator-ast]" in str(exc) or "[stage: verilator-cc]" in str(exc), str(exc)
+            # The message names the user's file, not the private build snapshot.
+            assert str(bad_v) in str(exc) and ".tmp-" not in str(exc), str(exc)
         else:
             raise AssertionError("expected UserRtlError on bad Verilog syntax")
+
+        # 1b. What Vivado only warns about builds here too: register initial values and truncation.
+        student_v = d / "student" / "blink.v"
+        student_v.parent.mkdir()
+        student_v.write_text(
+            "module blink(input GCLK, input [7:0] SW, output reg [7:0] LD);\n"
+            "  reg [3:0] n = 0;\n"
+            "  always @(posedge GCLK) begin n <= n + 1; LD <= n; end\n"
+            "endmodule\n", encoding="utf-8")
+        assert build_user_rtl(student_v, cache_build).top_module == "blink"
+
+        # 1c. What Vivado rejects still fails: two clocked blocks drive one register.
+        multi_v = d / "multi" / "multi.v"
+        multi_v.parent.mkdir()
+        for second_edge in ("negedge", "posedge"):
+            multi_v.write_text(
+                "module multi(input GCLK, input [7:0] SW, output reg [7:0] LD);\n"
+                "  always @(posedge GCLK) LD <= SW;\n"
+                f"  always @({second_edge} GCLK) LD <= ~SW;\n"
+                "endmodule\n", encoding="utf-8")
+            try:
+                build_user_rtl(multi_v, cache_build)
+            except UserRtlError as exc:
+                assert "MULTIDRIVEN" in str(exc) and str(multi_v) in str(exc), str(exc)
+            else:
+                raise AssertionError(f"expected UserRtlError on a register with two drivers ({second_edge})")
+
+        # 1d. One block per bit of a register is a single driver per net, so it builds.
+        multi_v.write_text(
+            "module multi(input GCLK, input [7:0] SW, output reg [7:0] LD);\n"
+            "  always @(posedge GCLK) LD[3:0] <= SW[3:0];\n"
+            "  always @(posedge GCLK) LD[7:4] <= SW[7:4];\n"
+            "endmodule\n", encoding="utf-8")
+        assert build_user_rtl(multi_v, cache_build).top_module == "multi"
 
         # 2. VHDL syntax error (only when GHDL is installed)
         from tools.user_rtl import _find_ghdl

@@ -81,6 +81,7 @@ Bench3dApp::Bench3dApp(Options opts)
             opts_.demo_mode = true;
         }
     }
+    load_studio_settings();
     scene_.camera().apply_preset(opts_.initial_preset, true);
     scene_.camera().ortho_mode = opts_.initial_ortho;
     active_preset_ = static_cast<int>(opts_.initial_preset);
@@ -154,6 +155,11 @@ Bench3dApp::Bench3dApp(Options opts)
                 std::fprintf(stderr, "vzlab-bench-3d: --rtl-bindings: skipped %zu malformed row(s)\n",
                              rtl_bindings_.skipped_rows());
             }
+            if (!rtl_bindings_.dead_clock().empty()) {
+                show_toast("The clock \"" + rtl_bindings_.dead_clock() +
+                               "\" has no board pin, so the design stands still. Add an .xdc file.",
+                           true, 15.0f);
+            }
         } else {
             std::fprintf(stderr, "vzlab-bench-3d: --rtl-bindings %s: %s\n",
                          opts_.rtl_bindings_path.string().c_str(), err.c_str());
@@ -185,6 +191,71 @@ Bench3dApp::Bench3dApp(Options opts)
     } else {
         quick_start_dismissed_ = true;
         launch_pulse_t_ = 0.0f;
+    }
+    open_requested_panel();
+}
+
+void Bench3dApp::load_studio_settings() {
+    // Captures never depend on the preferences of whoever runs them.
+    if (onboarding_interactive()) {
+        if (const auto text = read_private_state_file(studio_settings_path())) {
+            settings_ = bench::d3d::parse_studio_settings(*text);
+        }
+        if (!opts_.project_path.empty()) {
+            save_studio_settings(opts_.project_path.string());
+        }
+        if (!opts_.theme_explicit) {
+            active_theme_ = settings_.theme;
+        }
+        if (!opts_.rig_explicit) {
+            active_rig_ = settings_.rig;
+        }
+    }
+    text_zoom_ = opts_.text_zoom > 0.0f ? opts_.text_zoom : settings_.text_zoom;
+}
+
+void Bench3dApp::save_studio_settings(std::string_view opened_project) {
+    if (!onboarding_interactive()) {
+        return;
+    }
+    const std::filesystem::path path = studio_settings_path();
+    if (path.empty()) {
+        return;
+    }
+    // The recent list belongs to all windows: start from the newest one on disk, then add ours.
+    if (const auto text = read_private_state_file(path)) {
+        settings_.recent_projects = bench::d3d::parse_studio_settings(*text).recent_projects;
+    }
+    settings_.note_project(opened_project);
+    (void)write_private_state_file(path, bench::d3d::serialize_studio_settings(settings_));
+}
+
+void Bench3dApp::set_text_zoom(float zoom) {
+    const float next = std::clamp(zoom, bench::d3d::kMinUserZoom, bench::d3d::kMaxUserZoom);
+    if (std::abs(next - text_zoom_) > 1e-3f) {
+        text_zoom_ = next;
+        settings_.text_zoom = next;
+        save_studio_settings();
+    }
+    show_toast("Text size " + std::to_string(static_cast<int>(std::lround(text_zoom_ * 100.0f))) + "%");
+    external_dirty_ = true;
+}
+
+void Bench3dApp::open_requested_panel() {
+    static constexpr std::array<std::string_view, 4> kTabs{"board", "pmod", "protocols", "faults"};
+    const auto tab = std::find(kTabs.begin(), kTabs.end(), std::string_view(opts_.open_panel));
+    if (tab != kTabs.end()) {
+        layout_.right_open = true;
+        active_right_tab_ = static_cast<int>(tab - kTabs.begin());
+    } else if (opts_.open_panel == "palette") {
+        open_command_palette();
+    } else if (opts_.open_panel == "help") {
+        toggle_help_overlay();
+    } else if (opts_.open_panel == "project") {
+        open_project_sheet();
+    }
+    if (!opts_.open_project.empty()) {
+        open_project(opts_.open_project);
     }
 }
 
@@ -441,6 +512,7 @@ void Bench3dApp::toggle_help_overlay() noexcept {
     help_open_ = !help_open_;
     if (help_open_) {
         palette_open_ = false;
+        close_project_sheet();
     }
     external_dirty_ = true;
 }
@@ -451,6 +523,7 @@ void Bench3dApp::open_command_palette() noexcept {
     palette_query_[0] = '\0';
     palette_sel_ = 0;
     help_open_ = false;
+    close_project_sheet();
     external_dirty_ = true;
 }
 
@@ -550,6 +623,21 @@ bool Bench3dApp::dispatch_shortcut(const KeymapEntry& entry, bool nav_keys_owned
         external_dirty_ = true;
         break;
     }
+    case ShortcutAction::OpenProject:
+        toggle_project_sheet();
+        break;
+    case ShortcutAction::RebuildProject:
+        rebuild_project();
+        break;
+    case ShortcutAction::TextLarger:
+        set_text_zoom(bench::d3d::step_user_zoom(text_zoom_, 1));
+        break;
+    case ShortcutAction::TextSmaller:
+        set_text_zoom(bench::d3d::step_user_zoom(text_zoom_, -1));
+        break;
+    case ShortcutAction::TextReset:
+        set_text_zoom(1.0f);
+        break;
     case ShortcutAction::ArmTrigger:
         trigger_arm_or_disarm();
         break;
@@ -838,6 +926,7 @@ bool Bench3dApp::wants_redraw() const noexcept {
            hover_card_pending_ ||
            (viewport_hint_dismissed() && hint_alpha_ > 0.0f) ||
            external_dirty_ ||
+           (project_open_ && launcher_.phase() == ProjectLauncher::Phase::Working && !opts_.deterministic) ||
            scroll_to_probed_net_.has_value() ||
            (!palette_open_ && toast_remaining_s_ > 0.0f) ||
            launch_pulse_t_ > 0.0f ||
@@ -917,6 +1006,17 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
         release_ui_held_buttons();
         return;
     }
+    if (ev.type >= SDL_EVENT_DROP_FILE && ev.type <= SDL_EVENT_DROP_POSITION) {
+        const bool hovering = ev.type == SDL_EVENT_DROP_BEGIN || ev.type == SDL_EVENT_DROP_POSITION;
+        if (hovering != drop_hover_) {
+            drop_hover_ = hovering;
+            external_dirty_ = true;
+        }
+        if ((ev.type == SDL_EVENT_DROP_FILE || ev.type == SDL_EVENT_DROP_TEXT) && ev.drop.data != nullptr) {
+            open_project(normalize_typed_path(ev.drop.data));
+        }
+        return;
+    }
     if (ev.type != SDL_EVENT_KEY_DOWN && ev.type != SDL_EVENT_KEY_UP) {
         return;
     }
@@ -988,8 +1088,24 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
         dispatch_shortcut(*entry, false);
         return;
     }
+    if (entry != nullptr && (entry->action == ShortcutAction::TextLarger ||
+                             entry->action == ShortcutAction::TextSmaller ||
+                             entry->action == ShortcutAction::TextReset)) {
+        dispatch_shortcut(*entry, false); // works over menus and text fields too
+        return;
+    }
     if (key == SDLK_ESCAPE && palette_open_) {
         palette_open_ = false;
+        return;
+    }
+    if (project_open_) {
+        if (key == SDLK_ESCAPE || (entry != nullptr && entry->action == ShortcutAction::OpenProject)) {
+            close_project_sheet();
+        }
+        return;
+    }
+    if (entry != nullptr && entry->action == ShortcutAction::OpenProject && !ImGui::GetIO().WantTextInput) {
+        dispatch_shortcut(*entry, false);
         return;
     }
 
@@ -1030,6 +1146,7 @@ void Bench3dApp::handle_sdl_event(const SDL_Event& ev) {
 }
 
 void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_bake) {
+    window_ = window;
     int win_w_px = 0;
     int win_h_px = 0;
     SDL_GetWindowSizeInPixels(window, &win_w_px, &win_h_px);
@@ -1051,7 +1168,7 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     const DisplayMetrics dm = derive_display_metrics(
         SDL_GetWindowDisplayScale(window),
         SDL_GetWindowPixelDensity(window),
-        1.0f,
+        text_zoom_,
         opts_.deterministic);
     const float dpi_scale = dm.ui_scale;
     if (std::abs(dpi_scale - last_dpi_scale_) > 1e-3f) {
@@ -1116,7 +1233,7 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
 
     // While no widget visibly owns keyboard navigation, the board owns Space / Enter / arrows
     // (Run/Pause and the momentary D-pad) so ImGui nav never double-handles them.
-    if (!help_open_ && !palette_open_ && !io.WantTextInput && !ui_item_owns_nav_keys()) {
+    if (!modal_open() && !io.WantTextInput && !ui_item_owns_nav_keys()) {
         const ImGuiID board_keys = ImGui::GetID("##BoardKeys");
         for (const ImGuiKey k : {ImGuiKey_Space, ImGuiKey_Enter, ImGuiKey_KeypadEnter,
                                  ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow}) {
@@ -1164,7 +1281,7 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     }
 
     boot_.step(dt_s);
-    ui_ctx_.suppress_tooltips = hover_card_visible_ || palette_open_ || help_open_;
+    ui_ctx_.suppress_tooltips = hover_card_visible_ || modal_open();
     const SceneInput scene_in = build_scene_input();
     const SceneFrame frame = scene_.step(scene_in, rects.viewport, dt_s, external_dirty_, rects.safe_viewport);
     last_scene_wants_redraw_ = frame.needs_redraw;
@@ -1238,6 +1355,14 @@ void Bench3dApp::render_frame(SDL_Window* window, float dt_s, bool force_sync_ba
     // 6. Help & keyboard shortcuts overlay (F1 / ?)
     if (help_open_) {
         draw_help_overlay(rects.viewport, rects.safe_viewport, frame, logical_w, logical_h);
+    }
+
+    // 7. Open Project sheet and the "drop it here" target
+    if (project_open_) {
+        draw_project_sheet(logical_w, logical_h);
+    }
+    if (drop_hover_) {
+        draw_drop_target(logical_w, logical_h);
     }
 
     // Commit this frame's momentary panel holds (OR of Deck + Inspector) in one place so two
