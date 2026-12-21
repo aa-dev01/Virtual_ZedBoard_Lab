@@ -2,15 +2,15 @@
 
 // Pure, SDL/ImGui-free layout plan for the 48 pt Studio top bar (Design System v2).
 //
-//   ├pad┤Z├gap┤ Bench  Scope  Video ├─ flex ─┤▶ Run│⏭│↺├gap┤64.000 µs  6,400 cyc  Turbo ▾├─ flex ─┤zed_demo · Demo · Paused ●├gap┤⌕ ▤ ☀ ⋯├pad┤
+//   ├pad┤Z├gap┤ Bench  Scope  Video ├─ flex ─┤▶ Run│⏭│↺├gap┤64.000 µs  6,400 cyc  Turbo ▾├─ flex ─┤🗀 counter├gap┤Demo · Paused ●├gap┤⌕ ▤ ☀ ⋯├pad┤
 //
 // Tier 0 controls -- the Z mark, the Bench|Scope|Video nav tabs, Run/Pause, Step, Reset, the sim
-// clock, the Inspector toggle, the 1-click Theme toggle and the ••• overflow -- are ALWAYS planned.
+// clock, the Open Project button (icon at least), the Inspector toggle, the 1-click Theme toggle and the ••• overflow -- are ALWAYS planned.
 // Everything else degrades in one fixed, deterministic order:
 //
 //   1. search field -> search icon        4. cycle count -> clock tooltip
 //   2. wordmark                           5. speed text  -> speed glyph
-//   3. design name in the status text     6. state word -> source label + dot ("Demo ●")
+//   3. project name -> folder icon         6. state word -> source label + dot ("Demo ●")
 //   7. Run label -> icon (always below 960 pt; earlier only if nothing else fits)
 //   8. compact nav-tab padding            9. search icon (Ctrl+K and ••• still reach the palette)
 //  10. source label -> status dot (only when nothing else fits)
@@ -41,7 +41,7 @@ inline constexpr float kTopBarHeightPt = 48.0f;
 inline constexpr float kTopBarWideBreakpointPt = 1920.0f;
 inline constexpr float kTopBarRunIconBreakpointPt = 960.0f;
 // Optional slots yield until at least this share of the width is free whitespace.
-inline constexpr float kTopBarComfortFrac = 0.25f;
+inline constexpr float kTopBarComfortFrac = 0.20f;
 
 // Nominal slot widths in logical points at ui_scale 1.0. The app overrides them with measured
 // widths each frame so the plan is exact; the defaults follow the v2 slot budget.
@@ -64,10 +64,11 @@ struct TopBarMetrics {
     float speed{70.0f};         // "Turbo ▾" text dropdown
     float speed_glyph{28.0f};   // bolt / clock glyph + chevron
     float readout_inner_gap{12.0f};
-    float status_full{196.0f};  // "zed_demo · Demo · Paused ●"
     float status_short{132.0f}; // "Demo · Paused ●"
     float status_source{56.0f}; // "Demo ●" / "Offline ●"
     float status_dot{12.0f};
+    float project{140.0f};      // "🗀 Open project" / "🗀 counter" (the icon alone is icon_btn)
+    float project_gap{12.0f};   // project button -> status
     float status_gap{16.0f};    // status -> icon cluster
     float icon_btn{32.0f};      // search / Inspector / Theme / •••
     float icon_gap{4.0f};
@@ -93,7 +94,7 @@ struct TopBarPlan {
     // ---- Degradable (ladder order) ----
     bool search_field{false};     // 1. 220 pt tonal field (else the icon)
     bool show_wordmark{false};    // 2.
-    bool show_design_name{true};  // 3. "zed_demo · " prefix of the status text
+    bool show_design_name{true};  // 3. project button label (else the folder icon)
     bool show_cycles{true};       // 4.
     bool speed_text{true};        // 5. "Turbo ▾" (else glyph + chevron)
     bool status_text{true};       // 6. "Demo · Paused" (else the source label + dot)
@@ -118,7 +119,7 @@ inline float status_width(const TopBarPlan& p, const TopBarMetrics& m) noexcept 
     if (!p.status_text) {
         return p.show_source ? m.status_source : m.status_dot;
     }
-    return p.show_design_name ? m.status_full : m.status_short;
+    return m.status_short;
 }
 
 inline void measure(TopBarPlan& p, const TopBarMetrics& m) noexcept {
@@ -136,7 +137,8 @@ inline void measure(TopBarPlan& p, const TopBarMetrics& m) noexcept {
     }
     center += m.readout_inner_gap + (p.speed_text ? m.speed : m.speed_glyph);
 
-    float right = status_width(p, m) + m.status_gap;
+    float right = (p.show_design_name ? m.project : m.icon_btn) + m.project_gap;
+    right += status_width(p, m) + m.status_gap;
     if (p.show_search) {
         right += (p.search_field ? m.search_field : m.icon_btn) + m.icon_gap;
     }

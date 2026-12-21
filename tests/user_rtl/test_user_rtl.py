@@ -950,9 +950,11 @@ end rtl;
 
 def case_error_diagnostics(build_dir: Path | None = None) -> None:
     env = os.environ.copy()
-    noisy = [sys.executable, "-c", "import sys; print('a'*1000000); print('b'*1000000,file=sys.stderr)"]
+    noisy = [sys.executable, "-c", "import sys; print('a'*1000000); print('FIRST'+'b'*1000000+'LAST',file=sys.stderr)"]
     output = _run(noisy, "bounded", env)
-    assert len(output.stdout) == len(output.stderr) == 8192
+    assert len(output.stdout) == len(output.stderr) == 16384
+    # The first error explains the rest, so a long log keeps its beginning as well as its end.
+    assert output.stderr.startswith("FIRST") and output.stderr.endswith("LAST\n")
     with tempfile.TemporaryDirectory() as td:
         target = Path(td) / "synthesis.v"
         _run(noisy, "stream", env, stdout_path=target)
@@ -993,8 +995,35 @@ def case_error_diagnostics(build_dir: Path | None = None) -> None:
             build_user_rtl(bad_v, cache_build)
         except UserRtlError as exc:
             assert "[stage: verilator-ast]" in str(exc) or "[stage: verilator-cc]" in str(exc), str(exc)
+            # The message names the user's file, not the private build snapshot.
+            assert str(bad_v) in str(exc) and ".tmp-" not in str(exc), str(exc)
         else:
             raise AssertionError("expected UserRtlError on bad Verilog syntax")
+
+        # 1b. What Vivado only warns about builds here too: register initial values and truncation.
+        student_v = d / "student" / "blink.v"
+        student_v.parent.mkdir()
+        student_v.write_text(
+            "module blink(input GCLK, input [7:0] SW, output reg [7:0] LD);\n"
+            "  reg [3:0] n = 0;\n"
+            "  always @(posedge GCLK) begin n <= n + 1; LD <= n; end\n"
+            "endmodule\n", encoding="utf-8")
+        assert build_user_rtl(student_v, cache_build).top_module == "blink"
+
+        # 1c. What Vivado rejects still fails: two clocked blocks drive one register.
+        multi_v = d / "multi" / "multi.v"
+        multi_v.parent.mkdir()
+        multi_v.write_text(
+            "module multi(input GCLK, input [7:0] SW, output reg [7:0] LD);\n"
+            "  always @(posedge GCLK) LD <= SW;\n"
+            "  always @(negedge GCLK) LD <= ~SW;\n"
+            "endmodule\n", encoding="utf-8")
+        try:
+            build_user_rtl(multi_v, cache_build)
+        except UserRtlError as exc:
+            assert "MULTIDRIVEN" in str(exc) and str(multi_v) in str(exc), str(exc)
+        else:
+            raise AssertionError("expected UserRtlError on a register with two drivers")
 
         # 2. VHDL syntax error (only when GHDL is installed)
         from tools.user_rtl import _find_ghdl

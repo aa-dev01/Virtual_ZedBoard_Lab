@@ -310,6 +310,8 @@ def _run(
     stdout_path: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Drain both pipes incrementally. Synthesis output is a file, not a diagnostic."""
+    if os.environ.get("VZLAB_PROGRESS") == "1":  # followed by the studio's Open Project sheet
+        print(f"VZLAB_PROGRESS {stage}", flush=True)
     tails = [bytearray(), bytearray()]
     deadline = time.monotonic() + timeout
     try:
@@ -344,7 +346,8 @@ def _run(
                             selector.unregister(key.fileobj)
                             continue
                         key.data.extend(chunk)
-                        del key.data[:-8192]
+                        # Keep both ends: the first error explains the rest, the last one the exit.
+                        del key.data[8192:-8192]
             except BaseException:
                 # The unreaped leader reserves the process group ID through teardown.
                 if child.returncode is None:
@@ -359,8 +362,50 @@ def _run(
     stdout, stderr = (data.decode(errors="replace") for data in tails)
     if rc:
         detail = (stderr or stdout or f"exit status {rc}").strip()
-        raise UserRtlError(f"[stage: {stage}] {detail[-2500:]}")
+        if len(detail) > 6000:
+            detail = f"{detail[:4500]}\n[...]\n{detail[-1200:]}"
+        raise UserRtlError(f"[stage: {stage}] {detail}")
     return subprocess.CompletedProcess(cmd, rc, stdout, stderr)
+
+
+# Vivado reports these as warnings and builds the design, so this lab does too: an initial value
+# on a register, a truncated assignment or an incomplete case is ordinary student HDL. What Vivado
+# rejects (syntax, unknown names, several drivers on one net) stays an error.
+VERILATOR_LINT = [
+    "-Wno-fatal",
+    "-Werror-MULTIDRIVEN",
+    "-Wno-DECLFILENAME",
+    "-Wno-UNUSEDSIGNAL",
+    "-Wno-SYNCASYNCNET",
+    "-Wno-PINCONNECTEMPTY",
+    "-Wno-ASCRANGE",
+]
+
+
+def _user_paths(text: str, snapshot_root: Path, base_dir: Path | None) -> str:
+    """Name the user's own files instead of the private snapshot, and drop tool boilerplate."""
+    text = text.replace(f"{snapshot_root}/src/", f"{base_dir}/" if base_dir else "")
+    text = text.replace(f"{snapshot_root}/cwd/", f"{Path.cwd().resolve()}/")
+    text = re.sub(re.escape(str(snapshot_root)) + r"/ext/[0-9a-f]{12}/", "", text)
+    lines = []
+    for line in text.splitlines():
+        if any(noise in line for noise in ("description see https://verilator", "verilator lint_off",
+                                           "... See the manual at", "%Error: Exiting due to")):
+            continue
+        lines.append(re.sub(r"^\s+: \.\.\. ", "    ", line).rstrip())
+    return "\n".join(lines)
+
+
+def _design_notes(stderr: str, limit: int = 12) -> list[str]:
+    """One line per distinct linter warning: 'counter.v:14: Operator ASSIGNW expects ...'."""
+    notes: list[str] = []
+    for match in re.finditer(r"^%Warning-(\w+): (.+?):(\d+):\d+: (.+)$", stderr, re.M):
+        note = f"{match[2]}:{match[3]}: {match[4]} [{match[1]}]"
+        if note not in notes:
+            notes.append(note)
+    if len(notes) > limit:
+        notes = [*notes[:limit], f"... and {len(notes) - limit} more"]
+    return notes
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -1103,11 +1148,7 @@ def _discover_ports_ast(
         str(ast_mdir),
         "--json-only-output",
         str(ast_json),
-        "-Wno-DECLFILENAME",
-        "-Wno-UNUSEDSIGNAL",
-        "-Wno-SYNCASYNCNET",
-        "-Wno-PINCONNECTEMPTY",
-        "-Wno-ASCRANGE",
+        *VERILATOR_LINT,
     ]
     for inc in include_dirs:
         cmd.append(f"-I{inc}")
@@ -4123,6 +4164,8 @@ def build_user_rtl(
 
             tmp_dir = cache_root / f".tmp-{cache_key[:12]}-{os.getpid()}-{secrets.token_hex(4)}"
             tmp_dir.mkdir(parents=True, exist_ok=False)
+            # Archives are unpacked to a temporary place: name their files relative to the archive.
+            user_dir = None if project and project.archive_root else search_root
             try:
                 staged_verilog, staged_vhdl, inc_dirs, staged_xdc = _materialize_snapshot(
                     tmp_dir / "snapshot", effective_sources, verilog_keys, vhdl_keys, xdc_bytes
@@ -4213,17 +4256,14 @@ def build_user_rtl(
                     "fast",
                     "--x-initial",
                     "unique",
-                    "-Wall",
-                    "-Wno-DECLFILENAME",
-                    "-Wno-UNUSEDSIGNAL",
-                    "-Wno-SYNCASYNCNET",
-                    "-Wno-PINCONNECTEMPTY",
-                    "-Wno-ASCRANGE",
+                    *VERILATOR_LINT,
                 ]
                 for inc in inc_dirs:
                     verilator_cc_cmd.append(f"-I{inc}")
                 verilator_cc_cmd.extend(str(p) for p in all_verilog)
-                _run(verilator_cc_cmd, stage="verilator-cc", cwd=mdir, env=env, cancel_check=cancel_check)
+                lint = _run(verilator_cc_cmd, stage="verilator-cc", cwd=mdir, env=env, cancel_check=cancel_check)
+                for note in _design_notes(_user_paths(lint.stderr, tmp_dir / "snapshot", user_dir)):
+                    print(f"Design note: {note}", file=sys.stderr, flush=True)
 
                 verilated_model_srcs = [
                     p
@@ -4403,6 +4443,8 @@ def build_user_rtl(
                         stage_so.unlink(missing_ok=True)
                         stage_manifest.unlink(missing_ok=True)
                 return result
+            except UserRtlError as exc:
+                raise UserRtlError(_user_paths(str(exc), tmp_dir / "snapshot", user_dir)) from exc
             finally:
                 if tmp_dir.exists():
                     shutil.rmtree(tmp_dir, ignore_errors=True)

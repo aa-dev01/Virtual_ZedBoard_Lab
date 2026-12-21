@@ -22,6 +22,10 @@ bool Bench3dApp::tick(float dt_s) {
     const auto now = monotonic_ns();
     bool changed = false;
 
+    if (tick_project()) {
+        changed = true;
+    }
+
     // Once the loop has gone idle, repaint once so a numeric fps readout never lingers
     // stale on screen; that frame follows an idle gap and reads "on demand".
     if (render_rate_shows_fps_ && last_render_ns_ != 0u && now - last_render_ns_ >= 250'000'000ULL) {
@@ -757,19 +761,23 @@ bool Bench3dApp::tick(float dt_s) {
     return changed;
 }
 
-void Bench3dApp::set_theme(ThemeId next) noexcept {
+void Bench3dApp::set_theme(ThemeId next) {
     if (active_theme_ != next) {
         active_theme_ = next;
         theme_dirty_ = true;
         external_dirty_ = true;
+        settings_.theme = next;
+        save_studio_settings();
     }
 }
 
-void Bench3dApp::set_lighting_rig(LightingRig next) noexcept {
+void Bench3dApp::set_lighting_rig(LightingRig next) {
     if (active_rig_ != next) {
         active_rig_ = next;
         renderer_.set_backdrop_theme(active_theme_, active_rig_);
         external_dirty_ = true;
+        settings_.rig = next;
+        save_studio_settings();
     }
 }
 

@@ -31,6 +31,8 @@ std::optional<std::filesystem::path> ensure_private_dir(const std::filesystem::p
 // $HOME/.local/state/vzlab/onboarding.state. Empty when neither variable is an absolute
 // path (never a shared location such as /tmp).
 std::filesystem::path onboarding_state_path();
+// Text size, theme, lighting rig and recent projects (same directory, "studio.state").
+std::filesystem::path studio_settings_path();
 // Reads a small private state file (regular, owned by the effective uid, <= 4 KiB, opened
 // O_NOFOLLOW). nullopt when missing or unsafe.
 std::optional<std::string> read_private_state_file(const std::filesystem::path& path);

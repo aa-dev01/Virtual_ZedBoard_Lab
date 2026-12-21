@@ -56,8 +56,10 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const float tb_h = ui_ctx_.px(44.0f);
     const float ctrl_h = ui_ctx_.px(28.0f);
     const float row_step = ui_ctx_.px(36.0f);
-    const float ruler_h = ui_ctx_.px(24.0f);
-    const float lane_h = ui_ctx_.px(28.0f);
+    const float ruler_h = ui_ctx_.px(28.0f);
+    // Lanes share the height they are given: 34 pt when many are shown, up to 56 pt when few are.
+    const float lane_min_h = ui_ctx_.px(34.0f);
+    const float lane_max_h = ui_ctx_.px(56.0f);
     const float min_wave_h = ruler_h + ui_ctx_.px(96.0f);
     const ImU32 none = IM_COL32(0, 0, 0, 0);
 
@@ -674,7 +676,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const float toolbar_h = tb_h + static_cast<float>(rows_used - 1) * row_step;
     ImGui::SetCursorScreenPos(ImVec2(tb_org.x, tb_org.y + toolbar_h));
 
-    // ---- Waveform Canvas (Sticky 24 px Time Ruler + Base 8 Lanes + Dynamic Probed Pmod Tracks) ----
+    // ---- Waveform Canvas (Sticky Time Ruler + Default Lanes + Dynamic Probed Pmod Tracks) ----
     struct ChannelInfo {
         uint32_t net_id;
         std::string name;
@@ -686,8 +688,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     auto lane_name = [](uint32_t nid) -> const char* {
         switch (nid) {
         case kLaneNetClk: return "clk";
-        case kLaneNetSwitches: return "switches";
-        case kLaneNetLeds: return "leds";
+        case kLaneNetSwitches: return "SW[7:0]";
+        case kLaneNetLeds: return "LD[7:0]";
+        case kLaneNetButtons: return "BTN[4:0]";
         case kLaneNetSpiSclk: return "spi_sclk";
         case kLaneNetSpiCsN: return "spi_cs_n";
         case kLaneNetSpiMosi: return "spi_mosi";
@@ -704,7 +707,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     std::vector<ChannelInfo> channels;
     channels.reserve(default_lanes.size() + probed_pmod_nets_.size());
     for (const uint32_t nid : default_lanes) {
-        channels.push_back({nid, lane_name(nid), nid == kLaneNetSwitches || nid == kLaneNetLeds, false});
+        channels.push_back({nid, lane_name(nid), nid == kLaneNetSwitches || nid == kLaneNetLeds || nid == kLaneNetButtons, false});
     }
     for (const uint32_t nid : probed_pmod_nets_) {
         const PmodPinMeta* meta = find_pmod_pin_meta(nid);
@@ -737,7 +740,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     const float canvas_h = drawer_cramped
         ? std::max(unscrolled_avail_h, min_wave_h)
         : std::max(ui_ctx_.px(84.0f), unscrolled_avail_h);
-    const float label_w = ui_ctx_.px(140.0f);
+    const float label_w = ui_ctx_.px(164.0f);
     const float wave_w = std::max(ui_ctx_.px(64.0f), canvas_w - label_w);
     const float lanes_viewport_h = std::max(ui_ctx_.px(48.0f), canvas_h - ruler_h);
 
@@ -775,10 +778,10 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         }
     }
 
-    // Sticky 24 pt ruler: mono 11 tertiary labels, 6% gridlines, no slab.
+    // Sticky ruler: mono tertiary labels, 6% gridlines, no slab.
     const ImU32 grid_col = ui::to_imu32(t.text_primary, 0.06f);
     const ImU32 tick_col = ui::to_imu32(t.text_tertiary, 0.60f);
-    ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(11));
+    ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
     {
         const std::string win_lbl = format_time_ps(span) + " window";
         const ImVec2 win_sz = ImGui::CalcTextSize(win_lbl.c_str());
@@ -801,7 +804,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     ImGui::PopFont();
     ui::crisp_hline(win_dl, ui_ctx_, x_start, p0.x + canvas_w, y_lanes, ui::to_imu32(t.hairline));
 
-    // Uniform 28 pt lanes (1-bit and buses alike).
+    const float lane_h = std::clamp(
+        std::floor((lanes_viewport_h - ui_ctx_.px(10.0f)) / static_cast<float>(std::max<std::size_t>(1u, channels.size()))),
+        lane_min_h, lane_max_h);
     float total_lanes_h = 0.0f;
     std::vector<float> lane_ys(channels.size(), 0.0f);
     std::vector<float> lane_hs(channels.size(), 0.0f);
@@ -812,7 +817,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
     }
     // Content height the drawer would need to show every lane without dead canvas; the drawer
     // auto-sizes to min(user height, this) unless the user dragged it taller.
-    scope_content_h_pt_ = (toolbar_h + ruler_h + total_lanes_h + ui_ctx_.px(48.0f)) / std::max(0.01f, ui_ctx_.px(1.0f));
+    scope_content_h_pt_ = (toolbar_h + ruler_h + lane_max_h * static_cast<float>(channels.size()) + ui_ctx_.px(48.0f)) / std::max(0.01f, ui_ctx_.px(1.0f));
 
     // Scrollable Waveform Lanes Child
     ImGui::SetCursorScreenPos(ImVec2(p0.x + 1.0f, y_lanes + 1.0f));
@@ -941,7 +946,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
 
         const uint32_t cols = static_cast<uint32_t>(std::clamp(l_wave_w, 16.0f, 1024.0f));
         const std::optional<uint64_t> trig_ps = trig_now;
-        const float stroke = ui_ctx_.px(1.5f);
+        const float stroke = ui_ctx_.px(2.0f);
 
         struct ProbeResult {
             uint64_t bits{0ULL};
@@ -984,8 +989,9 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             const float y_row0 = l0.y + lane_ys[ch];
             const float y_row1 = y_row0 + rh;
             const float y_mid = (y_row0 + y_row1) * 0.5f;
-            const float y_hi = y_row0 + ui_ctx_.px(6.0f);
-            const float y_lo = y_row1 - ui_ctx_.px(6.0f);
+            const float lane_pad = std::max(ui_ctx_.px(6.0f), rh * 0.17f);
+            const float y_hi = y_row0 + lane_pad;
+            const float y_lo = y_row1 - lane_pad;
             const bool is_clk = info.net_id == kLaneNetClk;
             const bool analytic_clk = opts_.demo_mode && is_clk;
             if (info.is_pmod_probe && scroll_to_probed_net_.has_value() && info.net_id == *scroll_to_probed_net_) {
@@ -1014,7 +1020,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                     12);
                 lbl_x = l0.x + ui_ctx_.px(14.0f);
             }
-            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
+            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(14));
             const ImVec2 lbl_sz = ImGui::CalcTextSize(info.name.c_str());
             dl->AddText(
                 ImVec2(ui_ctx_.snap(lbl_x), ui_ctx_.snap(y_mid - lbl_sz.y * 0.5f)),
@@ -1022,7 +1028,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 info.name.c_str());
             ImGui::PopFont();
             if (has_pin_fault) {
-                ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : f_mono, ui_ctx_.font_mono_px(11));
+                ImGui::PushFont(fonts_.mono_bold ? fonts_.mono_bold : f_mono, ui_ctx_.font_mono_px(12));
                 const ImVec2 flt_sz = ImGui::CalcTextSize("FLT");
                 dl->AddText(
                     ImVec2(ui_ctx_.snap(lbl_x + lbl_sz.x + ui_ctx_.px(6.0f)), ui_ctx_.snap(y_mid - flt_sz.y * 0.5f)),
@@ -1050,7 +1056,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                 if (rm_focus) {
                     ui::draw_focus_ring(ui_ctx_, dl, bx0, bx1, ui_ctx_.px(4.0f));
                 }
-                ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
+                ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(14));
                 const char* x_glyph = "\xC3\x97";
                 const ImVec2 xsz = ImGui::CalcTextSize(x_glyph);
                 dl->AddText(
@@ -1089,7 +1095,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
             if (has_pin_fault && pr.found) {
                 val_fg = t.fault;
             }
-            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
+            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(14));
             const ImVec2 vsz = ImGui::CalcTextSize(val_txt);
             dl->AddText(ImVec2(ui_ctx_.snap(value_right - vsz.x), ui_ctx_.snap(y_mid - vsz.y * 0.5f)), ui::to_imu32(val_fg), val_txt);
             ImGui::PopFont();
@@ -1203,11 +1209,11 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                     }
                 }
 
-                const float by_hi = y_row0 + ui_ctx_.px(5.0f);
-                const float by_lo = y_row1 - ui_ctx_.px(5.0f);
-                const float max_slope = ui_ctx_.px(4.0f);
+                const float by_hi = y_hi;
+                const float by_lo = y_lo;
+                const float max_slope = ui_ctx_.px(6.0f);
 
-                ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(11));
+                ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(14));
                 for (const auto& sg : segs) {
                     const float sx0 = x_of(sg.t0);
                     const float sx1 = x_of(sg.t1);
@@ -1233,8 +1239,8 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
                         {sx1 - sr, by_lo},
                         {sx0 + sl, by_lo},
                     };
-                    dl->AddConvexPolyFilled(hex, 6, ui::to_imu32(seg_col, t.is_dark ? 0.10f : 0.08f));
-                    dl->AddPolyline(hex, 6, edge_c, ImDrawFlags_Closed, ui_ctx_.px(1.0f));
+                    dl->AddConvexPolyFilled(hex, 6, ui::to_imu32(seg_col, t.is_dark ? 0.16f : 0.12f));
+                    dl->AddPolyline(hex, 6, edge_c, ImDrawFlags_Closed, ui_ctx_.px(1.5f));
 
                     char full_hex[8];
                     char short_hex[6];
@@ -1341,7 +1347,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         if (!input_markers_.empty() && span > 0u) {
             const float lbl_h = ui_ctx_.px(17.0f);
             std::array<float, 2> row_end{-1e9f, -1e9f};
-            ImGui::PushFont(f_sans, ui_ctx_.font_px(11));
+            ImGui::PushFont(f_sans, ui_ctx_.font_px(12));
             for (std::size_t mi = 0; mi < input_markers_.size(); ++mi) {
                 const InputMarker& mk = input_markers_[mi];
                 if (mk.time_ps < view_start_ps_ || mk.time_ps > view_start_ps_ + span) {
@@ -1384,7 +1390,7 @@ void Bench3dApp::draw_bottom_drawer(const Rect& r) {
         // Hover crosshair + time readout on the ruler (filled raised tag, no stroke).
         if (crosshair_active) {
             ui::crisp_vline(dl, ui_ctx_, crosshair_x, l0.y, l0.y + total_lanes_h, ui::to_imu32(t.text_primary, 0.45f));
-            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(11));
+            ImGui::PushFont(f_mono, ui_ctx_.font_mono_px(12));
             const std::string probe_txt = format_time_ps(probe_ps);
             const ImVec2 psz = ImGui::CalcTextSize(probe_txt.c_str());
             const float pill_w = psz.x + ui_ctx_.px(12.0f);

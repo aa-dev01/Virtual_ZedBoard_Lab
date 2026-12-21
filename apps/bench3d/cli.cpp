@@ -3,6 +3,8 @@
 #include "bench/3d/board_model.hpp"
 #include "ipc/protocol.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cmath>
@@ -161,8 +163,10 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             opts.force_software = true;
         } else if (arg == "--light") {
             opts.initial_theme = ThemeId::PrecisionLab;
+            opts.theme_explicit = true;
         } else if (arg == "--dark") {
             opts.initial_theme = ThemeId::ObsidianStudio;
+            opts.theme_explicit = true;
         } else if (arg == "--size") {
             constexpr const char* kSizeUsage = "Invalid --size (expected <W>x<H>, e.g. 1440x900)";
             if (i + 1 >= argc) {
@@ -181,6 +185,38 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             }
             opts.window_width = w;
             opts.window_height = h;
+            opts.size_explicit = true;
+        } else if (arg == "--text-size") {
+            constexpr const char* kTextUsage = "Invalid --text-size (expected 75..200 percent)";
+            if (i + 1 >= argc) {
+                throw CliUsageError(kTextUsage);
+            }
+            const int pct = parse_cli_int(argv[++i], kTextUsage);
+            if (pct < 75 || pct > 200) {
+                throw CliUsageError(kTextUsage);
+            }
+            opts.text_zoom = static_cast<float>(pct) / 100.0f;
+        } else if (arg == "--project" || arg == "--open" || arg == "--project-arg") {
+            if (i + 1 >= argc || argv[i + 1][0] == '\0') {
+                throw CliUsageError("Invalid " + std::string(arg) + " (expected a non-empty value)");
+            }
+            const std::string value = argv[++i];
+            if (arg == "--project") {
+                opts.project_path = value;
+            } else if (arg == "--open") {
+                opts.open_project = value;
+            } else {
+                opts.project_args.push_back(value);
+            }
+        } else if (arg == "--show") {
+            constexpr const char* kShowUsage =
+                "Invalid --show (expected board|pmod|protocols|faults|palette|help|project)";
+            constexpr std::array<std::string_view, 7> kPanels{
+                "board", "pmod", "protocols", "faults", "palette", "help", "project"};
+            if (i + 1 >= argc || std::find(kPanels.begin(), kPanels.end(), std::string_view(argv[i + 1])) == kPanels.end()) {
+                throw CliUsageError(kShowUsage);
+            }
+            opts.open_panel = argv[++i];
         } else if (arg == "--pmod-oled") {
             constexpr const char* kOledUsage = "Invalid --pmod-oled (expected JA|JB|JC|JD)";
             if (i + 1 >= argc) {
@@ -334,8 +370,10 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             const std::string_view th = argv[++i];
             if (th == "obsidian" || th == "dark") {
                 opts.initial_theme = ThemeId::ObsidianStudio;
+                opts.theme_explicit = true;
             } else if (th == "light" || th == "precision") {
                 opts.initial_theme = ThemeId::PrecisionLab;
+                opts.theme_explicit = true;
             } else {
                 throw CliUsageError("Invalid --theme (expected obsidian|light)");
             }
@@ -343,10 +381,13 @@ Bench3dOptions parse_cli(int argc, char** argv) {
             const std::string_view rg = argv[++i];
             if (rg == "studio") {
                 opts.initial_rig = LightingRig::Studio;
+                opts.rig_explicit = true;
             } else if (rg == "keyshot") {
                 opts.initial_rig = LightingRig::KeyShot;
+                opts.rig_explicit = true;
             } else if (rg == "darklab" || rg == "dark" || rg == "low-key" || rg == "lowkey") {
                 opts.initial_rig = LightingRig::DarkLab;
+                opts.rig_explicit = true;
             } else {
                 throw CliUsageError("Invalid --rig (expected studio|keyshot|low-key|darklab)");
             }
@@ -387,7 +428,9 @@ Bench3dOptions parse_cli(int argc, char** argv) {
                 "[--theme obsidian|light] [--light|--dark] [--rig studio|keyshot|darklab] [--hover-part ID] "
                 "[--vga-monitor] [--pacing realtime|max] [--deterministic] [--builtin-font] [--smoke-out PATH] [--window-out PATH] [--screenshot PATH.png] "
                 "[--launch-report PATH | --display-probe PATH] [--profile-label STR] [--rtl-bindings PATH.tsv] "
-                "[--workspace bench|scope|video] [--workspace PATH.json]");
+                "[--workspace bench|scope|video] [--workspace PATH.json] [--text-size 75..200] "
+                "[--show board|pmod|protocols|faults|palette|help|project] [--open PROJECT] "
+                "[--project PATH] [--project-arg ARG]");
         }
     }
 

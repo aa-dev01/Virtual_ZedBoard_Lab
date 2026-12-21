@@ -21,6 +21,14 @@ struct Bench3dOptions {
     bool force_software{false};
     int window_width{1440};
     int window_height{900};
+    bool size_explicit{false};
+    bool theme_explicit{false};
+    bool rig_explicit{false};
+    float text_zoom{0.0f}; // 0 = the saved preference
+    std::filesystem::path project_path{};     // --project: what this session was built from
+    std::vector<std::string> project_args{};  // --project-arg: launcher options to rebuild it with
+    std::filesystem::path open_project{};     // --open: build and open this project right away
+    std::string open_panel{}; // --show: panel opened on the first frame
     bench::d3d::CameraPreset initial_preset{bench::d3d::CameraPreset::IsometricDesk};
     bool initial_ortho{false};
     bench::d3d::ThemeId initial_theme{bench::d3d::ThemeId::ObsidianStudio};
