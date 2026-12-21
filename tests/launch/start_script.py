@@ -48,11 +48,17 @@ with tempfile.TemporaryDirectory() as td:
         result = start(*args)
         assert result.returncode == 0 and result.stdout.splitlines() == wanted, (args, result)
 
+    result = start("my_desing")
+    assert result.returncode == 1 and 'called "my_desing"' in result.stderr and not result.stdout, result
+
     result = start(path=str(tools))
     assert result.returncode == 1 and "Python 3 is not installed" in result.stderr, result
     (tools / "python3").symlink_to(shutil.which("python3"))
     result = start(path=str(tools))
     assert result.returncode == 0 and "needs a C++ compiler" in result.stderr, result
+    for args in (["--headless"], ["doctor"]):  # neither compiles anything
+        result = start(*args, path=str(tools))
+        assert result.returncode == 0 and args[0] in result.stdout.splitlines(), (args, result)
     result = start("my design", path=str(tools))
     assert result.returncode == 1 and "none is installed" in result.stderr and not result.stdout, result
 print("PASS download start script")

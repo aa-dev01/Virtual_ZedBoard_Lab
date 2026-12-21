@@ -28,6 +28,7 @@ podman run --rm -v "$tree:/src:Z" -w /src vzlab-package-build bash -euc "
         -DVZLAB_VHDL=ON -DVZLAB_BENCH=ON -DVZLAB_PMOD=ON -DVZLAB_GEM=OFF >/dev/null
     cmake --build build/app -j $jobs --target \
         vzlabctl vzlab-plsim vzlab-bench-3d vzlab_pmod_oled vzlab_pmod_acl vzlab_pmod_ssd
+    build/app/vzlabctl --launch-info > build/app/launch-info.json
 "
 
 echo "== Collect the download"
@@ -42,10 +43,11 @@ for file in scripts/lab.py tools/{user_rtl,vivado_xpr,zedboard_xdc}.py src/model
 done
 app=$tree/build/app
 cp "$app"/{vzlabctl,vzlab-plsim,vzlab-bench-3d} "$dist/build/app/"
-"$app/vzlabctl" --launch-info | python3 -c '
-import json, sys
-for item in json.load(sys.stdin)["profiles"]["pl"]["files"]:
-    if item["kind"] == "library": print(item["path"])' | xargs -d '\n' cp -t "$dist/build/app/"
+python3 -c '
+import json, os, sys
+for item in json.load(open(sys.argv[1] + "/launch-info.json"))["profiles"]["pl"]["files"]:
+    if item["kind"] == "library": print(os.path.join(sys.argv[1], os.path.basename(item["path"])))' "$app" |
+    xargs -d '\n' cp -t "$dist/build/app/"
 cp "$app"/vzlab_pmod_{oled,acl,ssd}.so "$dist/build/app/"
 cp -r "$app/assets" "$dist/build/app/"
 for target in vzlabctl vzlab-plsim vzlab-bench-3d; do

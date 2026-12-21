@@ -16,6 +16,9 @@ packages() { # how this system calls Python, a C++ compiler, FreeType and OpenGL
     else echo "your package manager: Python 3, a C++ compiler (g++), FreeType and OpenGL (libGL)"
     fi
 }
+has_compiler() {
+    command -v c++ >/dev/null 2>&1 || command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1
+}
 stop() {
     printf '%s\n\nInstall what is missing, then start again:\n    %s\n' "$1" "$(packages)" >&2
     exit 1
@@ -36,18 +39,18 @@ for program in vzlab-bench-3d vzlab-plsim vzlabctl; do
             stop "A system library is missing: $(printf '%s\n' "$libraries" | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ')" ;;
     esac
 done
-if ! command -v c++ >/dev/null 2>&1 && ! command -v g++ >/dev/null 2>&1 && ! command -v clang++ >/dev/null 2>&1; then
-    [ $# -eq 0 ] || stop "Opening your own design needs a C++ compiler, and none is installed."
-    printf 'Note: opening your own design needs a C++ compiler. To install it:\n    %s\n\n' "$(packages)" >&2
-fi
-
 if [ "${1:-}" = doctor ]; then
     shift
     exec python3 "$here/scripts/lab.py" doctor --build "$app" "$@"
 fi
-if [ $# -gt 0 ] && [ -e "$1" ]; then
+if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
     design=$1
+    if [ ! -e "$design" ]; then
+        echo "There is no file or folder called \"$design\" here." >&2
+        exit 1
+    fi
     shift
+    has_compiler || stop "Opening your own design needs a C++ compiler, and none is installed."
     if [ -d "$design" ]; then # a Vivado project folder is opened through its .xpr
         for file in "$design"/*.xpr; do
             if [ -f "$file" ]; then design=$file; break; fi
@@ -57,5 +60,7 @@ if [ $# -gt 0 ] && [ -e "$1" ]; then
         *.xpr|*.zip) set -- --xpr "$design" "$@" ;;
         *) set -- --rtl "$design" "$@" ;;
     esac
+elif ! has_compiler; then
+    printf 'Note: opening your own design needs a C++ compiler. To install it:\n    %s\n\n' "$(packages)" >&2
 fi
 exec python3 "$here/scripts/lab.py" --build "$app" --profile pl "$@"
