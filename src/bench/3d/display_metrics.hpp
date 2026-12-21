@@ -63,8 +63,12 @@ constexpr DisplayMetrics derive_display_metrics(
 // Next text size after `steps` presses of Ctrl + / Ctrl -, on a clean 10 % grid.
 inline float step_user_zoom(float zoom, int steps) noexcept {
     const float z = detail::positive_finite(zoom) ? zoom : 1.0f;
-    const float grid = std::round(z / kUserZoomStep) + static_cast<float>(steps);
-    return std::clamp(grid * kUserZoomStep, kMinUserZoom, kMaxUserZoom);
+    // From between two grid points (75 %), the first press goes to the neighbour in its direction.
+    const float at = z / kUserZoomStep;
+    const float near = std::round(at);
+    const bool on_grid = std::abs(at - near) < 0.05f;
+    const float from = on_grid || steps == 0 ? near : steps > 0 ? std::floor(at) : std::ceil(at);
+    return std::clamp((from + static_cast<float>(steps)) * kUserZoomStep, kMinUserZoom, kMaxUserZoom);
 }
 
 } // namespace vzlab::bench::d3d

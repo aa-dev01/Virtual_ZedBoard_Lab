@@ -28,6 +28,7 @@ namespace vzlab::bench::d3d {
 inline constexpr std::size_t kMaxRecentProjects = 6u;
 // The state file reader rejects anything above 4 KiB, so the writer stays well below it.
 inline constexpr std::size_t kMaxSettingsBytes = 4000u;
+inline constexpr std::size_t kMaxRecentPathBytes = 3900u; // one such entry and the header still fit
 
 struct StudioSettings {
     float text_zoom{1.0f};
@@ -37,7 +38,7 @@ struct StudioSettings {
 
     // Moves `path` to the front of the recent list. Paths that cannot be stored are ignored.
     void note_project(std::string_view path) {
-        if (path.empty() || path.find_first_of("\r\n") != std::string_view::npos ||
+        if (path.empty() || path.size() > kMaxRecentPathBytes || path.find_first_of("\r\n") != std::string_view::npos ||
             path.find('\0') != std::string_view::npos) {
             return;
         }
@@ -91,7 +92,7 @@ inline std::string serialize_studio_settings(const StudioSettings& s) {
     out += "rig=" + std::to_string(static_cast<int>(s.rig)) + "\n";
     for (const std::string& p : s.recent_projects) {
         if (out.size() + p.size() + 8u > kMaxSettingsBytes) {
-            break;
+            continue; // a shorter, older one may still fit
         }
         out += "recent=" + p + "\n";
     }

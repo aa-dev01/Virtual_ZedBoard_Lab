@@ -127,7 +127,7 @@ def _binding_report(ports: list[RtlPort], bindings: list[PinBinding], ignored_cl
                 clocks.append(name)
     lines = ["RTL inputs (fixed 100 MHz clock on Y9)",
              "Driven: " + (", ".join(driven) or "none"),
-             _UNBOUND_PREFIX + (", ".join(unbound) or "none")]
+             _UNBOUND_PREFIX + (", ".join(unbound) or _NONE_UNBOUND)]
     if clocks:
         lines.append(_DEAD_CLOCK_PREFIX + ", ".join(clocks) + " not bound to Y9")
     if ignored_clocks:
@@ -187,6 +187,7 @@ def _tsv_field(value: object) -> str:
 
 
 _UNBOUND_PREFIX = "Unbound (held low): "
+_NONE_UNBOUND = "(none)"  # not a legal port name, unlike "none"
 _DEAD_CLOCK_PREFIX = "WARNING: probable dead clock: "
 _CLOCK_PORT = re.compile(r"(?:i_)?(?:g|sys_?|fpga_?|board_?)?(?:clk|clock)(?:_?(?:i|in|100|100_?mhz))?", re.I)
 _MAX_UNBOUND_NOTES = 64
@@ -200,7 +201,7 @@ def render_bindings_tsv(bindings: list[PinBinding], top_module: str, report: str
     lines.extend(f"# range\t{_tsv_field(name)}\t{direction}" for name, direction in ranges.items())
     # Inputs nothing drives, as `_binding_report` listed them (the report is what a cache hit keeps).
     for line in report.splitlines():
-        if line.startswith(_UNBOUND_PREFIX) and line != _UNBOUND_PREFIX + "none":
+        if line.startswith(_UNBOUND_PREFIX) and line != _UNBOUND_PREFIX + _NONE_UNBOUND:
             names = line[len(_UNBOUND_PREFIX):].split(", ")
             lines.extend(f"# unbound\t{_tsv_field(name)}" for name in names[:_MAX_UNBOUND_NOTES])
         elif line.startswith(_DEAD_CLOCK_PREFIX):
@@ -391,6 +392,8 @@ def _run(
 VERILATOR_LINT = [
     "-Wno-fatal",
     "-Werror-MULTIDRIVEN",
+    "-Wwarn-MULTIDRIVENPROC",  # off by default: two blocks on the same clock edge
+    "-Werror-MULTIDRIVENPROC",
     "-Wno-DECLFILENAME",
     "-Wno-UNUSEDSIGNAL",
     "-Wno-SYNCASYNCNET",

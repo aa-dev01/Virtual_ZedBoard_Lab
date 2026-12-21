@@ -166,8 +166,7 @@ void Bench3dApp::start_project(const ProjectSource& source, const std::vector<st
     project_problem_ = {};
     const std::filesystem::path exe_dir = executable_dir();
     if (launcher_.start(source, find_lab_script(exe_dir), exe_dir, extra, now_ns())) {
-        settings_.note_project(source.path.string());
-        save_studio_settings();
+        save_studio_settings(source.path.string());
     }
     external_dirty_ = true;
 }

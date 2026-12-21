@@ -397,6 +397,11 @@ set_property PACKAGE_PIN P16 [get_ports btnc]
         notes = render_bindings_tsv(bound, "top", _binding_report(ports, bound, 0)).splitlines()[2:]
         assert notes == ["# unbound\tclk_100", "# unbound\tsysclk", "# unbound\tmode", "# deadclock\tclk_100",
                          "-\tleds\t0\tled\t0\tOUTPUT\t0"], notes
+        for names, noted in ((["none"], ["# unbound\tnone"]), (["clk"], [])):  # a port may be called "none"
+            ports = [*(one_bit(name) for name in names), led]
+            bound = _map_ports_conventional(ports, "top")
+            tsv = render_bindings_tsv(bound, "top", _binding_report(ports, bound, 0))
+            assert [line for line in tsv.splitlines() if line.startswith("# unbound")] == noted, tsv
         for names, dead in ((["my_clock"], "my_clock"), (["clk", "my_clock"], None), (["mode"], None)):
             ports = [*(one_bit(n) for n in names), led]
             bound = _map_ports_conventional(ports, "top")
@@ -1044,17 +1049,26 @@ def case_error_diagnostics(build_dir: Path | None = None) -> None:
         # 1c. What Vivado rejects still fails: two clocked blocks drive one register.
         multi_v = d / "multi" / "multi.v"
         multi_v.parent.mkdir()
+        for second_edge in ("negedge", "posedge"):
+            multi_v.write_text(
+                "module multi(input GCLK, input [7:0] SW, output reg [7:0] LD);\n"
+                "  always @(posedge GCLK) LD <= SW;\n"
+                f"  always @({second_edge} GCLK) LD <= ~SW;\n"
+                "endmodule\n", encoding="utf-8")
+            try:
+                build_user_rtl(multi_v, cache_build)
+            except UserRtlError as exc:
+                assert "MULTIDRIVEN" in str(exc) and str(multi_v) in str(exc), str(exc)
+            else:
+                raise AssertionError(f"expected UserRtlError on a register with two drivers ({second_edge})")
+
+        # 1d. One block per bit of a register is a single driver per net, so it builds.
         multi_v.write_text(
             "module multi(input GCLK, input [7:0] SW, output reg [7:0] LD);\n"
-            "  always @(posedge GCLK) LD <= SW;\n"
-            "  always @(negedge GCLK) LD <= ~SW;\n"
+            "  always @(posedge GCLK) LD[3:0] <= SW[3:0];\n"
+            "  always @(posedge GCLK) LD[7:4] <= SW[7:4];\n"
             "endmodule\n", encoding="utf-8")
-        try:
-            build_user_rtl(multi_v, cache_build)
-        except UserRtlError as exc:
-            assert "MULTIDRIVEN" in str(exc) and str(multi_v) in str(exc), str(exc)
-        else:
-            raise AssertionError("expected UserRtlError on a register with two drivers")
+        assert build_user_rtl(multi_v, cache_build).top_module == "multi"
 
         # 2. VHDL syntax error (only when GHDL is installed)
         from tools.user_rtl import _find_ghdl

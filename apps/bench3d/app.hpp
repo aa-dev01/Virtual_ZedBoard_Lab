@@ -124,7 +124,7 @@ private:
     // Text size: Ctrl + / Ctrl - / Ctrl 0 and the ••• menu. Persisted with theme and rig.
     void set_text_zoom(float zoom);
     void load_studio_settings();
-    void save_studio_settings();
+    void save_studio_settings(std::string_view opened_project = {});
     // First-frame panel requested with --show (captures of states a click normally opens).
     void open_requested_panel();
     void release_ui_held_buttons();

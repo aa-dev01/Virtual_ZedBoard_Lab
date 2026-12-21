@@ -202,8 +202,7 @@ void Bench3dApp::load_studio_settings() {
             settings_ = bench::d3d::parse_studio_settings(*text);
         }
         if (!opts_.project_path.empty()) {
-            settings_.note_project(opts_.project_path.string());
-            save_studio_settings();
+            save_studio_settings(opts_.project_path.string());
         }
         if (!opts_.theme_explicit) {
             active_theme_ = settings_.theme;
@@ -215,7 +214,7 @@ void Bench3dApp::load_studio_settings() {
     text_zoom_ = opts_.text_zoom > 0.0f ? opts_.text_zoom : settings_.text_zoom;
 }
 
-void Bench3dApp::save_studio_settings() {
+void Bench3dApp::save_studio_settings(std::string_view opened_project) {
     if (!onboarding_interactive()) {
         return;
     }
@@ -223,16 +222,11 @@ void Bench3dApp::save_studio_settings() {
     if (path.empty()) {
         return;
     }
-    // Another window may have added a recent project meanwhile: merge instead of overwriting it.
+    // The recent list belongs to all windows: start from the newest one on disk, then add ours.
     if (const auto text = read_private_state_file(path)) {
-        for (const std::string& p : bench::d3d::parse_studio_settings(*text).recent_projects) {
-            if (settings_.recent_projects.size() < bench::d3d::kMaxRecentProjects &&
-                std::find(settings_.recent_projects.begin(), settings_.recent_projects.end(), p) ==
-                    settings_.recent_projects.end()) {
-                settings_.recent_projects.push_back(p);
-            }
-        }
+        settings_.recent_projects = bench::d3d::parse_studio_settings(*text).recent_projects;
     }
+    settings_.note_project(opened_project);
     (void)write_private_state_file(path, bench::d3d::serialize_studio_settings(settings_));
 }
 

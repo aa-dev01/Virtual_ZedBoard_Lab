@@ -2164,6 +2164,9 @@ void test_display_metrics() {
     require(near(step_user_zoom(1.0f, 1), 1.1f) && near(step_user_zoom(1.1f, -1), 1.0f), "one step is 10 %");
     require(near(step_user_zoom(kMaxUserZoom, 1), kMaxUserZoom) && near(step_user_zoom(kMinUserZoom, -1), kMinUserZoom),
             "text size stops at its limits");
+    require(near(step_user_zoom(kMinUserZoom, 1), 0.8f) && near(step_user_zoom(0.8f, -1), kMinUserZoom) &&
+                near(step_user_zoom(0.95f, -1), 0.9f),
+            "a size between two steps goes to the next one without skipping it");
     require(near(step_user_zoom(std::numeric_limits<float>::quiet_NaN(), 0), 1.0f), "NaN text size recovers to 100 %");
 
     std::cout << "PASS bench3d.display-metrics\n";
@@ -2197,6 +2200,13 @@ void test_studio_settings() {
         big.note_project("/" + std::string(1500, 'x') + std::to_string(i));
     }
     require(serialize_studio_settings(big).size() <= kMaxSettingsBytes, "settings must stay below the reader's limit");
+    StudioSettings mixed;
+    mixed.note_project("/short");
+    mixed.note_project("/" + std::string(kMaxRecentPathBytes - 1u, 'y'));
+    mixed.note_project("/" + std::string(kMaxRecentPathBytes, 'z')); // cannot be stored: ignored
+    require(mixed.recent_projects.size() == 2u, "a path that can never be stored is not remembered");
+    require(parse_studio_settings(serialize_studio_settings(mixed)).recent_projects.size() == 2u,
+            "a long path must not push out a short one that fits");
 
     // Damaged or foreign files fall back to defaults line by line.
     require(parse_studio_settings("") == StudioSettings{}, "empty file = defaults");

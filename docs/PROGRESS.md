@@ -2,7 +2,9 @@
 
 ## Studio redesign (`feat/studio-redesign`)
 
-Larger adjustable text, a new deck, top bar, Scope, Inspector and help, slate and gold themes, and opening Vivado or HDL projects from the app. The 3D board model is unchanged. Plan: [`STUDIO_REDESIGN.md`](STUDIO_REDESIGN.md). New tests: `bench3d.studio-settings`, `bench3d.project-launcher`.
+Larger adjustable text, a new deck, top bar, Scope, Inspector and help, slate and gold themes, and opening Vivado or HDL projects from the app. The 3D board model is unchanged. Plan: [`STUDIO_REDESIGN.md`](STUDIO_REDESIGN.md). New tests: `bench3d.studio-settings`, `bench3d.project-launcher`, `linux.console-resume-confirmation`.
+
+Also fixed: starting an ARM session could end it after 500 ms on a busy machine, because the supervisor waited for the QMP return of `cont` while QEMU waited for the paused PL worker. The `RESUME` event now confirms the start.
 
 ## Vivado project import in progress
 
