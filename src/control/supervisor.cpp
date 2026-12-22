@@ -597,7 +597,8 @@ private:
             }
         }
         notify(shared_.notify.value); // Also wakes a worker blocked on ack capacity.
-        if(latest(shared_.region(),generation_,snapshot_)) {
+        const bool new_snapshot = latest(shared_.region(),generation_,snapshot_);
+        if(new_snapshot) {
             if(arm_) {
                 snapshot_.uart=arm_->terminal_status();snapshot_.mode=arm_->mode();snapshot_.qemu_pid=arm_->pid()>0?arm_->pid():0;
                 const auto& uart=arm_->uart();const auto pos=uart.rfind("VZLAB PASS");const auto fail=uart.rfind("VZLAB FAIL");
@@ -607,13 +608,16 @@ private:
                 } else if(pos!=std::string::npos || fail!=std::string::npos)std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",ArmPair::display_bytes(uart.substr(fail!=std::string::npos?fail:pos,170)).c_str());
             }
             serial_=snapshot_.serial;
-            for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
         }
         AnalyzerStatus ast{};
         if(latest_analyzer_status(shared_.region(),generation_,ast)) {
             relay_analyzer_status(ast);
         }
         for(auto& peer:peers_) if(peer) relay_events(*peer, events_cleared);
+        // Taken first, passed on last: whoever sees a run paused by a trigger can also see the trigger.
+        if(new_snapshot) {
+            for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
+        }
         if(worker_visual_.region!=nullptr) {
             const uint64_t w_epoch=worker_visual_.region->published_epoch.load(std::memory_order_acquire);
             if(w_epoch!=0u && w_epoch!=last_worker_visual_epoch_) {
