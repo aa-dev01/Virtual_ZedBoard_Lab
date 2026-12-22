@@ -22,7 +22,7 @@ public:
         // Establish an inactive level before explicitly asserting reset in the
         // t=0 setup barrier. Verilator's first eval is not itself a reset edge.
         reset_driver_ = reset_.bind(source_id, DriveMode::push_pull, Logic::known(1));
-        SC_THREAD(clock_thread);
+        SC_METHOD(clock_edge); sensitive << start_ << clock_tick_; dont_initialize();
         SC_THREAD(reset_thread);
     }
     void start() { start_.notify(sc_core::SC_ZERO_TIME); }
@@ -46,20 +46,13 @@ public:
     }
     bool parked() const noexcept { return parked_; }
 private:
-    void clock_thread() {
-        wait(start_);
+    void clock_edge() { // A method: a thread would switch stacks twice per edge.
         if (!config_.clock_enabled) return;
-        bool high = false;
-        for (;;) {
-            if (!parked_) {
-                require_time_add(now_ps(), config_.half_period_ps);
-                next_edge_ = now_ps() + config_.half_period_ps;
-                clock_tick_.notify(ps(config_.half_period_ps));
-            }
-            wait(clock_tick_);
-            high = !high;
-            clock_.drive(clock_driver_, source_id, Logic::known(high));
-        }
+        if (started_) clock_.drive(clock_driver_, source_id, Logic::known(high_ = !high_));
+        started_ = true;
+        require_time_add(now_ps(), config_.half_period_ps);
+        next_edge_ = now_ps() + config_.half_period_ps;
+        clock_tick_.notify(ps(config_.half_period_ps));
     }
     void reset_thread() { wait(start_); wait(ps(config_.reset_release_ps)); reset(Logic::known(1)); }
     Net& clock_;
@@ -69,7 +62,7 @@ private:
     sc_core::sc_event clock_tick_;
     DriverHandle clock_driver_{}, reset_driver_{};
     uint64_t next_edge_{UINT64_MAX};
-    bool parked_{false};
+    bool parked_{false}, started_{false}, high_{false};
 };
 
 class Rom final : public sc_core::sc_module {
@@ -178,8 +171,10 @@ private:
             auto& net = s_.net(output_nets[i]);
             net.drive(drivers_[i], rtl_id, Logic::known(values[i], net.read().width));
         }
-        s_.net(NetId::sda).drive(sda_driver_, rtl_id,
-            out.sda_oe ? Logic::known(out.sda_o) : Logic::released());
+        const auto sda = out.sda_oe ? Logic::known(out.sda_o) : Logic::released();
+        if (sda == driven_sda_) return;
+        driven_sda_ = sda;
+        s_.net(NetId::sda).drive(sda_driver_, rtl_id, sda);
     }
     NetId clock_id() const { return config_.broken == Broken::skew_clock ? NetId::skew_clk : NetId::clk; }
     void evaluate() {
@@ -214,6 +209,7 @@ private:
     std::array<DriverHandle, std::size(output_nets)> drivers_{};
     std::array<uint8_t, std::size(output_nets)> driven_{};
     DriverHandle sda_driver_{};
+    Logic driven_sda_{Logic::released()};
     sc_core::sc_event ext_input_event_{};
     std::function<uint32_t()> read_pmod_in_{};
     std::function<void(const vzlab_model_ext_outputs&)> on_ext_eval_{};

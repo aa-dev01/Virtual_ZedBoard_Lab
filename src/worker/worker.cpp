@@ -28,7 +28,8 @@ constexpr uint64_t kPublishIntervalNs = 16'666'667ULL;     // ~60 Hz
 constexpr uint64_t kFastVisiblePublishNs = 8'333'333ULL;   // ~120 Hz immediate visible change cap
 constexpr uint64_t kLedCoalesceWindowNs = 1'000'000ULL;    // 1 ms adaptive LED window
 constexpr uint32_t kLedCoalesceEdgeThreshold = 8u;         // >= 8 LED edges in 1 ms -> PWM accumulation
-constexpr uint64_t kFastChunkMinCycles = 16'384ULL;
+constexpr uint64_t kFastChunkMinCycles = 256ULL;
+constexpr uint64_t kFastChunkFirstCycles = 16'384ULL;       // models differ by a factor of 1000 in speed
 constexpr uint64_t kFastChunkMaxCycles = 4'000'000ULL;
 constexpr uint64_t kFastTargetSliceNs = 2'000'000ULL;      // ~2 ms per chunk for responsive poll()
 constexpr uint64_t kStepChunkMinCycles = 32ULL;            // event-driven path: about four decades slower per cycle
@@ -458,7 +459,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
     bool pacing_anchor_valid = false;
     uint64_t pacing_anchor_ns = 0u;
     uint64_t pacing_anchor_cycles = 0u;
-    uint64_t adaptive_chunk_cycles = 250'000ULL;
+    uint64_t adaptive_chunk_cycles = kFastChunkFirstCycles;
     uint64_t step_chunk_cycles = kStepChunkMinCycles;
     uint64_t led_window_start_ns = 0u;
     uint32_t led_edges_in_window = 0u;
@@ -907,9 +908,7 @@ int worker_main(int socket,const std::filesystem::path& model,const std::filesys
                             }
                         }
 
-                        if (batch_res.stop_reason == VZLAB_BATCH_STOP_LIMIT &&
-                            batch_res.cycles_run == cycles_to_run &&
-                            pacing.mode == ipc::SimPacingMode::MaxSpeed) {
+                        if (batch_res.cycles_run == adaptive_chunk_cycles) {
                             adaptive_chunk_cycles = adapt_chunk(adaptive_chunk_cycles, t1_ns - t0_ns,
                                                                 kFastChunkMinCycles, kFastChunkMaxCycles);
                         }

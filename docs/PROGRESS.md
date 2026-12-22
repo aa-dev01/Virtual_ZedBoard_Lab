@@ -1,5 +1,25 @@
 # Virtual ZedBoard Lab — Milestone & Progress Ledger
 
+## Speed, analyzer relay fix and smaller tooling
+
+Measured on a 4-core cloud VM with `studio-release`, unlimited pacing, medians of three runs (about ±20 % noise):
+
+| Case | Before | After |
+|---|---|---|
+| Default model | 0.16 Mcyc/s | 3.5 Mcyc/s (about 20x) |
+| User LED design, analyzer armed | 0.29 Mcyc/s | 1.0 Mcyc/s (about 3.5x) |
+| User VGA + SSD design, analyzer armed | 0.32 Mcyc/s | 0.9 Mcyc/s (about 2.8x) |
+| User designs on the fast path | 1,500 and 50 Mcyc/s | unchanged |
+
+- `Session` batches the built-in fixture with the same delta cycles as the kernel. `batch.*` compares every net, on random inputs, against the event-driven run.
+- The event-driven path adapts its step size, follows the pacing setting and publishes at 60 to 120 Hz instead of on every loop. Pause on trigger stops on the edge that fires.
+- An analyzer that is disarmed or has captured is detached from the nets. Because of that `total_events` does not count while disarmed, and `dropped_after_freeze` stops soon after the capture is complete.
+- Fixed: the supervisor relayed a paused snapshot before the analyzer status and events that explain it. `analyzer.pl-worker-pause-on-trigger` failed in about half of the runs because of this.
+- Fixed: `vga.seqlock` counted attempts instead of time and could give up after 80 ms.
+- Fixed: `vzlabctl workspace save` could fail on a running session because it tried to read a snapshot only once.
+- `tools/phase_provenance.py` replaces three near-identical tools. The user RTL shims are C++ in `src/model/user_shim_*.hpp`, and `tools/user_rtl.py` shrank from 4,504 to 2,744 lines.
+- Known limit: `Analyzer::ingest_batch` copies the state of all nets twice per delta. The file is part of the Phase 4 seal, so it was left alone.
+
 ## Linux download, student guide and license
 
 `packaging/build.sh` builds a relocatable download of the PL profile (`VZLAB_PORTABLE`), and `packaging/smoke.sh` tries it in clean Ubuntu, Debian and Fedora containers. New: `docs/STUDENT_GUIDE.md` and `README.de.md` in German and English, the MIT license and `THIRD_PARTY.md`. Fixed: VHDL designs failed when a folder or file name held a non-ASCII character such as `Ü`. New tests: `launch.installed-path`, `launch.download-start-script`.

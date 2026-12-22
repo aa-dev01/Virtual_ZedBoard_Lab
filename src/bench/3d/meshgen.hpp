@@ -418,68 +418,6 @@ struct MeshBuilder {
         }
     }
 
-    void append_cylinder_x(
-        const Vec3& center,
-        float radius,
-        float length,
-        uint32_t segments,
-        float bevel,
-        const Vec3& color,
-        float roughness,
-        float metallic,
-        uint32_t part_id) {
-        const uint32_t segs = std::max(segments, 6u);
-        const float hx = length * 0.5f;
-        const float b = std::min({bevel, radius * 0.35f, hx * 0.40f});
-        const float r_cap = radius - b;
-        const float x_inner = hx - b;
-
-        for (uint32_t i = 0u; i < segs; ++i) {
-            const float a0 = (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(segs);
-            const float a1 = (2.0f * kPi * static_cast<float>(i + 1u)) / static_cast<float>(segs);
-            const float c0 = std::cos(a0);
-            const float s0 = std::sin(a0);
-            const float c1 = std::cos(a1);
-            const float s1 = std::sin(a1);
-
-            const Vec3 p0_l{center.x - x_inner, center.y + radius * c0, center.z + radius * s0};
-            const Vec3 p1_l{center.x - x_inner, center.y + radius * c1, center.z + radius * s1};
-            const Vec3 p0_r{center.x + x_inner, center.y + radius * c0, center.z + radius * s0};
-            const Vec3 p1_r{center.x + x_inner, center.y + radius * c1, center.z + radius * s1};
-            const Vec3 side_n = normalized({0.0f, c0 + c1, s0 + s1});
-
-            append_quad(
-                p0_l, p0_r, p1_r, p1_l, side_n,
-                {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
-                color, roughness, metallic, part_id);
-
-            const Vec3 c0_l{center.x - hx, center.y + r_cap * c0, center.z + r_cap * s0};
-            const Vec3 c1_l{center.x - hx, center.y + r_cap * c1, center.z + r_cap * s1};
-            const Vec3 c0_r{center.x + hx, center.y + r_cap * c0, center.z + r_cap * s0};
-            const Vec3 c1_r{center.x + hx, center.y + r_cap * c1, center.z + r_cap * s1};
-
-            if (b > 1e-4f) {
-                append_quad(
-                    c0_l, p0_l, p1_l, c1_l, normalized({-1.0f, side_n.y, side_n.z}),
-                    {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
-                    color, roughness, metallic, part_id);
-                append_quad(
-                    p0_r, c0_r, c1_r, p1_r, normalized({1.0f, side_n.y, side_n.z}),
-                    {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
-                    color, roughness, metallic, part_id);
-            }
-
-            append_oriented_tri(
-                {center.x - hx, center.y, center.z}, c0_l, c1_l, {-1.0f, 0.0f, 0.0f},
-                {0.5f, 0.5f}, {0.5f + 0.5f * c0, 0.5f + 0.5f * s0}, {0.5f + 0.5f * c1, 0.5f + 0.5f * s1},
-                color, roughness, metallic, part_id);
-            append_oriented_tri(
-                {center.x + hx, center.y, center.z}, c1_r, c0_r, {1.0f, 0.0f, 0.0f},
-                {0.5f, 0.5f}, {0.5f + 0.5f * c1, 0.5f + 0.5f * s1}, {0.5f + 0.5f * c0, 0.5f + 0.5f * s0},
-                color, roughness, metallic, part_id);
-        }
-    }
-
     /// Hollow cylindrical ring along Y (mounting hole ENIG pads, tact switch collars)
     void append_hollow_cylinder_y(
         const Vec3& center,
