@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, replace
 import fcntl
 import hashlib
 import json
+import operator
 import os
 from pathlib import Path, PureWindowsPath
 import re
@@ -38,7 +39,14 @@ RTL_MODES = ("pl", "arm")
 _ACTIVE_LOW_RESETS = {"reset_n", "rst_n", "aresetn", "nreset", "nrst"}
 _ACTIVE_HIGH_RESETS = {"reset", "rst", "areset"}
 _RESET_NAMES = _ACTIVE_LOW_RESETS | _ACTIVE_HIGH_RESETS
-_DIRECTIVE_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
+
+_C_COMMENT = r"//[^\n]*|/\*.*?(?:\*/|\Z)"
+# Verilog strings also end at a newline; generated C++ is only scanned for literals it really has.
+_VERILOG_TOKEN_RE = re.compile(_C_COMMENT + r'|"(?:\\.|[^"\\\n])*(?:"|\n|\\?\Z)', re.DOTALL)
+_VERILOG_INCLUDE_RE = re.compile(_VERILOG_TOKEN_RE.pattern + r"|\\\S+|`(?P<directive>[A-Za-z_][\w$]*)", re.DOTALL | re.ASCII)
+_CXX_BRACE_RE = re.compile(
+    _C_COMMENT + r'''|"(?:\\.|[^"\\])*(?:"|\\?\Z)|\'(?:\\.|[^\'\\])*(?:\'|\\?\Z)|[{}]''', re.DOTALL)
+_VHDL_TOKEN_RE = re.compile(r'''--[^\n]*|\'.\'|"(?:""|[^"])*(?:"|\Z)''', re.DOTALL)
 
 
 class UserRtlError(RuntimeError):
@@ -92,18 +100,16 @@ class PinBinding:
     direction: str
     inverted: bool = False
     ball: str | None = None
-    source_bit: int | None = None
+    source_bit: int | None = None  # index as written in the user's declaration
     range_direction: str | None = None
 
 
-def _source_bindings(ports: list[RtlPort], bindings: list[PinBinding]) -> list[PinBinding]:
-    by_name = {port.cxx_name: port for port in ports}
-    result = []
-    for binding in bindings:
-        port = by_name[binding.port_cxx]
-        direction = ("to" if port.left < port.right else "downto") if port.is_vector else None
-        result.append(replace(binding, source_bit=port.source_index(binding.port_bit), range_direction=direction))
-    return result
+def _bind(port: RtlPort, signal: str, index: int, offset: int, *,
+          inverted: bool = False, ball: str | None = None) -> PinBinding:
+    """Connect packed bit `offset` of `port` to board signal `signal[index]`."""
+    order = ("to" if port.left < port.right else "downto") if port.is_vector else None
+    return PinBinding(signal, index, port.cxx_name, port.orig_name, offset, port.direction,
+                      inverted, ball, port.source_index(offset), order)
 
 
 def _binding_report(ports: list[RtlPort], bindings: list[PinBinding], ignored_clocks: int) -> str:
@@ -479,116 +485,36 @@ def _discover_rtl_files(rtl_path: Path, exclude_dirs: set[Path] | None = None) -
     return verilog_files, vhdl_files
 
 
-def _strip_verilog_comments(text: str) -> str:
-    """Strip Verilog // and /* ... */ comments while respecting string literals."""
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "/" and i + 1 < n and text[i + 1] == "/":
-            while i < n and text[i] != "\n":
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and text[i + 1] == "*":
-            i += 2
-            while i < n:
-                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
-                    i += 2
-                    break
-                if text[i] == "\n":
-                    out.append("\n")
-                i += 1
-            continue
-        if ch == '"':
-            out.append(" ")
-            i += 1
-            while i < n:
-                if text[i] == "\\":
-                    if i + 1 < n and text[i + 1] == "\n":
-                        out.append("\n")
-                    i += 2
-                    continue
-                if text[i] == '"':
-                    i += 1
-                    break
-                if text[i] == "\n":
-                    out.append("\n")
-                    i += 1
-                    break
-                i += 1
-            out.append(" ")
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
+def _strip_c_comments(text: str) -> str:
+    """Drop // and /* */ comments and the contents of string literals, keeping line numbers."""
+    def _replace(match: re.Match[str]) -> str:
+        lines = "\n" * match[0].count("\n")
+        return f" {lines} " if match[0][0] == '"' else lines
+
+    return _VERILOG_TOKEN_RE.sub(_replace, text)
 
 
 def _find_verilog_includes(text: str, source_path: Path) -> list[tuple[int, int, str]]:
     """Locate literal quoted `include directives outside comments and string literals."""
     spans: list[tuple[int, int, str]] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "/" and i + 1 < n and text[i + 1] == "/":
-            while i < n and text[i] != "\n":
-                i += 1
+    pos = 0
+    while match := _VERILOG_INCLUDE_RE.search(text, pos):
+        pos = match.end()
+        if match["directive"] != "include":
             continue
-        if ch == "/" and i + 1 < n and text[i + 1] == "*":
-            i += 2
-            while i < n:
-                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
-                    i += 2
-                    break
-                i += 1
-            continue
-        if ch == '"':
-            i += 1
-            while i < n:
-                if text[i] == "\\":
-                    i += 2
-                    continue
-                if text[i] == '"':
-                    i += 1
-                    break
-                if text[i] == "\n":
-                    i += 1
-                    break
-                i += 1
-            continue
-        if ch == "\\" and i + 1 < n and not text[i + 1].isspace():
-            i += 1
-            while i < n and not text[i].isspace():
-                i += 1
-            continue
-        if ch == "`":
-            m_dir = _DIRECTIVE_IDENT_RE.match(text, i + 1)
-            if m_dir and m_dir.group(0) == "include":
-                p = m_dir.end()
-                while p < n and text[p] in (" ", "\t"):
-                    p += 1
-                if p < n and text[p] == '"':
-                    q = text.find('"', p + 1)
-                    nl = text.find("\n", p + 1)
-                    if q != -1 and (nl == -1 or q < nl):
-                        inc_name = text[p + 1 : q]
-                        if not inc_name:
-                            raise UserRtlError(
-                                f"[stage: verilog-include] {source_path}: empty `include path is unsupported; "
-                                'use literal quoted `include "path"'
-                            )
-                        spans.append((i, q + 1, inc_name))
-                        i = q + 1
-                        continue
-                raise UserRtlError(
-                    f"[stage: verilog-include] {source_path}: macro-named or angle-bracket `include directive "
-                    'is unsupported; use literal quoted `include "path"'
-                )
-            if m_dir:
-                i = m_dir.end()
-                continue
-        i += 1
+        path = re.compile(r'[ \t]*"([^"\n]*)"').match(text, pos)
+        if path is None:
+            raise UserRtlError(
+                f"[stage: verilog-include] {source_path}: macro-named or angle-bracket `include directive "
+                'is unsupported; use literal quoted `include "path"'
+            )
+        if not path[1]:
+            raise UserRtlError(
+                f"[stage: verilog-include] {source_path}: empty `include path is unsupported; "
+                'use literal quoted `include "path"'
+            )
+        pos = path.end()
+        spans.append((match.start(), pos, path[1]))
     return spans
 
 
@@ -704,39 +630,9 @@ def _snapshot_inputs(
     return snap, verilog_keys, vhdl_keys, include_map, xdc_bytes
 
 
-def _strip_vhdl_comments(text: str) -> str:
-    """Strip VHDL -- comments and blank out "..." string literals in one pass."""
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "-" and i + 1 < n and text[i + 1] == "-":
-            while i < n and text[i] != "\n":
-                i += 1
-            continue
-        if ch == "'" and i + 2 < n and text[i + 2] == "'":
-            out.append(text[i : i + 3])
-            i += 3
-            continue
-        if ch == '"':
-            out.append(" ")
-            i += 1
-            while i < n:
-                if text[i] == '"':
-                    if i + 1 < n and text[i + 1] == '"':
-                        out.append("  ")
-                        i += 2
-                        continue
-                    out.append(" ")
-                    i += 1
-                    break
-                out.append("\n" if text[i] == "\n" else " ")
-                i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
+def _mask_vhdl(text: str) -> str:
+    """Blank out comments, character literals and strings; offsets and line numbers stay the same."""
+    return _VHDL_TOKEN_RE.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), text)
 
 
 def _discover_vhdl_entities(vhdl_files: list[Path]) -> list[str]:
@@ -744,7 +640,7 @@ def _discover_vhdl_entities(vhdl_files: list[Path]) -> list[str]:
     entities: list[str] = []
     seen_lower: set[str] = set()
     for p in vhdl_files:
-        cleaned = _strip_vhdl_comments(p.read_text(encoding="utf-8", errors="replace"))
+        cleaned = _mask_vhdl(p.read_text(encoding="utf-8", errors="replace"))
         for match in pattern.finditer(cleaned):
             name = match.group(1)
             if name.lower() not in seen_lower:
@@ -758,7 +654,7 @@ def _find_root_vhdl_entities(vhdl_files: list[Path], entities: list[str]) -> lis
         return entities
     instantiated: set[str] = set()
     all_text = "\n".join(
-        _strip_vhdl_comments(p.read_text(encoding="utf-8", errors="replace")) for p in vhdl_files
+        _mask_vhdl(p.read_text(encoding="utf-8", errors="replace")) for p in vhdl_files
     )
     for ent in entities:
         # Match direct entity instantiation or component instantiation inside architectures.
@@ -797,7 +693,7 @@ def _sanitize_unused_vhdl_libraries(vhdl_files: list[Path]) -> None:
     if not vhdl_files:
         return
     all_cleaned = "\n".join(
-        _strip_vhdl_comments(p.read_text(encoding="utf-8", errors="replace"))
+        _mask_vhdl(p.read_text(encoding="utf-8", errors="replace"))
         for p in vhdl_files
     )
 
@@ -814,41 +710,7 @@ def _sanitize_unused_vhdl_libraries(vhdl_files: list[Path]) -> None:
 
     for path in vhdl_files:
         raw = path.read_text(encoding="utf-8", errors="replace")
-        # Build a parallel mask of code positions (outside -- comments, 'c' literals, and "..." strings).
-        n = len(raw)
-        code_chars = list(raw)
-        i = 0
-        while i < n:
-            ch = raw[i]
-            if ch == "-" and i + 1 < n and raw[i + 1] == "-":
-                while i < n and raw[i] != "\n":
-                    code_chars[i] = " "
-                    i += 1
-                continue
-            if ch == "'" and i + 2 < n and raw[i + 2] == "'":
-                code_chars[i] = " "
-                code_chars[i + 1] = " "
-                code_chars[i + 2] = " "
-                i += 3
-                continue
-            if ch == '"':
-                code_chars[i] = " "
-                i += 1
-                while i < n:
-                    if raw[i] == '"':
-                        code_chars[i] = " "
-                        if i + 1 < n and raw[i + 1] == '"':
-                            code_chars[i + 1] = " "
-                            i += 2
-                            continue
-                        i += 1
-                        break
-                    if raw[i] != "\n":
-                        code_chars[i] = " "
-                    i += 1
-                continue
-            i += 1
-        masked = "".join(code_chars)
+        masked = _mask_vhdl(raw)
 
         out_parts: list[str] = []
         pos = 0
@@ -865,7 +727,7 @@ def _sanitize_unused_vhdl_libraries(vhdl_files: list[Path]) -> None:
             orig_span = raw[start:end]
             nl_count = orig_span.count("\n")
             nl_pos = raw.find("\n", end)
-            rest_masked = masked[end : n if nl_pos == -1 else nl_pos].strip()
+            rest_masked = masked[end : len(raw) if nl_pos == -1 else nl_pos].strip()
             has_trailing_code = bool(rest_masked)
             omitted_str = ", ".join(omitted)
             if not kept:
@@ -987,7 +849,7 @@ def _ingest_vhdl(
         verilator_top: str | None = matched_vhdl_top
     else:
         verilog_text = "\n".join(
-            _strip_verilog_comments(p.read_text(encoding="utf-8", errors="replace")) for p in verilog_files
+            _strip_c_comments(p.read_text(encoding="utf-8", errors="replace")) for p in verilog_files
         )
         referenced = [
             ent
@@ -1018,7 +880,7 @@ def _restore_vhdl_ranges(
     for path, library in zip(files, libraries, strict=True):
         if library.lower() != top_lib.lower():
             continue
-        match = entity.search(_strip_vhdl_comments(path.read_text(encoding="utf-8", errors="replace")))
+        match = entity.search(_mask_vhdl(path.read_text(encoding="utf-8", errors="replace")))
         if not match:
             continue
         bounds = {}
@@ -1293,18 +1155,7 @@ def _map_ports_with_xdc(
 
         inverted = xb.signal == "reset_n" and port.orig_name.lower() in _ACTIVE_HIGH_RESETS
         bound_bits.add((port.cxx_name, bit_offset))
-        bindings.append(
-            PinBinding(
-                signal=xb.signal,
-                index=xb.index,
-                port_cxx=port.cxx_name,
-                port_orig=port.orig_name,
-                port_bit=bit_offset,
-                direction=port.direction,
-                inverted=inverted,
-                ball=xb.ball,
-            )
-        )
+        bindings.append(_bind(port, xb.signal, xb.index, bit_offset, inverted=inverted, ball=xb.ball))
 
     # Auto-bind an unmapped standard reset port to in->reset_n unless already bound.
     for port in ports:
@@ -1312,114 +1163,69 @@ def _map_ports_with_xdc(
             continue
         lname = port.orig_name.lower()
         if lname in _RESET_NAMES and (port.cxx_name, 0) not in bound_bits:
-            bindings.append(
-                PinBinding(
-                    signal="reset_n",
-                    index=0,
-                    port_cxx=port.cxx_name,
-                    port_orig=port.orig_name,
-                    port_bit=0,
-                    direction="INPUT",
-                    inverted=lname in _ACTIVE_HIGH_RESETS,
-                    ball=None,
-                )
-            )
-            bound_bits.add((port.cxx_name, 0))
+            bindings.append(_bind(port, "reset_n", 0, 0, inverted=lname in _ACTIVE_HIGH_RESETS))
             break
+    return bindings
 
-    return _source_bindings(ports, bindings)
+
+# Port name -> (board signal, first index, most bits). Scalar signals take 1-bit ports only.
+_CONVENTIONAL_PMODS = {"ja": ("pmod", 0, 8), "jb": ("pmod", 8, 8), "jc": ("pmod", 16, 8), "jd": ("pmod", 24, 8),
+                       "pmod": ("pmod", 0, 32)}
+_CONVENTIONAL_INPUTS = {
+    **dict.fromkeys(("clk", "gclk", "clock"), ("clk", 0, 1)),
+    **dict.fromkeys(_RESET_NAMES, ("reset_n", 0, 1)),
+    **dict.fromkeys(("sw", "switches"), ("switches", 0, 8)),
+    **dict.fromkeys(("btn", "buttons", "btns"), ("buttons", 0, 5)),
+    **{name: ("buttons", index, 1)
+       for index, names in enumerate((("btnc", "btncenter"), ("btnd", "btndown"), ("btnl", "btnleft"),
+                                      ("btnr", "btnright"), ("btnu", "btnup")))
+       for name in names},
+    **_CONVENTIONAL_PMODS,
+}
+_CONVENTIONAL_OUTPUTS = {
+    **dict.fromkeys(("led", "leds"), ("leds", 0, 8)),
+    **{name: (name, 0, 4) for name in ("vga_r", "vga_g", "vga_b")},
+    **dict.fromkeys(("vga_hs", "vga_hsync"), ("vga_hs", 0, 1)),
+    **dict.fromkeys(("vga_vs", "vga_vsync"), ("vga_vs", 0, 1)),
+    **_CONVENTIONAL_PMODS,
+}
 
 
 def _map_ports_conventional(ports: list[RtlPort], top_module: str) -> list[PinBinding]:
-    bindings: list[PinBinding] = []
-    bound_bits: set[tuple[str, int]] = set()
-    bound_outputs: dict[tuple[str, int], PinBinding] = {}
-
-    def bind_bit(
-        signal: str,
-        index: int,
-        port: RtlPort,
-        port_bit: int,
-        inverted: bool = False,
-    ) -> None:
-        if (port.cxx_name, port_bit) in bound_bits:
-            return
-        if port.direction == "OUTPUT":
-            dest = (signal, index)
-            if dest in bound_outputs:
-                prev = bound_outputs[dest]
-                raise UserRtlError(
-                    f"[stage: pin-map] conflicting conventional output mapping for {signal}[{index}]: "
-                    f"'{prev.port_orig}' and '{port.orig_name}' both match; specify --xdc to assign pins explicitly"
-                )
-        binding = PinBinding(
-            signal=signal,
-            index=index,
-            port_cxx=port.cxx_name,
-            port_orig=port.orig_name,
-            port_bit=port_bit,
-            direction=port.direction,
-            inverted=inverted,
-            ball=None,
-        )
-        bound_bits.add((port.cxx_name, port_bit))
-        if port.direction == "OUTPUT":
-            bound_outputs[(signal, index)] = binding
-        bindings.append(binding)
-
-    single_btn = {"btnc": 0, "btnd": 1, "btnl": 2, "btnr": 3, "btnu": 4,
-                  "btncenter": 0, "btndown": 1, "btnleft": 2, "btnright": 3, "btnup": 4}
     # Exact names win; otherwise a single clock-like input (clk_100, sysclk, clk_i, ...) is the clock.
     one_bit_inputs = [p for p in ports if p.direction == "INPUT" and p.width == 1]
     clock_like = [p for p in one_bit_inputs if _CLOCK_PORT.fullmatch(p.orig_name)]
-    if any(p.orig_name.lower() in ("clk", "gclk", "clock") for p in one_bit_inputs) or len(clock_like) != 1:
+    if len(clock_like) != 1 or any(_CONVENTIONAL_INPUTS.get(p.orig_name.lower(), ("",))[0] == "clk"
+                                   for p in one_bit_inputs):
         clock_like = []
-    pmod_bases = {"ja": 0, "jb": 8, "jc": 16, "jd": 24, "pmod": 0}
 
+    bindings: list[PinBinding] = []
+    driven: dict[tuple[str, int], RtlPort] = {}
     for port in ports:
-        lname = port.orig_name.lower()
-        if port.direction == "INPUT":
-            if (lname in ("clk", "gclk", "clock") and port.width == 1) or port in clock_like:
-                bind_bit("clk", 0, port, 0)
-            elif lname in _ACTIVE_LOW_RESETS and port.width == 1:
-                bind_bit("reset_n", 0, port, 0, inverted=False)
-            elif lname in _ACTIVE_HIGH_RESETS and port.width == 1:
-                bind_bit("reset_n", 0, port, 0, inverted=True)
-            elif lname in ("sw", "switches"):
-                for bit in range(min(port.width, 8)):
-                    bind_bit("switches", bit, port, bit)
-            elif lname in ("btn", "buttons", "btns"):
-                for bit in range(min(port.width, 5)):
-                    bind_bit("buttons", bit, port, bit)
-            elif lname.replace("_", "") in single_btn and port.width == 1:
-                bind_bit("buttons", single_btn[lname.replace("_", "")], port, 0)
-            elif lname in pmod_bases:
-                base = pmod_bases[lname]
-                limit = 32 if lname == "pmod" else 8
-                for bit in range(min(port.width, limit)):
-                    bind_bit("pmod", base + bit, port, bit)
-        elif port.direction == "OUTPUT":
-            if lname in ("led", "leds"):
-                for bit in range(min(port.width, 8)):
-                    bind_bit("leds", bit, port, bit)
-            elif lname in pmod_bases:
-                base = pmod_bases[lname]
-                limit = 32 if lname == "pmod" else 8
-                for bit in range(min(port.width, limit)):
-                    bind_bit("pmod", base + bit, port, bit)
-            elif lname == "vga_r":
-                for bit in range(min(port.width, 4)):
-                    bind_bit("vga_r", bit, port, bit)
-            elif lname == "vga_g":
-                for bit in range(min(port.width, 4)):
-                    bind_bit("vga_g", bit, port, bit)
-            elif lname == "vga_b":
-                for bit in range(min(port.width, 4)):
-                    bind_bit("vga_b", bit, port, bit)
-            elif lname in ("vga_hs", "vga_hsync") and port.width == 1:
-                bind_bit("vga_hs", 0, port, 0)
-            elif lname in ("vga_vs", "vga_vsync") and port.width == 1:
-                bind_bit("vga_vs", 0, port, 0)
+        name = port.orig_name.lower()
+        if port.direction == "OUTPUT":
+            target = _CONVENTIONAL_OUTPUTS.get(name)
+        elif port in clock_like:
+            target = ("clk", 0, 1)
+        else:
+            target = _CONVENTIONAL_INPUTS.get(name) or _CONVENTIONAL_INPUTS.get(name.replace("_", ""))
+            # Only the single buttons may be spelled with extra underscores (btn_c, BTN_CENTER).
+            if name not in _CONVENTIONAL_INPUTS and target and (target[0], target[2]) != ("buttons", 1):
+                target = None
+        if target is None:
+            continue
+        signal, base, limit = target
+        if limit == 1 and port.width != 1:
+            continue
+        for bit in range(min(port.width, limit)):
+            if port.direction == "OUTPUT":
+                other = driven.setdefault((signal, base + bit), port)
+                if other is not port:
+                    raise UserRtlError(
+                        f"[stage: pin-map] conflicting conventional output mapping for {signal}[{base + bit}]: "
+                        f"'{other.orig_name}' and '{port.orig_name}' both match; specify --xdc to assign pins explicitly"
+                    )
+            bindings.append(_bind(port, signal, base + bit, bit, inverted=name in _ACTIVE_HIGH_RESETS))
 
     if not bindings:
         avail = ", ".join(f"{p.orig_name}:{p.direction.lower()}[{p.width}]" for p in ports)
@@ -1427,7 +1233,7 @@ def _map_ports_conventional(ports: list[RtlPort], top_module: str) -> list[PinBi
             f"[stage: pin-map] top module '{top_module}' has no recognizable ZedBoard ports ({avail}); "
             "supply --xdc or use standard names (clk, reset_n, sw, btn, led, ja..jd, vga_*)"
         )
-    return _source_bindings(ports, bindings)
+    return bindings
 
 
 _ARM_MANDATORY_PORTS: tuple[tuple[str, str, int], ...] = (
@@ -1453,137 +1259,70 @@ _ARM_MANDATORY_PORTS: tuple[tuple[str, str, int], ...] = (
 )
 
 
+# Optional ports: (signal, accepted names, what they are, direction, widest port, bits bound to pins)
+_ARM_OPTIONAL_PORTS: tuple[tuple[str, tuple[str, ...], str, str, int, int], ...] = (
+    ("switches", ("switches",), "", "INPUT", 32, 32),
+    ("buttons", ("buttons",), "", "INPUT", 32, 32),
+    ("count", ("count_observed",), "", "OUTPUT", 32, 1),
+    ("ticks", ("ticks_observed",), "", "OUTPUT", 32, 1),
+    ("irq", ("irq",), "", "OUTPUT", 1, 1),
+    ("gpio", ("gpio_observed", "leds", "led"), "GPIO/LED", "OUTPUT", 32, 32),
+    # Conventional VGA outputs (Phase 7 M4)
+    ("vga_r", ("vga_r",), "VGA", "OUTPUT", 4, 4),
+    ("vga_g", ("vga_g",), "VGA", "OUTPUT", 4, 4),
+    ("vga_b", ("vga_b",), "VGA", "OUTPUT", 4, 4),
+    ("vga_hs", ("vga_hs", "vga_hsync"), "VGA", "OUTPUT", 1, 1),
+    ("vga_vs", ("vga_vs", "vga_vsync"), "VGA", "OUTPUT", 1, 1),
+)
+
+
 def _map_ports_arm(ports: list[RtlPort], top_module: str) -> tuple[dict[str, RtlPort], list[PinBinding]]:
+    def _fail(message: str) -> UserRtlError:
+        return UserRtlError(f"[stage: arm-ports] {message}")
+
     by_lower: dict[str, RtlPort] = {}
     for port in ports:
-        lname = port.orig_name.lower()
-        if lname in by_lower:
-            raise UserRtlError(
-                f"[stage: arm-ports] top module '{top_module}' has ambiguous case-insensitive ports "
-                f"'{by_lower[lname].orig_name}' and '{port.orig_name}'"
-            )
-        by_lower[lname] = port
+        other = by_lower.setdefault(port.orig_name.lower(), port)
+        if other is not port:
+            raise _fail(f"top module '{top_module}' has ambiguous case-insensitive ports "
+                        f"'{other.orig_name}' and '{port.orig_name}'")
 
     mapped: dict[str, RtlPort] = {}
     bindings: list[PinBinding] = []
-
-    def _bind(sig: str, port: RtlPort) -> None:
-        mapped[sig] = port
-        width = port.width if sig in ("switches", "buttons", "gpio", "count", "ticks") else 1
-        for bit in range(width if sig in ("switches", "buttons", "gpio") else 1):
-            bindings.append(
-                PinBinding(
-                    signal=sig,
-                    index=bit,
-                    port_cxx=port.cxx_name,
-                    port_orig=port.orig_name,
-                    port_bit=bit,
-                    direction=port.direction,
-                    inverted=False,
-                    ball=None,
-                )
-            )
-
     missing: list[str] = []
-    for name, req_dir, req_width in _ARM_MANDATORY_PORTS:
+    for name, direction, width in _ARM_MANDATORY_PORTS:
         port = by_lower.get(name)
         if port is None:
-            missing.append(f"{name}:{req_dir.lower()}[{req_width}]")
+            missing.append(f"{name}:{direction.lower()}[{width}]")
             continue
-        if port.direction != req_dir:
-            raise UserRtlError(
-                f"[stage: arm-ports] top module '{top_module}' port '{port.orig_name}' must be {req_dir}, "
-                f"got {port.direction}"
-            )
-        if port.width != req_width:
-            raise UserRtlError(
-                f"[stage: arm-ports] top module '{top_module}' port '{port.orig_name}' must have width {req_width}, "
-                f"got {port.width}"
-            )
-        _bind(name, port)
-
+        if port.direction != direction:
+            raise _fail(f"top module '{top_module}' port '{port.orig_name}' must be {direction}, got {port.direction}")
+        if port.width != width:
+            raise _fail(f"top module '{top_module}' port '{port.orig_name}' must have width {width}, got {port.width}")
+        mapped[name] = port
+        bindings.append(_bind(port, name, 0, 0))
     if missing:
-        raise UserRtlError(
-            f"[stage: arm-ports] top module '{top_module}' is missing required AXI4-Lite/clock/reset ports: "
-            f"{', '.join(missing)}"
-        )
+        raise _fail(f"top module '{top_module}' is missing required AXI4-Lite/clock/reset ports: {', '.join(missing)}")
 
-    for opt_name, req_dir, min_w, max_w in (
-        ("switches", "INPUT", 1, 32),
-        ("buttons", "INPUT", 1, 32),
-        ("count_observed", "OUTPUT", 1, 32),
-        ("ticks_observed", "OUTPUT", 1, 32),
-        ("irq", "OUTPUT", 1, 1),
-    ):
-        port = by_lower.get(opt_name)
-        if port is None:
-            continue
-        if port.direction != req_dir:
-            raise UserRtlError(
-                f"[stage: arm-ports] optional port '{port.orig_name}' must be {req_dir}, got {port.direction}"
-            )
-        if port.width < min_w or port.width > max_w:
-            raise UserRtlError(
-                f"[stage: arm-ports] optional port '{port.orig_name}' width {port.width} out of range [{min_w}..{max_w}]"
-            )
-        sig_key = {"count_observed": "count", "ticks_observed": "ticks"}.get(opt_name, opt_name)
-        _bind(sig_key, port)
-
-    gpio_aliases = [by_lower[n] for n in ("gpio_observed", "leds", "led") if n in by_lower]
-    if len(gpio_aliases) > 1:
-        names = ", ".join(p.orig_name for p in gpio_aliases)
-        raise UserRtlError(
-            f"[stage: arm-ports] conflicting GPIO/LED output ports ({names}); provide at most one of gpio_observed, leds, or led"
-        )
-    if gpio_aliases:
-        gpio_port = gpio_aliases[0]
-        if gpio_port.direction != "OUTPUT":
-            raise UserRtlError(
-                f"[stage: arm-ports] optional port '{gpio_port.orig_name}' must be OUTPUT, got {gpio_port.direction}"
-            )
-        if gpio_port.width < 1 or gpio_port.width > 32:
-            raise UserRtlError(
-                f"[stage: arm-ports] optional port '{gpio_port.orig_name}' width {gpio_port.width} out of range [1..32]"
-            )
-        _bind("gpio", gpio_port)
-
-    # Optional conventional VGA outputs (Phase 7 M4): vga_r/g/b[1..4], vga_hs|vga_hsync, vga_vs|vga_vsync.
-    for sig, names, max_w in (
-        ("vga_r", ("vga_r",), 4),
-        ("vga_g", ("vga_g",), 4),
-        ("vga_b", ("vga_b",), 4),
-        ("vga_hs", ("vga_hs", "vga_hsync"), 1),
-        ("vga_vs", ("vga_vs", "vga_vsync"), 1),
-    ):
-        found = [by_lower[n] for n in names if n in by_lower and by_lower[n].direction == "OUTPUT"]
+    for signal, names, kind, direction, max_width, bound_bits in _ARM_OPTIONAL_PORTS:
+        found = [by_lower[name] for name in names if name in by_lower]
+        if kind == "VGA":  # an input that happens to be called vga_* is not a video output
+            found = [port for port in found if port.direction == direction]
         if not found:
             continue
         if len(found) > 1:
-            raise UserRtlError(
-                f"[stage: arm-ports] conflicting VGA output ports ({', '.join(p.orig_name for p in found)}); "
-                f"provide at most one of {', '.join(names)}"
-            )
-        vport = found[0]
-        if vport.width < 1 or vport.width > max_w:
-            raise UserRtlError(
-                f"[stage: arm-ports] optional port '{vport.orig_name}' width {vport.width} out of range [1..{max_w}]"
-            )
-        mapped[sig] = vport
-        for bit in range(vport.width):
-            bindings.append(
-                PinBinding(
-                    signal=sig,
-                    index=bit,
-                    port_cxx=vport.cxx_name,
-                    port_orig=vport.orig_name,
-                    port_bit=bit,
-                    direction=vport.direction,
-                    inverted=False,
-                    ball=None,
-                )
-            )
+            listed = ", ".join(names[:-1]) + ("," if len(names) > 2 else "") + f" or {names[-1]}"
+            raise _fail(f"conflicting {kind} output ports ({', '.join(p.orig_name for p in found)}); "
+                        f"provide at most one of {listed}")
+        port = found[0]
+        if port.direction != direction:
+            raise _fail(f"optional port '{port.orig_name}' must be {direction}, got {port.direction}")
+        if port.width > max_width:
+            raise _fail(f"optional port '{port.orig_name}' width {port.width} out of range [1..{max_width}]")
+        mapped[signal] = port
+        bindings.extend(_bind(port, signal, bit, bit) for bit in range(min(port.width, bound_bits)))
 
-    return mapped, _source_bindings(ports, bindings)
+    return mapped, bindings
 
 
 @dataclass(frozen=True)
@@ -1623,61 +1362,13 @@ def _strip_ifdef_vl_debug(text: str) -> str:
     return "".join(out)
 
 
-def _strip_cxx_comments(text: str) -> str:
-    """Strip C++ // and /* ... */ comments while preserving string literals."""
-    return _strip_verilog_comments(text)
-
-
 def _extract_brace_block(text: str, open_brace_idx: int) -> tuple[str, int] | None:
     """Given index of '{', return (inner_text, close_brace_idx) or None if unbalanced."""
-    n = len(text)
-    if open_brace_idx < 0 or open_brace_idx >= n or text[open_brace_idx] != "{":
-        return None
     depth = 0
-    i = open_brace_idx
-    while i < n:
-        ch = text[i]
-        if ch == "/" and i + 1 < n and text[i + 1] == "/":
-            while i < n and text[i] != "\n":
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and text[i + 1] == "*":
-            i += 2
-            while i < n:
-                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
-                    i += 2
-                    break
-                i += 1
-            continue
-        if ch == '"':
-            i += 1
-            while i < n:
-                if text[i] == "\\":
-                    i += 2
-                    continue
-                if text[i] == '"':
-                    i += 1
-                    break
-                i += 1
-            continue
-        if ch == "'":
-            i += 1
-            while i < n:
-                if text[i] == "\\":
-                    i += 2
-                    continue
-                if text[i] == "'":
-                    i += 1
-                    break
-                i += 1
-            continue
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return text[open_brace_idx + 1 : i], i
-        i += 1
+    for match in _CXX_BRACE_RE.finditer(text, open_brace_idx):
+        depth += {"{": 1, "}": -1}.get(match[0], 0)
+        if depth == 0:
+            return text[open_brace_idx + 1 : match.start()], match.start()
     return None
 
 
@@ -1697,7 +1388,7 @@ def _extract_cxx_function_body(text: str, func_name: str) -> str | None:
 def _is_empty_verilator_eval(body: str | None, expect_return_zero: bool) -> bool:
     if body is None:
         return False
-    cleaned = _strip_cxx_comments(body)
+    cleaned = _strip_c_comments(body)
     cleaned = re.sub(r"VL_DEBUG_IF\s*\([^;]*;\s*\)\s*;", "", cleaned)
     cleaned = re.sub(r"Vvzlab_user__Syms\s*\*[^;]*;", "", cleaned)
     cleaned = re.sub(r"auto\s*&\s*vlSelfRef\s*=\s*std::ref\s*\(\s*\*\s*vlSelf\s*\)\s*\.get\s*\(\s*\)\s*;", "", cleaned)
@@ -1708,14 +1399,9 @@ def _is_empty_verilator_eval(body: str | None, expect_return_zero: bool) -> bool
 
 
 _C_EXPR_TOKEN_RE = re.compile(
-    r"\s*(?:"
-    r"(vlSelfRef\.[A-Za-z_][A-Za-z0-9_]*)"
-    r"|(0[xX][0-9a-fA-F]+(?:ULL|UL|LL|U|L)?)"
-    r"|([0-9]+(?:ULL|UL|LL|U|L)?)"
-    r"|([A-Za-z_][A-Za-z0-9_]*)"
-    r"|(<<|>>|!=|==|<=|>=|&&|\|\|)"
-    r"|([()~!&|^+\-?:])"
-    r")"
+    r"\s*(vlSelfRef\.[A-Za-z_]\w*|(?:0[xX][0-9a-fA-F]+|[0-9]+)(?:ULL|UL|LL|U|L)?|[A-Za-z_]\w*"
+    r"|<<|>>|!=|==|<=|>=|&&|\|\||[()~!&|^+\-?:])",
+    re.ASCII,
 )
 _C_CAST_MASKS = {
     "CData": 0xFF,
@@ -1730,186 +1416,90 @@ _C_CAST_MASKS = {
 _U64_MASK = 0xFFFFFFFFFFFFFFFF
 
 
+# Binary operators by precedence; every result is reduced to 64 bits.
+_C_BINARY_OPS: dict[str, tuple[int, Callable[[int, int], int]]] = {
+    "||": (1, lambda a, b: a != 0 or b != 0),
+    "&&": (2, lambda a, b: a != 0 and b != 0),
+    "|": (3, operator.or_),
+    "^": (4, operator.xor),
+    "&": (5, operator.and_),
+    "==": (6, operator.eq),
+    "!=": (6, operator.ne),
+    "<=": (7, operator.le),
+    ">=": (7, operator.ge),
+    "<<": (8, lambda a, b: a << b if b < 64 else 0),
+    ">>": (8, operator.rshift),
+    "+": (9, operator.add),
+    "-": (9, operator.sub),
+}
+_C_UNARY_OPS: dict[str, Callable[[int], int]] = {
+    "~": operator.invert, "!": operator.not_, "-": operator.neg, "+": operator.pos,
+}
+
+
 def _eval_c_u64_expr(expr: str, env: dict[str, int]) -> int:
     """Safely parse and evaluate a Verilator C integer trigger expression in 64-bit unsigned arithmetic."""
-    tokens: list[tuple[str, str]] = []
+    tokens: list[str] = []
     pos = 0
-    n = len(expr)
-    while pos < n:
-        if expr[pos].isspace():
-            pos += 1
-            continue
-        m = _C_EXPR_TOKEN_RE.match(expr, pos)
-        if not m:
+    expr = expr.rstrip()
+    while pos < len(expr):
+        match = _C_EXPR_TOKEN_RE.match(expr, pos)
+        if not match:
             raise ValueError(f"unsupported token at {expr[pos:pos+24]!r}")
-        pos = m.end()
-        if m.group(1) is not None:
-            tokens.append(("VAR", m.group(1)[len("vlSelfRef."):]))
-        elif m.group(2) is not None:
-            tokens.append(("NUM", m.group(2)))
-        elif m.group(3) is not None:
-            tokens.append(("NUM", m.group(3)))
-        elif m.group(4) is not None:
-            tokens.append(("IDENT", m.group(4)))
-        elif m.group(5) is not None:
-            tokens.append(("OP", m.group(5)))
-        else:
-            tokens.append(("OP", m.group(6)))
-
+        tokens.append(match[1])
+        pos = match.end()
+    tokens.append("")  # end marker
     idx = 0
 
-    def peek() -> tuple[str, str] | None:
-        return tokens[idx] if idx < len(tokens) else None
-
-    def consume() -> tuple[str, str]:
+    def accept(token: str) -> bool:
         nonlocal idx
-        tok = tokens[idx]
+        idx += (hit := tokens[idx] == token)
+        return hit
+
+    def expect(token: str) -> None:
+        if not accept(token):
+            raise ValueError(f"expected {token!r}, got {tokens[idx]!r}")
+
+    def expression(min_precedence: int = 0) -> int:
+        nonlocal idx
+        value = unary()
+        while (op := _C_BINARY_OPS.get(tokens[idx])) and op[0] >= min_precedence:
+            idx += 1
+            value = int(op[1](value, expression(op[0] + 1))) & _U64_MASK
+        if min_precedence == 0 and accept("?"):
+            if_true = expression()
+            expect(":")
+            if_false = expression()
+            return if_true if value else if_false
+        return value
+
+    def unary() -> int:
+        nonlocal idx
+        token = tokens[idx]
         idx += 1
-        return tok
+        if token in _C_UNARY_OPS:
+            return int(_C_UNARY_OPS[token](unary())) & _U64_MASK
+        if token == "(":
+            if tokens[idx] in _C_CAST_MASKS and tokens[idx + 1] == ")":
+                mask = _C_CAST_MASKS[tokens[idx]]
+                idx += 2
+                return unary() & mask
+            value = expression()
+            expect(")")
+            return value
+        if token.startswith("vlSelfRef."):
+            name = token.removeprefix("vlSelfRef.")
+            if name not in env:
+                raise ValueError(f"unknown root variable {name!r}")
+            return env[name] & _U64_MASK
+        if token[:1].isdigit():
+            return int(token.rstrip("uUlL"), 0) & _U64_MASK
+        raise ValueError(f"unexpected token {token!r}")
 
-    def parse_ternary() -> int:
-        val = parse_log_or()
-        if peek() == ("OP", "?"):
-            consume()
-            t_val = parse_ternary()
-            if peek() != ("OP", ":"):
-                raise ValueError("expected ':' in ternary")
-            consume()
-            f_val = parse_ternary()
-            return t_val if val != 0 else f_val
-        return val
-
-    def parse_log_or() -> int:
-        val = parse_log_and()
-        while peek() == ("OP", "||"):
-            consume()
-            rhs = parse_log_and()
-            val = 1 if (val != 0 or rhs != 0) else 0
-        return val
-
-    def parse_log_and() -> int:
-        val = parse_bit_or()
-        while peek() == ("OP", "&&"):
-            consume()
-            rhs = parse_bit_or()
-            val = 1 if (val != 0 and rhs != 0) else 0
-        return val
-
-    def parse_bit_or() -> int:
-        val = parse_bit_xor()
-        while peek() == ("OP", "|"):
-            consume()
-            val = (val | parse_bit_xor()) & _U64_MASK
-        return val
-
-    def parse_bit_xor() -> int:
-        val = parse_bit_and()
-        while peek() == ("OP", "^"):
-            consume()
-            val = (val ^ parse_bit_and()) & _U64_MASK
-        return val
-
-    def parse_bit_and() -> int:
-        val = parse_eq()
-        while peek() == ("OP", "&"):
-            consume()
-            val = (val & parse_eq()) & _U64_MASK
-        return val
-
-    def parse_eq() -> int:
-        val = parse_rel()
-        while peek() in (("OP", "=="), ("OP", "!=")):
-            op = consume()[1]
-            rhs = parse_rel()
-            val = int(val == rhs) if op == "==" else int(val != rhs)
-        return val
-
-    def parse_rel() -> int:
-        val = parse_shift()
-        while peek() in (("OP", "<="), ("OP", ">=")):
-            op = consume()[1]
-            rhs = parse_shift()
-            val = int(val <= rhs) if op == "<=" else int(val >= rhs)
-        return val
-
-    def parse_shift() -> int:
-        val = parse_add()
-        while peek() in (("OP", "<<"), ("OP", ">>")):
-            op = consume()[1]
-            rhs = parse_add()
-            if rhs >= 64:
-                val = 0
-            elif op == "<<":
-                val = (val << rhs) & _U64_MASK
-            else:
-                val = (val >> rhs) & _U64_MASK
-        return val
-
-    def parse_add() -> int:
-        val = parse_unary()
-        while peek() in (("OP", "+"), ("OP", "-")):
-            op = consume()[1]
-            rhs = parse_unary()
-            val = ((val + rhs) if op == "+" else (val - rhs)) & _U64_MASK
-        return val
-
-    def parse_unary() -> int:
-        tok = peek()
-        if tok is None:
-            raise ValueError("unexpected end of expression")
-        if tok == ("OP", "~"):
-            consume()
-            return (~parse_unary()) & _U64_MASK
-        if tok == ("OP", "!"):
-            consume()
-            return 1 if parse_unary() == 0 else 0
-        if tok == ("OP", "-"):
-            consume()
-            return (-parse_unary()) & _U64_MASK
-        if tok == ("OP", "+"):
-            consume()
-            return parse_unary()
-        if (
-            tok == ("OP", "(")
-            and idx + 2 < len(tokens)
-            and tokens[idx + 1][0] == "IDENT"
-            and tokens[idx + 1][1] in _C_CAST_MASKS
-            and tokens[idx + 2] == ("OP", ")")
-        ):
-            cast_type = tokens[idx + 1][1]
-            consume()
-            consume()
-            consume()
-            return parse_unary() & _C_CAST_MASKS[cast_type]
-        return parse_primary()
-
-    def parse_primary() -> int:
-        tok = peek()
-        if tok is None:
-            raise ValueError("unexpected end of primary")
-        kind, text_val = tok
-        if kind == "NUM":
-            consume()
-            num_s = re.sub(r"(?:ULL|UL|LL|U|L)$", "", text_val, flags=re.IGNORECASE)
-            return int(num_s, 0) & _U64_MASK
-        if kind == "VAR":
-            consume()
-            if text_val not in env:
-                raise ValueError(f"unknown root variable {text_val!r}")
-            return env[text_val] & _U64_MASK
-        if tok == ("OP", "("):
-            consume()
-            val = parse_ternary()
-            if peek() != ("OP", ")"):
-                raise ValueError("missing ')'")
-            consume()
-            return val
-        raise ValueError(f"unexpected token {tok!r}")
-
-    result = parse_ternary()
-    if idx != len(tokens):
-        raise ValueError(f"trailing tokens: {tokens[idx:]!r}")
-    return result & _U64_MASK
+    result = expression()
+    if tokens[idx]:
+        raise ValueError(f"trailing tokens: {tokens[idx:-1]!r}")
+    return result
 
 
 def _prove_act_pure_posedge_clk(
@@ -1918,7 +1508,7 @@ def _prove_act_pure_posedge_clk(
     input_port_widths: dict[str, int],
 ) -> int | None:
     """Return constant non-zero nba_mask if _eval_act is provably pure posedge clk, else None."""
-    cleaned = _strip_cxx_comments(act_body)
+    cleaned = _strip_c_comments(act_body)
     cleaned = re.sub(r"VL_DEBUG_IF\s*\([^;]*;\s*\)\s*;", "", cleaned)
     if re.search(r"\b(?:if|for|while|switch|goto|__VactDidInit|__VactExecute)\b", cleaned):
         return None
@@ -2052,7 +1642,7 @@ def _prove_ico_clk_unused(
     input_port_widths: dict[str, int],
 ) -> bool:
     """Return True iff toggling clk while other inputs stay constant executes zero ICO logic."""
-    cleaned = _strip_cxx_comments(ico_body)
+    cleaned = _strip_c_comments(ico_body)
     cleaned = re.sub(r"VL_DEBUG_IF\s*\([^;]*;\s*\)\s*;", "", cleaned)
 
     # Fast case 1: _eval_ico has no execution body at all (returns 0U directly).
@@ -2165,7 +1755,7 @@ def _analyze_verilated_root(
     root_h_text = root_h.read_text(encoding="utf-8", errors="replace")
     hot_cpp_raw = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in hot_cpps)
     hot_cpp_nodebug = _strip_ifdef_vl_debug(hot_cpp_raw)
-    hot_cpp_nocomment = _strip_cxx_comments(hot_cpp_nodebug)
+    hot_cpp_nocomment = _strip_c_comments(hot_cpp_nodebug)
 
     if _VERILATOR_FORBIDDEN_HOT_RE.search(hot_cpp_nocomment):
         return BatchCodegenPlan("tier1", 10, clk_port_cxx, 0, (), (), "fatal/display/time/mt construct in root eval")
@@ -2288,6 +1878,10 @@ def _analyze_verilated_root(
     )
 
 
+def _shift(expr: str, by: int) -> str:
+    return f"({expr} << {by}u)" if by else expr
+
+
 def _emit_shim_cpp(
     top_module: str,
     ports: list[RtlPort],
@@ -2297,1487 +1891,132 @@ def _emit_shim_cpp(
     plan: BatchCodegenPlan,
     unity_header: str,
 ) -> str:
-    input_ports = [p for p in ports if p.direction == "INPUT"]
-    in_by_port: dict[str, list[PinBinding]] = {}
+    """Generate the design-specific half of the PL shim; src/model/user_shim_pl.hpp is the rest."""
+    in_bits: dict[str, list[str]] = {p.cxx_name: [] for p in ports if p.direction == "INPUT"}
+    out_bits: dict[str, list[str]] = {name: [] for name in ("leds", "pmod_out", "rgb12", "hsync", "vsync")}
+    outputs = {"leds": ("leds", 0), "pmod": ("pmod_out", 0), "vga_r": ("rgb12", 8), "vga_g": ("rgb12", 4),
+               "vga_b": ("rgb12", 0), "vga_hs": ("hsync", 0), "vga_vs": ("vsync", 0)}
+    pmod_oe = 0
     for b in bindings:
         if b.direction == "INPUT":
-            in_by_port.setdefault(b.port_cxx, []).append(b)
+            source = {"clk": "in.clk", "reset_n": "in.reset_n", "switches": "in.switches",
+                      "buttons": "in.buttons", "pmod": "pmod_in"}.get(b.signal)
+            if source is not None:
+                index = b.index if b.signal in ("switches", "buttons", "pmod") else 0
+                invert = " ^ 1u" if b.signal == "reset_n" and b.inverted else ""
+                in_bits[b.port_cxx].append(f"(uint64_t{{((unsigned{{{source}}} >> {index}u) & 1u){invert}}} << {b.port_bit}u)")
+        elif b.direction == "OUTPUT" and b.signal in outputs:
+            name, offset = outputs[b.signal]
+            out_bits[name].append(f"(((uint64_t{{s.{b.port_cxx}}} >> {b.port_bit}u) & 1u) << {offset + b.index}u)")
+            if b.signal == "pmod":
+                pmod_oe |= 1 << b.index
 
-    in_lines: list[str] = []
-    for port in input_ports:
-        p_bindings = in_by_port.get(port.cxx_name)
-        if not p_bindings:
-            in_lines.append(f"    r.{port.cxx_name} = 0;")
-            continue
-        in_lines.append("    {")
-        in_lines.append("        uint64_t acc = 0ULL;")
-        for b in p_bindings:
-            if b.signal == "clk":
-                expr = "static_cast<uint64_t>(in->clk & 1u)"
-            elif b.signal == "reset_n":
-                expr = (
-                    "static_cast<uint64_t>((in->reset_n & 1u) ^ 1u)"
-                    if b.inverted
-                    else "static_cast<uint64_t>(in->reset_n & 1u)"
-                )
-            elif b.signal == "switches":
-                expr = f"static_cast<uint64_t>((in->switches >> {b.index}u) & 1u)"
-            elif b.signal == "buttons":
-                expr = f"static_cast<uint64_t>((in->buttons >> {b.index}u) & 1u)"
-            elif b.signal == "pmod":
-                expr = f"static_cast<uint64_t>((ext_in ? ((ext_in->pmod_in >> {b.index}u) & 1u) : 0u))"
-            else:
-                expr = "0ULL"
-            in_lines.append(f"        acc |= ({expr} << {b.port_bit}u);")
-        in_lines.append(f"        r.{port.cxx_name} = static_cast<std::decay_t<decltype(r.{port.cxx_name})>>(acc);")
-        in_lines.append("    }")
+    def _reader(ctype: str, name: str) -> str:
+        value = "\n            | ".join(out_bits[name]) or "0u"
+        return f"    static {ctype} {name}([[maybe_unused]] const Root& s) noexcept {{\n        return static_cast<{ctype}>({value});\n    }}"
 
-    led_lines: list[str] = []
-    pmod_out_lines: list[str] = []
-    pmod_oe_mask = 0
-    vga_rgb_lines: list[str] = []
-    vga_hs_lines: list[str] = []
-    vga_vs_lines: list[str] = []
+    applies = [
+        f"        s.{port} = static_cast<std::decay_t<decltype(s.{port})>>({' | '.join(bits) or '0u'});"
+        for port, bits in in_bits.items()
+    ]
+    set_clk = f"s.{plan.clk_port_cxx} = clk;" if plan.clk_port_cxx else ""
+    caps = [cap for cap, on in (("VZLAB_MODEL_CAP_PMOD", has_pmod), ("VZLAB_MODEL_CAP_VGA", has_vga)) if on]
+    identity = json.dumps(f"{top_module}/user-rtl/verilator-5.052/private-v2")
 
-    for b in bindings:
-        if b.direction != "OUTPUT":
-            continue
-        bit_expr = f"((static_cast<uint64_t>(s.{b.port_cxx}) >> {b.port_bit}u) & 1ULL)"
-        if b.signal == "leds":
-            led_lines.append(f"    val = static_cast<uint8_t>(val | ({bit_expr} << {b.index}u));")
-        elif b.signal == "pmod":
-            pmod_out_lines.append(f"    val |= static_cast<uint32_t>({bit_expr} << {b.index}u);")
-            pmod_oe_mask |= 1 << b.index
-        elif b.signal == "vga_r":
-            vga_rgb_lines.append(f"    val |= static_cast<uint32_t>({bit_expr} << {8 + b.index}u);")
-        elif b.signal == "vga_g":
-            vga_rgb_lines.append(f"    val |= static_cast<uint32_t>({bit_expr} << {4 + b.index}u);")
-        elif b.signal == "vga_b":
-            vga_rgb_lines.append(f"    val |= static_cast<uint32_t>({bit_expr} << {b.index}u);")
-        elif b.signal == "vga_hs":
-            vga_hs_lines.append(f"    val = static_cast<uint8_t>({bit_expr});")
-        elif b.signal == "vga_vs":
-            vga_vs_lines.append(f"    val = static_cast<uint8_t>({bit_expr});")
+    def _flag(value: object) -> str:
+        return "true" if value else "false"
 
-    has_leds = bool(led_lines)
-    has_pmod_out = bool(pmod_out_lines)
-    has_pmod_in = any(b.signal == "pmod" and b.direction == "INPUT" for b in bindings)
-
-    caps: list[str] = []
-    if has_pmod:
-        caps.append("VZLAB_MODEL_CAP_PMOD")
-    if has_vga:
-        caps.append("VZLAB_MODEL_CAP_VGA")
-    cap_expr = " | ".join(caps) if caps else "0u"
-
-    identity = f"{top_module}/user-rtl/verilator-5.052/private-v2"
-    identity_escaped = identity.replace("\\", "\\\\").replace('"', '\\"')
-
-    tier = plan.tier_code
-    clk_cxx = plan.clk_port_cxx
-
-    def _emit_led_update_code(indent: str, state_var: str, is_t3: bool) -> list[str]:
-        if not has_leds:
-            return []
-        return [
-            f"{indent}{{",
-            f"{indent}    const uint8_t cur_led = read_leds({state_var});",
-            f"{indent}    if (break_on_led) {{",
-            f"{indent}        if (VL_UNLIKELY(cur_led != initial_led)) {{",
-            f"{indent}            last_led = cur_led;",
-            f"{indent}            stop_reason = VZLAB_BATCH_STOP_LED;",
-            f"{indent}            stopped = true;",
-            f"{indent}        }}",
-            f"{indent}    }} else {{",
-            f"{indent}        if (VL_UNLIKELY(cur_led != run_led)) {{",
-            f"{indent}            add_led_run(led_high, run_led, run_len);",
-            f"{indent}            run_led = cur_led;",
-            f"{indent}            run_len = 0u;",
-            f"{indent}        }}",
-            f"{indent}        ++run_len;",
-            f"{indent}    }}",
-            f"{indent}}}",
-        ]
-
-    # Build tier-specific batch helpers.
-    batch_helpers: list[str] = []
-    if tier in (31, 30):
-        assert clk_cxx is not None
-        if tier == 31:
-            batch_helpers.append(
-                "inline void copy_root_state(Vvzlab_user___024root& dst, const Vvzlab_user___024root& src) noexcept {"
-            )
-            for fname in plan.sra_fields:
-                batch_helpers.append(f"    dst.{fname} = src.{fname};")
-            batch_helpers.append("}")
-            batch_helpers.append("")
-
-        batch_helpers.append("inline void sync_tier3_exit(Vvzlab_user___024root* const rp) noexcept {")
-        batch_helpers.append(f"    rp->{clk_cxx} = 0u;")
-        for tp in plan.clk_trig_prev_fields:
-            batch_helpers.append(f"    rp->{tp} = 0u;")
-        batch_helpers.append("    rp->__VnbaTriggered[0U] = 0ULL;")
-        batch_helpers.append("    rp->__VactTriggered[0U] = 0ULL;")
-        batch_helpers.append("}")
-        batch_helpers.append("")
-
-        local_init = (
-            [
-                "    Vvzlab_user___024root local(rp->vlSymsp, \"\");",
-                "    copy_root_state(local, *rp);",
-                f"    local.{clk_cxx} = 1u;",
-            ]
-            if tier == 31
-            else [
-                "    Vvzlab_user___024root& local = *rp;",
-                f"    local.{clk_cxx} = 1u;",
-            ]
-        )
-        local_commit = ["    copy_root_state(*rp, local);"] if tier == 31 else []
-        nba_mask_lit = f"0x{plan.nba_mask:X}ULL"
-
-        # 1. Ultra-tight plain kernel (no VGA, no PMOD callback/break).
-        batch_helpers.extend(
-            [
-                "__attribute__((noinline, flatten))",
-                "uint64_t run_tier3_plain(Vvzlab_user___024root* const __restrict rp,",
-                "                         uint64_t max_cycles,",
-                "                         bool break_on_led,",
-                "                         uint64_t (&led_high)[8],",
-                "                         uint32_t& stop_reason) noexcept {",
-                *local_init,
-                "    uint64_t done = 0u;",
-                "    stop_reason = VZLAB_BATCH_STOP_LIMIT;",
-            ]
-        )
-        if not has_leds:
-            batch_helpers.extend(
-                [
-                    "    (void)break_on_led;",
-                    "    (void)led_high;",
-                    "    for (uint64_t i = 0u; i < max_cycles; ++i) {",
-                    f"        local.__VnbaTriggered[0U] = {nba_mask_lit};",
-                    "        Vvzlab_user___024root___eval_nba(&local);",
-                    "    }",
-                    "    done = max_cycles;",
-                ]
-            )
-        else:
-            batch_helpers.extend(
-                [
-                    "    const uint8_t initial_led = read_leds(local);",
-                    "    if (break_on_led) {",
-                    "        uint8_t last_led = initial_led;",
-                    "        for (uint64_t i = 0u; i < max_cycles; ++i) {",
-                    f"            local.__VnbaTriggered[0U] = {nba_mask_lit};",
-                    "            Vvzlab_user___024root___eval_nba(&local);",
-                    "            done = i + 1u;",
-                    "            last_led = read_leds(local);",
-                    "            if (VL_UNLIKELY(last_led != initial_led)) {",
-                    "                stop_reason = VZLAB_BATCH_STOP_LED;",
-                    "                break;",
-                    "            }",
-                    "        }",
-                    "        if (done > 0u && last_led != initial_led) {",
-                    "            add_led_run(led_high, initial_led, done - 1u);",
-                    "            add_led_run(led_high, last_led, 1u);",
-                    "        } else {",
-                    "            add_led_run(led_high, initial_led, done);",
-                    "        }",
-                    "    } else {",
-                    "        uint8_t run_led = initial_led;",
-                    "        uint64_t run_len = 0u;",
-                    "        for (uint64_t i = 0u; i < max_cycles; ++i) {",
-                    f"            local.__VnbaTriggered[0U] = {nba_mask_lit};",
-                    "            Vvzlab_user___024root___eval_nba(&local);",
-                    "            const uint8_t cur_led = read_leds(local);",
-                    "            if (VL_UNLIKELY(cur_led != run_led)) {",
-                    "                add_led_run(led_high, run_led, run_len);",
-                    "                run_led = cur_led;",
-                    "                run_len = 0u;",
-                    "            }",
-                    "            ++run_len;",
-                    "        }",
-                    "        add_led_run(led_high, run_led, run_len);",
-                    "        done = max_cycles;",
-                    "    }",
-                ]
-            )
-        batch_helpers.extend(
-            [
-                *local_commit,
-                "    return done;",
-                "}",
-                "",
-            ]
-        )
-
-        # 2. PMOD-enabled kernel (when has_pmod_out and no VGA active).
-        if has_pmod_out:
-            batch_helpers.extend(
-                [
-                    "__attribute__((noinline, flatten))",
-                    "uint64_t run_tier3_pmod(Vvzlab_user___024root* const __restrict rp,",
-                    "                        uint64_t t_start_ps,",
-                    "                        uint64_t half_period_ps,",
-                    "                        uint64_t max_cycles,",
-                    "                        uint32_t flags,",
-                    "                        uint32_t& cur_pmod_in,",
-                    "                        bool& pmod_in_changed,",
-                    "                        vzlab_pmod_change_cb pmod_cb,",
-                    "                        void* pmod_ctx,",
-                    "                        uint64_t (&led_high)[8],",
-                    "                        uint32_t& stop_reason) noexcept {",
-                    *local_init,
-                    "    const uint64_t cycle_ps = 2ULL * half_period_ps;",
-                    "    const bool break_on_led = (flags & VZLAB_BATCH_FLAG_BREAK_ON_LED) != 0u;",
-                    "    const bool break_on_pmod = (flags & VZLAB_BATCH_FLAG_BREAK_ON_PMOD) != 0u;",
-                    "    (void)break_on_led;",
-                    "    (void)led_high;",
-                    "    uint32_t prev_pmod_out = read_pmod_out(local);",
-                    "    uint64_t done = 0u;",
-                    "    stop_reason = VZLAB_BATCH_STOP_LIMIT;",
-                    "    pmod_in_changed = false;",
-                    *(
-                        [
-                            "    const uint8_t initial_led = read_leds(local);",
-                            "    uint8_t last_led = initial_led;",
-                            "    uint8_t run_led = initial_led;",
-                            "    uint64_t run_len = 0u;",
-                        ]
-                        if has_leds
-                        else []
-                    ),
-                    "    for (uint64_t i = 0u; i < max_cycles; ++i) {",
-                    f"        local.__VnbaTriggered[0U] = {nba_mask_lit};",
-                    "        Vvzlab_user___024root___eval_nba(&local);",
-                    "        const uint64_t rise_t = t_start_ps + i * cycle_ps + half_period_ps;",
-                    "        done = i + 1u;",
-                    "        bool stopped = false;",
-                    *_emit_led_update_code("        ", "local", True),
-                    "        const uint32_t cur_pmod_out = read_pmod_out(local);",
-                    "        if (VL_UNLIKELY(cur_pmod_out != prev_pmod_out)) {",
-                    "            prev_pmod_out = cur_pmod_out;",
-                    "            if (pmod_cb != nullptr) {",
-                    "                const uint32_t old_in = cur_pmod_in;",
-                    "                const int cb_rc = pmod_cb(pmod_ctx, rise_t, cur_pmod_out, kPmodOeMask, &cur_pmod_in);",
-                    "                if (cb_rc != 0) {",
-                    "                    stop_reason = VZLAB_BATCH_STOP_PMOD;",
-                    "                    stopped = true;",
-                    "                } else if (cur_pmod_in != old_in) {",
-                    "                    pmod_in_changed = true;",
-                    "                    stopped = true;",
-                    "                }",
-                    "            }",
-                    "            if (!stopped && break_on_pmod) {",
-                    "                stop_reason = VZLAB_BATCH_STOP_PMOD;",
-                    "                stopped = true;",
-                    "            }",
-                    "        }",
-                    "        if (VL_UNLIKELY(stopped)) break;",
-                    "    }",
-                    *(
-                        [
-                            "    if (break_on_led) {",
-                            "        if (done > 0u && last_led != initial_led) {",
-                            "            add_led_run(led_high, initial_led, done - 1u);",
-                            "            add_led_run(led_high, last_led, 1u);",
-                            "        } else {",
-                            "            add_led_run(led_high, initial_led, done);",
-                            "        }",
-                            "    } else {",
-                            "        add_led_run(led_high, run_led, run_len);",
-                            "    }",
-                        ]
-                        if has_leds
-                        else []
-                    ),
-                    *local_commit,
-                    "    return done;",
-                    "}",
-                    "",
-                ]
-            )
-
-        # 3. VGA bulk + edge-callback kernel (emitted when has_vga).
-        if has_vga:
-            pmod_check_vga = (
-                [
-                    "                const uint32_t cur_pmod_out = read_pmod_out(local);",
-                    "                if (VL_UNLIKELY(cur_pmod_out != prev_pmod_out)) {",
-                    "                    prev_pmod_out = cur_pmod_out;",
-                    "                    if (pmod_cb != nullptr) {",
-                    "                        const uint32_t old_in = cur_pmod_in;",
-                    "                        const uint64_t rise_t = t_start_ps + (done + steady - 1u) * cycle_ps + half_period_ps;",
-                    "                        const int cb_rc = pmod_cb(pmod_ctx, rise_t, cur_pmod_out, kPmodOeMask, &cur_pmod_in);",
-                    "                        if (cb_rc != 0) { stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true; }",
-                    "                        else if (cur_pmod_in != old_in) { pmod_in_changed = true; stopped = true; }",
-                    "                    }",
-                    "                    if (!stopped && break_on_pmod) { stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true; }",
-                    "                }",
-                ]
-                if has_pmod_out
-                else []
-            )
-            pmod_check_vga_single = (
-                [
-                    "            const uint32_t cur_pmod_out = read_pmod_out(local);",
-                    "            if (VL_UNLIKELY(cur_pmod_out != prev_pmod_out)) {",
-                    "                prev_pmod_out = cur_pmod_out;",
-                    "                if (pmod_cb != nullptr) {",
-                    "                    const uint32_t old_in = cur_pmod_in;",
-                    "                    const int cb_rc = pmod_cb(pmod_ctx, rise_t, cur_pmod_out, kPmodOeMask, &cur_pmod_in);",
-                    "                    if (cb_rc != 0) { stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true; }",
-                    "                    else if (cur_pmod_in != old_in) { pmod_in_changed = true; stopped = true; }",
-                    "                }",
-                    "                if (!stopped && break_on_pmod) { stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true; }",
-                    "            }",
-                ]
-                if has_pmod_out
-                else []
-            )
-            batch_helpers.extend(
-                [
-                    "__attribute__((noinline, flatten))",
-                    "uint64_t run_tier3_vga(Vvzlab_user___024root* const __restrict rp,",
-                    "                       uint64_t t_start_ps,",
-                    "                       uint64_t half_period_ps,",
-                    "                       uint64_t max_cycles,",
-                    "                       uint32_t flags,",
-                    "                       vzlab_vga_bulk_state* const __restrict vga_bulk,",
-                    "                       vzlab_vga_edge_cb vga_cb,",
-                    "                       void* vga_ctx,",
-                    "                       uint32_t& cur_pmod_in,",
-                    "                       bool& pmod_in_changed,",
-                    "                       vzlab_pmod_change_cb pmod_cb,",
-                    "                       void* pmod_ctx,",
-                    "                       uint64_t (&led_high)[8],",
-                    "                       uint32_t& stop_reason) noexcept {",
-                    *local_init,
-                    "    const uint64_t cycle_ps = 2ULL * half_period_ps;",
-                    "    const bool break_on_led = (flags & VZLAB_BATCH_FLAG_BREAK_ON_LED) != 0u;",
-                    "    const bool break_on_pmod = (flags & VZLAB_BATCH_FLAG_BREAK_ON_PMOD) != 0u;",
-                    "    (void)break_on_led;",
-                    "    (void)break_on_pmod;",
-                    "    (void)cur_pmod_in;",
-                    "    (void)pmod_cb;",
-                    "    (void)pmod_ctx;",
-                    "    (void)led_high;",
-                    "    pmod_in_changed = false;",
-                    "    uint64_t done = 0u;",
-                    "    stop_reason = VZLAB_BATCH_STOP_LIMIT;",
-                    *(["    uint32_t prev_pmod_out = read_pmod_out(local);"] if has_pmod_out else []),
-                    *(
-                        [
-                            "    const uint8_t initial_led = read_leds(local);",
-                            "    uint8_t last_led = initial_led;",
-                            "    uint8_t run_led = initial_led;",
-                            "    uint64_t run_len = 0u;",
-                        ]
-                        if has_leds
-                        else []
-                    ),
-                    "    uint32_t standalone_rgb = read_vga_rgb(local);",
-                    "    uint8_t standalone_hs = read_vga_hs(local);",
-                    "    uint8_t standalone_vs = read_vga_vs(local);",
-                    "    while (done < max_cycles) {",
-                    "        if (vga_bulk != nullptr && vga_bulk->active != 0u) {",
-                    "            uint16_t* const __restrict row_buf = vga_bulk->row_buf;",
-                    "            const uint16_t* const __restrict sample_clks = vga_bulk->sample_clks;",
-                    "            const uint32_t sample_count = vga_bulk->sample_count;",
-                    "            uint32_t px_idx = vga_bulk->px_idx;",
-                    "            uint32_t clk_in_line = vga_bulk->clk_in_line;",
-                    "            const uint32_t max_clk = vga_bulk->max_clk_in_line;",
-                    "            uint32_t next_sample = (row_buf != nullptr && sample_clks != nullptr && px_idx < sample_count)",
-                    "                ? static_cast<uint32_t>(sample_clks[px_idx])",
-                    "                : UINT32_MAX;",
-                    "            uint32_t held_rgb = vga_bulk->held_rgb12;",
-                    "            uint32_t prev_rgb = vga_bulk->prev_rgb12;",
-                    "            uint8_t held_hs = vga_bulk->held_hs;",
-                    "            uint8_t held_vs = vga_bulk->held_vs;",
-                    "            const uint8_t exp_hs = vga_bulk->expected_hs;",
-                    "            const uint8_t exp_vs = vga_bulk->expected_vs;",
-                    "            uint8_t row_nb = vga_bulk->row_nonblack;",
-                    "            uint64_t lim = max_cycles - done;",
-                    "            const uint32_t clk_lim = (max_clk > clk_in_line) ? (max_clk - clk_in_line) : 0u;",
-                    "            if (lim > static_cast<uint64_t>(clk_lim)) lim = static_cast<uint64_t>(clk_lim);",
-                    "            uint64_t steady = 0u;",
-                    "            bool stopped = false;",
-                    "            while (steady < lim) {",
-                    "                if (VL_UNLIKELY(held_hs != exp_hs || held_vs != exp_vs)) {",
-                    "                    break;",
-                    "                }",
-                    f"                local.__VnbaTriggered[0U] = {nba_mask_lit};",
-                    "                Vvzlab_user___024root___eval_nba(&local);",
-                    "                const uint32_t post_rgb = read_vga_rgb(local);",
-                    "                const uint8_t post_hs = read_vga_hs(local);",
-                    "                const uint8_t post_vs = read_vga_vs(local);",
-                    "                ++clk_in_line;",
-                    "                if (VL_UNLIKELY(clk_in_line == next_sample)) {",
-                    "                    row_buf[px_idx] = static_cast<uint16_t>(held_rgb);",
-                    "                    if (held_rgb != 0u) row_nb = 1u;",
-                    "                    ++px_idx;",
-                    "                    next_sample = (px_idx < sample_count)",
-                    "                        ? static_cast<uint32_t>(sample_clks[px_idx])",
-                    "                        : UINT32_MAX;",
-                    "                }",
-                    "                prev_rgb = held_rgb;",
-                    "                held_rgb = post_rgb;",
-                    "                held_hs = post_hs;",
-                    "                held_vs = post_vs;",
-                    "                ++steady;",
-                    *_emit_led_update_code("                ", "local", True),
-                    *pmod_check_vga,
-                    "                if (VL_UNLIKELY(stopped)) break;",
-                    "            }",
-                    "            done += steady;",
-                    "            vga_bulk->px_idx = px_idx;",
-                    "            vga_bulk->clk_in_line = clk_in_line;",
-                    "            vga_bulk->held_rgb12 = held_rgb;",
-                    "            vga_bulk->prev_rgb12 = prev_rgb;",
-                    "            vga_bulk->held_hs = held_hs;",
-                    "            vga_bulk->held_vs = held_vs;",
-                    "            vga_bulk->row_nonblack = row_nb;",
-                    "            if (VL_UNLIKELY(stopped) || done >= max_cycles) break;",
-                    "            if (vga_cb == nullptr) {",
-                    "                stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                    "                break;",
-                    "            }",
-                    "            // Sync edge or bulk limit: step 1 edge cycle and delegate to vga_cb.",
-                    "            const uint32_t edge_rgb = held_rgb;",
-                    "            const uint8_t edge_hs = held_hs;",
-                    "            const uint8_t edge_vs = held_vs;",
-                    f"            local.__VnbaTriggered[0U] = {nba_mask_lit};",
-                    "            Vvzlab_user___024root___eval_nba(&local);",
-                    "            const uint64_t rise_t = t_start_ps + done * cycle_ps + half_period_ps;",
-                    "            ++done;",
-                    "            vga_bulk->held_rgb12 = read_vga_rgb(local);",
-                    "            vga_bulk->held_hs = read_vga_hs(local);",
-                    "            vga_bulk->held_vs = read_vga_vs(local);",
-                    "            if (vga_cb(vga_ctx, rise_t, edge_rgb, edge_hs, edge_vs) != 0) {",
-                    "                stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                    "                stopped = true;",
-                    "            }",
-                    *_emit_led_update_code("            ", "local", True),
-                    *pmod_check_vga_single,
-                    "            if (VL_UNLIKELY(stopped)) break;",
-                    "        } else if (vga_cb != nullptr) {",
-                    "            const uint32_t edge_rgb = (vga_bulk != nullptr) ? vga_bulk->held_rgb12 : standalone_rgb;",
-                    "            const uint8_t edge_hs = (vga_bulk != nullptr) ? vga_bulk->held_hs : standalone_hs;",
-                    "            const uint8_t edge_vs = (vga_bulk != nullptr) ? vga_bulk->held_vs : standalone_vs;",
-                    f"            local.__VnbaTriggered[0U] = {nba_mask_lit};",
-                    "            Vvzlab_user___024root___eval_nba(&local);",
-                    "            const uint64_t rise_t = t_start_ps + done * cycle_ps + half_period_ps;",
-                    "            ++done;",
-                    "            const uint32_t post_rgb = read_vga_rgb(local);",
-                    "            const uint8_t post_hs = read_vga_hs(local);",
-                    "            const uint8_t post_vs = read_vga_vs(local);",
-                    "            if (vga_bulk != nullptr) {",
-                    "                vga_bulk->held_rgb12 = post_rgb;",
-                    "                vga_bulk->held_hs = post_hs;",
-                    "                vga_bulk->held_vs = post_vs;",
-                    "            } else {",
-                    "                standalone_rgb = post_rgb;",
-                    "                standalone_hs = post_hs;",
-                    "                standalone_vs = post_vs;",
-                    "            }",
-                    "            bool stopped = false;",
-                    "            if (vga_cb(vga_ctx, rise_t, edge_rgb, edge_hs, edge_vs) != 0) {",
-                    "                stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                    "                stopped = true;",
-                    "            }",
-                    *_emit_led_update_code("            ", "local", True),
-                    *pmod_check_vga_single,
-                    "            if (VL_UNLIKELY(stopped)) break;",
-                    "        } else {",
-                    "            stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                    "            break;",
-                    "        }",
-                    "    }",
-                    *(
-                        [
-                            "    if (break_on_led) {",
-                            "        if (done > 0u && last_led != initial_led) {",
-                            "            add_led_run(led_high, initial_led, done - 1u);",
-                            "            add_led_run(led_high, last_led, 1u);",
-                            "        } else {",
-                            "            add_led_run(led_high, initial_led, done);",
-                            "        }",
-                            "    } else {",
-                            "        add_led_run(led_high, run_led, run_len);",
-                            "    }",
-                        ]
-                        if has_leds
-                        else []
-                    ),
-                    *local_commit,
-                    "    return done;",
-                    "}",
-                    "",
-                ]
-            )
-    elif tier == 15:
-        assert clk_cxx is not None
-        batch_helpers.extend(
-            [
-                "inline void direct_eval_edge(Vvzlab_user___024root* const __restrict rp) {",
-                "    uint32_t ico = 0u;",
-                "    while (Vvzlab_user___024root___eval_ico(rp, static_cast<CData>(++ico == 1u))) {",
-                '        if (VL_UNLIKELY(ico > 10000u)) throw std::runtime_error("ICO evaluation did not converge");',
-                "    }",
-                "    uint32_t nba_iter = 0u;",
-                "    do {",
-                "        uint32_t act_iter = 0u;",
-                "        while (Vvzlab_user___024root___eval_act(rp)) {",
-                '            if (VL_UNLIKELY(++act_iter > 10000u)) throw std::runtime_error("ACT evaluation did not converge");',
-                "        }",
-                '        if (VL_UNLIKELY(++nba_iter > 10000u)) throw std::runtime_error("NBA evaluation did not converge");',
-                "    } while (Vvzlab_user___024root___eval_nba(rp));",
-                "}",
-                "",
-                "__attribute__((noinline, flatten))",
-                "uint64_t run_tier15(Vvzlab_user___024root* const __restrict rp,",
-                "                    uint64_t t_start_ps,",
-                "                    uint64_t half_period_ps,",
-                "                    uint64_t max_cycles,",
-                "                    uint32_t flags,",
-                "                    vzlab_vga_bulk_state* const __restrict vga_bulk,",
-                "                    vzlab_vga_edge_cb vga_cb,",
-                "                    void* vga_ctx,",
-                "                    uint32_t& cur_pmod_in,",
-                "                    bool& pmod_in_changed,",
-                "                    vzlab_pmod_change_cb pmod_cb,",
-                "                    void* pmod_ctx,",
-                "                    uint64_t (&led_high)[8],",
-                "                    uint32_t& stop_reason) {",
-                "    const uint64_t cycle_ps = 2ULL * half_period_ps;",
-                "    const bool break_on_led = (flags & VZLAB_BATCH_FLAG_BREAK_ON_LED) != 0u;",
-                "    const bool break_on_pmod = (flags & VZLAB_BATCH_FLAG_BREAK_ON_PMOD) != 0u;",
-                "    (void)break_on_led;",
-                "    (void)break_on_pmod;",
-                "    (void)vga_bulk;",
-                "    (void)vga_cb;",
-                "    (void)vga_ctx;",
-                "    (void)cur_pmod_in;",
-                "    (void)pmod_cb;",
-                "    (void)pmod_ctx;",
-                "    (void)led_high;",
-                "    pmod_in_changed = false;",
-                "    uint64_t done = 0u;",
-                "    stop_reason = VZLAB_BATCH_STOP_LIMIT;",
-                *(["    uint32_t prev_pmod_out = read_pmod_out(*rp);"] if has_pmod_out else []),
-                *(
-                    [
-                        "    const uint8_t initial_led = read_leds(*rp);",
-                        "    uint8_t last_led = initial_led;",
-                        "    uint8_t run_led = initial_led;",
-                        "    uint64_t run_len = 0u;",
-                    ]
-                    if has_leds
-                    else []
-                ),
-                *(
-                    [
-                        "    uint32_t held_rgb = (vga_bulk != nullptr) ? vga_bulk->held_rgb12 : read_vga_rgb(*rp);",
-                        "    uint8_t held_hs = (vga_bulk != nullptr) ? vga_bulk->held_hs : read_vga_hs(*rp);",
-                        "    uint8_t held_vs = (vga_bulk != nullptr) ? vga_bulk->held_vs : read_vga_vs(*rp);",
-                    ]
-                    if has_vga
-                    else []
-                ),
-                "    for (uint64_t i = 0u; i < max_cycles; ++i) {",
-                *(
-                    [
-                        "        if (vga_bulk != nullptr && vga_cb == nullptr &&",
-                        "            (vga_bulk->active == 0u || held_hs != vga_bulk->expected_hs ||",
-                        "             held_vs != vga_bulk->expected_vs ||",
-                        "             vga_bulk->clk_in_line >= vga_bulk->max_clk_in_line)) {",
-                        "            stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                        "            break;",
-                        "        }",
-                    ]
-                    if has_vga
-                    else []
-                ),
-                "        const uint64_t rise_t = t_start_ps + i * cycle_ps + half_period_ps;",
-                "        const uint64_t fall_t = t_start_ps + (i + 1u) * cycle_ps;",
-                "        (void)rise_t;",
-                "        (void)fall_t;",
-                f"        rp->{clk_cxx} = 1u;",
-                "        direct_eval_edge(rp);",
-                "        bool stopped = false;",
-                *(
-                    [
-                        "        const uint32_t rise_pmod = read_pmod_out(*rp);",
-                        "        if (VL_UNLIKELY(rise_pmod != prev_pmod_out)) {",
-                        "            prev_pmod_out = rise_pmod;",
-                        "            if (pmod_cb != nullptr) {",
-                        "                const uint32_t old_in = cur_pmod_in;",
-                        "                if (pmod_cb(pmod_ctx, rise_t, rise_pmod, kPmodOeMask, &cur_pmod_in) != 0) {",
-                        "                    stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true;",
-                        "                } else if (cur_pmod_in != old_in) { pmod_in_changed = true; stopped = true; }",
-                        "            }",
-                        "            if (!stopped && break_on_pmod) { stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true; }",
-                        "        }",
-                    ]
-                    if has_pmod_out
-                    else []
-                ),
-                f"        rp->{clk_cxx} = 0u;",
-                "        direct_eval_edge(rp);",
-                "        done = i + 1u;",
-                *(
-                    [
-                        "        const uint32_t post_rgb = read_vga_rgb(*rp);",
-                        "        const uint8_t post_hs = read_vga_hs(*rp);",
-                        "        const uint8_t post_vs = read_vga_vs(*rp);",
-                        "        if (vga_bulk != nullptr && vga_bulk->active != 0u &&",
-                        "            held_hs == vga_bulk->expected_hs && held_vs == vga_bulk->expected_vs &&",
-                        "            vga_bulk->clk_in_line < vga_bulk->max_clk_in_line) {",
-                        "            ++vga_bulk->clk_in_line;",
-                        "            if (vga_bulk->row_buf != nullptr && vga_bulk->sample_clks != nullptr &&",
-                        "                vga_bulk->px_idx < vga_bulk->sample_count &&",
-                        "                vga_bulk->clk_in_line == static_cast<uint32_t>(vga_bulk->sample_clks[vga_bulk->px_idx])) {",
-                        "                vga_bulk->row_buf[vga_bulk->px_idx] = static_cast<uint16_t>(held_rgb);",
-                        "                if (held_rgb != 0u) vga_bulk->row_nonblack = 1u;",
-                        "                ++vga_bulk->px_idx;",
-                        "            }",
-                        "            vga_bulk->prev_rgb12 = held_rgb;",
-                        "            vga_bulk->held_rgb12 = post_rgb;",
-                        "            vga_bulk->held_hs = post_hs;",
-                        "            vga_bulk->held_vs = post_vs;",
-                        "        } else if (vga_cb != nullptr) {",
-                        "            if (vga_bulk != nullptr) {",
-                        "                vga_bulk->held_rgb12 = post_rgb;",
-                        "                vga_bulk->held_hs = post_hs;",
-                        "                vga_bulk->held_vs = post_vs;",
-                        "            }",
-                        "            if (vga_cb(vga_ctx, rise_t, held_rgb, held_hs, held_vs) != 0) {",
-                        "                stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                        "                stopped = true;",
-                        "            }",
-                        "        } else if (vga_bulk != nullptr) {",
-                        "            vga_bulk->held_rgb12 = post_rgb;",
-                        "            vga_bulk->held_hs = post_hs;",
-                        "            vga_bulk->held_vs = post_vs;",
-                        "            stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                        "            stopped = true;",
-                        "        }",
-                        "        held_rgb = post_rgb; held_hs = post_hs; held_vs = post_vs;",
-                    ]
-                    if has_vga
-                    else []
-                ),
-                *_emit_led_update_code("        ", "*rp", False),
-                *(
-                    [
-                        "        const uint32_t fall_pmod = read_pmod_out(*rp);",
-                        "        if (VL_UNLIKELY(fall_pmod != prev_pmod_out)) {",
-                        "            prev_pmod_out = fall_pmod;",
-                        "            if (pmod_cb != nullptr) {",
-                        "                const uint32_t old_in = cur_pmod_in;",
-                        "                if (pmod_cb(pmod_ctx, fall_t, fall_pmod, kPmodOeMask, &cur_pmod_in) != 0) {",
-                        "                    stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true;",
-                        "                } else if (cur_pmod_in != old_in) { pmod_in_changed = true; stopped = true; }",
-                        "            }",
-                        "            if (!stopped && break_on_pmod) { stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true; }",
-                        "        }",
-                    ]
-                    if has_pmod_out
-                    else []
-                ),
-                "        if (VL_UNLIKELY(stopped)) break;",
-                "    }",
-                *(
-                    [
-                        "    if (break_on_led) {",
-                        "        if (done > 0u && last_led != initial_led) {",
-                        "            add_led_run(led_high, initial_led, done - 1u);",
-                        "            add_led_run(led_high, last_led, 1u);",
-                        "        } else {",
-                        "            add_led_run(led_high, initial_led, done);",
-                        "        }",
-                        "    } else {",
-                        "        add_led_run(led_high, run_led, run_len);",
-                        "    }",
-                    ]
-                    if has_leds
-                    else []
-                ),
-                "    return done;",
-                "}",
-                "",
-            ]
-        )
-
-    # Emit step_batch dispatcher using the selected tier.
-    step_batch_body: list[str] = []
-    if tier in (31, 30):
-        step_batch_body.extend(
-            [
-                "        auto* const rp = r.rootp;",
-                "        uint64_t total_done = 0u;",
-                "        uint32_t stop_reason = VZLAB_BATCH_STOP_LIMIT;",
-                "        uint32_t cur_pmod_in = ext_in ? ext_in->pmod_in : 0u;",
-                "        (void)cur_pmod_in;",
-                "        while (total_done < max_cycles) {",
-                "            const uint64_t rem = max_cycles - total_done;",
-                "            const uint64_t seg_start_ps = t_start_ps + total_done * (2ULL * half_period_ps);",
-                "            (void)seg_start_ps;",
-                "            bool pmod_in_changed = false;",
-                "            uint64_t seg_done = 0u;",
-            ]
-        )
-        if has_vga:
-            step_batch_body.extend(
-                [
-                    "            if (vga_bulk != nullptr || vga_cb != nullptr) {",
-                    "                seg_done = run_tier3_vga(rp, seg_start_ps, half_period_ps, rem, flags,",
-                    "                                         vga_bulk, vga_cb, vga_ctx,",
-                    "                                         cur_pmod_in, pmod_in_changed, pmod_cb, pmod_ctx,",
-                    "                                         result->led_high_cycles, stop_reason);",
-                    "            } else",
-                ]
-            )
-        if has_pmod_out:
-            step_batch_body.extend(
-                [
-                    "            if (pmod_cb != nullptr || (flags & VZLAB_BATCH_FLAG_BREAK_ON_PMOD) != 0u) {",
-                    "                seg_done = run_tier3_pmod(rp, seg_start_ps, half_period_ps, rem, flags,",
-                    "                                          cur_pmod_in, pmod_in_changed, pmod_cb, pmod_ctx,",
-                    "                                          result->led_high_cycles, stop_reason);",
-                    "            } else",
-                ]
-            )
-        step_batch_body.extend(
-            [
-                "            {",
-                "                const bool break_on_led = (flags & VZLAB_BATCH_FLAG_BREAK_ON_LED) != 0u;",
-                "                seg_done = run_tier3_plain(rp, rem, break_on_led, result->led_high_cycles, stop_reason);",
-                "            }",
-                "            total_done += seg_done;",
-                "            sync_tier3_exit(rp);",
-                "            if (pmod_in_changed) {",
-                "                vzlab_model_ext_inputs next_ext{cur_pmod_in};",
-                "                eval_common(m, t_start_ps + total_done * (2ULL * half_period_ps), &sync_in, &next_ext, out, ext_out);",
-                "                if (stop_reason != VZLAB_BATCH_STOP_LIMIT) break;",
-                "                continue;",
-                "            }",
-                "            break;",
-                "        }",
-                "        m.context.time(t_start_ps + total_done * (2ULL * half_period_ps));",
-                "        write_outputs(*rp, out, ext_out);",
-                "        result->cycles_run = total_done;",
-                "        result->stop_reason = stop_reason;",
-            ]
-        )
-    elif tier == 15:
-        step_batch_body.extend(
-            [
-                "        auto* const rp = r.rootp;",
-                "        uint64_t total_done = 0u;",
-                "        uint32_t stop_reason = VZLAB_BATCH_STOP_LIMIT;",
-                "        uint32_t cur_pmod_in = ext_in ? ext_in->pmod_in : 0u;",
-                "        while (total_done < max_cycles) {",
-                "            const uint64_t rem = max_cycles - total_done;",
-                "            const uint64_t seg_start_ps = t_start_ps + total_done * (2ULL * half_period_ps);",
-                "            bool pmod_in_changed = false;",
-                "            const uint64_t seg_done = run_tier15(rp, seg_start_ps, half_period_ps, rem, flags,",
-                "                                                 vga_bulk, vga_cb, vga_ctx,",
-                "                                                 cur_pmod_in, pmod_in_changed, pmod_cb, pmod_ctx,",
-                "                                                 result->led_high_cycles, stop_reason);",
-                "            total_done += seg_done;",
-                "            if (pmod_in_changed) {",
-                "                vzlab_model_ext_inputs next_ext{cur_pmod_in};",
-                "                eval_common(m, t_start_ps + total_done * (2ULL * half_period_ps), &sync_in, &next_ext, out, ext_out);",
-                "                if (stop_reason != VZLAB_BATCH_STOP_LIMIT) break;",
-                "                continue;",
-                "            }",
-                "            break;",
-                "        }",
-                "        m.context.time(t_start_ps + total_done * (2ULL * half_period_ps));",
-                "        write_outputs(*rp, out, ext_out);",
-                "        result->cycles_run = total_done;",
-                "        result->stop_reason = stop_reason;",
-            ]
-        )
-    else:
-        # Tier 1: Batched full r.eval() fallback (handles clockless, $fatal, $display, $time, exotic SV).
-        clk_set_1 = f"            r.{clk_cxx} = 1u;" if clk_cxx is not None else ""
-        clk_set_0 = f"            r.{clk_cxx} = 0u;" if clk_cxx is not None else ""
-        step_batch_body.extend(
-            [
-                "        auto& led_high = result->led_high_cycles;",
-                "        (void)led_high;",
-                "        const uint64_t cycle_ps = 2ULL * half_period_ps;",
-                "        const bool break_on_led = (flags & VZLAB_BATCH_FLAG_BREAK_ON_LED) != 0u;",
-                "        const bool break_on_pmod = (flags & VZLAB_BATCH_FLAG_BREAK_ON_PMOD) != 0u;",
-                "        (void)break_on_led;",
-                "        (void)break_on_pmod;",
-                "        uint32_t cur_pmod_in = ext_in ? ext_in->pmod_in : 0u;",
-                "        (void)cur_pmod_in;",
-                "        uint64_t done = 0u;",
-                "        uint32_t stop_reason = VZLAB_BATCH_STOP_LIMIT;",
-                *(["        uint32_t prev_pmod_out = read_pmod_out(r);"] if has_pmod_out else []),
-                *(
-                    [
-                        "        const uint8_t initial_led = read_leds(r);",
-                        "        uint8_t last_led = initial_led;",
-                        "        uint8_t run_led = initial_led;",
-                        "        uint64_t run_len = 0u;",
-                    ]
-                    if has_leds
-                    else []
-                ),
-                *(
-                    [
-                        "        uint32_t held_rgb = (vga_bulk != nullptr) ? vga_bulk->held_rgb12 : read_vga_rgb(r);",
-                        "        uint8_t held_hs = (vga_bulk != nullptr) ? vga_bulk->held_hs : read_vga_hs(r);",
-                        "        uint8_t held_vs = (vga_bulk != nullptr) ? vga_bulk->held_vs : read_vga_vs(r);",
-                    ]
-                    if has_vga
-                    else []
-                ),
-                "        for (uint64_t i = 0u; i < max_cycles; ++i) {",
-                *(
-                    [
-                        "            if (vga_bulk != nullptr && vga_cb == nullptr &&",
-                        "                (vga_bulk->active == 0u || held_hs != vga_bulk->expected_hs ||",
-                        "                 held_vs != vga_bulk->expected_vs ||",
-                        "                 vga_bulk->clk_in_line >= vga_bulk->max_clk_in_line)) {",
-                        "                stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                        "                break;",
-                        "            }",
-                    ]
-                    if has_vga
-                    else []
-                ),
-                "            const uint64_t rise_t = t_start_ps + i * cycle_ps + half_period_ps;",
-                "            const uint64_t fall_t = t_start_ps + (i + 1u) * cycle_ps;",
-                "            m.context.time(rise_t);",
-                *([clk_set_1] if clk_set_1 else []),
-                "            r.eval();",
-                "            if (VL_UNLIKELY(m.context.gotError())) {",
-                '                throw std::runtime_error("model entered fatal error state");',
-                "            }",
-                "            bool stopped = false;",
-                *(
-                    [
-                        "            const uint32_t rise_pmod = read_pmod_out(r);",
-                        "            if (VL_UNLIKELY(rise_pmod != prev_pmod_out)) {",
-                        "                prev_pmod_out = rise_pmod;",
-                        "                if (pmod_cb != nullptr) {",
-                        "                    const uint32_t old_in = cur_pmod_in;",
-                        "                    if (pmod_cb(pmod_ctx, rise_t, rise_pmod, kPmodOeMask, &cur_pmod_in) != 0) {",
-                        "                        stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true;",
-                        "                    } else if (cur_pmod_in != old_in) {",
-                        "                        vzlab_model_ext_inputs next_ext{cur_pmod_in};",
-                        "                        vzlab_model_inputs rise_in = sync_in; rise_in.clk = 1u;",
-                        "                        apply_inputs(r, &rise_in, &next_ext); r.eval();",
-                        "                    }",
-                        "                }",
-                        "                if (!stopped && break_on_pmod) { stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true; }",
-                        "            }",
-                    ]
-                    if has_pmod_out
-                    else []
-                ),
-                "            m.context.time(fall_t);",
-                *([clk_set_0] if clk_set_0 else []),
-                "            r.eval();",
-                "            if (VL_UNLIKELY(m.context.gotError())) {",
-                '                throw std::runtime_error("model entered fatal error state");',
-                "            }",
-                "            done = i + 1u;",
-                *(
-                    [
-                        "            const uint32_t post_rgb = read_vga_rgb(r);",
-                        "            const uint8_t post_hs = read_vga_hs(r);",
-                        "            const uint8_t post_vs = read_vga_vs(r);",
-                        "            if (vga_bulk != nullptr && vga_bulk->active != 0u &&",
-                        "                held_hs == vga_bulk->expected_hs && held_vs == vga_bulk->expected_vs &&",
-                        "                vga_bulk->clk_in_line < vga_bulk->max_clk_in_line) {",
-                        "                ++vga_bulk->clk_in_line;",
-                        "                if (vga_bulk->row_buf != nullptr && vga_bulk->sample_clks != nullptr &&",
-                        "                    vga_bulk->px_idx < vga_bulk->sample_count &&",
-                        "                    vga_bulk->clk_in_line == static_cast<uint32_t>(vga_bulk->sample_clks[vga_bulk->px_idx])) {",
-                        "                    vga_bulk->row_buf[vga_bulk->px_idx] = static_cast<uint16_t>(held_rgb);",
-                        "                    if (held_rgb != 0u) vga_bulk->row_nonblack = 1u;",
-                        "                    ++vga_bulk->px_idx;",
-                        "                }",
-                        "                vga_bulk->prev_rgb12 = held_rgb;",
-                        "                vga_bulk->held_rgb12 = post_rgb;",
-                        "                vga_bulk->held_hs = post_hs;",
-                        "                vga_bulk->held_vs = post_vs;",
-                        "            } else if (vga_cb != nullptr) {",
-                        "                if (vga_bulk != nullptr) {",
-                        "                    vga_bulk->held_rgb12 = post_rgb;",
-                        "                    vga_bulk->held_hs = post_hs;",
-                        "                    vga_bulk->held_vs = post_vs;",
-                        "                }",
-                        "                if (vga_cb(vga_ctx, rise_t, held_rgb, held_hs, held_vs) != 0) {",
-                        "                    stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                        "                    stopped = true;",
-                        "                }",
-                        "            } else if (vga_bulk != nullptr) {",
-                        "                vga_bulk->held_rgb12 = post_rgb;",
-                        "                vga_bulk->held_hs = post_hs;",
-                        "                vga_bulk->held_vs = post_vs;",
-                        "                stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;",
-                        "                stopped = true;",
-                        "            }",
-                        "            held_rgb = post_rgb; held_hs = post_hs; held_vs = post_vs;",
-                    ]
-                    if has_vga
-                    else []
-                ),
-                *_emit_led_update_code("            ", "r", False),
-                *(
-                    [
-                        "            const uint32_t fall_pmod = read_pmod_out(r);",
-                        "            if (VL_UNLIKELY(fall_pmod != prev_pmod_out)) {",
-                        "                prev_pmod_out = fall_pmod;",
-                        "                if (pmod_cb != nullptr) {",
-                        "                    const uint32_t old_in = cur_pmod_in;",
-                        "                    if (pmod_cb(pmod_ctx, fall_t, fall_pmod, kPmodOeMask, &cur_pmod_in) != 0) {",
-                        "                        stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true;",
-                        "                    } else if (cur_pmod_in != old_in) {",
-                        "                        vzlab_model_ext_inputs next_ext{cur_pmod_in};",
-                        "                        apply_inputs(r, &sync_in, &next_ext); r.eval();",
-                        "                    }",
-                        "                }",
-                        "                if (!stopped && break_on_pmod) { stop_reason = VZLAB_BATCH_STOP_PMOD; stopped = true; }",
-                        "            }",
-                    ]
-                    if has_pmod_out
-                    else []
-                ),
-                "            if (VL_UNLIKELY(stopped)) break;",
-                "        }",
-                *(
-                    [
-                        "        if (break_on_led) {",
-                        "            if (done > 0u && last_led != initial_led) {",
-                        "                add_led_run(result->led_high_cycles, initial_led, done - 1u);",
-                        "                add_led_run(result->led_high_cycles, last_led, 1u);",
-                        "            } else {",
-                        "                add_led_run(result->led_high_cycles, initial_led, done);",
-                        "            }",
-                        "        } else {",
-                        "            add_led_run(result->led_high_cycles, run_led, run_len);",
-                        "        }",
-                    ]
-                    if has_leds
-                    else []
-                ),
-                "        write_outputs(r, out, ext_out);",
-                "        result->cycles_run = done;",
-                "        result->stop_reason = stop_reason;",
-            ]
-        )
-
-    lines = [
+    return "\n".join([
         '#include "model/private_abi.h"',
         f'#include "{unity_header}"',
-        "#include <climits>",
         "#include <cstdint>",
-        "#include <cstdio>",
-        "#include <cstring>",
-        "#include <exception>",
-        "#include <memory>",
-        "#include <stdexcept>",
-        "#include <string>",
         "#include <type_traits>",
         "",
         f"// VZLAB batch codegen: {plan.tier_name} (code={plan.tier_code}): {plan.reason}",
-        '__attribute__((visibility("hidden")))',
-        "void vl_fatal(const char* filename, int linenum, const char* hier, const char* msg) VL_MT_UNSAFE {",
-        "    (void)hier;",
-        "    if (VerilatedContext* ctx = Verilated::threadContextp()) {",
-        "        ctx->gotError(true);",
-        "        ctx->gotFinish(true);",
-        "    }",
-        "    Verilated::runFlushCallbacks();",
-        '    const char* file_s = (filename != nullptr && filename[0] != \'\\0\') ? filename : "<rtl>";',
-        '    const char* msg_s = (msg != nullptr && msg[0] != \'\\0\') ? msg : "Verilog $fatal";',
-        '    throw std::runtime_error(std::string(file_s) + ":" + std::to_string(linenum) + ": " + msg_s);',
-        "}",
-        "",
         "namespace {",
-        f"constexpr uint32_t kPmodOeMask = 0x{pmod_oe_mask:08X}u;",
-        "",
-        "struct Model {",
-        "    VerilatedContext context;",
-        "    std::unique_ptr<Vvzlab_user> rtl;",
-        "    explicit Model(uint32_t mode = 1u, uint32_t seed = 1u) {",
-        "        context.threads(1);",
-        "        context.randReset(static_cast<int>(mode));",
-        "        context.randSeed(static_cast<int>(seed));",
-        "        rtl = std::make_unique<Vvzlab_user>(&context);",
+        "using Root = Vvzlab_user___024root;",
+        "struct Design {",
+        f"    static constexpr const char* kIdentity = {identity};",
+        f"    static constexpr uint32_t kTier = {plan.tier_code}u;",
+        f"    static constexpr uint32_t kCapabilities = {' | '.join(caps) or '0u'};",
+        f"    static constexpr uint32_t kPmodOe = 0x{pmod_oe:08X}u;",
+        f"    static constexpr uint64_t kNbaMask = 0x{plan.nba_mask:X}ULL;",
+        f"    static constexpr bool kHasLeds = {_flag(out_bits['leds'])};",
+        f"    static constexpr bool kHasPmod = {_flag(has_pmod)};",
+        f"    static constexpr bool kHasPmodOut = {_flag(out_bits['pmod_out'])};",
+        f"    static constexpr bool kHasVga = {_flag(has_vga)};",
+        _reader("uint8_t", "leds"),
+        _reader("uint32_t", "pmod_out"),
+        _reader("uint32_t", "rgb12"),
+        _reader("uint8_t", "hsync"),
+        _reader("uint8_t", "vsync"),
+        "    static void apply([[maybe_unused]] Root& s, [[maybe_unused]] const vzlab_model_inputs& in,",
+        "                      [[maybe_unused]] uint32_t pmod_in) noexcept {",
+        *applies,
         "    }",
-        "    ~Model() {",
-        "        try {",
-        "            if (rtl) {",
-        "                rtl->final();",
-        "            }",
-        "        } catch (...) {",
-        "        }",
+        f"    static void set_clk([[maybe_unused]] Root& s, [[maybe_unused]] uint8_t clk) noexcept {{ {set_clk} }}",
+        "    static void copy_state([[maybe_unused]] Root& dst, [[maybe_unused]] const Root& src) noexcept {",
+        *(f"        dst.{name} = src.{name};" for name in plan.sra_fields),
+        "    }",
+        "    static void clear_clk_edges([[maybe_unused]] Root& s) noexcept {",
+        *(f"        s.{name} = 0u;" for name in plan.clk_trig_prev_fields),
         "    }",
         "};",
-        "",
-        "void write_msg(char* out, size_t n, const char* text) noexcept {",
-        "    if (out != nullptr && n > 0u) {",
-        '        std::snprintf(out, n, "%s", text);',
-        "    }",
-        "}",
-        "",
-        "template <typename State>",
-        "inline uint8_t read_leds(const State& s) noexcept {",
-        "    (void)s;",
-        "    uint8_t val = 0u;",
-        *led_lines,
-        "    return val;",
-        "}",
-        "",
-        "template <typename State>",
-        "inline uint32_t read_pmod_out(const State& s) noexcept {",
-        "    (void)s;",
-        "    uint32_t val = 0u;",
-        *pmod_out_lines,
-        "    return val;",
-        "}",
-        "",
-        "template <typename State>",
-        "inline uint32_t read_vga_rgb(const State& s) noexcept {",
-        "    (void)s;",
-        "    uint32_t val = 0u;",
-        *vga_rgb_lines,
-        "    return val;",
-        "}",
-        "",
-        "template <typename State>",
-        "inline uint8_t read_vga_hs(const State& s) noexcept {",
-        "    (void)s;",
-        "    uint8_t val = 0u;",
-        *vga_hs_lines,
-        "    return val;",
-        "}",
-        "",
-        "template <typename State>",
-        "inline uint8_t read_vga_vs(const State& s) noexcept {",
-        "    (void)s;",
-        "    uint8_t val = 0u;",
-        *vga_vs_lines,
-        "    return val;",
-        "}",
-        "",
-        "inline void apply_inputs(Vvzlab_user& r,",
-        "                         const vzlab_model_inputs* in,",
-        "                         const vzlab_model_ext_inputs* ext_in) noexcept {",
-        "    (void)r;",
-        "    (void)in;",
-        "    (void)ext_in;",
-        *in_lines,
-        "}",
-        "",
-        "template <typename State>",
-        "inline void write_outputs(const State& s,",
-        "                          vzlab_model_outputs* out,",
-        "                          vzlab_model_ext_outputs* ext_out) noexcept {",
-        "    std::memset(out, 0, sizeof(*out));",
-        "    out->leds = read_leds(s);",
-        "    if (ext_out != nullptr) {",
-        "        std::memset(ext_out, 0, sizeof(*ext_out));",
-        "        ext_out->pmod_out = read_pmod_out(s);",
-        "        ext_out->pmod_oe = kPmodOeMask;",
-        "        ext_out->vga_rgb = read_vga_rgb(s);",
-        "        ext_out->vga_hsync = read_vga_hs(s);",
-        "        ext_out->vga_vsync = read_vga_vs(s);",
-        f"        ext_out->has_pmod = {1 if has_pmod else 0}u;",
-        f"        ext_out->has_vga = {1 if has_vga else 0}u;",
-        "    }",
-        "}",
-        "",
-        *(
-            [
-                "inline void add_led_run(uint64_t (&led_high)[8], uint8_t led_val, uint64_t count) noexcept {",
-                "    if (count == 0u || led_val == 0u) return;",
-                "    for (unsigned b = 0u; b < 8u; ++b) {",
-                "        if (((led_val >> b) & 1u) != 0u) {",
-                "            led_high[b] += count;",
-                "        }",
-                "    }",
-                "}",
-                "",
-            ]
-            if has_leds
-            else []
-        ),
-        "void* create(char* error, size_t n) {",
-        "    try { return new Model; }",
-        "    catch (const std::exception& e) { write_msg(error, n, e.what()); return nullptr; }",
-        '    catch (...) { write_msg(error, n, "unknown model construction failure"); return nullptr; }',
-        "}",
-        "",
-        "void* create_seeded(uint32_t mode, uint32_t seed, char* error, size_t n) {",
-        "    try {",
-        "        if (mode > 2u || seed > static_cast<uint32_t>(INT32_MAX)) {",
-        '            write_msg(error, n, "invalid initialization mode/seed");',
-        "            return nullptr;",
-        "        }",
-        "        return new Model(mode, seed);",
-        "    } catch (const std::exception& e) { write_msg(error, n, e.what()); return nullptr; }",
-        '    catch (...) { write_msg(error, n, "unknown seeded model construction failure"); return nullptr; }',
-        "}",
-        "",
-        "void destroy(void* opaque) { delete static_cast<Model*>(opaque); }",
-        "",
-        "void eval_common(Model& m,",
-        "                 uint64_t t,",
-        "                 const vzlab_model_inputs* in,",
-        "                 const vzlab_model_ext_inputs* ext_in,",
-        "                 vzlab_model_outputs* out,",
-        "                 vzlab_model_ext_outputs* ext_out) {",
-        "    if (VL_UNLIKELY(m.context.gotError())) {",
-        '        throw std::runtime_error("model is in fatal error state");',
-        "    }",
-        "    auto& r = *m.rtl;",
-        "    m.context.time(t);",
-        "    apply_inputs(r, in, ext_in);",
-        "    r.eval();",
-        "    write_outputs(r, out, ext_out);",
-        "}",
-        "",
-        *batch_helpers,
-        "int eval(void* opaque,",
-        "         uint64_t t,",
-        "         const vzlab_model_inputs* in,",
-        "         vzlab_model_outputs* out,",
-        "         char* error,",
-        "         size_t n) {",
-        "    try {",
-        "        if (opaque == nullptr || in == nullptr || out == nullptr) {",
-        '            write_msg(error, n, "null model pointer");',
-        "            return -1;",
-        "        }",
-        "        eval_common(*static_cast<Model*>(opaque), t, in, nullptr, out, nullptr);",
-        "        return 0;",
-        "    } catch (const std::exception& e) {",
-        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
-        "        write_msg(error, n, e.what());",
-        "        return -1;",
-        "    } catch (...) {",
-        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
-        '        write_msg(error, n, "unknown model evaluation failure");',
-        "        return -1;",
-        "    }",
-        "}",
-        "",
-        "int eval_ext(void* opaque,",
-        "             uint64_t t,",
-        "             const vzlab_model_inputs* in,",
-        "             const vzlab_model_ext_inputs* ext_in,",
-        "             vzlab_model_outputs* out,",
-        "             vzlab_model_ext_outputs* ext_out,",
-        "             char* error,",
-        "             size_t capacity) {",
-        "    try {",
-        "        if (opaque == nullptr || in == nullptr || out == nullptr) {",
-        '            write_msg(error, capacity, "null model pointer");',
-        "            return -1;",
-        "        }",
-        "        eval_common(*static_cast<Model*>(opaque), t, in, ext_in, out, ext_out);",
-        "        return 0;",
-        "    } catch (const std::exception& e) {",
-        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
-        "        if (ext_out != nullptr) std::memset(ext_out, 0, sizeof(*ext_out));",
-        "        write_msg(error, capacity, e.what());",
-        "        return -1;",
-        "    } catch (...) {",
-        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
-        "        if (ext_out != nullptr) std::memset(ext_out, 0, sizeof(*ext_out));",
-        '        write_msg(error, capacity, "unknown model evaluation failure");',
-        "        return -1;",
-        "    }",
-        "}",
-        "",
-        "int step_batch(void* opaque,",
-        "               uint64_t t_start_ps,",
-        "               uint64_t half_period_ps,",
-        "               uint64_t max_cycles,",
-        "               uint32_t flags,",
-        "               const vzlab_model_inputs* in,",
-        "               const vzlab_model_ext_inputs* ext_in,",
-        "               vzlab_model_outputs* out,",
-        "               vzlab_model_ext_outputs* ext_out,",
-        "               vzlab_vga_bulk_state* vga_bulk,",
-        "               vzlab_vga_edge_cb vga_cb,",
-        "               void* vga_ctx,",
-        "               vzlab_pmod_change_cb pmod_cb,",
-        "               void* pmod_ctx,",
-        "               vzlab_model_batch_result* result,",
-        "               char* error,",
-        "               size_t capacity) {",
-        "    (void)vga_bulk;",
-        "    (void)vga_cb;",
-        "    (void)vga_ctx;",
-        "    (void)pmod_cb;",
-        "    (void)pmod_ctx;",
-        "    (void)flags;",
-        f"    (void){'true' if has_pmod_in else 'false'};",
-        "    try {",
-        "        if (opaque == nullptr || in == nullptr || out == nullptr || result == nullptr || half_period_ps == 0u) {",
-        '            write_msg(error, capacity, "invalid batch arguments");',
-        "            return -1;",
-        "        }",
-        "        std::memset(result, 0, sizeof(*result));",
-        "        auto& m = *static_cast<Model*>(opaque);",
-        "        if (VL_UNLIKELY(m.context.gotError())) {",
-        "            result->stop_reason = VZLAB_BATCH_STOP_FATAL;",
-        '            write_msg(error, capacity, "model is in fatal error state");',
-        "            return -1;",
-        "        }",
-        "        auto& r = *m.rtl;",
-        "        vzlab_model_inputs sync_in = *in;",
-        "        sync_in.clk = 0u;",
-        "        eval_common(m, t_start_ps, &sync_in, ext_in, out, ext_out);",
-        "        if (max_cycles == 0u) {",
-        "            result->stop_reason = VZLAB_BATCH_STOP_LIMIT;",
-        "            return 0;",
-        "        }",
-        *step_batch_body,
-        "        return 0;",
-        "    } catch (const std::exception& e) {",
-        "        if (result != nullptr) result->stop_reason = VZLAB_BATCH_STOP_FATAL;",
-        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
-        "        if (ext_out != nullptr) std::memset(ext_out, 0, sizeof(*ext_out));",
-        "        write_msg(error, capacity, e.what());",
-        "        return -1;",
-        "    } catch (...) {",
-        "        if (result != nullptr) result->stop_reason = VZLAB_BATCH_STOP_FATAL;",
-        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
-        "        if (ext_out != nullptr) std::memset(ext_out, 0, sizeof(*ext_out));",
-        '        write_msg(error, capacity, "unknown model batch evaluation failure");',
-        "        return -1;",
-        "    }",
-        "}",
-        "",
-        f'const vzlab_model_api api{{2u, sizeof(vzlab_model_api), "{identity_escaped}", create, destroy, eval, create_seeded}};',
-        f"const vzlab_model_ext_api ext_api{{VZLAB_MODEL_EXT_ABI_MAJOR, sizeof(vzlab_model_ext_api), {cap_expr}, 0u, eval_ext}};",
-        f"const vzlab_model_batch_api batch_api{{VZLAB_MODEL_BATCH_ABI_MAJOR, sizeof(vzlab_model_batch_api), {tier}u, 0u, step_batch}};",
         "} // namespace",
         "",
-        'extern "C" __attribute__((visibility("default"))) const vzlab_model_api* vzlab_model_entry_v1(void) {',
-        "    return &api;",
-        "}",
+        '#include "model/user_shim_pl.hpp"',
         "",
-        'extern "C" __attribute__((visibility("default"))) const vzlab_model_ext_api* vzlab_model_ext_entry_v1(void) {',
-        "    return &ext_api;",
-        "}",
-        "",
-        'extern "C" __attribute__((visibility("default"))) const vzlab_model_batch_api* vzlab_model_batch_entry_v1(void) {',
-        "    return &batch_api;",
-        "}",
-        "",
+    ])
+
+
+def _emit_arm_shim_cpp(ports: list[RtlPort], port_map: dict[str, RtlPort]) -> str:
+    """Generate the design-specific half of the ARM shim; src/model/user_shim_arm.hpp is the rest."""
+    def _masked(expr: str, port: RtlPort) -> str:
+        return f"(static_cast<uint32_t>({expr}) & 0x{(1 << min(port.width, 32)) - 1:X}u)"
+
+    def _out(sig: str) -> str:
+        port = port_map.get(sig)
+        return _masked(f"r.{port.cxx_name}", port) if port else "0u"
+
+    def _byte(sig: str) -> str:
+        return f"static_cast<uint8_t>({_out(sig)})"
+
+    signal_of = {port.cxx_name: sig for sig, port in port_map.items() if port.direction == "INPUT"}
+    applies = [
+        f"        r.{p.cxx_name} = static_cast<std::decay_t<decltype(r.{p.cxx_name})>>("
+        f"{_masked('in.' + signal_of[p.cxx_name], p) if p.cxx_name in signal_of else '0u'});"
+        for p in ports
+        if p.direction == "INPUT"
     ]
-    return "\n".join(lines)
-
-
-def _width_mask_u32(width: int) -> str:
-    if width >= 32:
-        return "0xFFFFFFFFu"
-    return f"0x{(1 << width) - 1:X}u"
-
-
-def _emit_arm_shim_cpp(
-    ports: list[RtlPort],
-    port_map: dict[str, RtlPort],
-) -> str:
-    in_lines: list[str] = []
-    bound_inputs = {p.cxx_name for k, p in port_map.items() if p.direction == "INPUT"}
-    for sig in ("clk", "reset_n", "awvalid", "awaddr", "wvalid", "wdata", "wstrb", "bready", "arvalid", "araddr", "rready"):
-        p = port_map[sig]
-        mask = _width_mask_u32(p.width)
-        in_lines.append(
-            f"        r.{p.cxx_name} = static_cast<std::decay_t<decltype(r.{p.cxx_name})>>(static_cast<uint32_t>(in->{sig}) & {mask});"
-        )
-    for sig in ("switches", "buttons"):
-        p = port_map.get(sig)
-        if p is not None:
-            mask = _width_mask_u32(p.width)
-            in_lines.append(
-                f"        r.{p.cxx_name} = static_cast<std::decay_t<decltype(r.{p.cxx_name})>>(in->{sig} & {mask});"
-            )
-    for p in ports:
-        if p.direction == "INPUT" and p.cxx_name not in bound_inputs:
-            in_lines.append(f"        r.{p.cxx_name} = 0;")
-
-    def _out_u32(sig: str) -> str:
-        p = port_map.get(sig)
-        if p is None:
-            return "0u"
-        return f"(static_cast<uint32_t>(r.{p.cxx_name}) & {_width_mask_u32(p.width)})"
-
-    def _out_u8(sig: str) -> str:
-        p = port_map.get(sig)
-        if p is None:
-            return "0u"
-        return f"static_cast<uint8_t>(static_cast<uint32_t>(r.{p.cxx_name}) & {_width_mask_u32(p.width)})"
-
-    has_vga = any(sig in port_map for sig in ("vga_r", "vga_g", "vga_b", "vga_hs", "vga_vs"))
-    vga_lines: list[str] = []
-    if has_vga:
-        rgb_terms: list[str] = []
-        for sig, shift in (("vga_r", 8), ("vga_g", 4), ("vga_b", 0)):
-            p = port_map.get(sig)
-            if p is not None:
-                rgb_terms.append(f"((static_cast<uint32_t>(r.{p.cxx_name}) & {_width_mask_u32(p.width)}) << {shift}u)")
-        rgb_expr = " | ".join(rgb_terms) if rgb_terms else "0u"
-        vga_lines = [
-            "",
-            "int read_vga(void* p, vzlab_arm_vga_values* out) {",
-            "    if (p == nullptr || out == nullptr) {",
-            "        return -1;",
-            "    }",
-            "    auto& r = *static_cast<Model*>(p)->rtl;",
-            "    *out = vzlab_arm_vga_values{};",
-            f"    out->rgb12 = ({rgb_expr}) & 0xFFFu;",
-            f"    out->hsync = {_out_u8('vga_hs')};",
-            f"    out->vsync = {_out_u8('vga_vs')};",
-            "    return 0;",
-            "}",
-            "",
-            "const vzlab_arm_ext_api ext_api{VZLAB_ARM_EXT_VERSION, sizeof(vzlab_arm_ext_api), VZLAB_ARM_CAP_VGA, 0u, read_vga};",
-        ]
-    vga_export = (
-        [
-            "",
-            'extern "C" __attribute__((visibility("default"))) const vzlab_arm_ext_api* vzlab_arm_model_ext_entry_v1() {',
-            "    return &ext_api;",
-            "}",
-        ]
-        if has_vga
-        else []
-    )
-
-    lines = [
+    words = [_out(sig) for sig in ("rdata", "gpio", "count", "ticks")]
+    flags = [_byte(sig) for sig in ("awready", "wready", "bvalid", "bresp", "arready", "rvalid", "rresp", "irq")]
+    has_vga = any(sig.startswith("vga_") for sig in port_map)
+    rgb = " | ".join(_shift(_out(sig), by) for sig, by in (("vga_r", 8), ("vga_g", 4), ("vga_b", 0)))
+    return "\n".join([
         '#include "arm/model_abi.h"',
         '#include "Vvzlab_user.h"',
         '#include "verilated.h"',
-        "#include <climits>",
         "#include <cstdint>",
-        "#include <cstdio>",
-        "#include <cstring>",
-        "#include <exception>",
-        "#include <memory>",
-        "#include <stdexcept>",
-        "#include <string>",
         "#include <type_traits>",
         "",
-        '__attribute__((visibility("hidden")))',
-        "void vl_fatal(const char* filename, int linenum, const char* hier, const char* msg) VL_MT_UNSAFE {",
-        "    (void)hier;",
-        "    if (VerilatedContext* ctx = Verilated::threadContextp()) {",
-        "        ctx->gotError(true);",
-        "        ctx->gotFinish(true);",
-        "    }",
-        "    Verilated::runFlushCallbacks();",
-        '    const char* file_s = (filename != nullptr && filename[0] != \'\\0\') ? filename : "<rtl>";',
-        '    const char* msg_s = (msg != nullptr && msg[0] != \'\\0\') ? msg : "Verilog $fatal";',
-        '    throw std::runtime_error(std::string(file_s) + ":" + std::to_string(linenum) + ": " + msg_s);',
-        "}",
-        "",
         "namespace {",
-        "struct Model {",
-        "    VerilatedContext context;",
-        "    std::unique_ptr<Vvzlab_user> rtl;",
-        "    Model(uint32_t mode, uint32_t seed) {",
-        "        context.threads(1);",
-        "        context.randReset(static_cast<int>(mode));",
-        "        context.randSeed(static_cast<int>(seed));",
-        "        rtl = std::make_unique<Vvzlab_user>(&context);",
+        "struct Design {",
+        "    static void apply(Vvzlab_user& r, const vzlab_arm_pins& in) noexcept {",
+        *applies,
         "    }",
-        "    ~Model() {",
-        "        try {",
-        "            if (rtl) {",
-        "                rtl->final();",
-        "            }",
-        "        } catch (...) {",
-        "        }",
+        "    static vzlab_arm_values values(const Vvzlab_user& r) noexcept {",
+        "        return {" + ",\n                ".join(words + flags) + "};",
+        "    }",
+        "    static vzlab_arm_vga_values vga([[maybe_unused]] const Vvzlab_user& r) noexcept {",
+        f"        return {{{rgb}, {_byte('vga_hs')}, {_byte('vga_vs')}, {{0u, 0u}}}};",
         "    }",
         "};",
-        "",
-        "void write_msg(char* out, size_t n, const char* text) noexcept {",
-        "    if (out != nullptr && n > 0u) {",
-        '        std::snprintf(out, n, "%s", text);',
-        "    }",
-        "}",
-        "",
-        "void* create(uint32_t mode, uint32_t seed) {",
-        "    try {",
-        "        if (mode > 2u || seed > static_cast<uint32_t>(INT32_MAX)) {",
-        "            return nullptr;",
-        "        }",
-        "        return new Model(mode, seed);",
-        "    } catch (...) {",
-        "        return nullptr;",
-        "    }",
-        "}",
-        "",
-        "void destroy(void* p) { delete static_cast<Model*>(p); }",
-        "",
-        "int eval(void* p, uint64_t time, const vzlab_arm_pins* in, vzlab_arm_values* out, char* error, size_t size) {",
-        "    try {",
-        "        if (p == nullptr || in == nullptr || out == nullptr) {",
-        '            write_msg(error, size, "null arm model pointer");',
-        "            return -1;",
-        "        }",
-        "        auto& m = *static_cast<Model*>(p);",
-        "        if (VL_UNLIKELY(m.context.gotError())) {",
-        '            write_msg(error, size, "model is in fatal error state");',
-        "            return -1;",
-        "        }",
-        "        auto& r = *m.rtl;",
-        "        m.context.time(time);",
-        *in_lines,
-        "        r.eval();",
-        f"        *out = {{",
-        f"            {_out_u32('rdata')},",
-        f"            {_out_u32('gpio')},",
-        f"            {_out_u32('count')},",
-        f"            {_out_u32('ticks')},",
-        f"            {_out_u8('awready')},",
-        f"            {_out_u8('wready')},",
-        f"            {_out_u8('bvalid')},",
-        f"            {_out_u8('bresp')},",
-        f"            {_out_u8('arready')},",
-        f"            {_out_u8('rvalid')},",
-        f"            {_out_u8('rresp')},",
-        f"            {_out_u8('irq')}",
-        "        };",
-        "        return 0;",
-        "    } catch (const std::exception& e) {",
-        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
-        "        write_msg(error, size, e.what());",
-        "        return -1;",
-        "    } catch (...) {",
-        "        if (out != nullptr) std::memset(out, 0, sizeof(*out));",
-        '        write_msg(error, size, "arm model exception");',
-        "        return -1;",
-        "    }",
-        "}",
-        "",
-        "const vzlab_arm_api api{1u, sizeof(vzlab_arm_api), create, destroy, eval};",
-        *vga_lines,
         "} // namespace",
         "",
-        'extern "C" __attribute__((visibility("default"))) const vzlab_arm_api* vzlab_arm_model_entry_v1() {',
-        "    return &api;",
-        "}",
-        *vga_export,
+        *(["#define VZLAB_SHIM_ARM_VGA 1"] if has_vga else []),
+        '#include "model/user_shim_arm.hpp"',
         "",
-    ]
-    return "\n".join(lines)
+    ])
 
 
 def _compute_effective_sources(
@@ -3946,6 +2185,7 @@ def _compute_cache_key(
         "zedboard_xdc_py_sha256": _sha256_file(Path(__file__).resolve().with_name("zedboard_xdc.py")),
         "private_abi_sha256": _sha256_file(ROOT / "src/model/private_abi.h"),
         "arm_model_abi_sha256": _sha256_file(ROOT / "src/arm/model_abi.h"),
+        "shim_sha256": [_sha256_file(p) for p in sorted((ROOT / "src/model").glob("user_shim_*.hpp"))],
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()

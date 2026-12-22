@@ -38,7 +38,7 @@ mkdir -p "$dist/build/app" "$dist/licenses" "$dist/.deps/install/verilator/share
 cp packaging/virtual-zedboard "$dist/"
 cp LICENSE THIRD_PARTY.md docs/STUDENT_GUIDE.md docs/STUDENT_GUIDE.de.md "$dist/"
 cp -r packaging/example "$dist/example"
-for file in scripts/lab.py tools/{user_rtl,vivado_xpr,zedboard_xdc}.py src/model/private_abi.h src/arm/model_abi.h; do
+for file in scripts/lab.py tools/{user_rtl,vivado_xpr,zedboard_xdc}.py src/model/{private_abi.h,user_shim_{common,pl,arm}.hpp} src/arm/model_abi.h; do
     install -D -m 644 "$file" "$dist/$file"
 done
 app=$tree/build/app
