@@ -58,7 +58,8 @@ CompiledModel::~CompiledModel() {
     if (library_) dlclose(library_);
 }
 vzlab_model_outputs CompiledModel::eval(uint64_t time, const vzlab_model_inputs& inputs) {
-    char error[512]{};
+    char error[512]; // Written on failure only: clearing it would cost more than a small model.
+    error[0] = '\0';
     vzlab_model_outputs out{};
     if (api_->eval(instance_, time, &inputs, &out, error, sizeof(error)))
         throw Error("compiled model evaluation failed: " + std::string(error));
@@ -70,7 +71,8 @@ void CompiledModel::eval_ext(uint64_t time_ps,
                              vzlab_model_outputs& out,
                              vzlab_model_ext_outputs& ext_out) const {
     if (ext_ && ext_->eval_ext) {
-        char error[512]{};
+        char error[512];
+        error[0] = '\0';
         if (ext_->eval_ext(instance_, time_ps, &in, &ext_in, &out, &ext_out, error, sizeof(error)) != 0)
             throw Error("compiled model evaluation failed: " + std::string(error));
     }

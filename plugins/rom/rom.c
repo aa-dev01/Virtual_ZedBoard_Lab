@@ -1,6 +1,8 @@
 /* Fresh C11 public-boundary ROM fixture; not a historical ABI reproduction. */
+#include <vzlab/combinational_rom_ext_v1.h>
 #include <vzlab/plugin_v1.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct rom { const vzlab_host_v1* host; vzlab_pin address, reset; vzlab_driver data; } rom;
 static vzlab_status create(const vzlab_host_v1* h, const vzlab_instance_v1* d, void** out) {
@@ -16,15 +18,19 @@ static vzlab_status connect(void* state) {
     s = h->resolve(h->context, "reset_n", 1, VZLAB_READ, &r->reset); if (s) return s;
     return h->bind(h->context, "rom_data", 8, VZLAB_PUSH_PULL, &r->data);
 }
+static uint8_t lookup(uint8_t address) {
+    uint8_t data = (uint8_t)(address * 13 + 7);
+#ifdef VZLAB_BAD_ROM
+    data ^= 1; /* Deliberately broken test build. */
+#endif
+    return data;
+}
 static vzlab_status evaluate(rom* r) {
     vzlab_logic64 address, data = {0, 0, 0, 8, 0};
     vzlab_status s = r->host->read(r->host->context, r->address, &address);
     if (s) return s;
     if (address.x_mask || address.z_mask) return VZLAB_E_PLUGIN;
-    data.bits = (address.bits * 13 + 7) & 255;
-#ifdef VZLAB_BAD_ROM
-    data.bits ^= 1; /* Deliberately broken test build. */
-#endif
+    data.bits = lookup((uint8_t)address.bits);
     return r->host->drive(r->host->context, r->data, &data);
 }
 static vzlab_status reset(void* state) {
@@ -48,6 +54,11 @@ static vzlab_status dispatch(void* state, const vzlab_batch_v1* batch) {
 }
 static vzlab_status stop(void* state) { (void)state; return VZLAB_OK; }
 static void destroy(void* state) { free(state); }
+/* Lets the host batch clock cycles: rom_data depends on nothing but the current address. */
+static const vzlab_combinational_rom_ext_v1 rom_ext = {VZLAB_HEADER(vzlab_combinational_rom_ext_v1), lookup};
+static const void* extension(const char* name) {
+    return name && strcmp(name, VZLAB_COMBINATIONAL_ROM_EXT) == 0 ? &rom_ext : NULL;
+}
 static const vzlab_plugin_v1 api = {VZLAB_HEADER(vzlab_plugin_v1), "vzlab.sample.rom/1", create, connect,
-    reset, start, dispatch, stop, destroy, NULL};
+    reset, start, dispatch, stop, destroy, extension};
 VZLAB_EXPORT const vzlab_plugin_v1* vzlab_plugin_entry_v1(void) { return &api; }

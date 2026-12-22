@@ -1,4 +1,5 @@
 #include "plugin/host.hpp"
+#include "vzlab/combinational_rom_ext_v1.h"
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -27,9 +28,7 @@ Host::Host(sc_core::sc_module_name name, Graph graph, uint64_t activity_budget)
     if(graph_.nets.empty() || graph_.nets.size()>128 || !graph_.faulted || !graph_.fail || !graph_.diagnostic)
         throw Error("invalid cold plugin graph");
     instances_.reserve(32);
-    SC_METHOD(pins_changed);
-    for(auto* pin:graph_.nets) {if(!pin)throw Error("null plugin graph pin");sensitive << pin->changed_event();}
-    dont_initialize();
+    for(auto* pin:graph_.nets)if(!pin)throw Error("null plugin graph pin");
     SC_METHOD(wakeup); sensitive << deadline_event_; dont_initialize();
 }
 Host::~Host() { shutdown(); }
@@ -80,8 +79,7 @@ void Host::invoke(Instance& i, Phase phase, const std::function<vzlab_status()>&
     }
     current_ = &i; phase_ = phase;
     tx_.operations = tx_.drive_count = tx_.message_count = 0;
-    tx_.timers = timers_; tx_.sequence = sequence_;
-    for (unsigned n = 0; n < graph_.nets.size(); ++n) tx_.reads[n] = net(static_cast<NetId>(n)).read();
+    tx_.timers_staged = false; tx_.sequence = sequence_;
     vzlab_status status = VZLAB_E_PLUGIN;
     try { status = callback(); }
     catch (...) { current_ = nullptr; phase_ = Phase::none; graph_.fail("plugin violated no-exceptions contract"); throw Error(graph_.diagnostic()); }
@@ -104,10 +102,15 @@ void Host::commit(Instance& i) {
         const auto& d = tx_.drives[n];
         net(d.binding->net).drive(d.binding->native, actor(i.id), d.value);
     }
-    timers_ = tx_.timers; sequence_ = tx_.sequence;
+    sequence_ = tx_.sequence;
+    if (tx_.timers_staged) timers_ = tx_.timers;
     for (size_t n = 0; n < tx_.message_count; ++n)
         publications_[publication_count_++] = {now_ps(), i.id, tx_.messages[n]};
-    rearm();
+    if (tx_.timers_staged) rearm();
+}
+std::array<Host::Timer, 64>& Host::staged_timers() {
+    if (!tx_.timers_staged) { tx_.timers = timers_; tx_.timers_staged = true; }
+    return tx_.timers;
 }
 void Host::rollback(Instance& i) {
     for (auto& b : bindings_) if (b.active && b.owner == i.id) {
@@ -119,6 +122,19 @@ void Host::cold_start() {
     if (cold_started_) throw Error("plugin cold setup already completed");
     if (net(NetId::reset_n).binary() != 0) throw Error("plugin cold setup requires asserted RTL reset");
     cold_started_ = true;
+    // Bindings are final now. Waking only on subscribed pins keeps the clock,
+    // which changes most often, from running a scan that finds no event.
+    sc_core::sc_spawn_options options;
+    options.spawn_method();
+    options.dont_initialize();
+    bool subscribed = false;
+    for (size_t n = 0; n < graph_.nets.size(); ++n)
+        if (std::any_of(bindings_.begin(), bindings_.end(), [n](const auto& b) {
+                return b.active && !b.driver && (b.rights & VZLAB_SUBSCRIBE) && static_cast<size_t>(b.net) == n; })) {
+            options.set_sensitivity(&graph_.nets[n]->changed_event());
+            subscribed = true;
+        }
+    if (subscribed) sc_core::sc_spawn([this] { pins_changed(); }, sc_core::sc_gen_unique_name("pins_changed"), &options);
     for (auto& owned : instances_) {
         auto& i = *owned;
         if (!i.connected || i.destroyed) continue;
@@ -136,17 +152,18 @@ void Host::pins_changed() {
     for (auto& owned : instances_) {
         auto& i = *owned;
         if (!i.started || i.stopped) continue;
-        std::array<vzlab_event, 128> events{}; size_t count = 0;
+        size_t count = 0;
         for (size_t n = 0; n < bindings_.size(); ++n) {
             const auto& b = bindings_[n];
             if (!b.active || b.driver || b.owner != i.id || !(b.rights & VZLAB_SUBSCRIBE) ||
                 !net(b.net).changed_event().triggered()) continue;
-            auto& e = events[count++];
+            auto& e = events_[count++];
+            e = {};
             e.time_ps = now_ps(); e.local_delta = local_delta(); e.sequence = ++sequence_;
             e.target = (uint64_t{b.generation} << 32) | (n + 1); e.kind = VZLAB_EVENT_PIN;
             e.value.logic = external(net(b.net).read());
         }
-        if (count) dispatch(i, {events.data(), count});
+        if (count) dispatch(i, {events_.data(), count});
     }
 }
 uint64_t Host::next_deadline() const {
@@ -210,6 +227,18 @@ void Host::shutdown() noexcept {
     }
 }
 size_t Host::active_bindings() const { return std::count_if(bindings_.begin(), bindings_.end(), [](const auto& b) { return b.active; }); }
+uint8_t (*Host::combinational_rom() const)(uint8_t) {
+    uint8_t (*lookup)(uint8_t) = nullptr;
+    for (const auto& b : bindings_) {
+        if (!b.active || b.net == NetId::sda) continue;
+        const auto* ext = static_cast<const vzlab_combinational_rom_ext_v1*>(
+            instances_[b.owner]->library.extension(VZLAB_COMBINATIONAL_ROM_EXT));
+        if (!ext || ext->header.abi_major != 1 || ext->header.struct_bytes < sizeof(*ext)) return nullptr;
+        if (b.driver ? b.net != NetId::rom_data : b.net != NetId::addr && b.net != NetId::reset_n) return nullptr;
+        if (b.driver) lookup = ext->lookup;
+    }
+    return lookup;
+}
 size_t Host::timer_count() const {
     return std::count_if(timers_.begin(), timers_.end(), [&](const auto& t) {
         return t.active && !instances_[t.owner]->stopped && t.generation == instances_[t.owner]->generation;
@@ -269,7 +298,7 @@ vzlab_status Host::read(void* context, vzlab_pin pin, vzlab_logic64* out) noexce
     if (auto s = h.guard(i, false); s != VZLAB_OK) return s;
     if (!out) return VZLAB_E_ARGUMENT;
     Binding* b = nullptr; if (auto s = h.validate(i, pin, false, b); s != VZLAB_OK) return s;
-    *out = external(h.tx_.reads[static_cast<unsigned>(b->net)]); return VZLAB_OK;
+    *out = external(h.net(b->net).read()); return VZLAB_OK; // drives commit after the callback, so this is its entry state
     VZLAB_SERVICE_END
 }
 vzlab_status Host::drive(void* context, vzlab_driver driver, const vzlab_logic64* value) noexcept {
@@ -290,7 +319,7 @@ vzlab_status Host::timer_set(void* context, uint64_t cookie, uint64_t delay) noe
     if (delay >= UINT64_MAX - now_ps()) return VZLAB_E_ARGUMENT; // UINT64_MAX is the no-deadline sentinel.
     if (!h.capacity(i) || h.tx_.sequence == UINT64_MAX) return VZLAB_E_CAPACITY;
     Timer* free = nullptr; size_t count = 0;
-    for (auto& t : h.tx_.timers) {
+    for (auto& t : h.staged_timers()) {
         if (!t.active && !free) free = &t;
         if (t.active && t.owner == i.id && t.generation == i.generation) {
             ++count; if (t.cookie == cookie) free = &t;
@@ -304,10 +333,11 @@ vzlab_status Host::timer_set(void* context, uint64_t cookie, uint64_t delay) noe
 vzlab_status Host::timer_cancel(void* context, uint64_t cookie) noexcept {
     VZLAB_SERVICE_BEGIN
     if (auto s = h.guard(i, false); s != VZLAB_OK) return s;
-    auto found = std::find_if(h.tx_.timers.begin(), h.tx_.timers.end(), [&](const auto& t) {
+    auto& timers = h.staged_timers();
+    auto found = std::find_if(timers.begin(), timers.end(), [&](const auto& t) {
         return t.active && t.owner == i.id && t.generation == i.generation && t.cookie == cookie;
     });
-    if (found == h.tx_.timers.end()) return VZLAB_E_NOT_FOUND;
+    if (found == timers.end()) return VZLAB_E_NOT_FOUND;
     if (!h.capacity(i)) return VZLAB_E_CAPACITY;
     found->active = false; ++h.tx_.operations; return VZLAB_OK;
     VZLAB_SERVICE_END
