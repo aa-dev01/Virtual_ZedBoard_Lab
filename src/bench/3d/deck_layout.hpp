@@ -202,7 +202,6 @@ struct DeckZoneRects {
     bool readout_visible() const noexcept { return readout != DeckReadout::Hidden; }
     bool readout_decimal() const noexcept { return readout == DeckReadout::HexDec; }
     bool legend_visible() const noexcept { return bit_legend_w > 0.0f; }
-    bool rack_bays_visible() const noexcept { return rack != DeckRack::Overflow; }
 
     // Bit column i (0 = leftmost = bit 7) spanning the bank height, deck-local pixels.
     Rect bit_column(int i) const noexcept {

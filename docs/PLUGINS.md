@@ -88,6 +88,11 @@ trusted process participants, not a memory-safety or crash-containment sandbox.
 ## Devices and reproduction
 
 `plugins/rom/rom.c` responds to subscribed address changes with `(addr*13+7)&255`.
+It also offers the optional extension `vzlab.combinational-rom/1`
+(`include/vzlab/combinational_rom_ext_v1.h`): a pure `lookup(address)` that must return what a dispatch
+would. With it, and with every other plugin limited to `sda`, the host batches clock cycles instead of
+dispatching one event per address. A ROM without the extension works as before, only slower.
+
 The C11 open-drain device uses distinct input, output=0 and enable semantics,
 pulling low at 7/17 ps and releasing at 12/22 ps via host timers. Its telemetry
 records committed input before each output change. The private RTL/model ABI is

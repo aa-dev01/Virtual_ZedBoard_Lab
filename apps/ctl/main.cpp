@@ -483,7 +483,10 @@ int main(int argc,char** argv) {
             vzlab::control::Client client(socket);
             if(sub == "save") {
                 vzlab::ipc::Snapshot sn{};
-                if(!client.snapshot(sn)) throw vzlab::ipc::Error("failed to read snapshot from simulation");
+                // Nothing is readable for a moment while the only ready slot is being replaced.
+                bool ready=client.snapshot(sn);
+                for(unsigned n=0;n<100 && !ready;++n) { vzlab::ipc::wait(client.event(),10); ready=client.snapshot(sn); }
+                if(!ready) throw vzlab::ipc::Error("failed to read snapshot from simulation");
                 vzlab::ipc::AnalyzerStatus st{};
                 vzlab::ipc::latest_analyzer_status(client.region(), st);
                 vzlab::bench::WorkspaceConfig cfg{};

@@ -87,7 +87,11 @@ public:
                           std::function<void(const vzlab_model_ext_outputs&)> on_ext_eval);
     void notify_ext_input_changed();
 private:
+    using RomLookup = uint8_t (*)(uint8_t);
     struct Command { Input target; Logic value; };
+    RomLookup fixture_rom() const noexcept;
+    uint64_t run_fixture_batch(uint64_t t_start, uint64_t max_cycles, uint32_t flags, vzlab_model_inputs& in,
+                               vzlab_model_outputs& out, vzlab_model_batch_result& result);
     void check_live() const;
     void settle();
     void advance_to(uint64_t horizon);

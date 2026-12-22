@@ -11,7 +11,6 @@ namespace vzlab::bench::d3d {
 
 inline constexpr float kPi = 3.14159265358979323846f;
 inline constexpr float kDegToRad = kPi / 180.0f;
-inline constexpr float kRadToDeg = 180.0f / kPi;
 
 struct Vec2 {
     float x{};

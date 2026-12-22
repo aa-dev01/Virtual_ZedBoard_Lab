@@ -35,6 +35,9 @@ public:
     uint64_t next_deadline() const;
     bool drain_due();
     size_t active_bindings() const;
+    // The lookup of the ROM between addr and rom_data. Null unless every other plugin is limited to
+    // SDA, so that clock cycles can be batched without any plugin missing or changing a pin.
+    uint8_t (*combinational_rom() const)(uint8_t);
     size_t timer_count() const;
     size_t stale_events() const { return stale_events_; }
     std::span<const Publication> publications() const { return {publications_.data(), publication_count_}; }
@@ -63,11 +66,12 @@ private:
         std::array<Timer, 64> timers;
         std::array<Drive, 128> drives;
         std::array<vzlab_message, 128> messages;
-        std::array<Logic, 128> reads;
         size_t operations{}, drive_count{}, message_count{};
         uint64_t sequence{};
+        bool timers_staged{}; // timers holds a private copy only once a callback touches one
     };
     void pins_changed();
+    std::array<Timer, 64>& staged_timers();
     void dispatch(Instance&, std::span<const vzlab_event>);
     void invoke(Instance&, Phase, const std::function<vzlab_status()>&, bool effects);
     void rollback(Instance&);
@@ -92,6 +96,7 @@ private:
     std::array<Binding, 128> bindings_{};
     std::array<Timer, 64> timers_{};
     std::array<Publication, 128> publications_{};
+    std::array<vzlab_event, 128> events_{};
     size_t publication_count_{}, stale_events_{};
     Instance* current_{};
     Phase phase_{Phase::none};

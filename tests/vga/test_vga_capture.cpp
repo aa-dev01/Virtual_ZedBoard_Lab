@@ -328,10 +328,11 @@ void case_seqlock() {
         }
     } join_guard{stop, writer};
     auto dst = std::make_unique<uint16_t[]>(ipc::kVgaMaxPixels);
-    uint32_t good = 0, attempts = 0;
+    uint32_t good = 0;
     uint64_t last_epoch = 0;
-    while (good < 2000u && attempts < 2000000u) {
-        ++attempts;
+    // Bounded by time: an attempt that finds no new frame costs nanoseconds.
+    const uint64_t deadline_ns = ipc::monotonic_ns() + 15'000'000'000ULL;
+    while (good < 2000u && ipc::monotonic_ns() < deadline_ns) {
         VgaFrameInfo info{};
         if (!ipc::read_vga_frame(r, last_epoch, info, dst.get(), ipc::kVgaMaxPixels)) continue;
         check(info.width == w && info.rows_valid == h, "seqlock dims");

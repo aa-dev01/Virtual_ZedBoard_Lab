@@ -30,10 +30,6 @@ inline ColorRgba lerp_rgba(ColorRgba a, ColorRgba b, float t) noexcept {
     };
 }
 
-inline ImU32 lerp_imu32(ColorRgba a, ColorRgba b, float t, float alpha_mul = 1.0f) noexcept {
-    return to_imu32(lerp_rgba(a, b, t), alpha_mul);
-}
-
 // Design System v2 ImGui style: ghost buttons, tonal selection, flat docked chrome, and strokes
 // only on floating surfaces (popups / tooltips) or as the keyboard focus ring.
 inline void apply_studio_theme(const ThemeTokens& t, float dpi_scale) {
@@ -583,12 +579,6 @@ struct StudioUiContext {
         return std::round(static_cast<float>(clamped) * dpi_scale);
     }
 
-    // Tracked caps section labels.
-    float font_label_px(int logical_px) const noexcept {
-        const int clamped = std::max(12, logical_px);
-        return std::round(static_cast<float>(clamped) * dpi_scale);
-    }
-
     // Mono captions (pin names, keycaps).
     float font_mono_px(int logical_px) const noexcept {
         const int clamped = std::max(12, logical_px);
@@ -722,41 +712,9 @@ inline ImU32 raised_bevel_col(const ThemeTokens& t, float alpha_mul = 1.0f) noex
                      : to_imu32(ColorRgba(1.0f, 1.0f, 1.0f, 0.95f), alpha_mul);
 }
 
-inline ImU32 recessed_lip_col(const ThemeTokens& t) noexcept {
-    return t.is_dark ? to_imu32(ColorRgba(0.0f, 0.0f, 0.0f, 0.55f))
-                     : to_imu32(ColorRgba(0.0f, 0.0f, 0.0f, 0.10f));
-}
-
-// Boundary for read-only chips / wells. On the light Precision Lab surfaces the soft
-// structural hairline nearly vanishes, so it moves most of the way to border_control
-// (still lighter than a real control's boundary).
-inline ColorRgba readout_border_col(const ThemeTokens& t) noexcept {
-    return t.is_dark ? t.border : lerp_rgba(t.border, t.border_control, 0.62f);
-}
-
 // Recessed read-only display area: a borderless `well` fill (v2 never strokes a readout).
 inline void readout_well(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 a, ImVec2 b, float r) {
     crisp_frame(dl, ctx, a, b, to_imu32(ctx.theme->well), IM_COL32(0, 0, 0, 0), r);
-}
-
-// Solid 2 pt selection indicator along the inner bottom edge of an active segment.
-inline void active_indicator_bar(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 a, ImVec2 b, ColorRgba col) {
-    if (dl == nullptr) {
-        return;
-    }
-    const ImVec2 p0 = ctx.snap(a);
-    const ImVec2 p1 = ctx.snap(b);
-    const float bar_h = ctx.stroke(ctx.px(2.0f));
-    const float inset_x = std::min(ctx.px_snap(8.0f), std::max(0.0f, (p1.x - p0.x) * 0.25f));
-    const float bottom = p1.y - ctx.stroke(1.0f) - ctx.hairline();
-    if ((p1.x - p0.x) - inset_x * 2.0f <= 0.0f) {
-        return;
-    }
-    dl->AddRectFilled(
-        ImVec2(p0.x + inset_x, bottom - bar_h),
-        ImVec2(p1.x - inset_x, bottom),
-        to_imu32(col),
-        bar_h * 0.5f);
 }
 
 // True while any popup / menu / combo list / context menu is open. Tooltips, the 3D hover card and
@@ -934,62 +892,6 @@ inline void draw_focus_ring(
         std::max(2.0f, ctx.px(2.0f)));
 }
 
-// Raised action button: visible resting container (surface3 + border_control + top bevel).
-inline bool icon_button(
-    StudioUiContext& ctx,
-    const char* id_str,
-    IconId icon,
-    bool active,
-    const char* tooltip = nullptr,
-    float size_logical = 32.0f,
-    bool disabled = false) {
-    const ThemeTokens& t = *ctx.theme;
-    const float sz = ctx.px(size_logical);
-    const ImVec2 p0 = ImGui::GetCursorScreenPos();
-    const ImVec2 p1(p0.x + sz, p0.y + sz);
-
-    const bool clicked = !disabled && ImGui::InvisibleButton(id_str, ImVec2(sz, sz), ImGuiButtonFlags_EnableNav);
-    if (disabled) {
-        ImGui::Dummy(ImVec2(sz, sz));
-    }
-    const ImGuiID id = ImGui::GetID(id_str);
-    const bool hovered = !disabled && ImGui::IsItemHovered();
-    const bool held = !disabled && ImGui::IsItemActive();
-    const bool focus_ring = !disabled && show_keyboard_focus_ring();
-    if (hovered) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    }
-
-    const float hover_t = ctx.animate_id(id, hovered || held || focus_ring, 0.14f);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float radius = ctx.px(6.0f);
-    const ImU32 none = IM_COL32(0, 0, 0, 0);
-
-    // v2 ghost: transparent at rest, `hover` / `pressed` tonal fills, `selected` when active.
-    if (!disabled) {
-        ColorRgba fill = active ? t.selected : t.hover.with_alpha(t.hover.a * hover_t);
-        if (held) {
-            fill = t.pressed;
-        }
-        if (fill.a > 0.001f) {
-            crisp_frame(dl, ctx, p0, p1, to_imu32(fill), none, radius);
-        }
-    }
-    if (focus_ring) {
-        draw_focus_ring(ctx, dl, p0, p1, radius);
-    }
-
-    const ColorRgba base_fg = disabled
-        ? t.text_disabled
-        : (active ? t.text_primary : lerp_rgba(t.text_secondary, t.text_primary, std::max(hover_t, 0.55f)));
-    draw_vector_icon(dl, icon, ctx.snap(ImVec2(p0.x + sz * 0.5f, p0.y + sz * 0.5f)), ctx.px(16.0f), to_imu32(base_fg));
-
-    if (hovered && tooltip != nullptr && tooltip[0] != '\0') {
-        studio_tooltip(ctx, tooltip);
-    }
-    return clicked;
-}
-
 inline bool pill_button(
     StudioUiContext& ctx,
     const char* id_str,
@@ -1134,23 +1036,6 @@ inline int utf8_step(const char* p) noexcept {
         }
     }
     return n;
-}
-
-// Width of `text` in the current font with `tracking` extra logical units between glyphs.
-inline float tracked_text_width(const char* text, float tracking) {
-    if (text == nullptr || text[0] == '\0') {
-        return 0.0f;
-    }
-    float w = 0.0f;
-    int glyphs = 0;
-    const char* p = text;
-    while (*p != '\0') {
-        const int n = utf8_step(p);
-        w += ImGui::CalcTextSize(p, p + n).x;
-        ++glyphs;
-        p += n;
-    }
-    return w + tracking * static_cast<float>(std::max(0, glyphs - 1));
 }
 
 // Draws `text` glyph by glyph with `tracking` extra space (current font); returns the width.
@@ -1309,16 +1194,6 @@ inline bool ghost_icon_button(
     return ghost_button(
         ctx, id_str, icon, nullptr, tooltip, shortcut, size_logical, size_logical,
         active ? GhostTone::Selected : GhostTone::Ghost, disabled, 16.0f);
-}
-
-inline float tonal_segment_width(StudioUiContext& ctx, const char* const* labels, int count, float item_pad_logical, float gap_logical = 2.0f) {
-    ImGui::PushFont(ctx.font_semibold ? ctx.font_semibold : ctx.font_sans, ctx.font_px(13));
-    float w = 0.0f;
-    for (int i = 0; i < count; ++i) {
-        w += std::round(ImGui::CalcTextSize(labels[i]).x + ctx.px(item_pad_logical) * 2.0f);
-    }
-    ImGui::PopFont();
-    return w + ctx.px(gap_logical) * static_cast<float>(std::max(0, count - 1));
 }
 
 // Segmented choice with a tonal active fill. Returns the clicked index (or -1).
@@ -1818,102 +1693,6 @@ inline int segmented_pills(
     return clicked_idx;
 }
 
-inline int segmented_multi_pills(
-    StudioUiContext& ctx,
-    const char* id_prefix,
-    const char* const* labels,
-    const bool* active_flags,
-    int count,
-    float height_logical = 32.0f,
-    const char* const* tooltips = nullptr,
-    bool neutral_active = false) {
-    if (count <= 0 || labels == nullptr || active_flags == nullptr) {
-        return -1;
-    }
-    const ThemeTokens& t = *ctx.theme;
-    ImFont* f_norm = ctx.font_sans;
-    ImFont* f_semi = ctx.font_semibold ? ctx.font_semibold : ctx.font_sans;
-    const float font_sz = ctx.font_px(13);
-    const float h = ctx.px(height_logical);
-    const float pad = ctx.px(3.0f);
-    const float seg_gap = ctx.px(3.0f);
-    const float item_pad_x = ctx.px(12.0f);
-
-    std::array<float, 8> seg_ws{};
-    const int n = std::min(count, 8);
-    float total_w = pad * 2.0f + seg_gap * static_cast<float>(std::max(0, n - 1));
-
-    ImGui::PushFont(f_semi, font_sz);
-    for (int i = 0; i < n; ++i) {
-        const char* lbl = (labels[i] != nullptr) ? labels[i] : "";
-        const float tw = ImGui::CalcTextSize(lbl).x;
-        seg_ws[static_cast<std::size_t>(i)] = tw + item_pad_x * 2.0f;
-        total_w += seg_ws[static_cast<std::size_t>(i)];
-    }
-    ImGui::PopFont();
-
-    const ImVec2 p0 = ImGui::GetCursorScreenPos();
-    const ImVec2 p1(p0.x + total_w, p0.y + h);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    segmented_track(dl, ctx, p0, p1, ctx.px(8.0f));
-
-    int clicked_idx = -1;
-    float cx = p0.x + pad;
-    const float seg_r = ctx.px(5.5f);
-    const float inner_h = std::max(1.0f, h - pad * 2.0f);
-    ImGui::PushID(id_prefix);
-    for (int i = 0; i < n; ++i) {
-        const char* lbl = (labels[i] != nullptr) ? labels[i] : "";
-        const float sw = std::max(1.0f, seg_ws[static_cast<std::size_t>(i)]);
-        const ImVec2 sp0(cx, p0.y + pad);
-        const ImVec2 sp1(cx + sw, p1.y - pad);
-        ImGui::SetCursorScreenPos(sp0);
-        ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##MSeg", ImVec2(sw, inner_h), ImGuiButtonFlags_EnableNav)) {
-            clicked_idx = i;
-        }
-        const ImGuiID sid = ImGui::GetID("##MSeg");
-        const bool hovered = ImGui::IsItemHovered();
-        const bool focus_ring = show_keyboard_focus_ring();
-        if (hovered) {
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        }
-        const float ht = ctx.animate_id(sid, hovered || focus_ring, 0.14f);
-        const bool is_active = active_flags[i];
-
-        if (is_active) {
-            segmented_active_face(dl, ctx, sp0, sp1, seg_r, !neutral_active);
-        } else if (ht > 0.01f) {
-            crisp_frame(dl, ctx, sp0, sp1, to_imu32(t.hover.with_alpha(t.hover.a * ht)), IM_COL32(0, 0, 0, 0), seg_r);
-        }
-        if (focus_ring) {
-            draw_focus_ring(ctx, dl, sp0, sp1, seg_r);
-        }
-
-        ImGui::PushFont(is_active ? f_semi : f_norm, font_sz);
-        const ImVec2 ts = ImGui::CalcTextSize(lbl);
-        const ColorRgba fg = is_active
-            ? t.text_primary
-            : lerp_rgba(t.text_secondary, t.text_primary, ht);
-        dl->AddText(
-            ImVec2(ctx.snap(sp0.x + (sw - ts.x) * 0.5f), ctx.snap(sp0.y + ((sp1.y - sp0.y) - ts.y) * 0.5f)),
-            to_imu32(fg),
-            lbl);
-        ImGui::PopFont();
-
-        if (hovered && tooltips != nullptr && tooltips[i] != nullptr && tooltips[i][0] != '\0') {
-            studio_tooltip(ctx, tooltips[i]);
-        }
-        ImGui::PopID();
-        cx += sw + seg_gap;
-    }
-    ImGui::PopID();
-
-    ImGui::SetCursorScreenPos(p0);
-    ImGui::Dummy(ImVec2(total_w, h));
-    return clicked_idx;
-}
-
 inline bool studio_combo(
     StudioUiContext& ctx,
     const char* id_str,
@@ -2045,11 +1824,6 @@ inline bool studio_combo(
     ImGui::PopStyleVar(2);
     ImGui::PopID();
     return changed;
-}
-
-// Subdued graphite knob for OFF switches/toggles (never a glaring white knob at rest).
-inline ColorRgba off_knob_color(const ThemeTokens& t) noexcept {
-    return t.is_dark ? lerp_rgba(t.border_control, t.text_muted, 0.35f) : t.border_control;
 }
 
 inline bool studio_toggle(

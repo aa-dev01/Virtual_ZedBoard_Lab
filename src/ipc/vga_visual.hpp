@@ -31,7 +31,6 @@ inline constexpr uint32_t kVgaMaxPixels = kVgaMaxWidth * kVgaMaxHeight;      // 
 inline constexpr std::size_t kVgaFrameWords = kVgaMaxPixels / 4u;            // 196608 (4x RGB444 u16 per u64, LE)
 inline constexpr uint32_t kVgaSlotCount = 3u;
 inline constexpr uint32_t kVgaPixelRgb444 = 1u;                              // u16 0x0RGB, R = bits 11:8
-inline constexpr uint64_t kVgaSimClockHz = 100'000'000ULL;
 
 enum class VgaSource : uint32_t { Unbound = 0, NoVgaPorts = 1, Live = 2, Retired = 3 };
 enum class VgaSignal : uint32_t { NoSignal = 0, HsyncOnly = 1, Locking = 2, Locked = 3, OutOfRange = 4 };

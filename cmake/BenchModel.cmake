@@ -22,3 +22,9 @@ foreach(variant native broken)
     VERILATOR_ARGS --assert --threads 1 --x-assign unique --x-initial unique -Wall -Wno-DECLFILENAME
       -Wno-UNUSEDSIGNAL -Wno-SYNCASYNCNET -Wno-PINCONNECTEMPTY)
 endforeach()
+if(TARGET vzlab-batch-tests)
+  add_dependencies(vzlab-batch-tests vzlab_bench_native)
+  add_test(NAME batch.native-bench COMMAND vzlab-batch-tests $<TARGET_FILE:vzlab_bench_native>
+    $<TARGET_FILE:vzlab_device_rom> $<TARGET_FILE:vzlab_device_open_drain>)
+  set_tests_properties(batch.native-bench PROPERTIES TIMEOUT 60)
+endif()

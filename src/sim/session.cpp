@@ -22,7 +22,7 @@ public:
         // Establish an inactive level before explicitly asserting reset in the
         // t=0 setup barrier. Verilator's first eval is not itself a reset edge.
         reset_driver_ = reset_.bind(source_id, DriveMode::push_pull, Logic::known(1));
-        SC_THREAD(clock_thread);
+        SC_METHOD(clock_edge); sensitive << start_ << clock_tick_; dont_initialize();
         SC_THREAD(reset_thread);
     }
     void start() { start_.notify(sc_core::SC_ZERO_TIME); }
@@ -46,20 +46,13 @@ public:
     }
     bool parked() const noexcept { return parked_; }
 private:
-    void clock_thread() {
-        wait(start_);
+    void clock_edge() { // A method: a thread would switch stacks twice per edge.
         if (!config_.clock_enabled) return;
-        bool high = false;
-        for (;;) {
-            if (!parked_) {
-                require_time_add(now_ps(), config_.half_period_ps);
-                next_edge_ = now_ps() + config_.half_period_ps;
-                clock_tick_.notify(ps(config_.half_period_ps));
-            }
-            wait(clock_tick_);
-            high = !high;
-            clock_.drive(clock_driver_, source_id, Logic::known(high));
-        }
+        if (started_) clock_.drive(clock_driver_, source_id, Logic::known(high_ = !high_));
+        started_ = true;
+        require_time_add(now_ps(), config_.half_period_ps);
+        next_edge_ = now_ps() + config_.half_period_ps;
+        clock_tick_.notify(ps(config_.half_period_ps));
     }
     void reset_thread() { wait(start_); wait(ps(config_.reset_release_ps)); reset(Logic::known(1)); }
     Net& clock_;
@@ -69,7 +62,7 @@ private:
     sc_core::sc_event clock_tick_;
     DriverHandle clock_driver_{}, reset_driver_{};
     uint64_t next_edge_{UINT64_MAX};
-    bool parked_{false};
+    bool parked_{false}, started_{false}, high_{false};
 };
 
 class Rom final : public sc_core::sc_module {
@@ -80,10 +73,10 @@ public:
         driver_ = data_.bind(rom_id, DriveMode::push_pull, Logic::known(0, 8));
         SC_METHOD(evaluate); sensitive << address_.changed_event(); dont_initialize();
     }
+    static uint8_t lookup(uint8_t address) { return static_cast<uint8_t>(address * 13 + 7); }
 private:
     void evaluate() {
-        const auto address = address_.binary();
-        data_.drive(driver_, rom_id, Logic::known((address * 13 + 7) & 255, 8));
+        data_.drive(driver_, rom_id, Logic::known(lookup(static_cast<uint8_t>(address_.binary())), 8));
     }
     Net& address_; Net& data_; DriverHandle driver_{};
 };
@@ -96,6 +89,7 @@ public:
         driver_ = output_.bind(flop_id, DriveMode::push_pull, Logic::known(0));
         SC_METHOD(evaluate); sensitive << clock_.changed_event() << reset_.changed_event(); dont_initialize();
     }
+    void sync_after_batch(uint8_t value) { output_.drive(driver_, flop_id, Logic::known(value)); }
 private:
     void evaluate() {
         const bool high = clock_.binary();
@@ -126,10 +120,8 @@ public:
     SC_HAS_PROCESS(RtlAdapter);
     RtlAdapter(sc_core::sc_module_name name, Session& session, CompiledModel& model, const Config& config)
         : sc_module(name), s_(session), model_(model), config_(config) {
-        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
-            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
-        for (size_t i = 0; i < std::size(outputs); ++i) {
-            const auto id = outputs[i];
+        for (size_t i = 0; i < std::size(output_nets); ++i) {
+            const auto id = output_nets[i];
             drivers_[i] = s_.net(id).bind(rtl_id, DriveMode::push_pull,
                                          Logic::known(0, s_.net(id).read().width));
         }
@@ -159,23 +151,31 @@ public:
     uint32_t sample_pmod_in() const {
         return read_pmod_in_ ? read_pmod_in_() : 0u;
     }
-    void sync_after_batch(const vzlab_model_outputs& out, uint64_t cycles_run) {
+    void sync_after_batch(const vzlab_model_outputs& out, uint64_t evaluations) {
         outputs_ = out;
-        evaluations_ += 2ULL * cycles_run;
+        evaluations_ += evaluations;
         last_time_ = now_ps();
         previous_clk_ = 0u;
         previous_reset_ = static_cast<uint8_t>(s_.net(NetId::reset_n).binary());
-        const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
-            out.stim_capture, out.sda_read, out.sync_count, out.leds, out.segments_lo, out.segments_hi};
-        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
-            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
-        for (size_t i = 0; i < std::size(outputs); ++i)
-            s_.net(outputs[i]).drive(drivers_[i], rtl_id,
-                Logic::known(values[i], s_.net(outputs[i]).read().width));
-        s_.net(NetId::sda).drive(sda_driver_, rtl_id,
-            out.sda_oe ? Logic::known(out.sda_o) : Logic::released());
+        drive_outputs(out);
     }
 private:
+    static constexpr NetId output_nets[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
+        NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
+    void drive_outputs(const vzlab_model_outputs& out) {
+        const std::array<uint8_t, std::size(output_nets)> values{out.addr, out.comb, out.captured, out.cross_capture,
+            out.stim_capture, out.sda_read, out.sync_count, out.leds, out.segments_lo, out.segments_hi};
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (values[i] == driven_[i]) continue; // These drivers are ours alone and start at known 0.
+            driven_[i] = values[i];
+            auto& net = s_.net(output_nets[i]);
+            net.drive(drivers_[i], rtl_id, Logic::known(values[i], net.read().width));
+        }
+        const auto sda = out.sda_oe ? Logic::known(out.sda_o) : Logic::released();
+        if (sda == driven_sda_) return;
+        driven_sda_ = sda;
+        s_.net(NetId::sda).drive(sda_driver_, rtl_id, sda);
+    }
     NetId clock_id() const { return config_.broken == Broken::skew_clock ? NetId::skew_clk : NetId::clk; }
     void evaluate() {
         if (config_.broken == Broken::one_eval && last_time_ == now_ps()) return;
@@ -203,19 +203,13 @@ private:
         }
         outputs_ = out;
         ++evaluations_;
-        const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
-            out.stim_capture, out.sda_read, out.sync_count, out.leds, out.segments_lo, out.segments_hi};
-        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
-            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
-        for (size_t i = 0; i < std::size(outputs); ++i)
-            s_.net(outputs[i]).drive(drivers_[i], rtl_id,
-                Logic::known(values[i], s_.net(outputs[i]).read().width));
-        s_.net(NetId::sda).drive(sda_driver_, rtl_id,
-            out.sda_oe ? Logic::known(out.sda_o) : Logic::released());
+        drive_outputs(out);
     }
     Session& s_; CompiledModel& model_; Config config_;
-    std::array<DriverHandle, 10> drivers_{};
+    std::array<DriverHandle, std::size(output_nets)> drivers_{};
+    std::array<uint8_t, std::size(output_nets)> driven_{};
     DriverHandle sda_driver_{};
+    Logic driven_sda_{Logic::released()};
     sc_core::sc_event ext_input_event_{};
     std::function<uint32_t()> read_pmod_in_{};
     std::function<void(const vzlab_model_ext_outputs&)> on_ext_eval_{};
@@ -405,11 +399,15 @@ void Session::notify_ext_input_changed() {
     adapter_->notify_ext_input_changed();
 }
 bool Session::can_fast_batch() const noexcept {
-    return initialized_ && !faulted_ && model_.has_batch() &&
-           config_.clock_enabled && !config_.trace && !config_.oscillate &&
-           config_.broken == Broken::none &&
+    return initialized_ && !faulted_ && config_.clock_enabled && !config_.trace && !config_.oscillate &&
+           config_.broken == Broken::none && commands_.empty() &&
            plugins_->next_deadline() == UINT64_MAX &&
-           commands_.empty();
+           std::all_of(nets_.begin(), nets_.end(), [](const auto& n) { return n->fault_kind() == ipc::FaultKind::none; }) &&
+           (model_.has_batch() || (!model_.has_ext() && fixture_rom() != nullptr));
+}
+Session::RomLookup Session::fixture_rom() const noexcept {
+    if (!config_.builtin_rom) return plugins_->combinational_rom();
+    return plugins_->active_bindings() == 0u ? Rom::lookup : nullptr;
 }
 bool Session::is_fast_batch_aligned() const noexcept {
     if (!can_fast_batch()) return false;
@@ -435,6 +433,55 @@ Snapshot Session::align_fast_batch() {
         target += cycle_ps;
     }
     return run_until(target);
+}
+// Batch for the built-in models. Their external ROM and flop close a loop around the RTL, so a cycle
+// is not one call into the model. This runs the very delta cycles the kernel would: processes see the
+// nets as they were, then all changes become visible together.
+uint64_t Session::run_fixture_batch(uint64_t t_start, uint64_t max_cycles, uint32_t flags, vzlab_model_inputs& in,
+                                    vzlab_model_outputs& out, vzlab_model_batch_result& result) {
+    const auto lookup = fixture_rom();
+    out = adapter_->outputs();
+    const auto sda_drive = std::pair{out.sda_o, out.sda_oe};
+    uint8_t address = out.addr;
+    uint64_t evaluations = 0;
+    const auto edge = [&](uint64_t time, uint8_t clk) {
+        uint8_t flop = in.external_ff;
+        if (!in.reset_n) flop = 0;
+        else if (clk) flop = address & 1;
+        in.clk = clk;
+        bool model_due = true, rom_due = false;
+        for (uint64_t delta = 0; model_due || rom_due; ++delta) {
+            if (delta > config_.activity_budget) throw Error("zero-time oscillation in the built-in fixture batch");
+            const uint8_t data = rom_due ? lookup(address) : in.rom_data;
+            if (model_due) { out = model_.eval(time, in); ++evaluations; }
+            // SDA has further drivers and listeners outside this loop.
+            if (std::pair{out.sda_o, out.sda_oe} != sda_drive) throw Error("built-in model moved SDA during a clock batch");
+            model_due = data != in.rom_data || flop != in.external_ff;
+            rom_due = out.addr != address;
+            in.rom_data = data; in.external_ff = flop; address = out.addr;
+        }
+    };
+    const uint8_t initial_leds = out.leds;
+    uint8_t leds = initial_leds;
+    uint64_t led_run = 0;
+    const auto count_leds = [&] {
+        for (unsigned bit = 0; bit < 8; ++bit) if ((leds >> bit) & 1u) result.led_high_cycles[bit] += led_run;
+        led_run = 0;
+    };
+    while (result.cycles_run < max_cycles) {
+        const uint64_t start = t_start + result.cycles_run * 2 * config_.half_period_ps;
+        edge(start + config_.half_period_ps, 1);
+        edge(start + 2 * config_.half_period_ps, 0);
+        ++result.cycles_run;
+        if (out.leds != leds) { count_leds(); leds = out.leds; }
+        ++led_run;
+        if ((flags & VZLAB_BATCH_FLAG_BREAK_ON_LED) && leds != initial_leds) {
+            result.stop_reason = VZLAB_BATCH_STOP_LED;
+            break;
+        }
+    }
+    count_leds();
+    return evaluations;
 }
 Snapshot Session::step_fast_batch(uint64_t max_cycles,
                                   uint32_t flags,
@@ -471,7 +518,7 @@ Snapshot Session::step_fast_batch(uint64_t max_cycles,
         return snapshot_;
     }
     try {
-        const vzlab_model_inputs in = adapter_->sample_inputs(0u);
+        vzlab_model_inputs in = adapter_->sample_inputs(0u);
         vzlab_model_ext_inputs ext_in{};
         if (model_.has_ext()) {
             ext_in.pmod_in = adapter_->sample_pmod_in();
@@ -494,20 +541,15 @@ Snapshot Session::step_fast_batch(uint64_t max_cycles,
             }
         } park_guard{*sources_};
         park_guard.engage();
-        model_.step_batch(t_start,
-                          config_.half_period_ps,
-                          capped_cycles,
-                          flags,
-                          in,
-                          model_.has_ext() ? &ext_in : nullptr,
-                          out,
-                          ext_out,
-                          vga_bulk,
-                          vga_cb,
-                          vga_ctx,
-                          pmod_cb,
-                          pmod_ctx,
-                          result);
+        uint64_t evaluations = 0;
+        if (model_.has_batch()) {
+            model_.step_batch(t_start, config_.half_period_ps, capped_cycles, flags, in,
+                              model_.has_ext() ? &ext_in : nullptr, out, ext_out, vga_bulk, vga_cb, vga_ctx,
+                              pmod_cb, pmod_ctx, result);
+            evaluations = 2 * result.cycles_run;
+        } else {
+            evaluations = run_fixture_batch(t_start, capped_cycles, flags, in, out, result);
+        }
         const uint64_t advance_ps = result.cycles_run * cycle_ps;
         // Reschedule clock_tick_ past the batch horizon BEFORE sc_start so the
         // SystemC timed-event queue is never empty (which would enter async_suspend).
@@ -515,7 +557,8 @@ Snapshot Session::step_fast_batch(uint64_t max_cycles,
         if (advance_ps > 0u) {
             sc_core::sc_start(ps(advance_ps), sc_core::SC_RUN_TO_TIME);
         }
-        adapter_->sync_after_batch(out, result.cycles_run);
+        if (!model_.has_batch()) flop_->sync_after_batch(in.external_ff);
+        adapter_->sync_after_batch(out, evaluations);
         settle();
         return publish();
     } catch (const std::exception& e) {

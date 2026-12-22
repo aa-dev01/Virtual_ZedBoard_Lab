@@ -690,10 +690,6 @@ public:
         return static_cast<uint16_t>(q > 65535ULL ? 65535ULL : q);
     }
 
-    static uint16_t ratio_q16(uint64_t high_ps, uint64_t total_ps) noexcept {
-        return ratio_q16_u128(U128{0u, high_ps}, U128{0u, total_ps});
-    }
-
     std::array<uint16_t, kBoardLedCount> compute_duty_q16(uint16_t fallback_mask = 0u) const noexcept {
         std::array<uint16_t, kBoardLedCount> out{};
         if (total_ps_.is_zero()) {

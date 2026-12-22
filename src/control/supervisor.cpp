@@ -8,8 +8,8 @@
 #include <deque>
 #include <fcntl.h>
 #include <iostream>
-#include <optional>
 #include <memory>
+#include <optional>
 #include <poll.h>
 #include <spawn.h>
 #include <string_view>
@@ -204,19 +204,16 @@ private:
     friend struct SupervisorTest;
 #endif
     void flush(Peer& peer) { while(!peer.output.empty() && ipc::send(peer.socket.value,peer.output.front())) peer.output.pop_front(); }
-    bool try_handle_visual_attach(size_t n) {
-        if(!peers_[n]) return false;
-        auto& peer=*peers_[n];
-        BoardVisualAttachRequest peek{};
-        ssize_t peek_n=-1;
+    // Consumes the next packet if it is this kind of attach request. It must not carry descriptors.
+    template<class Request>
+    static std::optional<Request> take_attach_request(int socket, uint64_t magic, const char* what) {
+        Request req{};
+        ssize_t got=-1;
         do {
-            peek_n=recv(peer.socket.value,&peek,sizeof(peek),MSG_PEEK|MSG_TRUNC|MSG_DONTWAIT);
-        } while(peek_n<0 && errno==EINTR);
-        if(peek_n!=static_cast<ssize_t>(sizeof(BoardVisualAttachRequest)) || peek.magic_value!=kBoardVisualAttachMagic) {
-            return false;
-        }
+            got=recv(socket,&req,sizeof(req),MSG_PEEK|MSG_TRUNC|MSG_DONTWAIT);
+        } while(got<0 && errno==EINTR);
+        if(got!=static_cast<ssize_t>(sizeof(req)) || req.magic_value!=magic) return std::nullopt;
 
-        BoardVisualAttachRequest req{};
         iovec data{&req,sizeof(req)};
         alignas(cmsghdr) char control[CMSG_SPACE(8*sizeof(int))]{};
         msghdr packet{};
@@ -224,9 +221,8 @@ private:
         packet.msg_iovlen=1;
         packet.msg_control=control;
         packet.msg_controllen=sizeof(control);
-        ssize_t got=-1;
         do {
-            got=recvmsg(peer.socket.value,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
+            got=recvmsg(socket,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
         } while(got<0 && errno==EINTR);
         std::vector<Fd> unexpected_fds;
         if(got>=0) {
@@ -243,9 +239,16 @@ private:
             }
         }
         if(got!=static_cast<ssize_t>(sizeof(req)) || (packet.msg_flags&(MSG_TRUNC|MSG_CTRUNC))!=0 || !unexpected_fds.empty()) {
-            throw Error("malformed board visual attach packet");
+            throw Error(std::string("malformed ")+what+" attach packet");
         }
-
+        return req;
+    }
+    bool try_handle_visual_attach(size_t n) {
+        if(!peers_[n]) return false;
+        auto& peer=*peers_[n];
+        const auto request=take_attach_request<BoardVisualAttachRequest>(peer.socket.value,kBoardVisualAttachMagic,"board visual");
+        if(!request) return false;
+        const auto& req=*request;
         const uint32_t expected_gen=visual_generation_tag(generation_);
         BoardVisualAttachReply reply{};
         reply.magic_value=kBoardVisualAttachMagic;
@@ -300,43 +303,9 @@ private:
     bool try_handle_vga_attach(size_t n) {
         if(!peers_[n]) return false;
         auto& peer=*peers_[n];
-        VgaVisualAttachRequest peek{};
-        ssize_t peek_n=-1;
-        do {
-            peek_n=recv(peer.socket.value,&peek,sizeof(peek),MSG_PEEK|MSG_TRUNC|MSG_DONTWAIT);
-        } while(peek_n<0 && errno==EINTR);
-        if(peek_n!=static_cast<ssize_t>(sizeof(VgaVisualAttachRequest)) || peek.magic_value!=kVgaAttachMagic) {
-            return false;
-        }
-        VgaVisualAttachRequest req{};
-        iovec data{&req,sizeof(req)};
-        alignas(cmsghdr) char control[CMSG_SPACE(8*sizeof(int))]{};
-        msghdr packet{};
-        packet.msg_iov=&data;
-        packet.msg_iovlen=1;
-        packet.msg_control=control;
-        packet.msg_controllen=sizeof(control);
-        ssize_t got=-1;
-        do {
-            got=recvmsg(peer.socket.value,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
-        } while(got<0 && errno==EINTR);
-        std::vector<Fd> unexpected_fds;
-        if(got>=0) {
-            for(auto* c=CMSG_FIRSTHDR(&packet);c!=nullptr;c=CMSG_NXTHDR(&packet,c)) {
-                if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_RIGHTS) {
-                    const size_t count=(c->cmsg_len-CMSG_LEN(0))/sizeof(int);
-                    const auto* raw=reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
-                    for(size_t i=0;i<count;++i) {
-                        int rfd=-1;
-                        std::memcpy(&rfd,raw+i*sizeof(int),sizeof(int));
-                        if(rfd>=0) unexpected_fds.emplace_back(rfd);
-                    }
-                }
-            }
-        }
-        if(got!=static_cast<ssize_t>(sizeof(req)) || (packet.msg_flags&(MSG_TRUNC|MSG_CTRUNC))!=0 || !unexpected_fds.empty()) {
-            throw Error("malformed VGA attach packet");
-        }
+        const auto request=take_attach_request<VgaVisualAttachRequest>(peer.socket.value,kVgaAttachMagic,"VGA");
+        if(!request) return false;
+        const auto& req=*request;
         const uint32_t expected_gen=visual_generation_tag(generation_);
         VgaVisualAttachReply reply{};
         reply.generation=expected_gen;
@@ -597,7 +566,8 @@ private:
             }
         }
         notify(shared_.notify.value); // Also wakes a worker blocked on ack capacity.
-        if(latest(shared_.region(),generation_,snapshot_)) {
+        const bool new_snapshot = latest(shared_.region(),generation_,snapshot_);
+        if(new_snapshot) {
             if(arm_) {
                 snapshot_.uart=arm_->terminal_status();snapshot_.mode=arm_->mode();snapshot_.qemu_pid=arm_->pid()>0?arm_->pid():0;
                 const auto& uart=arm_->uart();const auto pos=uart.rfind("VZLAB PASS");const auto fail=uart.rfind("VZLAB FAIL");
@@ -607,13 +577,16 @@ private:
                 } else if(pos!=std::string::npos || fail!=std::string::npos)std::snprintf(snapshot_.diagnostic,sizeof(snapshot_.diagnostic),"%s",ArmPair::display_bytes(uart.substr(fail!=std::string::npos?fail:pos,170)).c_str());
             }
             serial_=snapshot_.serial;
-            for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
         }
         AnalyzerStatus ast{};
         if(latest_analyzer_status(shared_.region(),generation_,ast)) {
             relay_analyzer_status(ast);
         }
         for(auto& peer:peers_) if(peer) relay_events(*peer, events_cleared);
+        // Taken first, passed on last: whoever sees a run paused by a trigger can also see the trigger.
+        if(new_snapshot) {
+            for(auto& peer:peers_) if(peer) { publish(peer->shared.region(),snapshot_); notify(peer->shared.notify.value); }
+        }
         if(worker_visual_.region!=nullptr) {
             const uint64_t w_epoch=worker_visual_.region->published_epoch.load(std::memory_order_acquire);
             if(w_epoch!=0u && w_epoch!=last_worker_visual_epoch_) {
