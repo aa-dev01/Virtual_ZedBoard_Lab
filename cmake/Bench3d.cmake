@@ -121,6 +121,7 @@ if(VZLAB_BENCH)
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_core.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_session.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_demo.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_widgets.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_viewport.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_analyzer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_inspector.cpp"
