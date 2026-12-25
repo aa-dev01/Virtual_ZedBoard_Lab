@@ -1,6 +1,5 @@
 #include "app.hpp"
 #include "cli.hpp"
-#include "fonts.hpp"
 
 #include "bench/3d/display_metrics.hpp"
 #include "bench/3d/gl_renderer.hpp"

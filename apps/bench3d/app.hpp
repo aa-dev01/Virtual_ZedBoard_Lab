@@ -1,7 +1,6 @@
 #pragma once
 
 #include "cli.hpp"
-#include "fonts.hpp"
 #include "project_launcher.hpp"
 #include "rtl_bindings.hpp"
 #include "ui_widgets.hpp"
@@ -44,39 +43,113 @@
 #include <deque>
 #include <filesystem>
 #include <future>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 namespace vzlab::bench3d_app {
 
+// ---- Studio fonts ----
+struct StudioFonts {
+    ImFont *sans{nullptr}, *semibold{nullptr}, *mono{nullptr}, *mono_bold{nullptr};
+    const char* backend{"builtin"};
+};
+StudioFonts load_studio_fonts(float ui_scale, bool builtin_font);
+
+// ---- Canonical board & Pmod metadata ----
+inline constexpr std::array<const char*, 8> kSwPins{"F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"};
+inline constexpr std::array<const char*, 8> kLdPins{"T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"};
+inline constexpr std::array<const char*, 4> kBayNames{"JA", "JB", "JC", "JD"};
+inline constexpr std::array<const char*, 5> kDpadNames{"BTNC", "BTND", "BTNL", "BTNR", "BTNU"};
+
+inline constexpr const char* kCanonicalNetItems[] = {
+    "clk", "reset_n", "rom_data", "external_ff", "stimulus", "pull_low", "sda", "addr", "comb", "captured",
+    "i2c_scl", "i2c_sda", "irq", "sync_count", "skew_clk", "loop", "SW[7:0]", "BTN[4:0]", "LD[7:0]",
+    "seg_lo", "seg_hi", "spi_sclk", "spi_cs_n", "spi_mosi", "spi_miso", "spi_reset_n", "i2c_reset_n",
+    "JA1", "JA2", "JA3", "JA4", "JA7", "JA8", "JA9", "JA10",
+    "JB1", "JB2", "JB3", "JB4", "JB7", "JB8", "JB9", "JB10",
+    "JC1", "JC2", "JC3", "JC4", "JC7", "JC8", "JC9", "JC10",
+    "JD1", "JD2", "JD3", "JD4", "JD7", "JD8", "JD9", "JD10"
+};
+static_assert(std::size(kCanonicalNetItems) == 59, "all 59 canonical nets selectable");
+
+constexpr unsigned canonical_net_width(int net_id) noexcept {
+    switch (net_id) {
+    case 2: case 7: case 8: case 9: case 13: case 16: case 18: return 8u;
+    case 17: return 5u;
+    case 19: case 20: return 7u;
+    default: return 1u;
+    }
+}
+
+struct PmodPinMeta { uint32_t net_id; const char* name; const char* header; uint8_t pin_number; const char* ball; const char* role; };
+
+inline constexpr std::array<PmodPinMeta, 32> kPmodPinMeta{{
+    {27u, "JA1", "JA", 1u, "Y11", "LD0 (PL Out)"},   {28u, "JA2", "JA", 2u, "AA11", "LD1 (PL Out)"},
+    {29u, "JA3", "JA", 3u, "Y10", "LD2 (PL Out)"},   {30u, "JA4", "JA", 4u, "AA9", "LD3 (PL Out)"},
+    {31u, "JA7", "JA", 7u, "AB11", "LD4 (PL Out)"},  {32u, "JA8", "JA", 8u, "AB10", "LD5 (PL Out)"},
+    {33u, "JA9", "JA", 9u, "AB9", "LD6 (PL Out)"},   {34u, "JA10", "JA", 10u, "AA8", "LD7 (PL Out)"},
+    {35u, "JB1", "JB", 1u, "W12", "SPI_CS_N"},       {36u, "JB2", "JB", 2u, "W11", "SPI_MOSI"},
+    {37u, "JB3", "JB", 3u, "V10", "SPI_MISO"},       {38u, "JB4", "JB", 4u, "W8", "SPI_SCLK"},
+    {39u, "JB7", "JB", 7u, "V12", "BTN0 (BTNC)"},    {40u, "JB8", "JB", 8u, "W10", "BTN1 (BTND)"},
+    {41u, "JB9", "JB", 9u, "V9", "BTN2 (BTNL)"},     {42u, "JB10", "JB", 10u, "V8", "BTN3 (BTNR)"},
+    {43u, "JC1", "JC", 1u, "AB7", "I2C_SCL (OD)"},   {44u, "JC2", "JC", 2u, "AB6", "I2C_SDA (OD)"},
+    {45u, "JC3", "JC", 3u, "AA4", "GPIO / Hi-Z"},    {46u, "JC4", "JC", 4u, "Y4", "GPIO / Hi-Z"},
+    {47u, "JC7", "JC", 7u, "R6", "GPIO / Hi-Z"},     {48u, "JC8", "JC", 8u, "T6", "GPIO / Hi-Z"},
+    {49u, "JC9", "JC", 9u, "U4", "GPIO / Hi-Z"},     {50u, "JC10", "JC", 10u, "T4", "GPIO / Hi-Z"},
+    {51u, "JD1", "JD", 1u, "V7", "GPIO / Hi-Z"},     {52u, "JD2", "JD", 2u, "W7", "GPIO / Hi-Z"},
+    {53u, "JD3", "JD", 3u, "V5", "GPIO / Hi-Z"},     {54u, "JD4", "JD", 4u, "V4", "GPIO / Hi-Z"},
+    {55u, "JD7", "JD", 7u, "W6", "GPIO / Hi-Z"},     {56u, "JD8", "JD", 8u, "W5", "GPIO / Hi-Z"},
+    {57u, "JD9", "JD", 9u, "U6", "GPIO / Hi-Z"},     {58u, "JD10", "JD", 10u, "U5", "GPIO / Hi-Z"},
+}};
+
+constexpr const PmodPinMeta* find_pmod_pin_meta(uint32_t nid) noexcept {
+    return (nid >= ipc::kPmodBaseNetId && nid < ipc::kPmodBaseNetId + ipc::kPmodPinCount) ? &kPmodPinMeta[nid - ipc::kPmodBaseNetId] : nullptr;
+}
+constexpr const char* pmod_level_label(uint8_t lv) noexcept { constexpr std::array<const char*, 4> k{"LOW", "HIGH", "X", "Z"}; return lv < 4u ? k[lv] : "?"; }
+constexpr const char* pmod_level_short(uint8_t lv) noexcept { constexpr std::array<const char*, 4> k{"0", "1", "X", "Z"}; return lv < 4u ? k[lv] : "?"; }
+constexpr const char* pmod_dir_label(uint8_t d) noexcept { constexpr std::array<const char*, 4> k{"Hi-Z", "Out", "OD", "Conflict"}; return d < 4u ? k[d] : "?"; }
+constexpr const char* pmod_fault_label(uint8_t f) noexcept { constexpr std::array<const char*, 6> k{"None", "Stuck at 0", "Stuck at 1", "Not connected", "Unknown (X)", "Inverted"}; return f < 6u ? k[f] : "Fault"; }
+constexpr const char* pmod_port_name(int port) noexcept { return (port >= 0 && port < 4) ? kBayNames[static_cast<std::size_t>(port)] : "Detached"; }
+constexpr uint8_t pmod_pin_fault_from_kind(ipc::FaultKind kind) noexcept {
+    switch (kind) {
+    case ipc::FaultKind::stuck_0: return ipc::PmodPinFault::kStuck0;
+    case ipc::FaultKind::stuck_1: return ipc::PmodPinFault::kStuck1;
+    case ipc::FaultKind::open_z:  return ipc::PmodPinFault::kOpen;
+    case ipc::FaultKind::force_x: return ipc::PmodPinFault::kStuckX;
+    case ipc::FaultKind::invert:  return ipc::PmodPinFault::kInvert;
+    default:                      return ipc::PmodPinFault::kNone;
+    }
+}
+
+std::optional<int> fuzzy_match_score(std::string_view hay, std::string_view needle) noexcept;
+std::string format_time_ps(uint64_t ps);
+std::string format_clock_ps(uint64_t ps);
+uint64_t compute_nice_tick_step(uint64_t span_ps, float wave_w, float target_px_per_tick) noexcept;
+bool is_actionable_hover(const std::optional<bench::d3d::PickHit>& hit) noexcept;
+const char* format_led_status(char* buf, std::size_t len, bool pwr, bool is_x, bool is_z, bool has_vis, float duty, bool on) noexcept;
+
+// ---- App commands & types ----
 enum class ButtonSource : uint8_t { Keyboard = 0, Pointer3d = 1, Panel = 2 };
 enum class ArPinMode : int { Off = 0, Bound = 1, All = 2 };
 
 enum class StudioCmd : uint8_t {
-    OpenProject, RebuildProject,
-    WsBench, WsScope, WsVideo,
+    OpenProject, RebuildProject, WsBench, WsScope, WsVideo,
     RunPause, Step, Reset, RestartSession, TogglePacing,
     Slow0_5Hz, Slow2Hz, Slow10Hz, Slow100Hz,
     FitBoard, CamHero, CamTop, CamIo, CamPmod, CamPorts, ToggleOrtho, ZoomIn, ZoomOut,
-    RigStudio, RigBright, RigDramatic,
-    ThemeDark, ThemeLight, TextLarger, TextSmaller, TextReset,
-    ToggleScope, ToggleInspector, ToggleVga, ToggleVgaPopout,
-    ToggleHelp, TogglePalette,
-    FreezeAnalyzer, ArmTrigger, FitWaveform,
-    ToggleTelemetry, TogglePinOverlays, CycleArLabels, ExportPng,
+    RigStudio, RigBright, RigDramatic, ThemeDark, ThemeLight, TextLarger, TextSmaller, TextReset,
+    ToggleScope, ToggleInspector, ToggleVga, ToggleVgaPopout, ToggleHelp, TogglePalette,
+    FreezeAnalyzer, ArmTrigger, FitWaveform, ToggleTelemetry, TogglePinOverlays, CycleArLabels, ExportPng,
 };
 
-struct PaletteCmdEntry {
-    const char* category;
-    const char* label;
-    const char* shortcut;
-    StudioCmd cmd;
-};
+struct PaletteCmdEntry { const char *category, *label, *shortcut; StudioCmd cmd; };
 
 class Bench3dApp {
 public:
@@ -122,35 +195,28 @@ private:
         uint8_t logic_level{ipc::PmodPinLevel::kLow};
         bench::d3d::Vec3 world_anchor{};
     };
-
     struct EventSliceKey {
-        const void* src{nullptr};
-        std::size_t count{0u};
-        uint64_t first_seq{0u}, last_seq{0u}, last_ps{0u};
+        const void* src{nullptr}; std::size_t count{0u}; uint64_t first_seq{0u}, last_seq{0u}, last_ps{0u};
         bool operator==(const EventSliceKey&) const = default;
     };
     static EventSliceKey make_event_key(const std::vector<ipc::EventSlot>& evs) noexcept;
 
     struct CachedChannelWave {
-        uint32_t net_id{0u};
-        uint64_t view_start{0u}, view_end{0u}, scope_now{0u};
-        uint32_t cols{0u};
+        uint32_t net_id{0u}; uint64_t view_start{0u}, view_end{0u}, scope_now{0u}; uint32_t cols{0u};
         std::optional<uint64_t> trig_ps{};
         std::vector<bench::ChannelWaveformSummary> pyr{};
         struct BusSeg { uint64_t t0, t1; uint8_t val, x_m, z_m; bool left_edge, right_edge; };
         std::vector<BusSeg> bus{};
-        std::optional<uint64_t> first_in_view{};
-        bool has_init{false};
+        std::optional<uint64_t> first_in_view{}; bool has_init{false};
     };
 
     static bool same_rect(const bench::d3d::Rect& a, const bench::d3d::Rect& b) noexcept;
 
-    // Unified command dispatch (shortcuts + command palette)
+    // Commands, settings & onboarding
     void execute_command(StudioCmd cmd);
     bool dispatch_shortcut(const bench::d3d::KeymapEntry& entry, bool nav_focused_item);
     static const std::array<PaletteCmdEntry, 40>& palette_commands() noexcept;
 
-    // Theme, settings & onboarding
     void set_theme(bench::d3d::ThemeId next);
     void set_lighting_rig(bench::d3d::LightingRig next);
     void set_text_zoom(float zoom);
@@ -167,19 +233,26 @@ private:
     bool shortcut_xray_active() const noexcept;
     bool shortcut_xray_pending() const noexcept { return alt_xray_armed_ && !shortcut_xray_active(); }
 
+    // Shared Pmod & PNG helpers
+    std::pair<bool, unsigned> pmod_oled_state() const noexcept;
+    std::pair<uint8_t, uint8_t> pmod_ssd_masks(bool live_match) const noexcept;
+    uint8_t pmod_pin_active_fault(uint32_t nid, bool pv_ok, const ipc::PmodPinVisual& pv) const noexcept;
+    void save_timestamped_png(const char* prefix, uint32_t w, uint32_t h, const uint8_t* rgba, const char* label);
+
     // Panel buttons & latches
     void release_ui_held_buttons();
     bool ui_button_engaged(unsigned bit) const noexcept;
-    void set_ui_button_hold(unsigned bit, bool held);
-    void set_ui_button_latch(unsigned bit, bool latched);
+    void set_ui_button_flag(std::array<bool, 7>& arr, unsigned bit, bool val, bool dirty = false);
     void unlatch_all_buttons();
     void apply_panel_button_holds();
     bool handle_panel_button_input(unsigned bit, bool active);
-    bool draw_panel_button(
-        unsigned bit, const char* id, const char* label, const char* tooltip,
-        const bench::d3d::SceneInput& sin, float size_logical, float width_logical = 0.0f, int label_px = 12);
+    bool draw_panel_button(unsigned bit, const char* id, const char* label, const char* tooltip,
+                           const bench::d3d::SceneInput& sin, float size_l, float width_l = 0.0f, int label_px = 12);
 
-    // Live session, Pmod cards, probes & faults
+    // Session, Pmod cards, probes & faults
+    bool has_queue_room(std::size_t n = 1u) const noexcept;
+    void fail_queue_full(const char* msg);
+    void clear_pending_arm() noexcept;
     void clear_live_oled() noexcept;
     void clear_live_pmod_cards() noexcept;
     bool has_pending_pmod_cards_command() const noexcept;
@@ -193,18 +266,17 @@ private:
 
     bench::d3d::PmodCardTrackedState current_tracked_pmod_state() const noexcept;
     void apply_tracked_pmod_state(const bench::d3d::PmodCardTrackedState& st) noexcept;
-    void apply_pmod_rollback(
-        const bench::d3d::PmodCardTrackedState& restore_state, bool rollback_acl_oled,
-        bool rollback_ssd, bool& cancelled_deferred_shock) noexcept;
+    void apply_pmod_rollback(const bench::d3d::PmodCardTrackedState& restore, bool rb_acl_oled, bool rb_ssd, bool& cancelled_shock) noexcept;
     void sync_demo_acl_from_state() noexcept;
     bool enqueue_pmod_cards_command(bool include_shock, uint16_t shock_mg = 4000u, uint16_t shock_dur_ms = 40u);
     bool enqueue_pmod_ssd_detach();
     bool send_pmod_cards_command();
     bool send_pmod_ssd_command();
-    bool send_pmod_restore_transition(bool from_preload, bool& out_acl_oled_pending, bool& out_ssd_pending, bool& out_ssd_detach_pending);
+    bool send_pmod_restore_transition(bool from_preload, bool& out_acl, bool& out_ssd, bool& out_det);
     void request_pmod_acl_shock(uint16_t amp_mg = 4000u, uint16_t dur_ms = 40u);
-    bool set_pmod_oled_port(int port);
-    bool set_pmod_acl_port(int port);
+    bool set_pmod_single_port(int& slot, int other_slot, const char* other_name, int port);
+    bool set_pmod_oled_port(int port) { return set_pmod_single_port(pmod_cards_.oled_port, pmod_cards_.acl_port, "ACL", port); }
+    bool set_pmod_acl_port(int port) { return set_pmod_single_port(pmod_cards_.acl_port, pmod_cards_.oled_port, "OLED", port); }
     bool set_pmod_ssd_port(int port, int dual_port);
     void detach_pmod_bay(int bay);
     const char* pmod_bay_occupant(int bay) const noexcept;
@@ -217,7 +289,6 @@ private:
     void request_board_fit(bool instant = false) noexcept;
     void fit_board_to_view() noexcept;
     void apply_pending_board_fit(const bench::d3d::WorkbenchRects& rects, float win_w, float win_h) noexcept;
-    bench::d3d::FramingInsets board_fit_insets() const noexcept;
     void note_viewport_interaction() noexcept;
     void open_vga_monitor() noexcept;
     void close_vga_monitor() noexcept;
@@ -274,8 +345,9 @@ private:
     bench::d3d::ProbeMaskSyncAction probe_mask_sync_decision() const noexcept;
     bool send_probe_mask_configure();
     void toggle_probe_net(uint32_t net_id, bool force_enable = false, bool silent = false);
-    void inject_pin_fault(uint32_t net_id, ipc::FaultKind kind);
-    void clear_pin_fault(uint32_t net_id);
+    void apply_pin_fault_op(uint32_t net_id, std::optional<ipc::FaultKind> kind);
+    void inject_pin_fault(uint32_t net_id, ipc::FaultKind kind) { apply_pin_fault_op(net_id, kind); }
+    void clear_pin_fault(uint32_t net_id) { apply_pin_fault_op(net_id, std::nullopt); }
     bool matches_board_highlight(uint32_t ch_net_id) const noexcept;
 
     bench::d3d::SceneInput build_scene_input() const noexcept;
@@ -292,6 +364,7 @@ private:
     void record_demo_baseline();
     void set_analyzer_paused(bool paused);
     void emit_demo_spi_pmod_events();
+    void demo_tick_spi_if_crossed(uint64_t prev_step);
 
     // Project sheet
     void open_project_sheet();
@@ -303,9 +376,6 @@ private:
     void show_project_dialog(bool folder);
     bool tick_project();
     void draw_project_sheet(float win_w, float win_h);
-    void draw_project_chooser(float w);
-    void draw_project_progress(float w);
-    void draw_project_problem(float w, float h);
     void draw_drop_target(float win_w, float win_h);
     std::string project_button_label() const;
     bool modal_open() const noexcept { return palette_open_ || help_open_ || project_open_; }
@@ -316,16 +386,12 @@ private:
     void show_toast(std::string message, bool is_error = false, float duration_s = 2.5f);
     void export_viewport_screenshot();
     std::optional<CalloutDetails> describe_hover_callout(const bench::d3d::PickHit& hit) const;
-    void draw_hover_leader_callout(
-        const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame,
-        const bench::d3d::HudRegionAllocator& hud_alloc, const ImVec2& cursor_px,
-        std::optional<bench::d3d::ArRect>* card_bounds_out = nullptr);
-    void draw_viewport_overlays(
-        const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame,
-        const bench::d3d::SceneInput& sin, const ImGuiIO& io);
-    void draw_ar_pin_layer(
-        const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame,
-        const bench::d3d::SceneInput& sin, const std::vector<bench::d3d::ArRect>& hud);
+    void draw_hover_leader_callout(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame,
+                                   const bench::d3d::HudRegionAllocator& alloc, const ImVec2& cursor_px, std::optional<bench::d3d::ArRect>* card_bounds_out = nullptr);
+    void draw_viewport_overlays(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame,
+                                const bench::d3d::SceneInput& sin, const ImGuiIO& io);
+    void draw_ar_pin_layer(const bench::d3d::Rect& vp_r, const bench::d3d::Rect& safe_r, const bench::d3d::SceneFrame& frame,
+                           const bench::d3d::SceneInput& sin, const std::vector<bench::d3d::ArRect>& hud);
     void draw_speed_menu_items();
     std::string design_chip_text() const;
     std::string format_pick_badge(const std::optional<bench::d3d::PickHit>& hit) const;
@@ -411,7 +477,7 @@ private:
     std::unordered_set<uint64_t> preload_req_ids_{};
     bench::d3d::AnalyzerStatusFence analyzer_status_fence_{};
 
-    // Standalone Demo & Board Power state
+    // Standalone Demo & Board Power
     bool demo_running_{false}, demo_armed_{false}, demo_freerun_{false};
     uint64_t demo_arm_time_ps_{0u}, demo_time_ps_{0u};
     std::optional<uint64_t> demo_trigger_ps_{}, demo_capture_end_ps_{};
@@ -425,7 +491,7 @@ private:
     std::optional<std::array<uint8_t, 4>> demo_spi_last_levels_{}, demo_spi_last_raw_{};
     static constexpr std::array<uint32_t, 4> kDemoSpiRawNets{22u, 23u, 0u, 21u};
 
-    // Analyzer, Decoders, Faults, Workspace & Incremental Waveform Caches
+    // Analyzer, Decoders, Faults, Workspace & Incremental Caches
     ipc::AnalyzerStatus analyzer_status_{};
     std::vector<ipc::EventSlot> analyzer_events_{};
     ipc::AnalyzerReadCursor analyzer_read_cursor_{};
@@ -444,19 +510,13 @@ private:
     struct { EventSliceKey key{}; std::array<std::vector<uint32_t>, 64> by_net{}; } wave_index_{};
     EventSliceKey wave_cache_key_{};
     std::vector<CachedChannelWave> wave_cache_{};
-    struct DecodeKey {
-        EventSliceKey evs{};
-        int protocol{-1};
-        uint32_t uart_net{0u};
-        uint64_t uart_baud{0u};
-        bool operator==(const DecodeKey&) const = default;
-    } decode_key_{};
+    struct DecodeKey { EventSliceKey evs{}; int protocol{-1}; uint32_t uart_net{0u}; uint64_t uart_baud{0u}; bool operator==(const DecodeKey&) const = default; } decode_key_{};
     std::vector<trace::DecodeAnnotation> decoded_{};
     char workspace_path_buf_[256]{"workspace.json"};
     std::string workspace_status_{};
     bench::WorkspaceConfig workspace_cfg_{};
 
-    // Peripherals & unified Pmod card sync state
+    // Peripherals & Pmod card sync
     bench::OledCanvasModel oled_{}, pmod_oled_demo_{};
     bench::AclTiltModel acl_{}, pmod_acl_demo_{};
     bench::d3d::PmodCards3dState pmod_cards_{};
@@ -471,17 +531,12 @@ private:
     bool cli_requested_pmod_cards_{false}, dragging_acl_card_{false}, pmod_cards_section_open_{true};
     uint64_t last_acl_drag_send_ns_{0u};
     bench::d3d::PmodCardCommandTracker pmod_card_tracker_{};
-    struct PmodCardSync {
-        bool acl_oled_pending{false}, acl_oled_from_preload{false};
-        bool ssd_pending{false}, ssd_from_preload{false};
-        bool ssd_pre_detach{false}, ssd_pre_detach_from_preload{false};
-        bool ssd_detach_intent{false}, ssd_detach_history{false};
-        uint64_t ssd_detach_rev{0u};
-        bool acl_oled_detach_intent{false}, acl_oled_detach_history{false};
-        uint64_t acl_oled_detach_rev{0u};
-        bool shock_pending{false};
-        int shock_port{-1};
-        uint16_t shock_mg{4000u}, shock_dur_ms{40u};
+    struct {
+        bool acl_oled_pending{false}, acl_oled_from_preload{false}, ssd_pending{false}, ssd_from_preload{false};
+        bool ssd_pre_detach{false}, ssd_pre_detach_from_preload{false}, ssd_detach_intent{false}, ssd_detach_history{false};
+        uint64_t ssd_detach_rev{0u}, acl_oled_detach_rev{0u};
+        bool acl_oled_detach_intent{false}, acl_oled_detach_history{false}, shock_pending{false};
+        int shock_port{-1}; uint16_t shock_mg{4000u}, shock_dur_ms{40u};
     } pmod_sync_{};
 
     // UI chrome, onboarding & framing
@@ -502,12 +557,7 @@ private:
     uint32_t viewport_interactions_{0u};
 
     // Project sheet
-    struct DialogInbox {
-        std::mutex mutex{};
-        std::vector<std::string> paths{};
-        std::string error{};
-        bool done{false};
-    };
+    struct DialogInbox { std::mutex mutex{}; std::vector<std::string> paths{}; std::string error{}; bool done{false}; };
     ProjectLauncher launcher_{};
     ProjectProblem project_problem_{};
     std::shared_ptr<DialogInbox> dialog_inbox_{std::make_shared<DialogInbox>()};
@@ -541,9 +591,8 @@ private:
     RtlBindings rtl_bindings_{};
     uint64_t rtl_bindings_rev_{1u};
     ArPinMode ar_pin_mode_{ArPinMode::Off};
-    struct ArLayerCache {
-        ArPinMode mode{ArPinMode::Off};
-        uint64_t bindings_rev{0u}, layout_hash{0u};
+    struct {
+        ArPinMode mode{ArPinMode::Off}; uint64_t bindings_rev{0u}, layout_hash{0u};
         std::vector<bench::d3d::ArBusRun> runs{};
         std::vector<bench::d3d::ArMarginPlacement> placed{};
     } ar_cache_{};
@@ -557,9 +606,8 @@ private:
     std::deque<bench::d3d::InputMarker> input_markers_{};
     std::optional<uint8_t> committed_switches_{}, committed_buttons_{};
 
-    struct VgaMonitorState {
-        bool open{false}, integer_scale{false}, linear{false}, aspect_4x3{true};
-        bool has_frame{false}, tex_dirty{false};
+    struct {
+        bool open{false}, integer_scale{false}, linear{false}, aspect_4x3{true}, has_frame{false}, tex_dirty{false};
         uint64_t last_epoch{0u}, last_frame_ns{0u}, demo_frame_seq{0u};
         ipc::VgaFrameInfo info{};
         uint32_t signal{static_cast<uint32_t>(ipc::VgaSignal::NoSignal)};

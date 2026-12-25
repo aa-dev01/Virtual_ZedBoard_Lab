@@ -10,6 +10,14 @@
 
 namespace vzlab::bench::d3d::ui {
 
+inline constexpr ImGuiWindowFlags kChromeFlags =
+    ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+inline constexpr ImGuiWindowFlags kHudFlags =
+    kChromeFlags | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoFocusOnAppearing;
+inline constexpr ImGuiWindowFlags kHudPassiveFlags =
+    kHudFlags | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
+
 inline ImVec4 to_imvec4(ColorRgba c, float alpha_mul = 1.0f) noexcept {
     return ImVec4(c.r, c.g, c.b, std::clamp(c.a * alpha_mul, 0.0f, 1.0f));
 }
@@ -20,6 +28,8 @@ inline ColorRgba lerp_rgba(ColorRgba a, ColorRgba b, float t) noexcept {
     const float k = std::clamp(t, 0.0f, 1.0f);
     return {a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k, a.a + (b.a - a.a) * k};
 }
+
+enum class FontRole : uint8_t { Sans, Semi, Mono, MonoBold };
 
 enum class IconId : uint8_t {
     Play = 0, Pause, Step, Reset, Sun, Moon, PanelRight, OverflowDots,
@@ -50,18 +60,25 @@ struct StudioUiContext {
     ImFont* semi() const noexcept { return font_semibold ? font_semibold : font_sans; }
     ImFont* mono() const noexcept { return font_mono ? font_mono : font_sans; }
     ImFont* mono_bold() const noexcept { return font_mono_bold ? font_mono_bold : mono(); }
+    ImFont* font(FontRole r) const noexcept {
+        switch (r) {
+        case FontRole::Semi:     return semi();
+        case FontRole::Mono:     return mono();
+        case FontRole::MonoBold: return mono_bold();
+        default:                 return font_sans;
+        }
+    }
     float animate_id(ImGuiID id, bool target, float duration_s = 0.14f);
 };
 
-// RAII font scope: eliminates manual PushFont/PopFont mismatches.
 struct ScopedFont {
     explicit ScopedFont(ImFont* f, float sz) { ImGui::PushFont(f, sz); }
+    ScopedFont(const StudioUiContext& c, FontRole r, int px) { ImGui::PushFont(c.font(r), c.font_px(px)); }
     ~ScopedFont() { ImGui::PopFont(); }
     ScopedFont(const ScopedFont&) = delete;
     ScopedFont& operator=(const ScopedFont&) = delete;
 };
 
-// RAII frameless card scope.
 struct ScopedCard {
     StudioUiContext& ctx;
     ScopedCard(StudioUiContext& c, const char* id);
@@ -70,7 +87,6 @@ struct ScopedCard {
     ScopedCard& operator=(const ScopedCard&) = delete;
 };
 
-// RAII fixed-rect studio window (docked chrome, overlay, modal scrim, splitter).
 struct ScopedWindow {
     bool visible{false};
     int vars{0}, cols{0};
@@ -84,10 +100,27 @@ struct ScopedWindow {
     ScopedWindow& operator=(const ScopedWindow&) = delete;
 };
 
+struct ScopedPopup {
+    bool open{false};
+    ScopedPopup(const StudioUiContext& ctx, const char* id, ImVec2 pad_l = ImVec2(12.0f, 10.0f), float rnd_l = 10.0f,
+                float min_w_l = 0.0f, float max_w_l = 0.0f, float max_h_l = 0.0f);
+    ~ScopedPopup();
+    explicit operator bool() const noexcept { return open; }
+    ScopedPopup(const ScopedPopup&) = delete;
+    ScopedPopup& operator=(const ScopedPopup&) = delete;
+};
+
 void apply_studio_theme(const ThemeTokens& t, float dpi_scale);
-void draw_soft_shadow(ImDrawList* dl, ImVec2 min_pt, ImVec2 max_pt, float rounding, ColorRgba shadow_col, float spread, float y_offset = 2.0f);
-void draw_chevron_down(ImDrawList* dl, ImVec2 center, float size, ImU32 col);
-void draw_vector_icon(ImDrawList* dl, IconId icon, ImVec2 center, float size, ImU32 col);
+ImVec2 text_size(const StudioUiContext& ctx, FontRole r, int px, const char* s, float wrap_w = -1.0f);
+ImVec2 draw_text(ImDrawList* dl, const StudioUiContext& ctx, FontRole r, int px, ImVec2 pos, ColorRgba col, const char* s, float alpha = 1.0f);
+ImVec2 draw_text_mid(ImDrawList* dl, const StudioUiContext& ctx, FontRole r, int px, float x, float mid_y, ColorRgba col, const char* s, float alpha = 1.0f);
+ImVec2 draw_text_center(ImDrawList* dl, const StudioUiContext& ctx, FontRole r, int px, ImVec2 center, ColorRgba col, const char* s, float alpha = 1.0f);
+void text_colored(const StudioUiContext& ctx, FontRole r, int px, ColorRgba col, const char* s, bool wrap = false);
+
+void draw_soft_shadow(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float r, ColorRgba col, float spread, float y_off = 2.0f);
+void floating_panel(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 a, ImVec2 b, float r, float alpha = 1.0f, float spread_l = 10.0f, float y_off_l = 3.0f);
+void draw_chevron_down(ImDrawList* dl, ImVec2 c, float sz, ImU32 col);
+void draw_vector_icon(ImDrawList* dl, IconId icon, ImVec2 c, float sz, ImU32 col);
 void crisp_frame(ImDrawList* dl, const StudioUiContext& ctx, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 border, float r, float border_pt = 1.0f);
 void crisp_hline(ImDrawList* dl, const StudioUiContext& ctx, float x0, float x1, float y, ImU32 col, float pt = 1.0f);
 void crisp_vline(ImDrawList* dl, const StudioUiContext& ctx, float x, float y0, float y1, ImU32 col, float pt = 1.0f);
@@ -110,20 +143,16 @@ struct BtnSpec {
     const char* label{nullptr};
     std::optional<IconId> icon{};
     const char* tooltip{nullptr};
-    const char* shortcut{nullptr}; // tooltip + Alt X-ray
-    const char* keycap{nullptr};   // inline keycap inside button (Accent/Raised)
+    const char* shortcut{nullptr};
+    const char* keycap{nullptr};
     BtnTone tone{BtnTone::Ghost};
-    float height{30.0f};
-    float min_w{0.0f};
-    float icon_px{15.0f};
+    float height{30.0f}, min_w{0.0f}, icon_px{15.0f};
     int label_px{13};
-    bool disabled{false};
-    bool active{false}; // for Hold: pressed visual; for Tonal/Ghost: promotes to Selected
-    ColorRgba active_col{}; // Hold pressed text tint
+    bool disabled{false}, active{false};
+    ColorRgba active_col{};
 };
 
 float studio_button_width(StudioUiContext& ctx, const BtnSpec& s);
-// Returns clicked (or held when tone == BtnTone::Hold).
 bool studio_button(StudioUiContext& ctx, const char* id_str, const BtnSpec& s);
 
 inline bool ghost_icon_button(

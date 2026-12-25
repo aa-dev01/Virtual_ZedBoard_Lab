@@ -100,21 +100,14 @@ if(VZLAB_BENCH)
   add_executable(vzlab-bench-3d
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/main.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/cli.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/net_meta.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/fonts.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/artifacts.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/rtl_bindings.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/project_launcher.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_core.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_session.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/app_demo.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_widgets.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_viewport.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_analyzer.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_inspector.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_deck.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_project.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_vga.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_canvas.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/ui_panels.cpp")
   vzlab_library(vzlab-bench-3d)
   target_include_directories(vzlab-bench-3d PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d")
   target_link_libraries(vzlab-bench-3d PRIVATE
