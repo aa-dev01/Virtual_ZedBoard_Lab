@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 SCRIPT = Path(__file__).resolve().parents[2] / "packaging/virtual-zedboard"
@@ -53,7 +54,7 @@ with tempfile.TemporaryDirectory() as td:
 
     result = start(path=str(tools))
     assert result.returncode == 1 and "Python 3 is not installed" in result.stderr, result
-    (tools / "python3").symlink_to(shutil.which("python3"))
+    (tools / "python3").symlink_to(Path(sys.executable).resolve())
     result = start(path=str(tools))
     assert result.returncode == 0 and "needs a C++ compiler" in result.stderr, result
     for args in (["--headless"], ["doctor"]):  # neither compiles anything
