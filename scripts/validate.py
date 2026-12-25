@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-import json
-import os
 from pathlib import Path
 import platform
 import secrets
@@ -31,20 +29,16 @@ def _logged(cmd: list[str], log_path: Path, *, timeout: int, env: dict[str, str]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profiles", nargs="+", default=["headless-debug", "release", "ubsan"])
-    parser.add_argument("--output", type=Path, help="Fresh dedicated output directory (never overwrites existing evidence)")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--timeout", type=int, default=600)
-    args = parser.parse_args(argv)
-    if args.jobs < 1 or args.jobs > 8:
-        parser.error("--jobs must be in [1, 8]")
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--profiles", nargs="+", default=["headless-debug", "release", "ubsan"])
+    p.add_argument("--output", type=Path, help="Fresh dedicated output directory (never overwrites existing evidence)")
+    p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--timeout", type=int, default=600)
+    args = p.parse_args(argv)
+    if not (1 <= args.jobs <= 8):
+        p.error("--jobs must be in [1, 8]")
 
-    out = (
-        args.output.resolve()
-        if args.output
-        else (ROOT / "build" / "validation" / f"run-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{secrets.token_hex(4)}")
-    )
+    out = args.output.resolve() if args.output else (ROOT / "build/validation" / f"run-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{secrets.token_hex(4)}")
     if out.exists():
         raise SystemExit(f"Refusing to overwrite existing evidence directory: {out}")
     out.mkdir(parents=True, exist_ok=False)
@@ -53,24 +47,16 @@ def main(argv: list[str] | None = None) -> int:
     results: dict = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "environment": {"platform": platform.platform(), "architecture": platform.machine()},
-        "source_sha256": sources(),
-        "profiles": {},
+        "source_sha256": sources(), "profiles": {},
     }
     for profile in args.profiles:
-        pdir = out / profile
+        pdir, junit = out / profile, out / profile / "tests.xml"
         _logged(["cmake", "--preset", profile], pdir / "configure.log", timeout=args.timeout, env=env)
         _logged(["cmake", "--build", "--preset", profile, "-j", str(args.jobs)], pdir / "build.log", timeout=args.timeout, env=env)
-        junit = pdir / "tests.xml"
-        _logged(
-            ["ctest", "--preset", profile, "--output-on-failure", "-j", str(args.jobs), "--output-junit", str(junit)],
-            pdir / "tests.log",
-            timeout=args.timeout,
-            env=env,
-        )
+        _logged(["ctest", "--preset", profile, "--output-on-failure", "-j", str(args.jobs), "--output-junit", str(junit)],
+                pdir / "tests.log", timeout=args.timeout, env=env)
         root_el = ET.parse(junit).getroot()
-        results["profiles"][profile] = {
-            k: root_el.attrib.get(k) for k in ("tests", "failures", "disabled", "time")
-        }
+        results["profiles"][profile] = {k: root_el.attrib.get(k) for k in ("tests", "failures", "disabled", "time")}
         print(profile, results["profiles"][profile], flush=True)
 
     write_json_atomic(out / "results.json", results)

@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
 
 # Re-export sha & tree so Phase-4 sealed scripts/bootstrap_gem.py keeps working unchanged.
-from _bootstrap_common import ROOT, download_verified, extract_renamed, require, sha, tree  # noqa: F401
+from _bootstrap_common import ROOT, download_verified, extract_renamed, kernel_build_env, require, sha, tree  # noqa: F401
 
 BASE = ROOT / ".deps/phase2b"
+_REQ_FLAGS = ("MMU", "ARCH_VIRT", "AEABI", "VFP", "UIO", "UIO_PDRV_GENIRQ", "ARM_GLOBAL_TIMER",
+              "SERIAL_XILINX_PS_UART_CONSOLE", "BLK_DEV_INITRD", "DEVTMPFS", "HIGH_RES_TIMERS")
 
 
 def main() -> None:
@@ -22,9 +23,8 @@ def main() -> None:
     p.add_argument("--verify-sources", action="store_true")
     p.add_argument("--sources-only", action="store_true")
     a = p.parse_args()
-    lock = ROOT / "linux-dependencies.lock.json"
+    lock, receipt = ROOT / "linux-dependencies.lock.json", BASE / "receipt.json"
     data = json.loads(lock.read_text())
-    receipt = BASE / "receipt.json"
 
     if a.verify_only:
         r = json.loads(receipt.read_text())
@@ -53,28 +53,17 @@ def main() -> None:
 
     cc = BASE / "src/toolchain/bin/arm-buildroot-linux-musleabihf-gcc"
     require(cc.is_file(), f"Missing toolchain compiler: {cc}")
-    prefix = str(cc)[:-3]
-    build = BASE / "build-kernel"
+    prefix, build = str(cc)[:-3], BASE / "build-kernel"
     build.mkdir(exist_ok=True)
-    env = {
-        **os.environ,
-        "ARCH": "arm",
-        "CROSS_COMPILE": prefix,
-        "KCONFIG_ALLCONFIG": str(ROOT / "guest/linux/kernel.config"),
-        "KBUILD_BUILD_TIMESTAMP": "2024-11-18 00:00:00 +0000",
-        "KBUILD_BUILD_USER": "vzlab",
-        "KBUILD_BUILD_HOST": "reproducible",
-        "KBUILD_BUILD_VERSION": "1",
-        "SOURCE_DATE_EPOCH": str(data["source_date_epoch"]),
-    }
+    env = kernel_build_env(prefix, ROOT / "guest/linux/kernel.config", data["source_date_epoch"])
     commands = []
-    for name, tail in (("configure", ["allnoconfig"]), ("clean", ["clean"]), ("build", ["-j" + str(a.jobs), "Image"])):
-        cmd = ["make", "-C", str(BASE / "src/kernel"), "O=" + str(build), *tail]
+    for name, tail in (("configure", ["allnoconfig"]), ("clean", ["clean"]), ("build", [f"-j{a.jobs}", "Image"])):
+        cmd = ["make", "-C", str(BASE / "src/kernel"), f"O={build}", *tail]
         commands.append(cmd)
         with (BASE / "logs" / f"{name}.log").open("w") as f:
             subprocess.run(cmd, env=env, stdout=f, stderr=subprocess.STDOUT, check=True)
         config = (build / ".config").read_text()
-        for flag in ("MMU", "ARCH_VIRT", "AEABI", "VFP", "UIO", "UIO_PDRV_GENIRQ", "ARM_GLOBAL_TIMER", "SERIAL_XILINX_PS_UART_CONSOLE", "BLK_DEV_INITRD", "DEVTMPFS", "HIGH_RES_TIMERS"):
+        for flag in _REQ_FLAGS:
             require(f"CONFIG_{flag}=y\n" in config, f"required kernel option unavailable: {flag}")
         require("CONFIG_SMP=y" not in config and "CONFIG_ARCH_ZYNQ=y" not in config, "unsupported kernel machine profile")
 
@@ -84,12 +73,9 @@ def main() -> None:
         shutil.copyfile(src, install / name)
     names = [cc, Path(subprocess.check_output([str(cc), "-print-prog-name=cc1"], text=True).strip()), Path(prefix + "as"), Path(prefix + "ld")]
     r = dict(
-        lock_sha256=sha(lock),
-        configuration_sha256=sha(ROOT / "guest/linux/kernel.config"),
-        kernel_source=tree(BASE / "src/kernel"),
-        toolchain_source=tree(BASE / "src/toolchain"),
-        toolchain_build_inputs=tree(BASE / "src/toolchain", True),
-        compiler=str(cc),
+        lock_sha256=sha(lock), configuration_sha256=sha(ROOT / "guest/linux/kernel.config"),
+        kernel_source=tree(BASE / "src/kernel"), toolchain_source=tree(BASE / "src/toolchain"),
+        toolchain_build_inputs=tree(BASE / "src/toolchain", True), compiler=str(cc),
         compiler_sha256={str(f): sha(f.resolve()) for f in names},
         compiler_version=subprocess.check_output([str(cc), "--version"], text=True).splitlines()[0],
         commands=commands,

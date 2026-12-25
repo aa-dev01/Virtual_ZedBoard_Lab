@@ -16,38 +16,15 @@ add_dependencies(vzlabctl vzlab-smp-images)
 target_compile_definitions(vzlabctl PRIVATE VZLAB_SMP_ENABLED=1 VZLAB_SMP_HARDWARE="${smp_out}/hardware.dtb"
   VZLAB_SMP_BOOT="${smp_out}/boot.elf" VZLAB_SMP_IMAGE="${smp_image}" VZLAB_SMP_GUEST_DTB="${smp_out}/guest.dtb" VZLAB_SMP_INITRAMFS="${smp_out}/initramfs.cpio.gz")
 
-if(BUILD_TESTING)
-  foreach(case linux missing-secondary corrupt-handoff)
-    add_test(NAME smp.${case} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/smp/linux.py" --build "${CMAKE_BINARY_DIR}" --case ${case})
-    set_tests_properties(smp.${case} PROPERTIES TIMEOUT 210)
-  endforeach()
-  foreach(case gdb lifecycle shutdown)
-    add_test(NAME smp.${case} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/smp/lifecycle.py" --build "${CMAKE_BINARY_DIR}" --case ${case})
-    set_tests_properties(smp.${case} PROPERTIES TIMEOUT 1000)
-  endforeach()
-  foreach(case gdb-count startup-count)
-    add_test(NAME smp.${case} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/smp/reject.py" --build "${CMAKE_BINARY_DIR}" --case ${case})
-    set_tests_properties(smp.${case} PROPERTIES TIMEOUT 60)
-  endforeach()
-endif()
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance smp inputs --build "${CMAKE_BINARY_DIR}"
-  --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}" --setting "bench=${VZLAB_BENCH}"
-  COMMAND_ERROR_IS_FATAL ANY)
-set(smp_receipt_targets vzlabctl vzlab-plsim vzlab_dma_native vzlab_dma_premature vzlab_dma_corrupt)
-if(TARGET vzlab-bench)
-  list(APPEND smp_receipt_targets vzlab-bench)
-endif()
-foreach(target IN LISTS smp_receipt_targets)
-  target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/smp_receipts/identity.cpp")
-endforeach()
-add_custom_target(vzlab-smp-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance smp seal --build "${CMAKE_BINARY_DIR}"
-  DEPENDS ${smp_receipt_targets} vzlab-smp-images vzlab-dma-probe VERBATIM)
-if(BUILD_TESTING)
-  add_test(NAME smp.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance smp verify --build "${CMAKE_BINARY_DIR}")
-  set_tests_properties(smp.build-provenance PROPERTIES TIMEOUT 120)
-endif()
+vzlab_gen_provenance(DOMAIN smp TIMEOUT 120
+  TARGETS vzlabctl vzlab-plsim vzlab_dma_native vzlab_dma_premature vzlab_dma_corrupt
+  DEPS vzlab-smp-images vzlab-dma-probe
+  SETTINGS "build_type=${CMAKE_BUILD_TYPE}" "ubsan=${VZLAB_UBSAN}" "bench=${VZLAB_BENCH}")
 
 if(BUILD_TESTING)
+  vzlab_add_py_cases(PREFIX smp. SCRIPT tests/smp/linux.py TIMEOUT 210 CASES linux missing-secondary corrupt-handoff)
+  vzlab_add_py_cases(PREFIX smp. SCRIPT tests/smp/lifecycle.py TIMEOUT 1000 CASES gdb lifecycle shutdown)
+  vzlab_add_py_cases(PREFIX smp. SCRIPT tests/smp/reject.py TIMEOUT 60 CASES gdb-count startup-count)
   add_test(NAME smp.psci-probe COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/smp/probe.py" --build "${CMAKE_BINARY_DIR}")
   add_test(NAME smp.detect-no-release COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/smp/probe.py" --build "${CMAKE_BINARY_DIR}" --missing-secondary)
   set_tests_properties(smp.psci-probe smp.detect-no-release PROPERTIES TIMEOUT 60)

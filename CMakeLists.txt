@@ -60,6 +60,7 @@ function(vzlab_library target)
   target_include_directories(${target} PUBLIC "${CMAKE_SOURCE_DIR}/src")
   target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endfunction()
+include(cmake/Helpers.cmake)
 
 add_library(vzlab_common STATIC src/common/logic.cpp)
 vzlab_library(vzlab_common)
