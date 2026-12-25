@@ -1,19 +1,7 @@
 # Pure C++20 3D workbench core library (zero SDL3/OpenGL/ImGui/SystemC dependencies).
 add_library(vzlab_bench_3d_core STATIC
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/board_model.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/control_client.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/deck_layout.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/hud_layout.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/label_layout.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/meshgen.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/pmod_cards.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/png_writer.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/scene.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/silkscreen.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/studio_misc.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/top_bar_plan.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/workbench_layout.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/workspace3d.cpp")
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/bench3d_core.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/bench3d_geo.cpp")
 vzlab_library(vzlab_bench_3d_core)
 target_link_libraries(vzlab_bench_3d_core PUBLIC vzlab_ipc vzlab_common)
 
@@ -105,8 +93,7 @@ endif()
 
 if(VZLAB_BENCH)
   add_library(vzlab_bench_3d_gl STATIC
-    "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/gl_renderer.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/vga_texture.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/gl_renderer.cpp")
   vzlab_library(vzlab_bench_3d_gl)
   target_link_libraries(vzlab_bench_3d_gl PUBLIC vzlab_bench_3d_core SDL3::SDL3 OpenGL::GL vzlab_common)
 
