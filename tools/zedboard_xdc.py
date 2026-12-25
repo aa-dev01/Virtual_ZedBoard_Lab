@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Digilent ZedBoard Rev D.2 CLG484 .xdc constraint parser."""
-
 from __future__ import annotations
 
 import argparse
@@ -14,78 +13,25 @@ ZEDBOARD_BALLS: dict[str, tuple[str, int]] = {
     # 100 MHz oscillator (GCLK)
     "Y9": ("clk", 0),
     # User slide switches SW0..SW7
-    "F22": ("switches", 0),
-    "G22": ("switches", 1),
-    "H22": ("switches", 2),
-    "F21": ("switches", 3),
-    "H19": ("switches", 4),
-    "H18": ("switches", 5),
-    "H17": ("switches", 6),
-    "M15": ("switches", 7),
+    **dict(zip(("F22", "G22", "H22", "F21", "H19", "H18", "H17", "M15"), (("switches", i) for i in range(8)))),
     # User LEDs LD0..LD7
-    "T22": ("leds", 0),
-    "T21": ("leds", 1),
-    "U22": ("leds", 2),
-    "U21": ("leds", 3),
-    "V22": ("leds", 4),
-    "W22": ("leds", 5),
-    "U19": ("leds", 6),
-    "U14": ("leds", 7),
+    **dict(zip(("T22", "T21", "U22", "U21", "V22", "W22", "U19", "U14"), (("leds", i) for i in range(8)))),
     # Pushbuttons BTNC, BTND, BTNL, BTNR, BTNU
-    "P16": ("buttons", 0),
-    "R16": ("buttons", 1),
-    "N15": ("buttons", 2),
-    "R18": ("buttons", 3),
-    "T18": ("buttons", 4),
-    # Pmod JA (pins 1..4 -> 0..3, pins 7..10 -> 4..7)
-    "Y11": ("pmod", 0),
-    "AA11": ("pmod", 1),
-    "Y10": ("pmod", 2),
-    "AA9": ("pmod", 3),
-    "AB11": ("pmod", 4),
-    "AB10": ("pmod", 5),
-    "AB9": ("pmod", 6),
-    "AA8": ("pmod", 7),
-    # Pmod JB (pins 1..4 -> 8..11, pins 7..10 -> 12..15)
-    "W12": ("pmod", 8),
-    "W11": ("pmod", 9),
-    "V10": ("pmod", 10),
-    "W8": ("pmod", 11),
-    "V12": ("pmod", 12),
-    "W10": ("pmod", 13),
-    "V9": ("pmod", 14),
-    "V8": ("pmod", 15),
-    # Pmod JC (pins 1..4 -> 16..19, pins 7..10 -> 20..23)
-    "AB7": ("pmod", 16),
-    "AB6": ("pmod", 17),
-    "Y4": ("pmod", 18),
-    "AA4": ("pmod", 19),
-    "R6": ("pmod", 20),
-    "T6": ("pmod", 21),
-    "T4": ("pmod", 22),
-    "U4": ("pmod", 23),
-    # Pmod JD (pins 1..4 -> 24..27, pins 7..10 -> 28..31)
-    "V7": ("pmod", 24),
-    "W7": ("pmod", 25),
-    "V5": ("pmod", 26),
-    "V4": ("pmod", 27),
-    "W6": ("pmod", 28),
-    "W5": ("pmod", 29),
-    "U6": ("pmod", 30),
-    "U5": ("pmod", 31),
+    **dict(zip(("P16", "R16", "N15", "R18", "T18"), (("buttons", i) for i in range(5)))),
+    # Pmod JA (0..7), JB (8..15), JC (16..23), JD (24..31)
+    **dict(zip(
+        (
+            "Y11", "AA11", "Y10", "AA9", "AB11", "AB10", "AB9", "AA8",
+            "W12", "W11", "V10", "W8", "V12", "W10", "V9", "V8",
+            "AB7", "AB6", "Y4", "AA4", "R6", "T6", "T4", "U4",
+            "V7", "W7", "V5", "V4", "W6", "W5", "U6", "U5",
+        ),
+        (("pmod", i) for i in range(32)),
+    )),
     # VGA 12-bit RGB + sync
-    "V20": ("vga_r", 0),
-    "U20": ("vga_r", 1),
-    "V19": ("vga_r", 2),
-    "V18": ("vga_r", 3),
-    "AB22": ("vga_g", 0),
-    "AA22": ("vga_g", 1),
-    "AB21": ("vga_g", 2),
-    "AA21": ("vga_g", 3),
-    "Y21": ("vga_b", 0),
-    "Y20": ("vga_b", 1),
-    "AB20": ("vga_b", 2),
-    "AB19": ("vga_b", 3),
+    **dict(zip(("V20", "U20", "V19", "V18"), (("vga_r", i) for i in range(4)))),
+    **dict(zip(("AB22", "AA22", "AB21", "AA21"), (("vga_g", i) for i in range(4)))),
+    **dict(zip(("Y21", "Y20", "AB20", "AB19"), (("vga_b", i) for i in range(4)))),
     "AA19": ("vga_hs", 0),
     "Y19": ("vga_vs", 0),
 }
@@ -120,9 +66,11 @@ def _err(filename: str, line: int, msg: str) -> XdcParseError:
 
 
 def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
-    """Split XDC text into logical Tcl commands, stripping # comments safely."""
+    """Split XDC text into logical Tcl commands in O(N), handling comments/escapes/braces."""
     commands: list[tuple[int, str]] = []
     buf: list[str] = []
+    has_non_ws = False
+    at_word_start = True
     cmd_line: int | None = None
     line = 1
     brace_depth = 0
@@ -137,7 +85,8 @@ def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
             i += 1
             continue
 
-        if brace_depth == 0 and not in_quotes and ch == "#" and not "".join(buf).strip():
+        # Tcl comment starts only at the start of a command (O(1) via has_non_ws).
+        if brace_depth == 0 and not in_quotes and ch == "#" and not has_non_ws:
             while True:
                 bs_count = 0
                 while i < n and text[i] != "\n":
@@ -170,28 +119,44 @@ def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
                 while i < n and text[i] in (" ", "\t"):
                     i += 1
                 buf.append(" ")
+                at_word_start = True
                 continue
-            if brace_depth == 0 and i + 1 < n:
+            if i + 1 < n:
+                # Preserve escaped char (including \{ and \} inside braces so depth stays accurate).
                 if cmd_line is None:
                     cmd_line = line
                 buf.append(ch)
                 buf.append(text[i + 1])
+                has_non_ws = True
+                at_word_start = False
                 i += 2
                 continue
 
+        # In Tcl, '"' only begins a quoted word at word start; mid-word '"' is literal.
         if ch == '"' and brace_depth == 0:
-            if cmd_line is None:
-                cmd_line = line
-            in_quotes = not in_quotes
-            buf.append(ch)
-            i += 1
-            continue
+            if in_quotes:
+                in_quotes = False
+                buf.append(ch)
+                at_word_start = False
+                i += 1
+                continue
+            if at_word_start:
+                if cmd_line is None:
+                    cmd_line = line
+                in_quotes = True
+                has_non_ws = True
+                at_word_start = False
+                buf.append(ch)
+                i += 1
+                continue
 
         if not in_quotes:
             if ch == "{":
                 if cmd_line is None:
                     cmd_line = line
                 brace_depth += 1
+                has_non_ws = True
+                at_word_start = False
                 buf.append(ch)
                 i += 1
                 continue
@@ -199,6 +164,8 @@ def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
                 if brace_depth == 0:
                     raise _err(filename, line, "unexpected closing brace '}'")
                 brace_depth -= 1
+                has_non_ws = True
+                at_word_start = False
                 buf.append(ch)
                 i += 1
                 continue
@@ -207,6 +174,8 @@ def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
                     if cmd_line is None:
                         cmd_line = line
                     bracket_depth += 1
+                    has_non_ws = True
+                    at_word_start = True
                     buf.append(ch)
                     i += 1
                     continue
@@ -214,14 +183,19 @@ def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
                     if bracket_depth == 0:
                         raise _err(filename, line, "unexpected closing bracket ']'")
                     bracket_depth -= 1
+                    has_non_ws = True
+                    at_word_start = False
                     buf.append(ch)
                     i += 1
                     continue
                 if ch in ("\n", ";") and bracket_depth == 0:
-                    cmd = "".join(buf).strip()
-                    if cmd:
-                        commands.append((cmd_line or line, cmd))
+                    if has_non_ws:
+                        cmd = "".join(buf).strip()
+                        if cmd:
+                            commands.append((cmd_line or line, cmd))
                     buf.clear()
+                    has_non_ws = False
+                    at_word_start = True
                     cmd_line = None
                     if ch == "\n":
                         line += 1
@@ -231,9 +205,17 @@ def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
         if ch == "\n":
             line += 1
             buf.append(" " if not in_quotes and brace_depth > 0 else ch)
+            if not in_quotes and brace_depth == 0:
+                at_word_start = True
         else:
-            if cmd_line is None and not ch.isspace():
-                cmd_line = line
+            if ch.isspace():
+                if not in_quotes and brace_depth == 0:
+                    at_word_start = True
+            else:
+                if cmd_line is None:
+                    cmd_line = line
+                has_non_ws = True
+                at_word_start = False
             buf.append(ch)
         i += 1
 
@@ -244,9 +226,10 @@ def _iter_tcl_commands(text: str, filename: str) -> list[tuple[int, str]]:
     if bracket_depth > 0:
         raise _err(filename, cmd_line or line, "unterminated '[' bracket")
 
-    tail = "".join(buf).strip()
-    if tail:
-        commands.append((cmd_line or line, tail))
+    if has_non_ws:
+        tail = "".join(buf).strip()
+        if tail:
+            commands.append((cmd_line or line, tail))
     return commands
 
 
@@ -266,13 +249,18 @@ def _split_tcl_words(text: str, filename: str, line: int) -> list[str]:
         in_quotes = False
         while i < n:
             ch = text[i]
-            if ch == "\\" and brace_depth == 0 and i + 1 < n:
+            if ch == "\\" and i + 1 < n:
                 i += 2
                 continue
             if ch == '"' and brace_depth == 0:
-                in_quotes = not in_quotes
-                i += 1
-                continue
+                if in_quotes:
+                    in_quotes = False
+                    i += 1
+                    continue
+                if i == start:
+                    in_quotes = True
+                    i += 1
+                    continue
             if not in_quotes:
                 if ch == "{":
                     brace_depth += 1
@@ -294,41 +282,40 @@ def _split_tcl_words(text: str, filename: str, line: int) -> list[str]:
 
 def _strip_outer_grouping(token: str) -> str:
     s = token.strip()
-    while len(s) >= 2:
-        if (s[0] == "{" and s[-1] == "}") or (s[0] == '"' and s[-1] == '"'):
-            inner = s[1:-1].strip()
-            # Ensure outer pair matches itself (not "{a} {b}").
-            if s[0] == "{":
-                depth = 0
-                matched = True
-                for idx, ch in enumerate(s):
-                    if ch == "{":
-                        depth += 1
-                    elif ch == "}":
-                        depth -= 1
-                        if depth == 0 and idx != len(s) - 1:
-                            matched = False
-                            break
-                if not matched:
-                    break
-            else:
-                # Only unwrap outer quotes if there are no unescaped interior quotes.
-                escaped = False
-                matched = True
-                for idx in range(1, len(s) - 1):
-                    ch = s[idx]
-                    if escaped:
-                        escaped = False
-                    elif ch == "\\":
-                        escaped = True
-                    elif ch == '"':
+    while len(s) >= 2 and ((s[0] == "{" and s[-1] == "}") or (s[0] == '"' and s[-1] == '"')):
+        if s[0] == "{":
+            depth = 0
+            escaped = False
+            matched = True
+            for idx, ch in enumerate(s):
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0 and idx != len(s) - 1:
                         matched = False
                         break
-                if not matched:
-                    break
-            s = inner
+            if not matched or depth != 0:
+                break
         else:
-            break
+            escaped = False
+            matched = True
+            for idx in range(1, len(s) - 1):
+                ch = s[idx]
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    matched = False
+                    break
+            if not matched:
+                break
+        s = s[1:-1].strip()
     return s
 
 
@@ -336,50 +323,43 @@ def _parse_get_ports(expr: str, filename: str, line: int) -> tuple[str, int | No
     raw = _strip_outer_grouping(expr)
     if not (raw.startswith("[") and raw.endswith("]")):
         raise _err(filename, line, f"expected [get_ports <port>], got {expr!r}")
-    inner = raw[1:-1].strip()
-    words = _split_tcl_words(inner, filename, line)
+    words = _split_tcl_words(raw[1:-1].strip(), filename, line)
     if not words or words[0] != "get_ports":
         raise _err(filename, line, f"expected [get_ports <port>], got {expr!r}")
-    args = [w for w in words[1:] if w != "-quiet"]
+    args: list[str] = []
+    seen_end_opts = False
+    for w in words[1:]:
+        if not seen_end_opts and w == "--":
+            seen_end_opts = True
+            continue
+        if not seen_end_opts and w == "-quiet":
+            continue
+        args.append(w)
     if len(args) != 1:
         raise _err(filename, line, f"expected a single port argument in {expr!r}")
-    port_text = _strip_outer_grouping(args[0])
-    port_text = re.sub(r"\\([\[\]])", r"\1", port_text)
+    port_text = re.sub(r"\\([\[\]])", r"\1", _strip_outer_grouping(args[0]))
     m = _PORT_RE.match(port_text)
     if not m:
         raise _err(filename, line, f"invalid RTL port reference {port_text!r} in {expr!r}")
     port_name = m.group(1)
     if m.group(2) is not None:
         bit_str = m.group(2)
-        digits = bit_str.lstrip("-")
-        if len(digits) > 6:
+        if len(bit_str.lstrip("-")) > 6 or abs(int(bit_str)) > 65535:
             raise _err(
                 filename,
                 line,
                 f"bit index {bit_str!r} in {port_text!r} exceeds supported range [-65535..65535]",
             )
-        bit_index: int | None = int(bit_str)
-        if abs(bit_index) > 65535:
-            raise _err(
-                filename,
-                line,
-                f"bit index {bit_index} in {port_text!r} exceeds supported range [-65535..65535]",
-            )
-    else:
-        bit_index = None
-    return port_name, bit_index
+        return port_name, int(bit_str)
+    return port_name, None
 
 
 def detect_pmod_ssd_hint(bindings: list[XdcBinding]) -> str | None:
     """Detect single- or dual-header Pmod SSD pin mappings."""
     mapped = {b.index for b in bindings if b.signal == "pmod"}
-    if {0, 1, 2, 3, 8, 9, 10, 11}.issubset(mapped) and not (
-        mapped & {4, 5, 6, 7, 12, 13, 14, 15}
-    ):
+    if {0, 1, 2, 3, 8, 9, 10, 11}.issubset(mapped) and not (mapped & {4, 5, 6, 7, 12, 13, 14, 15}):
         return "dual:JA+JB"
-    if {16, 17, 18, 19, 24, 25, 26, 27}.issubset(mapped) and not (
-        mapped & {20, 21, 22, 23, 28, 29, 30, 31}
-    ):
+    if {16, 17, 18, 19, 24, 25, 26, 27}.issubset(mapped) and not (mapped & {20, 21, 22, 23, 28, 29, 30, 31}):
         return "dual:JC+JD"
     for label, base in (("JA", 0), ("JB", 8), ("JC", 16), ("JD", 24)):
         if set(range(base, base + 8)).issubset(mapped):
@@ -394,9 +374,7 @@ def parse_xdc(xdc_path: Path | str) -> XdcParseResult:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        raise XdcParseError(
-            f"[stage: xdc-parse] {filename}:1: cannot read file as UTF-8: {exc}"
-        ) from exc
+        raise XdcParseError(f"[stage: xdc-parse] {filename}:1: cannot read file as UTF-8: {exc}") from exc
 
     bindings: list[XdcBinding] = []
     ignored_clocks = 0
@@ -410,23 +388,20 @@ def parse_xdc(xdc_path: Path | str) -> XdcParseResult:
         if not words or words[0] != "set_property":
             continue
 
-        rest = words[1:]
-        # Strip optional -quiet flag if present.
-        if "-quiet" in rest:
-            rest = [w for w in rest if w != "-quiet"]
-
+        rest = [w for w in words[1:] if w != "-quiet"]
         ball_token: str | None = None
         port_expr: str | None = None
 
         if rest and rest[0] == "-dict":
             if len(rest) != 3:
                 raise _err(filename, line, f"malformed set_property -dict command: {cmd!r}")
-            dict_raw = _strip_outer_grouping(rest[1])
-            kv = _split_tcl_words(dict_raw, filename, line)
+            kv = _split_tcl_words(_strip_outer_grouping(rest[1]), filename, line)
             if len(kv) % 2 != 0:
                 raise _err(filename, line, "odd number of elements in set_property -dict")
             for idx in range(0, len(kv), 2):
                 if _strip_outer_grouping(kv[idx]) == "PACKAGE_PIN":
+                    if ball_token is not None:
+                        raise _err(filename, line, "duplicate PACKAGE_PIN key inside set_property -dict")
                     ball_token = kv[idx + 1]
             port_expr = rest[2]
         elif rest and _strip_outer_grouping(rest[0]) == "PACKAGE_PIN":
@@ -435,23 +410,18 @@ def parse_xdc(xdc_path: Path | str) -> XdcParseResult:
             ball_token = rest[1]
             port_expr = rest[2]
         else:
-            # Other set_property commands (e.g., IOSTANDARD, SLEW, PULLUP) are valid XDC directives.
             continue
 
         if ball_token is None:
             continue
+        if port_expr is None:
+            raise _err(filename, line, f"missing port expression in {cmd!r}")
 
-        assert port_expr is not None
         ball = _strip_outer_grouping(ball_token).upper()
         if ball not in ZEDBOARD_BALLS:
             raise _err(filename, line, f"unknown ZedBoard Rev D.2 CLG484 ball {ball!r}")
-
         if ball in seen_balls:
-            raise _err(
-                filename,
-                line,
-                f"duplicate PACKAGE_PIN ball {ball!r} (previously mapped at line {seen_balls[ball]})",
-            )
+            raise _err(filename, line, f"duplicate PACKAGE_PIN ball {ball!r} (previously mapped at line {seen_balls[ball]})")
 
         port_name, bit_index = _parse_get_ports(port_expr, filename, line)
         port_key = (port_name, bit_index)
@@ -467,16 +437,7 @@ def parse_xdc(xdc_path: Path | str) -> XdcParseResult:
         signal, index = ZEDBOARD_BALLS[ball]
         seen_balls[ball] = line
         seen_ports[port_key] = (ball, line)
-        bindings.append(
-            XdcBinding(
-                ball=ball,
-                signal=signal,
-                index=index,
-                port_name=port_name,
-                bit_index=bit_index,
-                line=line,
-            )
-        )
+        bindings.append(XdcBinding(ball, signal, index, port_name, bit_index, line))
 
     return XdcParseResult(
         path=path,

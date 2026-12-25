@@ -95,6 +95,7 @@ if(BUILD_TESTING)
     user_fw.linux-app-c
     user_fw.linux-app-custom-rtl
     # Phase 7 M4a VGA capture E2E tests (cmake/Phase7Vga.cmake)
+    vga.seqlock
     vga.e2e-verilog-fast160
     vga.e2e-verilog-640-div4
     vga.e2e-verilog-640-div2

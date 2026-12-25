@@ -41,7 +41,7 @@ When reusing an existing build cache for an earlier or narrower configuration, d
 
 ### Validation Integrity & Honest Attribution
 - Validation evidence stored in `docs/validation/**` is permanent qualification history.
-- Never overwrite existing validation evidence. Always pass a fresh, dedicated directory (e.g. `--output build/new-evidence`) when running validation scripts (`validate_launch.py`, `validate_vhdl.py`, etc.).
+- Never overwrite existing validation evidence. Always pass a fresh, dedicated directory (e.g. `--output build/new-evidence`) when running `scripts/validate.py`.
 - Maintain strict attribution: distinguish author execution and automated test suites from independent third-party reviews.
 
 ---

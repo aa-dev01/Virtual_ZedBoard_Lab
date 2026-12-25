@@ -4403,8 +4403,11 @@ void test_png_writer() {
         };
         auto make_chunk = [&](const char tag[4], const std::vector<uint8_t>& body) {
             std::vector<uint8_t> c;
+            c.reserve(12u + body.size());
             append_be32(c, static_cast<uint32_t>(body.size()));
-            c.insert(c.end(), tag, tag + 4);
+            for (std::size_t i = 0; i < 4u; ++i) {
+                c.push_back(static_cast<uint8_t>(tag[i]));
+            }
             c.insert(c.end(), body.begin(), body.end());
             const uint32_t crc = crc32_ref(c.data() + 4u, 4u + body.size());
             append_be32(c, crc);

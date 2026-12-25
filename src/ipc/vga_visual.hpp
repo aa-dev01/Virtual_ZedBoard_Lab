@@ -150,20 +150,23 @@ inline void vga_rgb444_to_rgba8(const uint16_t* px, std::size_t n, uint8_t* rgba
 }
 
 // Writer side (single writer: the worker). Never allocates.
-inline void publish_vga_frame(VgaVisualRegion& region, VgaFrameInfo info, const uint16_t* px) noexcept {
+inline bool publish_vga_frame(VgaVisualRegion& region, VgaFrameInfo info, const uint16_t* px) noexcept {
+    if (info.width > kVgaMaxWidth) info.width = kVgaMaxWidth;
+    if (info.height > kVgaMaxHeight) info.height = kVgaMaxHeight;
+    if (info.rows_valid > info.height) info.rows_valid = info.height;
+    const std::size_t npx = static_cast<std::size_t>(info.width) * info.rows_valid;
+    if (npx > 0u && px == nullptr) {
+        return false;
+    }
     auto& ctl = region.control;
     const uint64_t cur_epoch = ctl.published_epoch.load(std::memory_order_relaxed);
     const uint32_t cur_slot = ctl.active_slot.load(std::memory_order_relaxed) % kVgaSlotCount;
     const uint32_t next_slot = (cur_epoch == 0u) ? 0u : ((cur_slot + 1u) % kVgaSlotCount);
     info.epoch = cur_epoch + 1u;
-    if (info.width > kVgaMaxWidth) info.width = kVgaMaxWidth;
-    if (info.height > kVgaMaxHeight) info.height = kVgaMaxHeight;
-    if (info.rows_valid > info.height) info.rows_valid = info.height;
-    const std::size_t npx = static_cast<std::size_t>(info.width) * info.rows_valid;
     const std::size_t full_words = npx / 4u;
     const std::size_t tail_px = npx % 4u;
 
-    uint64_t info_words[kVgaInfoWords]{};
+    uint64_t info_words[kVgaInfoWords];
     std::memcpy(info_words, &info, sizeof(info));
 
     auto& slot = region.slots[next_slot];
@@ -187,6 +190,7 @@ inline void publish_vga_frame(VgaVisualRegion& region, VgaFrameInfo info, const 
     slot.seq.store(odd_seq + 1u, std::memory_order_release);
     ctl.active_slot.store(next_slot, std::memory_order_release);
     ctl.published_epoch.store(info.epoch, std::memory_order_release);
+    return true;
 }
 
 // Reader side; works on a PROT_READ mapping. `dst_cap_px` must be a multiple of

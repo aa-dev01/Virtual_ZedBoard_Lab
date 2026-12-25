@@ -5,8 +5,8 @@ set(uart_out "${CMAKE_BINARY_DIR}/uart_generated")
 file(GLOB uart_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/guest/uart/*" "${CMAKE_SOURCE_DIR}/firmware/phase3a/*")
 add_custom_command(OUTPUT "${uart_out}/receipt.json"
  BYPRODUCTS "${uart_out}/init" "${uart_out}/init-corrupt" "${uart_out}/initramfs-corrupt.cpio.gz" "${uart_out}/corrupt.dtb" "${uart_out}/initramfs.cpio.gz" "${uart_out}/single.dtb" "${uart_out}/smp.dtb" "${uart_out}/firmware.elf"
- COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/uart_image.py" --output "${uart_out}"
- DEPENDS ${uart_sources} tools/uart_image.py tools/linux_image.py boards/zedboard/phase2b/guest.dts boards/zedboard/phase2d/guest.dts firmware/phase2a/start.S firmware/phase2a/link.ld VERBATIM)
+ COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" image uart --output "${uart_out}"
+ DEPENDS ${uart_sources} tools/_gen_common.py boards/zedboard/phase2b/guest.dts boards/zedboard/phase2d/guest.dts firmware/phase2a/start.S firmware/phase2a/link.ld VERBATIM)
 add_custom_target(vzlab-uart-images ALL DEPENDS "${uart_out}/receipt.json")
 add_dependencies(vzlabctl vzlab-uart-images)
 if(BUILD_TESTING)
@@ -23,7 +23,7 @@ if(BUILD_TESTING)
  add_test(NAME uart.detect-corruption COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/uart/integration.py" --build "${CMAKE_BINARY_DIR}" --case detect-corruption)
  set_tests_properties(uart.detect-corruption PROPERTIES TIMEOUT 210)
 endif()
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/uart_provenance.py" inputs --build "${CMAKE_BINARY_DIR}"
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance uart inputs --build "${CMAKE_BINARY_DIR}"
  --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}" --setting "bench=${VZLAB_BENCH}" --setting "dma=${VZLAB_DMA}" --setting "smp=${VZLAB_SMP}" COMMAND_ERROR_IS_FATAL ANY)
 set(uart_hosts vzlabctl vzlab-plsim)
 if(TARGET vzlab-bench)
@@ -32,8 +32,8 @@ endif()
 foreach(target IN LISTS uart_hosts)
  target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/uart_receipts/identity.cpp")
 endforeach()
-add_custom_target(vzlab-uart-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/uart_provenance.py" seal --build "${CMAKE_BINARY_DIR}" DEPENDS ${uart_hosts} vzlab-uart-images VERBATIM)
+add_custom_target(vzlab-uart-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance uart seal --build "${CMAKE_BINARY_DIR}" DEPENDS ${uart_hosts} vzlab-uart-images VERBATIM)
 if(BUILD_TESTING)
- add_test(NAME uart.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/uart_provenance.py" verify --build "${CMAKE_BINARY_DIR}")
+ add_test(NAME uart.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance uart verify --build "${CMAKE_BINARY_DIR}")
  set_tests_properties(uart.build-provenance PROPERTIES TIMEOUT 60)
 endif()

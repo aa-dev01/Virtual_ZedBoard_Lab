@@ -120,21 +120,54 @@ def prepare(model, directory):
     directory.mkdir(parents=True, exist_ok=True)
     native_tool = ghdl_identity()
     tool_version = native_tool['version']
+    command_a, command_s = generation_commands(spec, directory)
+    expected_commands = [list(map(str, command_a)), list(map(str, command_s))]
+    expected_sources = {s: digest(ROOT / s) for s in spec['sources']}
+    contract_hash = digest(REGISTRY)
+    expected_status = 'negative-control-only' if spec.get('negative_control') else 'candidate-not-yet-qualified'
+
+    # Warm-reconfigure fast path: verify existing outputs before re-invoking GHDL.
+    prov_path = directory / 'provenance.json'
+    model_v = directory / 'model.v'
+    audit_path = directory / 'audit.json'
+    xml_path = directory / 'frontend.xml'
+    if prov_path.is_file() and model_v.is_file() and audit_path.is_file() and xml_path.is_file():
+        try:
+            existing = json.loads(prov_path.read_text())
+            if (
+                existing.get('model') == model
+                and existing.get('status') == expected_status
+                and existing.get('top') == spec['top']
+                and existing.get('sources') == expected_sources
+                and existing.get('ghdl_tool') == native_tool
+                and existing.get('commands') == expected_commands
+                and existing.get('generics') == spec.get('generics', {})
+                and existing.get('contract_sha256') == contract_hash
+                and existing.get('netlist_sha256') == digest(model_v)
+                and existing.get('audit_sha256') == digest(audit_path)
+            ):
+                audit_existing = json.loads(audit_path.read_text())
+                if audit_existing.get('frontend_sha256') == digest(xml_path):
+                    if audit_existing.get('diagnostics') and not spec.get('negative_control', False):
+                        raise RuntimeError('unsupported assumptions: ' + '; '.join(audit_existing['diagnostics']))
+                    return existing
+        except (OSError, json.JSONDecodeError, KeyError, TypeError):
+            pass
+
     audit = ast_audit(spec, directory)
     if audit['diagnostics'] and not spec.get('negative_control', False):
         raise RuntimeError('unsupported assumptions: ' + '; '.join(audit['diagnostics']))
     work = directory / 'synthesis-work'
     work.mkdir(exist_ok=True)
-    command_a, command_s = generation_commands(spec, directory)
     run(command_a, directory, 'analyze')
     netlist = run(command_s, directory, 'synthesize')
     write(directory / 'model.v', netlist)
-    provenance = dict(model=model, status='negative-control-only' if spec.get('negative_control') else 'candidate-not-yet-qualified',
-                      top=spec['top'], sources={s: digest(ROOT / s) for s in spec['sources']},
+    provenance = dict(model=model, status=expected_status,
+                      top=spec['top'], sources=expected_sources,
                       ghdl=tool_version, ghdl_tool=native_tool, ghdl_lock=native_tool['lock'],
-                      commands=[list(map(str, command_a)), list(map(str, command_s))], generics=spec.get('generics', {}),
+                      commands=expected_commands, generics=spec.get('generics', {}),
                       netlist_sha256=digest(directory / 'model.v'), audit_sha256=digest(directory / 'audit.json'),
-                      contract_sha256=digest(REGISTRY))
+                      contract_sha256=contract_hash)
     write(directory / 'provenance.json', json.dumps(provenance, indent=2) + '\n')
     return provenance
 

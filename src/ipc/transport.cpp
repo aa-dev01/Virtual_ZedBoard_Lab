@@ -113,6 +113,21 @@ bool latest(Region& r,uint64_t gen,Snapshot& out) {
     }
     return found;
 }
+namespace {
+void collect_scm_rights(msghdr& pkt, std::vector<Fd>& out) {
+    for (auto* c = CMSG_FIRSTHDR(&pkt); c != nullptr; c = CMSG_NXTHDR(&pkt, c)) {
+        if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS && c->cmsg_len >= CMSG_LEN(0)) {
+            const std::size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+            const auto* raw = reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
+            for (std::size_t i = 0u; i < count; ++i) {
+                int rfd = -1;
+                std::memcpy(&rfd, raw + i * sizeof(int), sizeof(int));
+                if (rfd >= 0) out.emplace_back(rfd);
+            }
+        }
+    }
+}
+} // namespace
 bool send(int fd,const Message& message,const std::vector<int>& descriptors) {
     if(descriptors.size()>3) throw Error("too many IPC descriptors");
     iovec data{const_cast<Message*>(&message),sizeof(message)};
@@ -123,27 +138,26 @@ bool send(int fd,const Message& message,const std::vector<int>& descriptors) {
         auto* c=CMSG_FIRSTHDR(&packet); c->cmsg_level=SOL_SOCKET; c->cmsg_type=SCM_RIGHTS;
         c->cmsg_len=CMSG_LEN(descriptors.size()*sizeof(int)); std::memcpy(CMSG_DATA(c),descriptors.data(),descriptors.size()*sizeof(int));
     }
-    const auto n=sendmsg(fd,&packet,MSG_DONTWAIT|MSG_NOSIGNAL);
+    ssize_t n=-1;
+    do { n=sendmsg(fd,&packet,MSG_DONTWAIT|MSG_NOSIGNAL); } while(n<0 && errno==EINTR);
     if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) return false;
     if(n<0 && (errno==EPIPE || errno==ECONNRESET || errno==ENOTCONN))
         throw PeerDisconnected(std::string("sendmsg: ")+std::strerror(errno));
-    if(n!=sizeof(message)) failed("sendmsg");
+    if(n!=static_cast<ssize_t>(sizeof(message))) failed("sendmsg");
     return true;
 }
 bool receive(int fd,Message& message,std::vector<Fd>* descriptors) {
     iovec data{&message,sizeof(message)};
     alignas(cmsghdr) char control[CMSG_SPACE(8*sizeof(int))]{};
     msghdr packet{}; packet.msg_iov=&data; packet.msg_iovlen=1; packet.msg_control=control; packet.msg_controllen=sizeof(control);
-    const auto n=recvmsg(fd,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
+    ssize_t n=-1;
+    do { n=recvmsg(fd,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC); } while(n<0 && errno==EINTR);
     if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) return false;
     if(n<0) failed("recvmsg");
     std::vector<Fd> received;
-    for(auto* c=CMSG_FIRSTHDR(&packet);c;c=CMSG_NXTHDR(&packet,c)) if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_RIGHTS) {
-        const size_t count=(c->cmsg_len-CMSG_LEN(0))/sizeof(int);
-        auto* fds=reinterpret_cast<int*>(CMSG_DATA(c)); for(size_t i=0;i<count;++i) received.emplace_back(fds[i]);
-    }
+    collect_scm_rights(packet, received);
     if(!n) throw Error("peer disconnected: outstanding commands have session-loss outcome");
-    if(n!=sizeof(message) || (packet.msg_flags&(MSG_TRUNC|MSG_CTRUNC)) || message.magic_value!=magic || message.layout_version!=version || (!descriptors && !received.empty())) throw Error("malformed IPC packet");
+    if(n!=static_cast<ssize_t>(sizeof(message)) || (packet.msg_flags&(MSG_TRUNC|MSG_CTRUNC)) || message.magic_value!=magic || message.layout_version!=version || (!descriptors && !received.empty())) throw Error("malformed IPC packet");
     if(descriptors) *descriptors=std::move(received);
     return true;
 }
@@ -162,8 +176,23 @@ Shared receive_shared(int socket,uint32_t role,Message& hello) {
     }
     return s;
 }
-void notify(int fd) { uint64_t one=1; if(::write(fd,&one,8)<0 && errno!=EAGAIN) failed("notify eventfd"); }
-void drain(int fd) { uint64_t count; while(::read(fd,&count,8)==8) {} if(errno!=EAGAIN) failed("drain eventfd"); }
+void notify(int fd) {
+    uint64_t one=1;
+    ssize_t n;
+    do { n=::write(fd,&one,8); } while(n<0 && errno==EINTR);
+    if(n<0 && errno!=EAGAIN && errno!=EWOULDBLOCK) failed("notify eventfd");
+}
+void drain(int fd) {
+    uint64_t count;
+    for(;;) {
+        const ssize_t n=::read(fd,&count,8);
+        if(n==8) continue;
+        if(n<0 && errno==EINTR) continue;
+        if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) return;
+        if(n==0) return;
+        failed("drain eventfd");
+    }
+}
 bool wait(int fd,int timeout) { pollfd p{fd,POLLIN,0}; int r; do { r=poll(&p,1,timeout); } while(r<0 && errno==EINTR); if(r<0) failed("poll"); return r>0; }
 void nonblocking(int fd) { if(fcntl(fd,F_SETFL,fcntl(fd,F_GETFL)|O_NONBLOCK)<0) failed("nonblocking socket"); }
 Fd connect(const std::filesystem::path& path) {
@@ -305,9 +334,22 @@ T relaxed_load(const T& field) noexcept {
     return std::atomic_ref<T>(const_cast<T&>(field)).load(std::memory_order_relaxed);
 }
 
+bool same_event(const AnalyzerReadCursor& c, const EventSlot& e) noexcept {
+    return c.last_time_ps == e.time_ps && c.last_sequence == e.sequence && c.last_net_id == e.net_id;
+}
+
+void remember_last(AnalyzerReadCursor& c, const EventSlot& e) noexcept {
+    c.has_last = true;
+    c.last_time_ps = e.time_ps;
+    c.last_sequence = e.sequence;
+    c.last_net_id = e.net_id;
+}
+
+} // namespace
+
 // Copies slot (ordinal `ord`) into `copy`; false if the slot is not (or no longer) the
 // completed event for `ord`. `seq_seen` reports the stable sequence observed (0 if unstable).
-bool read_event_slot(const EventSlot& slot, uint64_t ord, EventSlot& copy, uint64_t* seq_seen = nullptr) noexcept {
+bool read_event_slot(const EventSlot& slot, uint64_t ord, EventSlot& copy, uint64_t* seq_seen) noexcept {
     std::atomic_ref<uint64_t> seq(const_cast<uint64_t&>(slot.write_seq));
     const uint64_t seq1 = seq.load(std::memory_order_acquire);
     copy.write_seq = seq1;
@@ -326,19 +368,6 @@ bool read_event_slot(const EventSlot& slot, uint64_t ord, EventSlot& copy, uint6
     if(seq_seen != nullptr) *seq_seen = (seq1 == seq2) ? seq1 : 0u;
     return seq1 == seq2 && seq1 == 2 * (ord + 1);
 }
-
-bool same_event(const AnalyzerReadCursor& c, const EventSlot& e) noexcept {
-    return c.last_time_ps == e.time_ps && c.last_sequence == e.sequence && c.last_net_id == e.net_id;
-}
-
-void remember_last(AnalyzerReadCursor& c, const EventSlot& e) noexcept {
-    c.has_last = true;
-    c.last_time_ps = e.time_ps;
-    c.last_sequence = e.sequence;
-    c.last_net_id = e.net_id;
-}
-
-} // namespace
 
 void append_analyzer_event(Region& r, const EventSlot& slot) {
     const uint64_t ord = load(r.analyzer.write_cursor);
@@ -459,33 +488,234 @@ void VisualMapping::reset() noexcept {
     }
 }
 
+namespace {
+
+bool create_sealed_memfd(const char* name, std::size_t size, int seals, const char* label,
+                         Fd& out_fd, void*& out_map, std::string& error) {
+    Fd mem(memfd_create(name, MFD_CLOEXEC | MFD_ALLOW_SEALING));
+    if (!mem) {
+        error = std::string("memfd_create ") + label + " failed: " + std::strerror(errno);
+        return false;
+    }
+    if (ftruncate(mem.value, static_cast<off_t>(size)) < 0) {
+        error = std::string("ftruncate ") + label + " failed: " + std::strerror(errno);
+        return false;
+    }
+    if (fcntl(mem.value, F_ADD_SEALS, seals) < 0) {
+        error = std::string("seal ") + label + " memfd failed: " + std::strerror(errno);
+        return false;
+    }
+    void* mapped = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, mem.value, 0);
+    if (mapped == MAP_FAILED) {
+        error = std::string("mmap ") + label + " failed: " + std::strerror(errno);
+        return false;
+    }
+    out_fd = std::move(mem);
+    out_map = mapped;
+    return true;
+}
+
+template <typename ValidateFn>
+bool map_sealed_memfd(int fd, std::size_t size, int required_seals, const char* seals_err,
+                      int required_accmode, const char* accmode_err, int prot, const char* label,
+                      ValidateFn&& validate_hdr, int& out_dup_fd, void*& out_map, std::string& error) {
+    const int seals = fcntl(fd, F_GET_SEALS);
+    if (seals < 0 || (seals & required_seals) != required_seals) {
+        error = seals_err;
+        return false;
+    }
+    struct stat st{};
+    if (fstat(fd, &st) < 0) {
+        error = std::string("fstat ") + label + " fd failed: " + std::strerror(errno);
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        error = std::string(label) + " fd is not a regular memfd";
+        return false;
+    }
+    if (st.st_size != static_cast<off_t>(size)) {
+        error = std::string(label) + " region size mismatch";
+        return false;
+    }
+    if (required_accmode >= 0) {
+        const int fl = fcntl(fd, F_GETFL);
+        if (fl < 0) {
+            error = std::string("F_GETFL ") + label + " fd failed: " + std::strerror(errno);
+            return false;
+        }
+        if ((fl & O_ACCMODE) != required_accmode) {
+            error = accmode_err;
+            return false;
+        }
+    }
+    void* mapped = mmap(nullptr, size, prot, MAP_SHARED, fd, 0);
+    if (mapped == MAP_FAILED) {
+        error = std::string("mmap ") + label + " fd failed: " + std::strerror(errno);
+        return false;
+    }
+    if (!validate_hdr(mapped)) {
+        ::munmap(mapped, size);
+        error = std::string(label) + " header validation failed";
+        return false;
+    }
+    const int dup_fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    if (dup_fd < 0) {
+        ::munmap(mapped, size);
+        error = std::string("dup ") + label + " fd failed: " + std::strerror(errno);
+        return false;
+    }
+    out_dup_fd = dup_fd;
+    out_map = mapped;
+    return true;
+}
+
+template <typename Reply>
+bool send_attach_reply_impl(int sock_fd, const Reply& reply, int attach_fd, const char* label, std::string& error) {
+    error.clear();
+    if (sock_fd < 0) {
+        error = std::string("invalid socket descriptor for ") + label + " attach reply";
+        errno = EBADF;
+        return false;
+    }
+    iovec data{const_cast<Reply*>(&reply), sizeof(reply)};
+    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
+    msghdr packet{};
+    packet.msg_iov = &data;
+    packet.msg_iovlen = 1;
+    if (attach_fd >= 0 && reply.status == 0u) {
+        packet.msg_control = control;
+        packet.msg_controllen = CMSG_SPACE(sizeof(int));
+        auto* c = CMSG_FIRSTHDR(&packet);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(sizeof(int));
+        std::memcpy(CMSG_DATA(c), &attach_fd, sizeof(int));
+    }
+    ssize_t n = -1;
+    do {
+        n = sendmsg(sock_fd, &packet, MSG_DONTWAIT | MSG_NOSIGNAL);
+    } while (n < 0 && errno == EINTR);
+    if (n != static_cast<ssize_t>(sizeof(reply))) {
+        const int err_no = n < 0 ? errno : EIO;
+        error = std::string("sendmsg ") + label + " attach reply failed: " + std::strerror(err_no);
+        errno = err_no;
+        return false;
+    }
+    return true;
+}
+
+template <typename Req, typename Reply>
+BoardVisualAttachOutcome exchange_attach_handshake(
+    int sock_fd,
+    const Req& req,
+    Reply& reply,
+    std::vector<Fd>& received_fds,
+    int timeout_ms,
+    const char* label,
+    std::string& error) {
+    received_fds.clear();
+    if (timeout_ms < 0) timeout_ms = 0;
+    const uint64_t deadline_ns = monotonic_ns() + static_cast<uint64_t>(timeout_ms) * 1'000'000ULL;
+    auto remaining_ms = [deadline_ns]() -> int {
+        const uint64_t now = monotonic_ns();
+        if (now >= deadline_ns) return 0;
+        const uint64_t diff_ms = (deadline_ns - now + 999'999ULL) / 1'000'000ULL;
+        return diff_ms > static_cast<uint64_t>(INT32_MAX) ? INT32_MAX : static_cast<int>(diff_ms);
+    };
+    auto wait_for = [&](short events) -> int {
+        for (;;) {
+            const int rem = remaining_ms();
+            if (rem <= 0) return 0;
+            pollfd p{sock_fd, events, 0};
+            const int pr = poll(&p, 1, rem);
+            if (pr < 0 && errno == EINTR) continue;
+            return pr < 0 ? -1 : (pr == 0 ? 0 : 1);
+        }
+    };
+
+    iovec send_iov{const_cast<Req*>(&req), sizeof(req)};
+    msghdr send_pkt{};
+    send_pkt.msg_iov = &send_iov;
+    send_pkt.msg_iovlen = 1;
+    for (;;) {
+        const ssize_t sent = sendmsg(sock_fd, &send_pkt, MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (sent == static_cast<ssize_t>(sizeof(req))) break;
+        if (sent < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
+            const int w = (errno == EINTR) ? (remaining_ms() > 0 ? 1 : 0) : wait_for(POLLOUT);
+            if (w == 0) {
+                error = std::string("timed out sending ") + label + " attach request";
+                return BoardVisualAttachOutcome::TimedOut;
+            }
+            if (w < 0) {
+                error = std::string("poll POLLOUT failed: ") + std::strerror(errno);
+                return BoardVisualAttachOutcome::TransportError;
+            }
+            continue;
+        }
+        const int err_no = sent < 0 ? errno : EIO;
+        error = std::string("sendmsg ") + label + " attach request failed: " + std::strerror(err_no);
+        return (sent < 0 && (err_no == EPIPE || err_no == ECONNRESET)) ? BoardVisualAttachOutcome::PeerDisconnected
+                                                                      : BoardVisualAttachOutcome::TransportError;
+    }
+
+    for (;;) {
+        const int w = wait_for(POLLIN);
+        if (w == 0) {
+            error = std::string("timed out waiting for ") + label + " attach reply";
+            return BoardVisualAttachOutcome::TimedOut;
+        }
+        if (w < 0) {
+            error = std::string("poll POLLIN ") + label + " attach reply failed: " + std::strerror(errno);
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        iovec recv_iov{&reply, sizeof(reply)};
+        alignas(cmsghdr) char control[CMSG_SPACE(8 * sizeof(int))]{};
+        msghdr recv_pkt{};
+        recv_pkt.msg_iov = &recv_iov;
+        recv_pkt.msg_iovlen = 1;
+        recv_pkt.msg_control = control;
+        recv_pkt.msg_controllen = sizeof(control);
+        ssize_t n = -1;
+        do {
+            n = recvmsg(sock_fd, &recv_pkt, MSG_CMSG_CLOEXEC | MSG_DONTWAIT);
+        } while (n < 0 && errno == EINTR);
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            if (remaining_ms() <= 0) {
+                error = std::string("timed out waiting for ") + label + " attach reply";
+                return BoardVisualAttachOutcome::TimedOut;
+            }
+            continue;
+        }
+        if (n < 0) {
+            const int err_no = errno;
+            error = std::string("recvmsg ") + label + " attach reply failed: " + std::strerror(err_no);
+            return (err_no == ECONNRESET || err_no == EPIPE) ? BoardVisualAttachOutcome::PeerDisconnected
+                                                             : BoardVisualAttachOutcome::TransportError;
+        }
+        collect_scm_rights(recv_pkt, received_fds);
+        if (n == 0) {
+            error = std::string("peer closed socket during ") + label + " attach handshake";
+            return BoardVisualAttachOutcome::PeerDisconnected;
+        }
+        if (n != static_cast<ssize_t>(sizeof(reply)) || (recv_pkt.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0) {
+            error = std::string("malformed ") + label + " attach reply packet";
+            return BoardVisualAttachOutcome::TransportError;
+        }
+        return BoardVisualAttachOutcome::Attached;
+    }
+}
+
+} // namespace
+
 bool create_board_visual_shared(uint32_t gen, uint32_t role, VisualMapping& out, std::string& error) {
     out.reset();
     error.clear();
-    if (gen == 0u) {
-        error = "board visual generation must be non-zero";
-        return false;
-    }
-    if (role != kBoardVisualRoleWorker && role != kBoardVisualRoleClient) {
-        error = "invalid board visual role";
-        return false;
-    }
-    Fd mem(memfd_create("vzlab_board_visual", MFD_CLOEXEC | MFD_ALLOW_SEALING));
-    if (!mem) {
-        error = std::string("memfd_create board visual failed: ") + std::strerror(errno);
-        return false;
-    }
-    if (ftruncate(mem.value, static_cast<off_t>(sizeof(BoardVisualRegion))) < 0) {
-        error = std::string("ftruncate board visual failed: ") + std::strerror(errno);
-        return false;
-    }
-    if (fcntl(mem.value, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) < 0) {
-        error = std::string("seal board visual memfd failed: ") + std::strerror(errno);
-        return false;
-    }
-    void* mapped = mmap(nullptr, sizeof(BoardVisualRegion), PROT_READ | PROT_WRITE, MAP_SHARED, mem.value, 0);
-    if (mapped == MAP_FAILED) {
-        error = std::string("mmap board visual failed: ") + std::strerror(errno);
+    if (gen == 0u) { error = "board visual generation must be non-zero"; return false; }
+    if (role != kBoardVisualRoleWorker && role != kBoardVisualRoleClient) { error = "invalid board visual role"; return false; }
+    Fd mem;
+    void* mapped = nullptr;
+    if (!create_sealed_memfd("vzlab_board_visual", sizeof(BoardVisualRegion),
+                             F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL, "board visual", mem, mapped, error)) {
         return false;
     }
     BoardVisualRegion* reg = init_board_visual_region(mapped, gen, role);
@@ -503,322 +733,90 @@ bool create_board_visual_shared(uint32_t gen, uint32_t role, VisualMapping& out,
 bool map_board_visual_fd(int fd, uint32_t expected_generation, uint32_t expected_role, VisualMapping& out, std::string& error) {
     out.reset();
     error.clear();
-    if (fd < 0) {
-        error = "invalid board visual file descriptor";
-        return false;
-    }
-    if (expected_generation == 0u) {
-        error = "expected board visual generation must be non-zero";
-        return false;
-    }
+    if (fd < 0) { error = "invalid board visual file descriptor"; return false; }
+    if (expected_generation == 0u) { error = "expected board visual generation must be non-zero"; return false; }
     if (expected_role != kBoardVisualRoleWorker && expected_role != kBoardVisualRoleClient) {
         error = "invalid expected board visual role";
         return false;
     }
-    const int seals = fcntl(fd, F_GET_SEALS);
-    constexpr int kRequiredSeals = F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
-    if (seals < 0 || (seals & kRequiredSeals) != kRequiredSeals) {
-        error = "board visual memfd lacks required size seals";
-        return false;
-    }
-    struct stat st{};
-    if (fstat(fd, &st) < 0) {
-        error = std::string("fstat board visual fd failed: ") + std::strerror(errno);
-        return false;
-    }
-    if (!S_ISREG(st.st_mode)) {
-        error = "board visual fd is not a regular memfd";
-        return false;
-    }
-    if (st.st_size != static_cast<off_t>(sizeof(BoardVisualRegion))) {
-        error = "board visual region size mismatch";
-        return false;
-    }
-    void* mapped = mmap(nullptr, sizeof(BoardVisualRegion), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    if (mapped == MAP_FAILED) {
-        error = std::string("mmap board visual fd failed: ") + std::strerror(errno);
-        return false;
-    }
-    auto* reg = static_cast<BoardVisualRegion*>(mapped);
-    if (!validate_board_visual_header(reg->header, expected_generation, expected_role)) {
-        ::munmap(mapped, sizeof(BoardVisualRegion));
-        error = "board visual header validation failed";
-        return false;
-    }
-    const int dup_fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
-    if (dup_fd < 0) {
-        ::munmap(mapped, sizeof(BoardVisualRegion));
-        error = std::string("dup board visual fd failed: ") + std::strerror(errno);
+    int dup_fd = -1;
+    void* mapped = nullptr;
+    if (!map_sealed_memfd(fd, sizeof(BoardVisualRegion), F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL,
+                          "board visual memfd lacks required size seals", -1, nullptr,
+                          PROT_READ | PROT_WRITE, "board visual",
+                          [&](const void* p) {
+                              return validate_board_visual_header(static_cast<const BoardVisualRegion*>(p)->header,
+                                                                  expected_generation, expected_role);
+                          },
+                          dup_fd, mapped, error)) {
         return false;
     }
     out.fd = dup_fd;
-    out.region = reg;
+    out.region = static_cast<BoardVisualRegion*>(mapped);
     out.bytes = sizeof(BoardVisualRegion);
     return true;
 }
 
 bool send_board_visual_attach_reply(int sock_fd, const BoardVisualAttachReply& reply, int visual_fd, std::string& error) {
-    error.clear();
-    if (sock_fd < 0) {
-        error = "invalid socket descriptor for visual attach reply";
-        return false;
-    }
-    iovec data{const_cast<BoardVisualAttachReply*>(&reply), sizeof(reply)};
-    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
-    msghdr packet{};
-    packet.msg_iov = &data;
-    packet.msg_iovlen = 1;
-    if (visual_fd >= 0 && reply.status == 0u) {
-        packet.msg_control = control;
-        packet.msg_controllen = CMSG_SPACE(sizeof(int));
-        auto* c = CMSG_FIRSTHDR(&packet);
-        c->cmsg_level = SOL_SOCKET;
-        c->cmsg_type = SCM_RIGHTS;
-        c->cmsg_len = CMSG_LEN(sizeof(int));
-        std::memcpy(CMSG_DATA(c), &visual_fd, sizeof(int));
-    }
-    ssize_t n = -1;
-    do {
-        n = sendmsg(sock_fd, &packet, MSG_DONTWAIT | MSG_NOSIGNAL);
-    } while (n < 0 && errno == EINTR);
-    if (n != static_cast<ssize_t>(sizeof(reply))) {
-        error = std::string("sendmsg board visual attach reply failed: ") + std::strerror(n < 0 ? errno : EIO);
-        return false;
-    }
-    return true;
+    return send_attach_reply_impl(sock_fd, reply, visual_fd, "board visual", error);
 }
 
 BoardVisualAttachOutcome request_board_visual_shared_ex(
-    int sock_fd,
-    uint32_t gen,
-    VisualMapping& out,
-    int timeout_ms,
-    std::string& error,
-    uint32_t* out_server_caps) {
+    int sock_fd, uint32_t gen, VisualMapping& out, int timeout_ms, std::string& error, uint32_t* out_server_caps) {
     out.reset();
     error.clear();
-    if (out_server_caps != nullptr) {
-        *out_server_caps = 0u;
-    }
-    if (sock_fd < 0) {
-        error = "invalid socket descriptor for visual attach request";
+    if (out_server_caps != nullptr) *out_server_caps = 0u;
+    if (sock_fd < 0) { error = "invalid socket descriptor for visual attach request"; return BoardVisualAttachOutcome::TransportError; }
+    if (gen == 0u) { error = "visual attach request generation must be non-zero"; return BoardVisualAttachOutcome::TransportError; }
+
+    BoardVisualAttachRequest req{kBoardVisualAttachMagic, kBoardVisualVersion, gen};
+    BoardVisualAttachReply reply{};
+    std::vector<Fd> received_fds;
+    const auto io = exchange_attach_handshake(sock_fd, req, reply, received_fds, timeout_ms, "board visual", error);
+    if (io != BoardVisualAttachOutcome::Attached) return io;
+    if (reply.magic_value != kBoardVisualAttachMagic || reply.visual_version != kBoardVisualVersion) {
+        error = "invalid board visual attach reply magic or version";
         return BoardVisualAttachOutcome::TransportError;
     }
-    if (gen == 0u) {
-        error = "visual attach request generation must be non-zero";
+    if (reply.status != 0u) {
+        error = "board visual attach rejected with status " + std::to_string(reply.status);
+        return BoardVisualAttachOutcome::Rejected;
+    }
+    if (reply.generation != gen) {
+        error = "board visual attach reply generation mismatch";
         return BoardVisualAttachOutcome::TransportError;
     }
-    if (timeout_ms < 0) {
-        timeout_ms = 0;
-    }
-
-    const uint64_t deadline_ns = monotonic_ns() + static_cast<uint64_t>(timeout_ms) * 1000000ULL;
-    auto remaining_ms = [deadline_ns]() -> int {
-        const uint64_t now = monotonic_ns();
-        if (now >= deadline_ns) {
-            return 0;
-        }
-        const uint64_t diff_ms = (deadline_ns - now + 999999ULL) / 1000000ULL;
-        return diff_ms > static_cast<uint64_t>(INT32_MAX) ? INT32_MAX : static_cast<int>(diff_ms);
-    };
-
-    BoardVisualAttachRequest req{};
-    req.magic_value = kBoardVisualAttachMagic;
-    req.visual_version = kBoardVisualVersion;
-    req.generation = gen;
-
-    iovec send_iov{&req, sizeof(req)};
-    msghdr send_pkt{};
-    send_pkt.msg_iov = &send_iov;
-    send_pkt.msg_iovlen = 1;
-    for (;;) {
-        const ssize_t sent = sendmsg(sock_fd, &send_pkt, MSG_NOSIGNAL | MSG_DONTWAIT);
-        if (sent == static_cast<ssize_t>(sizeof(req))) {
-            break;
-        }
-        if (sent < 0 && errno == EINTR) {
-            if (remaining_ms() <= 0) {
-                error = "timed out sending board visual attach request";
-                return BoardVisualAttachOutcome::TimedOut;
-            }
-            continue;
-        }
-        if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            pollfd p{sock_fd, POLLOUT, 0};
-            int pr = 0;
-            do {
-                const int rem = remaining_ms();
-                if (rem <= 0) {
-                    error = "timed out sending board visual attach request";
-                    return BoardVisualAttachOutcome::TimedOut;
-                }
-                pr = poll(&p, 1, rem);
-            } while (pr < 0 && errno == EINTR);
-            if (pr == 0) {
-                error = "timed out waiting for socket writability";
-                return BoardVisualAttachOutcome::TimedOut;
-            }
-            if (pr < 0) {
-                error = std::string("poll POLLOUT failed: ") + std::strerror(errno);
-                return BoardVisualAttachOutcome::TransportError;
-            }
-            continue;
-        }
-        const int err_no = sent < 0 ? errno : EIO;
-        error = std::string("sendmsg board visual attach request failed: ") + std::strerror(err_no);
-        if (sent < 0 && (err_no == EPIPE || err_no == ECONNRESET)) {
-            return BoardVisualAttachOutcome::PeerDisconnected;
-        }
+    if (received_fds.size() != 1u) {
+        error = "board visual attach reply did not carry exactly one SCM_RIGHTS descriptor";
         return BoardVisualAttachOutcome::TransportError;
     }
-
-    for (;;) {
-        pollfd p{sock_fd, POLLIN, 0};
-        int pr = 0;
-        do {
-            const int rem = remaining_ms();
-            if (rem <= 0) {
-                error = "timed out waiting for board visual attach reply";
-                return BoardVisualAttachOutcome::TimedOut;
-            }
-            pr = poll(&p, 1, rem);
-        } while (pr < 0 && errno == EINTR);
-        if (pr == 0) {
-            error = "timed out waiting for board visual attach reply";
-            return BoardVisualAttachOutcome::TimedOut;
-        }
-        if (pr < 0) {
-            error = std::string("poll POLLIN board visual attach reply failed: ") + std::strerror(errno);
-            return BoardVisualAttachOutcome::TransportError;
-        }
-
-        BoardVisualAttachReply reply{};
-        iovec recv_iov{&reply, sizeof(reply)};
-        alignas(cmsghdr) char control[CMSG_SPACE(8 * sizeof(int))]{};
-        msghdr recv_pkt{};
-        recv_pkt.msg_iov = &recv_iov;
-        recv_pkt.msg_iovlen = 1;
-        recv_pkt.msg_control = control;
-        recv_pkt.msg_controllen = sizeof(control);
-
-        ssize_t n = -1;
-        for (;;) {
-            n = recvmsg(sock_fd, &recv_pkt, MSG_CMSG_CLOEXEC | MSG_DONTWAIT);
-            if (n < 0 && errno == EINTR) {
-                if (remaining_ms() <= 0) {
-                    error = "timed out waiting for board visual attach reply";
-                    return BoardVisualAttachOutcome::TimedOut;
-                }
-                continue;
-            }
-            break;
-        }
-        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            if (remaining_ms() <= 0) {
-                error = "timed out waiting for board visual attach reply";
-                return BoardVisualAttachOutcome::TimedOut;
-            }
-            continue;
-        }
-
-        std::vector<Fd> received_fds;
-        if (n >= 0) {
-            for (auto* c = CMSG_FIRSTHDR(&recv_pkt); c != nullptr; c = CMSG_NXTHDR(&recv_pkt, c)) {
-                if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
-                    const std::size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
-                    const auto* raw = reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
-                    for (std::size_t i = 0u; i < count; ++i) {
-                        int rfd = -1;
-                        std::memcpy(&rfd, raw + i * sizeof(int), sizeof(int));
-                        if (rfd >= 0) {
-                            received_fds.emplace_back(rfd);
-                        }
-                    }
-                }
-            }
-        }
-
-        if (n < 0) {
-            const int err_no = errno;
-            error = std::string("recvmsg board visual attach reply failed: ") + std::strerror(err_no);
-            if (err_no == ECONNRESET || err_no == EPIPE) {
-                return BoardVisualAttachOutcome::PeerDisconnected;
-            }
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (n == 0) {
-            error = "peer closed socket during board visual attach handshake";
-            return BoardVisualAttachOutcome::PeerDisconnected;
-        }
-        if (n != static_cast<ssize_t>(sizeof(reply)) || (recv_pkt.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0) {
-            error = "malformed board visual attach reply packet";
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (reply.magic_value != kBoardVisualAttachMagic || reply.visual_version != kBoardVisualVersion) {
-            error = "invalid board visual attach reply magic or version";
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (reply.status != 0u) {
-            error = "board visual attach rejected with status " + std::to_string(reply.status);
-            return BoardVisualAttachOutcome::Rejected;
-        }
-        if (reply.generation != gen) {
-            error = "board visual attach reply generation mismatch";
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (received_fds.size() != 1u) {
-            error = "board visual attach reply did not carry exactly one SCM_RIGHTS descriptor";
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (!map_board_visual_fd(received_fds[0].value, gen, kBoardVisualRoleClient, out, error)) {
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (out_server_caps != nullptr) {
-            *out_server_caps = reply.reserved;
-        }
-        return BoardVisualAttachOutcome::Attached;
+    if (!map_board_visual_fd(received_fds[0].value, gen, kBoardVisualRoleClient, out, error)) {
+        return BoardVisualAttachOutcome::TransportError;
     }
+    if (out_server_caps != nullptr) *out_server_caps = reply.reserved;
+    return BoardVisualAttachOutcome::Attached;
 }
 
 bool request_board_visual_shared(int sock_fd, uint32_t gen, VisualMapping& out, int timeout_ms, std::string& error) {
     return request_board_visual_shared_ex(sock_fd, gen, out, timeout_ms, error) == BoardVisualAttachOutcome::Attached;
 }
+
 void VgaMapping::reset() noexcept {
-    if (base != nullptr && bytes > 0u) {
-        ::munmap(base, bytes);
-    }
+    if (base != nullptr && bytes > 0u) ::munmap(base, bytes);
     base = nullptr;
     bytes = 0u;
     writable = false;
-    if (fd >= 0) {
-        ::close(fd);
-        fd = -1;
-    }
+    if (fd >= 0) { ::close(fd); fd = -1; }
 }
 
 bool create_vga_visual_shared(uint32_t gen, VgaMapping& out, std::string& error) {
     out.reset();
     error.clear();
-    if (gen == 0u) {
-        error = "VGA visual generation must be non-zero";
-        return false;
-    }
-    Fd mem(memfd_create("vzlab_vga_visual", MFD_CLOEXEC | MFD_ALLOW_SEALING));
-    if (!mem) {
-        error = std::string("memfd_create VGA visual failed: ") + std::strerror(errno);
-        return false;
-    }
-    if (ftruncate(mem.value, static_cast<off_t>(sizeof(VgaVisualRegion))) < 0) {
-        error = std::string("ftruncate VGA visual failed: ") + std::strerror(errno);
-        return false;
-    }
-    if (fcntl(mem.value, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK) < 0) {
-        error = std::string("seal VGA visual memfd failed: ") + std::strerror(errno);
-        return false;
-    }
-    void* mapped = mmap(nullptr, sizeof(VgaVisualRegion), PROT_READ | PROT_WRITE, MAP_SHARED, mem.value, 0);
-    if (mapped == MAP_FAILED) {
-        error = std::string("mmap VGA visual failed: ") + std::strerror(errno);
+    if (gen == 0u) { error = "VGA visual generation must be non-zero"; return false; }
+    Fd mem;
+    void* mapped = nullptr;
+    if (!create_sealed_memfd("vzlab_vga_visual", sizeof(VgaVisualRegion),
+                             F_SEAL_GROW | F_SEAL_SHRINK, "VGA visual", mem, mapped, error)) {
         return false;
     }
     VgaVisualRegion* reg = init_vga_visual_region(mapped, gen);
@@ -836,10 +834,7 @@ bool create_vga_visual_shared(uint32_t gen, VgaMapping& out, std::string& error)
 
 bool seal_vga_visual_future_write(int fd, std::string& error) {
     error.clear();
-    if (fd < 0) {
-        error = "invalid VGA visual file descriptor to seal";
-        return false;
-    }
+    if (fd < 0) { error = "invalid VGA visual file descriptor to seal"; return false; }
     const int seals = static_cast<int>(F_SEAL_FUTURE_WRITE | F_SEAL_SEAL);
     if (fcntl(fd, F_ADD_SEALS, seals) < 0) {
         error = std::string("seal VGA visual memfd future-write failed: ") + std::strerror(errno);
@@ -851,66 +846,25 @@ bool seal_vga_visual_future_write(int fd, std::string& error) {
 bool map_vga_visual_fd(int fd, uint32_t expected_generation, bool read_only, VgaMapping& out, std::string& error) {
     out.reset();
     error.clear();
-    if (fd < 0) {
-        error = "invalid VGA visual file descriptor";
-        return false;
-    }
-    if (expected_generation == 0u) {
-        error = "expected VGA visual generation must be non-zero";
-        return false;
-    }
-    const int seals = fcntl(fd, F_GET_SEALS);
+    if (fd < 0) { error = "invalid VGA visual file descriptor"; return false; }
+    if (expected_generation == 0u) { error = "expected VGA visual generation must be non-zero"; return false; }
     const int required_seals = read_only
         ? static_cast<int>(F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_FUTURE_WRITE | F_SEAL_SEAL)
         : (F_SEAL_GROW | F_SEAL_SHRINK);
-    if (seals < 0 || (seals & required_seals) != required_seals) {
-        error = read_only
-            ? "VGA visual memfd lacks required read-only seals"
-            : "VGA visual memfd lacks required size seals";
-        return false;
-    }
-    struct stat st{};
-    if (fstat(fd, &st) < 0) {
-        error = std::string("fstat VGA visual fd failed: ") + std::strerror(errno);
-        return false;
-    }
-    if (!S_ISREG(st.st_mode)) {
-        error = "VGA visual fd is not a regular memfd";
-        return false;
-    }
-    if (st.st_size != static_cast<off_t>(sizeof(VgaVisualRegion))) {
-        error = "VGA visual region size mismatch";
-        return false;
-    }
-    const int fl = fcntl(fd, F_GETFL);
-    if (fl < 0) {
-        error = std::string("F_GETFL VGA visual fd failed: ") + std::strerror(errno);
-        return false;
-    }
-    if (read_only && (fl & O_ACCMODE) != O_RDONLY) {
-        error = "VGA visual client descriptor is not read-only";
-        return false;
-    }
-    if (!read_only && (fl & O_ACCMODE) != O_RDWR) {
-        error = "VGA visual worker descriptor is not read-write";
-        return false;
-    }
-    const int prot = read_only ? PROT_READ : (PROT_READ | PROT_WRITE);
-    void* mapped = mmap(nullptr, sizeof(VgaVisualRegion), prot, MAP_SHARED, fd, 0);
-    if (mapped == MAP_FAILED) {
-        error = std::string("mmap VGA visual fd failed: ") + std::strerror(errno);
-        return false;
-    }
-    const auto* reg = static_cast<const VgaVisualRegion*>(mapped);
-    if (!validate_vga_visual_header(reg->header, expected_generation)) {
-        ::munmap(mapped, sizeof(VgaVisualRegion));
-        error = "VGA visual header validation failed";
-        return false;
-    }
-    const int dup_fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
-    if (dup_fd < 0) {
-        ::munmap(mapped, sizeof(VgaVisualRegion));
-        error = std::string("dup VGA visual fd failed: ") + std::strerror(errno);
+    int dup_fd = -1;
+    void* mapped = nullptr;
+    if (!map_sealed_memfd(fd, sizeof(VgaVisualRegion), required_seals,
+                          read_only ? "VGA visual memfd lacks required read-only seals"
+                                    : "VGA visual memfd lacks required size seals",
+                          read_only ? O_RDONLY : O_RDWR,
+                          read_only ? "VGA visual client descriptor is not read-only"
+                                    : "VGA visual worker descriptor is not read-write",
+                          read_only ? PROT_READ : (PROT_READ | PROT_WRITE), "VGA visual",
+                          [&](const void* p) {
+                              return validate_vga_visual_header(static_cast<const VgaVisualRegion*>(p)->header,
+                                                                expected_generation);
+                          },
+                          dup_fd, mapped, error)) {
         return false;
     }
     out.fd = dup_fd;
@@ -923,17 +877,11 @@ bool map_vga_visual_fd(int fd, uint32_t expected_generation, bool read_only, Vga
 bool reopen_vga_fd_readonly(int rw_fd, Fd& out, std::string& error) {
     out = Fd{};
     error.clear();
-    if (rw_fd < 0) {
-        error = "invalid VGA visual descriptor to reopen";
-        return false;
-    }
+    if (rw_fd < 0) { error = "invalid VGA visual descriptor to reopen"; return false; }
     char path[64]{};
     std::snprintf(path, sizeof(path), "/proc/self/fd/%d", rw_fd);
     Fd ro(::open(path, O_RDONLY | O_CLOEXEC));
-    if (!ro) {
-        error = std::string("reopen VGA visual read-only failed: ") + std::strerror(errno);
-        return false;
-    }
+    if (!ro) { error = std::string("reopen VGA visual read-only failed: ") + std::strerror(errno); return false; }
     struct stat a{}, b{};
     if (fstat(rw_fd, &a) < 0 || fstat(ro.value, &b) < 0) {
         error = std::string("fstat VGA visual reopen failed: ") + std::strerror(errno);
@@ -948,189 +896,43 @@ bool reopen_vga_fd_readonly(int rw_fd, Fd& out, std::string& error) {
 }
 
 bool send_vga_visual_attach_reply(int sock_fd, const VgaVisualAttachReply& reply, int vga_fd, std::string& error) {
-    error.clear();
-    if (sock_fd < 0) {
-        error = "invalid socket descriptor for VGA attach reply";
-        return false;
-    }
-    iovec data{const_cast<VgaVisualAttachReply*>(&reply), sizeof(reply)};
-    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
-    msghdr packet{};
-    packet.msg_iov = &data;
-    packet.msg_iovlen = 1;
-    if (vga_fd >= 0 && reply.status == 0u) {
-        packet.msg_control = control;
-        packet.msg_controllen = CMSG_SPACE(sizeof(int));
-        auto* c = CMSG_FIRSTHDR(&packet);
-        c->cmsg_level = SOL_SOCKET;
-        c->cmsg_type = SCM_RIGHTS;
-        c->cmsg_len = CMSG_LEN(sizeof(int));
-        std::memcpy(CMSG_DATA(c), &vga_fd, sizeof(int));
-    }
-    ssize_t n = -1;
-    do {
-        n = sendmsg(sock_fd, &packet, MSG_DONTWAIT | MSG_NOSIGNAL);
-    } while (n < 0 && errno == EINTR);
-    if (n != static_cast<ssize_t>(sizeof(reply))) {
-        error = std::string("sendmsg VGA attach reply failed: ") + std::strerror(n < 0 ? errno : EIO);
-        return false;
-    }
-    return true;
+    return send_attach_reply_impl(sock_fd, reply, vga_fd, "VGA", error);
 }
 
 BoardVisualAttachOutcome request_vga_visual_shared_ex(
-    int sock_fd,
-    uint32_t gen,
-    VgaMapping& out,
-    int timeout_ms,
-    std::string& error,
-    uint32_t* out_reply_status) {
+    int sock_fd, uint32_t gen, VgaMapping& out, int timeout_ms, std::string& error, uint32_t* out_reply_status) {
     out.reset();
     error.clear();
-    if (out_reply_status != nullptr) {
-        *out_reply_status = 0u;
-    }
-    if (sock_fd < 0) {
-        error = "invalid socket descriptor for VGA attach request";
-        return BoardVisualAttachOutcome::TransportError;
-    }
-    if (gen == 0u) {
-        error = "VGA attach request generation must be non-zero";
-        return BoardVisualAttachOutcome::TransportError;
-    }
-    if (timeout_ms < 0) {
-        timeout_ms = 0;
-    }
-    const uint64_t deadline_ns = monotonic_ns() + static_cast<uint64_t>(timeout_ms) * 1000000ULL;
-    auto remaining_ms = [deadline_ns]() -> int {
-        const uint64_t now = monotonic_ns();
-        if (now >= deadline_ns) {
-            return 0;
-        }
-        const uint64_t diff_ms = (deadline_ns - now + 999999ULL) / 1000000ULL;
-        return diff_ms > static_cast<uint64_t>(INT32_MAX) ? INT32_MAX : static_cast<int>(diff_ms);
-    };
-    // Waits for `events`; returns 1 ready, 0 timed out, -1 poll error (errno set).
-    auto wait_for = [&](short events) -> int {
-        for (;;) {
-            const int rem = remaining_ms();
-            if (rem <= 0) {
-                return 0;
-            }
-            pollfd p{sock_fd, events, 0};
-            const int pr = poll(&p, 1, rem);
-            if (pr < 0 && errno == EINTR) {
-                continue;
-            }
-            return pr < 0 ? -1 : (pr == 0 ? 0 : 1);
-        }
-    };
+    if (out_reply_status != nullptr) *out_reply_status = 0u;
+    if (sock_fd < 0) { error = "invalid socket descriptor for VGA attach request"; return BoardVisualAttachOutcome::TransportError; }
+    if (gen == 0u) { error = "VGA attach request generation must be non-zero"; return BoardVisualAttachOutcome::TransportError; }
 
     VgaVisualAttachRequest req{};
     req.generation = gen;
-    iovec send_iov{&req, sizeof(req)};
-    msghdr send_pkt{};
-    send_pkt.msg_iov = &send_iov;
-    send_pkt.msg_iovlen = 1;
-    for (;;) {
-        const ssize_t sent = sendmsg(sock_fd, &send_pkt, MSG_NOSIGNAL | MSG_DONTWAIT);
-        if (sent == static_cast<ssize_t>(sizeof(req))) {
-            break;
-        }
-        if (sent < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
-            const int w = (errno == EINTR) ? (remaining_ms() > 0 ? 1 : 0) : wait_for(POLLOUT);
-            if (w == 0) {
-                error = "timed out sending VGA attach request";
-                return BoardVisualAttachOutcome::TimedOut;
-            }
-            if (w < 0) {
-                error = std::string("poll POLLOUT failed: ") + std::strerror(errno);
-                return BoardVisualAttachOutcome::TransportError;
-            }
-            continue;
-        }
-        const int err_no = sent < 0 ? errno : EIO;
-        error = std::string("sendmsg VGA attach request failed: ") + std::strerror(err_no);
-        return (sent < 0 && (err_no == EPIPE || err_no == ECONNRESET)) ? BoardVisualAttachOutcome::PeerDisconnected
-                                                                      : BoardVisualAttachOutcome::TransportError;
+    VgaVisualAttachReply reply{};
+    std::vector<Fd> received_fds;
+    const auto io = exchange_attach_handshake(sock_fd, req, reply, received_fds, timeout_ms, "VGA", error);
+    if (io != BoardVisualAttachOutcome::Attached) return io;
+    if (reply.magic_value != kVgaAttachMagic || reply.version != kVgaVisualVersion) {
+        error = "invalid VGA attach reply magic or version";
+        return BoardVisualAttachOutcome::TransportError;
     }
-
-    for (;;) {
-        const int w = wait_for(POLLIN);
-        if (w == 0) {
-            error = "timed out waiting for VGA attach reply";
-            return BoardVisualAttachOutcome::TimedOut;
-        }
-        if (w < 0) {
-            error = std::string("poll POLLIN VGA attach reply failed: ") + std::strerror(errno);
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        VgaVisualAttachReply reply{};
-        iovec recv_iov{&reply, sizeof(reply)};
-        alignas(cmsghdr) char control[CMSG_SPACE(8 * sizeof(int))]{};
-        msghdr recv_pkt{};
-        recv_pkt.msg_iov = &recv_iov;
-        recv_pkt.msg_iovlen = 1;
-        recv_pkt.msg_control = control;
-        recv_pkt.msg_controllen = sizeof(control);
-        ssize_t n = -1;
-        do {
-            n = recvmsg(sock_fd, &recv_pkt, MSG_CMSG_CLOEXEC | MSG_DONTWAIT);
-        } while (n < 0 && errno == EINTR);
-        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            continue;
-        }
-        if (n < 0) {
-            const int err_no = errno;
-            error = std::string("recvmsg VGA attach reply failed: ") + std::strerror(err_no);
-            return (err_no == ECONNRESET || err_no == EPIPE) ? BoardVisualAttachOutcome::PeerDisconnected
-                                                             : BoardVisualAttachOutcome::TransportError;
-        }
-        std::vector<Fd> received_fds;
-        for (auto* c = CMSG_FIRSTHDR(&recv_pkt); c != nullptr; c = CMSG_NXTHDR(&recv_pkt, c)) {
-            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
-                const std::size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
-                const auto* raw = reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
-                for (std::size_t i = 0u; i < count; ++i) {
-                    int rfd = -1;
-                    std::memcpy(&rfd, raw + i * sizeof(int), sizeof(int));
-                    if (rfd >= 0) {
-                        received_fds.emplace_back(rfd);
-                    }
-                }
-            }
-        }
-        if (n == 0) {
-            error = "peer closed socket during VGA attach handshake";
-            return BoardVisualAttachOutcome::PeerDisconnected;
-        }
-        if (n != static_cast<ssize_t>(sizeof(reply)) || (recv_pkt.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0) {
-            error = "malformed VGA attach reply packet";
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (reply.magic_value != kVgaAttachMagic || reply.version != kVgaVisualVersion) {
-            error = "invalid VGA attach reply magic or version";
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (out_reply_status != nullptr) {
-            *out_reply_status = reply.status;
-        }
-        if (reply.status != 0u) {
-            error = "VGA attach rejected with status " + std::to_string(reply.status);
-            return BoardVisualAttachOutcome::Rejected;
-        }
-        if (reply.generation != gen) {
-            error = "VGA attach reply generation mismatch";
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (received_fds.size() != 1u) {
-            error = "VGA attach reply did not carry exactly one SCM_RIGHTS descriptor";
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        if (!map_vga_visual_fd(received_fds[0].value, gen, true, out, error)) {
-            return BoardVisualAttachOutcome::TransportError;
-        }
-        return BoardVisualAttachOutcome::Attached;
+    if (out_reply_status != nullptr) *out_reply_status = reply.status;
+    if (reply.status != 0u) {
+        error = "VGA attach rejected with status " + std::to_string(reply.status);
+        return BoardVisualAttachOutcome::Rejected;
     }
+    if (reply.generation != gen) {
+        error = "VGA attach reply generation mismatch";
+        return BoardVisualAttachOutcome::TransportError;
+    }
+    if (received_fds.size() != 1u) {
+        error = "VGA attach reply did not carry exactly one SCM_RIGHTS descriptor";
+        return BoardVisualAttachOutcome::TransportError;
+    }
+    if (!map_vga_visual_fd(received_fds[0].value, gen, true, out, error)) {
+        return BoardVisualAttachOutcome::TransportError;
+    }
+    return BoardVisualAttachOutcome::Attached;
 }
 } // namespace vzlab::ipc

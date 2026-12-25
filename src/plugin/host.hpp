@@ -49,6 +49,7 @@ private:
         void* state{};
         vzlab_host_v1 services{};
         std::vector<Grant> grants;
+        std::vector<uint8_t> readable_nets;
         Limits limits;
         bool connected{}, started{}, stopped{}, destroyed{};
         Instance(Host* h, size_t n, const std::filesystem::path& p) : host(h), id(n), library(p) {}
@@ -66,7 +67,9 @@ private:
         std::array<Logic, 128> reads;
         size_t operations{}, drive_count{}, message_count{};
         uint64_t sequence{};
+        bool timers_dirty{};
     };
+    void before_end_of_elaboration() override;
     void pins_changed();
     void dispatch(Instance&, std::span<const vzlab_event>);
     void invoke(Instance&, Phase, const std::function<vzlab_status()>&, bool effects);
@@ -76,6 +79,7 @@ private:
     vzlab_status acquire(Instance&, const char*, uint32_t, uint32_t, bool, uint64_t*);
     vzlab_status validate(Instance&, uint64_t, bool driver, Binding*&) const;
     bool capacity(const Instance&) const;
+    uint64_t scan_next_deadline() const;
     static vzlab_status resolve(void*, const char*, uint32_t, uint32_t, vzlab_pin*) noexcept;
     static vzlab_status bind(void*, const char*, uint32_t, uint32_t, vzlab_driver*) noexcept;
     static vzlab_status read(void*, vzlab_pin, vzlab_logic64*) noexcept;
@@ -97,6 +101,7 @@ private:
     Phase phase_{Phase::none};
     Transaction tx_{};
     bool cold_started_{};
+    bool has_active_timers_{};
     sc_core::sc_event deadline_event_;
     void rearm();
     // A callback may arm an earlier deadline while sc_start is progressing.

@@ -126,10 +126,8 @@ public:
     SC_HAS_PROCESS(RtlAdapter);
     RtlAdapter(sc_core::sc_module_name name, Session& session, CompiledModel& model, const Config& config)
         : sc_module(name), s_(session), model_(model), config_(config) {
-        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
-            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
-        for (size_t i = 0; i < std::size(outputs); ++i) {
-            const auto id = outputs[i];
+        for (size_t i = 0; i < kOutputNets.size(); ++i) {
+            const auto id = kOutputNets[i];
             drivers_[i] = s_.net(id).bind(rtl_id, DriveMode::push_pull,
                                          Logic::known(0, s_.net(id).read().width));
         }
@@ -165,17 +163,21 @@ public:
         last_time_ = now_ps();
         previous_clk_ = 0u;
         previous_reset_ = static_cast<uint8_t>(s_.net(NetId::reset_n).binary());
-        const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
+        drive_outputs(out);
+    }
+private:
+    static constexpr std::array<NetId, 10> kOutputNets{
+        NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
+        NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
+    void drive_outputs(const vzlab_model_outputs& out) {
+        const std::array<uint8_t, 10> values{out.addr, out.comb, out.captured, out.cross_capture,
             out.stim_capture, out.sda_read, out.sync_count, out.leds, out.segments_lo, out.segments_hi};
-        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
-            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
-        for (size_t i = 0; i < std::size(outputs); ++i)
-            s_.net(outputs[i]).drive(drivers_[i], rtl_id,
-                Logic::known(values[i], s_.net(outputs[i]).read().width));
+        for (size_t i = 0; i < kOutputNets.size(); ++i)
+            s_.net(kOutputNets[i]).drive(drivers_[i], rtl_id,
+                Logic::known(values[i], s_.net(kOutputNets[i]).read().width));
         s_.net(NetId::sda).drive(sda_driver_, rtl_id,
             out.sda_oe ? Logic::known(out.sda_o) : Logic::released());
     }
-private:
     NetId clock_id() const { return config_.broken == Broken::skew_clock ? NetId::skew_clk : NetId::clk; }
     void evaluate() {
         if (config_.broken == Broken::one_eval && last_time_ == now_ps()) return;
@@ -203,15 +205,7 @@ private:
         }
         outputs_ = out;
         ++evaluations_;
-        const uint8_t values[]{out.addr, out.comb, out.captured, out.cross_capture,
-            out.stim_capture, out.sda_read, out.sync_count, out.leds, out.segments_lo, out.segments_hi};
-        constexpr NetId outputs[]{NetId::addr, NetId::comb, NetId::captured, NetId::cross_capture,
-            NetId::stim_capture, NetId::sda_read, NetId::sync_count, NetId::leds, NetId::segments_lo, NetId::segments_hi};
-        for (size_t i = 0; i < std::size(outputs); ++i)
-            s_.net(outputs[i]).drive(drivers_[i], rtl_id,
-                Logic::known(values[i], s_.net(outputs[i]).read().width));
-        s_.net(NetId::sda).drive(sda_driver_, rtl_id,
-            out.sda_oe ? Logic::known(out.sda_o) : Logic::released());
+        drive_outputs(out);
     }
     Session& s_; CompiledModel& model_; Config config_;
     std::array<DriverHandle, 10> drivers_{};
@@ -508,6 +502,9 @@ Snapshot Session::step_fast_batch(uint64_t max_cycles,
                           pmod_cb,
                           pmod_ctx,
                           result);
+        if (result.cycles_run > capped_cycles) {
+            throw Error("compiled model batch step exceeded requested cycle limit");
+        }
         const uint64_t advance_ps = result.cycles_run * cycle_ps;
         // Reschedule clock_tick_ past the batch horizon BEFORE sc_start so the
         // SystemC timed-event queue is never empty (which would enter async_suspend).

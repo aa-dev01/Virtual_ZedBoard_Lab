@@ -4,20 +4,20 @@
 #include <stdexcept>
 namespace vzlab::dma {
 Engine::Engine(sc_module_name name,const std::filesystem::path& model,std::ofstream* log,unsigned mode,unsigned seed):sc_module(name),log_(log) {
-    library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);if(!library_)throw std::runtime_error(dlerror());
+    library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);if(!library_){const char* err=dlerror();throw std::runtime_error(err?err:"dlopen failed");}
     auto entry=reinterpret_cast<const vzlab_dma_api*(*)()>(dlsym(library_,"vzlab_dma_model_entry_v1"));
     if(!entry || !(api_=entry()) || api_->version!=1 || api_->bytes!=sizeof(vzlab_dma_api) || !api_->create || !api_->destroy || !api_->eval)throw std::runtime_error("incompatible private DMA model");
-    model_=api_->create(mode,seed);if(!model_)throw std::runtime_error("DMA model creation failed");
+    model_={api_->create(mode,seed),ModelDeleter{api_->destroy}};if(!model_)throw std::runtime_error("DMA model creation failed");
     bridge.clk(clk);bridge.resetn(reset_n);pins.bind(bridge);
-    vzlab_dma_pins cold{};cold.reset_n=1;char error[256]{};
-    if(api_->eval(model_,0,&cold,&values,error,sizeof(error)))throw std::runtime_error(error);
+    vzlab_dma_pins cold{};cold.reset_n=1;char error[256];error[0]='\0';
+    if(api_->eval(model_.get(),0,&cold,&values,error,sizeof(error)))throw std::runtime_error(error);
     SC_METHOD(evaluate);
     sensitive<<clk<<reset_n<<active_<<pins.awvalid<<pins.awaddr<<pins.wvalid<<pins.wdata<<pins.wstrb
       <<pins.bready<<pins.arvalid<<pins.araddr<<pins.rready<<req_ready_<<rsp_valid_<<rsp_data_<<rsp_error_;
     SC_METHOD(reset_epoch);sensitive<<reset_n.neg();dont_initialize();
     SC_THREAD(transport);
 }
-Engine::~Engine(){if(model_)api_->destroy(model_); /* DSO stays mapped to process exit */}
+Engine::~Engine() = default; /* model_ RAII destroys instance; DSO stays mapped to process exit */
 void Engine::reset_epoch(){
     ++epoch_;completed_bytes_=0;
     if(job_active_){job_active_=false;reset_pending_=true;}
@@ -31,8 +31,8 @@ void Engine::reset_drained(){
 void Engine::evaluate(){
     vzlab_dma_pins in{pins.awaddr.read().to_uint(),pins.wdata.read().to_uint(),pins.wstrb.read().to_uint(),pins.araddr.read().to_uint(),rsp_error_.read(),rsp_data_.read(),
       clk.read(),reset_n.read(),active_.read(),pins.awvalid.read(),pins.wvalid.read(),pins.bready.read(),pins.arvalid.read(),pins.rready.read(),req_ready_.read(),rsp_valid_.read()};
-    char error[256]{};
-    if(api_->eval(model_,sc_time_stamp().value(),&in,&values,error,sizeof(error)))throw std::runtime_error(error);
+    char error[256];error[0]='\0';
+    if(api_->eval(model_.get(),sc_time_stamp().value(),&in,&values,error,sizeof(error)))throw std::runtime_error(error);
     pins.awready=bool(values.awready);pins.wready=bool(values.wready);pins.bvalid=bool(values.bvalid);pins.bresp=values.bresp;
     pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;
     req_valid_=bool(values.req_valid);req_write_=bool(values.req_write);address_=values.req_address;data_=values.req_data;

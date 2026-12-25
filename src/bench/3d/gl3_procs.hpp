@@ -29,7 +29,6 @@ namespace vzlab::bench::d3d {
 struct Gl3Procs {
     using TexParameterfvProc = void(APIENTRYP)(GLenum, GLenum, const GLfloat*);
 
-    // Shaders & Programs
     PFNGLCREATESHADERPROC CreateShader{nullptr};
     PFNGLSHADERSOURCEPROC ShaderSource{nullptr};
     PFNGLCOMPILESHADERPROC CompileShader{nullptr};
@@ -54,7 +53,6 @@ struct Gl3Procs {
     PFNGLUNIFORM4FVPROC Uniform4fv{nullptr};
     PFNGLUNIFORMMATRIX4FVPROC UniformMatrix4fv{nullptr};
 
-    // Buffers & VAOs
     PFNGLGENVERTEXARRAYSPROC GenVertexArrays{nullptr};
     PFNGLDELETEVERTEXARRAYSPROC DeleteVertexArrays{nullptr};
     PFNGLBINDVERTEXARRAYPROC BindVertexArray{nullptr};
@@ -62,11 +60,13 @@ struct Gl3Procs {
     PFNGLDELETEBUFFERSPROC DeleteBuffers{nullptr};
     PFNGLBINDBUFFERPROC BindBuffer{nullptr};
     PFNGLBUFFERDATAPROC BufferData{nullptr};
+    PFNGLBUFFERSUBDATAPROC BufferSubData{nullptr};
     PFNGLENABLEVERTEXATTRIBARRAYPROC EnableVertexAttribArray{nullptr};
     PFNGLVERTEXATTRIBPOINTERPROC VertexAttribPointer{nullptr};
     PFNGLVERTEXATTRIBIPOINTERPROC VertexAttribIPointer{nullptr};
+    PFNGLVERTEXATTRIBDIVISORPROC VertexAttribDivisor{nullptr};
+    PFNGLDRAWARRAYSINSTANCEDPROC DrawArraysInstanced{nullptr};
 
-    // Framebuffers, MRT & Renderbuffers
     PFNGLGENFRAMEBUFFERSPROC GenFramebuffers{nullptr};
     PFNGLDELETEFRAMEBUFFERSPROC DeleteFramebuffers{nullptr};
     PFNGLBINDFRAMEBUFFERPROC BindFramebuffer{nullptr};
@@ -83,7 +83,6 @@ struct Gl3Procs {
     PFNGLCLEARBUFFERFVPROC ClearBufferfv{nullptr};
     PFNGLCLEARBUFFERUIVPROC ClearBufferuiv{nullptr};
 
-    // Textures & Extensions
     PFNGLACTIVETEXTUREPROC ActiveTexture{nullptr};
     PFNGLGENERATEMIPMAPPROC GenerateMipmap{nullptr};
     PFNGLTEXIMAGE2DMULTISAMPLEPROC TexImage2DMultisample{nullptr};
@@ -93,95 +92,53 @@ struct Gl3Procs {
     template <typename Fn>
     static void load_proc(Fn& out, const char* name) {
         const SDL_FunctionPointer fp = SDL_GL_GetProcAddress(name);
-        if (fp == nullptr) {
-            throw std::runtime_error(std::string("Missing required OpenGL 3.3 entry point: ") + name);
-        }
+        if (fp == nullptr) throw std::runtime_error(std::string("Missing required OpenGL 3.3 entry point: ") + name);
         out = reinterpret_cast<Fn>(fp);
     }
 
     void load() {
-        load_proc(CreateShader, "glCreateShader");
-        load_proc(ShaderSource, "glShaderSource");
-        load_proc(CompileShader, "glCompileShader");
-        load_proc(GetShaderiv, "glGetShaderiv");
-        load_proc(GetShaderInfoLog, "glGetShaderInfoLog");
-        load_proc(DeleteShader, "glDeleteShader");
-        load_proc(CreateProgram, "glCreateProgram");
-        load_proc(AttachShader, "glAttachShader");
-        load_proc(LinkProgram, "glLinkProgram");
-        load_proc(GetProgramiv, "glGetProgramiv");
-        load_proc(GetProgramInfoLog, "glGetProgramInfoLog");
-        load_proc(DeleteProgram, "glDeleteProgram");
-        load_proc(UseProgram, "glUseProgram");
-        load_proc(GetUniformLocation, "glGetUniformLocation");
-        load_proc(Uniform1i, "glUniform1i");
-        load_proc(Uniform1ui, "glUniform1ui");
-        load_proc(Uniform1f, "glUniform1f");
-        load_proc(Uniform2f, "glUniform2f");
-        load_proc(Uniform3f, "glUniform3f");
-        load_proc(Uniform3fv, "glUniform3fv");
-        load_proc(Uniform4f, "glUniform4f");
-        load_proc(Uniform4fv, "glUniform4fv");
-        load_proc(UniformMatrix4fv, "glUniformMatrix4fv");
-
-        load_proc(GenVertexArrays, "glGenVertexArrays");
-        load_proc(DeleteVertexArrays, "glDeleteVertexArrays");
-        load_proc(BindVertexArray, "glBindVertexArray");
-        load_proc(GenBuffers, "glGenBuffers");
-        load_proc(DeleteBuffers, "glDeleteBuffers");
-        load_proc(BindBuffer, "glBindBuffer");
-        load_proc(BufferData, "glBufferData");
-        load_proc(EnableVertexAttribArray, "glEnableVertexAttribArray");
-        load_proc(VertexAttribPointer, "glVertexAttribPointer");
-        load_proc(VertexAttribIPointer, "glVertexAttribIPointer");
-
-        load_proc(GenFramebuffers, "glGenFramebuffers");
-        load_proc(DeleteFramebuffers, "glDeleteFramebuffers");
-        load_proc(BindFramebuffer, "glBindFramebuffer");
-        load_proc(FramebufferTexture2D, "glFramebufferTexture2D");
-        load_proc(GenRenderbuffers, "glGenRenderbuffers");
-        load_proc(DeleteRenderbuffers, "glDeleteRenderbuffers");
-        load_proc(BindRenderbuffer, "glBindRenderbuffer");
-        load_proc(RenderbufferStorage, "glRenderbufferStorage");
-        load_proc(RenderbufferStorageMultisample, "glRenderbufferStorageMultisample");
-        load_proc(FramebufferRenderbuffer, "glFramebufferRenderbuffer");
-        load_proc(CheckFramebufferStatus, "glCheckFramebufferStatus");
-        load_proc(BlitFramebuffer, "glBlitFramebuffer");
-        load_proc(DrawBuffers, "glDrawBuffers");
-        load_proc(ClearBufferfv, "glClearBufferfv");
-        load_proc(ClearBufferuiv, "glClearBufferuiv");
-
-        load_proc(ActiveTexture, "glActiveTexture");
-        load_proc(GenerateMipmap, "glGenerateMipmap");
-        load_proc(TexImage2DMultisample, "glTexImage2DMultisample");
-        if (const SDL_FunctionPointer fp = SDL_GL_GetProcAddress("glTexParameterfv"); fp != nullptr) {
+#define VZ_GL_LOAD(fn) load_proc(fn, "gl" #fn)
+        VZ_GL_LOAD(CreateShader); VZ_GL_LOAD(ShaderSource); VZ_GL_LOAD(CompileShader);
+        VZ_GL_LOAD(GetShaderiv); VZ_GL_LOAD(GetShaderInfoLog); VZ_GL_LOAD(DeleteShader);
+        VZ_GL_LOAD(CreateProgram); VZ_GL_LOAD(AttachShader); VZ_GL_LOAD(LinkProgram);
+        VZ_GL_LOAD(GetProgramiv); VZ_GL_LOAD(GetProgramInfoLog); VZ_GL_LOAD(DeleteProgram);
+        VZ_GL_LOAD(UseProgram); VZ_GL_LOAD(GetUniformLocation);
+        VZ_GL_LOAD(Uniform1i); VZ_GL_LOAD(Uniform1ui); VZ_GL_LOAD(Uniform1f);
+        VZ_GL_LOAD(Uniform2f); VZ_GL_LOAD(Uniform3f); VZ_GL_LOAD(Uniform3fv);
+        VZ_GL_LOAD(Uniform4f); VZ_GL_LOAD(Uniform4fv); VZ_GL_LOAD(UniformMatrix4fv);
+        VZ_GL_LOAD(GenVertexArrays); VZ_GL_LOAD(DeleteVertexArrays); VZ_GL_LOAD(BindVertexArray);
+        VZ_GL_LOAD(GenBuffers); VZ_GL_LOAD(DeleteBuffers); VZ_GL_LOAD(BindBuffer);
+        VZ_GL_LOAD(BufferData); VZ_GL_LOAD(BufferSubData);
+        VZ_GL_LOAD(EnableVertexAttribArray); VZ_GL_LOAD(VertexAttribPointer); VZ_GL_LOAD(VertexAttribIPointer);
+        VZ_GL_LOAD(VertexAttribDivisor); VZ_GL_LOAD(DrawArraysInstanced);
+        VZ_GL_LOAD(GenFramebuffers); VZ_GL_LOAD(DeleteFramebuffers); VZ_GL_LOAD(BindFramebuffer);
+        VZ_GL_LOAD(FramebufferTexture2D); VZ_GL_LOAD(GenRenderbuffers); VZ_GL_LOAD(DeleteRenderbuffers);
+        VZ_GL_LOAD(BindRenderbuffer); VZ_GL_LOAD(RenderbufferStorage); VZ_GL_LOAD(RenderbufferStorageMultisample);
+        VZ_GL_LOAD(FramebufferRenderbuffer); VZ_GL_LOAD(CheckFramebufferStatus); VZ_GL_LOAD(BlitFramebuffer);
+        VZ_GL_LOAD(DrawBuffers); VZ_GL_LOAD(ClearBufferfv); VZ_GL_LOAD(ClearBufferuiv);
+        VZ_GL_LOAD(ActiveTexture); VZ_GL_LOAD(GenerateMipmap); VZ_GL_LOAD(TexImage2DMultisample);
+        VZ_GL_LOAD(GetStringi);
+#undef VZ_GL_LOAD
+        if (const SDL_FunctionPointer fp = SDL_GL_GetProcAddress("glTexParameterfv"); fp != nullptr)
             TexParameterfv = reinterpret_cast<TexParameterfvProc>(fp);
-        } else {
+        else
             TexParameterfv = &::glTexParameterfv;
-        }
-        load_proc(GetStringi, "glGetStringi");
     }
 
     bool has_extension(const char* ext_name) const noexcept {
-        if (GetStringi == nullptr || ext_name == nullptr) {
-            return false;
-        }
+        if (GetStringi == nullptr || ext_name == nullptr) return false;
         GLint count = 0;
         glGetIntegerv(GL_NUM_EXTENSIONS, &count);
         for (GLint i = 0; i < count; ++i) {
             const GLubyte* raw = GetStringi(GL_EXTENSIONS, static_cast<GLuint>(i));
-            if (raw != nullptr && std::strcmp(reinterpret_cast<const char*>(raw), ext_name) == 0) {
-                return true;
-            }
+            if (raw != nullptr && std::strcmp(reinterpret_cast<const char*>(raw), ext_name) == 0) return true;
         }
         return false;
     }
 
     float query_max_anisotropy(float cap = 16.0f) const noexcept {
-        if (!has_extension("GL_EXT_texture_filter_anisotropic") &&
-            !has_extension("GL_ARB_texture_filter_anisotropic")) {
+        if (!has_extension("GL_EXT_texture_filter_anisotropic") && !has_extension("GL_ARB_texture_filter_anisotropic"))
             return 1.0f;
-        }
         GLfloat max_aniso = 1.0f;
         glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &max_aniso);
         return std::clamp(static_cast<float>(max_aniso), 1.0f, std::max(1.0f, cap));

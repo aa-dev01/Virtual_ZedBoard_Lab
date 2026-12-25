@@ -1,11 +1,12 @@
 #include "plugin/host.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <limits>
 
 namespace vzlab::plugin {
 namespace {
-uint32_t next_generation = 1; // One owner thread/graph; never reuse a handle generation.
+std::atomic<uint32_t> next_generation{1}; // Never reuse a handle generation across hosts.
 ActorId actor(size_t id) { return static_cast<ActorId>(0x10000 + id); }
 vzlab_logic64 external(Logic v) { return {v.bits, v.x, v.z, v.width, 0}; }
 Logic internal(vzlab_logic64 v) {
@@ -26,11 +27,25 @@ Host::Host(sc_core::sc_module_name name, Graph graph, uint64_t activity_budget)
     : sc_module(name), graph_(std::move(graph)), owner_(std::this_thread::get_id()), activity_budget_(activity_budget) {
     if(graph_.nets.empty() || graph_.nets.size()>128 || !graph_.faulted || !graph_.fail || !graph_.diagnostic)
         throw Error("invalid cold plugin graph");
+    for(auto* pin:graph_.nets) { if(!pin) throw Error("null plugin graph pin"); }
     instances_.reserve(32);
-    SC_METHOD(pins_changed);
-    for(auto* pin:graph_.nets) {if(!pin)throw Error("null plugin graph pin");sensitive << pin->changed_event();}
-    dont_initialize();
     SC_METHOD(wakeup); sensitive << deadline_event_; dont_initialize();
+}
+void Host::before_end_of_elaboration() {
+    std::array<bool, 128> subscribed{};
+    bool any = false;
+    for (const auto& b : bindings_) {
+        if (b.active && !b.driver && (b.rights & VZLAB_SUBSCRIBE)) {
+            subscribed[static_cast<unsigned>(b.net)] = true;
+            any = true;
+        }
+    }
+    if (!any) return;
+    SC_METHOD(pins_changed);
+    for (size_t n = 0; n < graph_.nets.size(); ++n) {
+        if (subscribed[n]) sensitive << graph_.nets[n]->changed_event();
+    }
+    dont_initialize();
 }
 Host::~Host() { shutdown(); }
 size_t Host::add(const std::filesystem::path& path, std::string config, std::vector<Grant> grants, Limits limits) {
@@ -51,6 +66,14 @@ size_t Host::add(const std::filesystem::path& path, std::string config, std::vec
     auto owned = std::make_unique<Instance>(this, instances_.size(), path);
     auto& i = *owned;
     i.grants = std::move(grants); i.limits = limits;
+    for (const auto& g : i.grants) {
+        if (g.rights & VZLAB_READ) {
+            const auto idx = static_cast<uint8_t>(g.net);
+            if (std::find(i.readable_nets.begin(), i.readable_nets.end(), idx) == i.readable_nets.end()) {
+                i.readable_nets.push_back(idx);
+            }
+        }
+    }
     i.services = {VZLAB_HEADER(vzlab_host_v1), &i, resolve, bind, read, drive, timer_set, timer_cancel, publish, extension};
     instances_.push_back(std::move(owned)); // Stable contexts survive retirement.
     try {
@@ -80,8 +103,13 @@ void Host::invoke(Instance& i, Phase phase, const std::function<vzlab_status()>&
     }
     current_ = &i; phase_ = phase;
     tx_.operations = tx_.drive_count = tx_.message_count = 0;
-    tx_.timers = timers_; tx_.sequence = sequence_;
-    for (unsigned n = 0; n < graph_.nets.size(); ++n) tx_.reads[n] = net(static_cast<NetId>(n)).read();
+    tx_.timers_dirty = false;
+    tx_.sequence = sequence_;
+    if (phase != Phase::create && phase != Phase::connect) {
+        for (uint8_t idx : i.readable_nets) {
+            tx_.reads[idx] = graph_.nets[idx]->read();
+        }
+    }
     vzlab_status status = VZLAB_E_PLUGIN;
     try { status = callback(); }
     catch (...) { current_ = nullptr; phase_ = Phase::none; graph_.fail("plugin violated no-exceptions contract"); throw Error(graph_.diagnostic()); }
@@ -104,10 +132,13 @@ void Host::commit(Instance& i) {
         const auto& d = tx_.drives[n];
         net(d.binding->net).drive(d.binding->native, actor(i.id), d.value);
     }
-    timers_ = tx_.timers; sequence_ = tx_.sequence;
+    sequence_ = tx_.sequence;
     for (size_t n = 0; n < tx_.message_count; ++n)
         publications_[publication_count_++] = {now_ps(), i.id, tx_.messages[n]};
-    rearm();
+    if (tx_.timers_dirty) {
+        timers_ = tx_.timers;
+        rearm();
+    }
 }
 void Host::rollback(Instance& i) {
     for (auto& b : bindings_) if (b.active && b.owner == i.id) {
@@ -133,15 +164,17 @@ void Host::dispatch(Instance& i, std::span<const vzlab_event> events) {
 }
 void Host::pins_changed() {
     if (graph_.faulted()) return;
+    std::array<vzlab_event, 128> events;
     for (auto& owned : instances_) {
         auto& i = *owned;
         if (!i.started || i.stopped) continue;
-        std::array<vzlab_event, 128> events{}; size_t count = 0;
+        size_t count = 0;
         for (size_t n = 0; n < bindings_.size(); ++n) {
             const auto& b = bindings_[n];
             if (!b.active || b.driver || b.owner != i.id || !(b.rights & VZLAB_SUBSCRIBE) ||
                 !net(b.net).changed_event().triggered()) continue;
             auto& e = events[count++];
+            e = vzlab_event{};
             e.time_ps = now_ps(); e.local_delta = local_delta(); e.sequence = ++sequence_;
             e.target = (uint64_t{b.generation} << 32) | (n + 1); e.kind = VZLAB_EVENT_PIN;
             e.value.logic = external(net(b.net).read());
@@ -149,18 +182,23 @@ void Host::pins_changed() {
         if (count) dispatch(i, {events.data(), count});
     }
 }
-uint64_t Host::next_deadline() const {
+uint64_t Host::scan_next_deadline() const {
     uint64_t result = UINT64_MAX;
     for (const auto& t : timers_) if (t.active && !instances_[t.owner]->stopped &&
         t.generation == instances_[t.owner]->generation) result = std::min(result, t.deadline);
     return result;
 }
+uint64_t Host::next_deadline() const {
+    return has_active_timers_ ? scan_next_deadline() : UINT64_MAX;
+}
 void Host::rearm() {
     deadline_event_.cancel();
-    const auto next = next_deadline();
-    if (next != UINT64_MAX) deadline_event_.notify(sc_core::sc_time::from_value(next > now_ps() ? next - now_ps() : 0));
+    const auto next = scan_next_deadline();
+    has_active_timers_ = (next != UINT64_MAX);
+    if (has_active_timers_) deadline_event_.notify(sc_core::sc_time::from_value(next > now_ps() ? next - now_ps() : 0));
 }
 bool Host::drain_due() {
+    if (!has_active_timers_) return false;
     bool activity = false;
     for (;;) {
         Timer* selected = nullptr;
@@ -211,6 +249,7 @@ void Host::shutdown() noexcept {
 }
 size_t Host::active_bindings() const { return std::count_if(bindings_.begin(), bindings_.end(), [](const auto& b) { return b.active; }); }
 size_t Host::timer_count() const {
+    if (!has_active_timers_) return 0;
     return std::count_if(timers_.begin(), timers_.end(), [&](const auto& t) {
         return t.active && !instances_[t.owner]->stopped && t.generation == instances_[t.owner]->generation;
     });
@@ -248,11 +287,15 @@ vzlab_status Host::acquire(Instance& i, const char* name, uint32_t width, uint32
         if (driver && b.driver && b.net == grant->net && (flags == VZLAB_PUSH_PULL || b.mode == VZLAB_PUSH_PULL)) return VZLAB_E_RIGHTS;
     }
     auto free = std::find_if(bindings_.begin(), bindings_.end(), [](const auto& b) { return !b.active; });
-    if (used == i.limits.bindings || free == bindings_.end() || next_generation == UINT32_MAX) return VZLAB_E_CAPACITY;
+    if (used == i.limits.bindings || free == bindings_.end()) return VZLAB_E_CAPACITY;
+    uint32_t gen = next_generation.load(std::memory_order_relaxed);
+    do {
+        if (gen == UINT32_MAX) return VZLAB_E_CAPACITY;
+    } while (!next_generation.compare_exchange_weak(gen, gen + 1u, std::memory_order_relaxed));
     DriverHandle native = 0;
     if (driver) native = net(grant->net).bind(actor(i.id), flags == VZLAB_OPEN_DRAIN ? DriveMode::open_drain : DriveMode::push_pull,
                                                      Logic::released(width));
-    *free = {true, driver, next_generation++, driver ? uint32_t(VZLAB_DRIVE) : flags, driver ? flags : 0, i.id, grant->net, native};
+    *free = {true, driver, gen, driver ? uint32_t(VZLAB_DRIVE) : flags, driver ? flags : 0, i.id, grant->net, native};
     *out = (uint64_t{free->generation} << 32) | (static_cast<size_t>(free - bindings_.begin()) + 1);
     return VZLAB_OK;
 }
@@ -289,6 +332,10 @@ vzlab_status Host::timer_set(void* context, uint64_t cookie, uint64_t delay) noe
     if (auto s = h.guard(i, false); s != VZLAB_OK) return s;
     if (delay >= UINT64_MAX - now_ps()) return VZLAB_E_ARGUMENT; // UINT64_MAX is the no-deadline sentinel.
     if (!h.capacity(i) || h.tx_.sequence == UINT64_MAX) return VZLAB_E_CAPACITY;
+    if (!h.tx_.timers_dirty) {
+        h.tx_.timers = h.timers_;
+        h.tx_.timers_dirty = true;
+    }
     Timer* free = nullptr; size_t count = 0;
     for (auto& t : h.tx_.timers) {
         if (!t.active && !free) free = &t;
@@ -304,12 +351,19 @@ vzlab_status Host::timer_set(void* context, uint64_t cookie, uint64_t delay) noe
 vzlab_status Host::timer_cancel(void* context, uint64_t cookie) noexcept {
     VZLAB_SERVICE_BEGIN
     if (auto s = h.guard(i, false); s != VZLAB_OK) return s;
-    auto found = std::find_if(h.tx_.timers.begin(), h.tx_.timers.end(), [&](const auto& t) {
+    if (!h.tx_.timers_dirty && !h.has_active_timers_) return VZLAB_E_NOT_FOUND;
+    const auto& src = h.tx_.timers_dirty ? h.tx_.timers : h.timers_;
+    auto it = std::find_if(src.begin(), src.end(), [&](const auto& t) {
         return t.active && t.owner == i.id && t.generation == i.generation && t.cookie == cookie;
     });
-    if (found == h.tx_.timers.end()) return VZLAB_E_NOT_FOUND;
+    if (it == src.end()) return VZLAB_E_NOT_FOUND;
     if (!h.capacity(i)) return VZLAB_E_CAPACITY;
-    found->active = false; ++h.tx_.operations; return VZLAB_OK;
+    const size_t idx = static_cast<size_t>(it - src.begin());
+    if (!h.tx_.timers_dirty) {
+        h.tx_.timers = h.timers_;
+        h.tx_.timers_dirty = true;
+    }
+    h.tx_.timers[idx].active = false; ++h.tx_.operations; return VZLAB_OK;
     VZLAB_SERVICE_END
 }
 vzlab_status Host::publish(void* context, const vzlab_message* message) noexcept {

@@ -3,7 +3,7 @@ if(BUILD_TESTING)
   find_package(Threads REQUIRED)
   add_executable(vzlab-vga-tests "${CMAKE_CURRENT_LIST_DIR}/../tests/vga/test_vga_capture.cpp")
   vzlab_library(vzlab-vga-tests)
-  target_link_libraries(vzlab-vga-tests PRIVATE vzlab_ipc Threads::Threads)
+  target_link_libraries(vzlab-vga-tests PRIVATE vzlab_ipc vzlab_vga_capture Threads::Threads)
   foreach(case
       layout
       seqlock

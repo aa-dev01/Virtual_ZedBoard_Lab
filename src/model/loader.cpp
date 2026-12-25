@@ -6,11 +6,17 @@
 namespace vzlab {
 CompiledModel::CompiledModel(const std::filesystem::path& path, std::optional<ModelInitialization> initialization) {
     library_ = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (!library_) throw Error("cannot load compiled model " + path.string() + ": " + dlerror());
+    if (!library_) {
+        const char* err = dlerror();
+        throw Error("cannot load compiled model " + path.string() + ": " + (err ? err : "unknown dlopen error"));
+    }
     try {
         dlerror();
-        auto entry = reinterpret_cast<vzlab_model_entry_fn>(dlsym(library_, "vzlab_model_entry_v1"));
+        void* sym = dlsym(library_, "vzlab_model_entry_v1");
         if (const char* e = dlerror()) throw Error(e);
+        if (!sym) throw Error("missing vzlab_model_entry_v1: null symbol");
+        vzlab_model_entry_fn entry = nullptr;
+        std::memcpy(&entry, &sym, sizeof(entry));
         api_ = entry();
         if (!api_ || api_->abi_major != 2 || api_->struct_bytes < offsetof(vzlab_model_api, create_seeded) ||
             !api_->identity || !api_->create || !api_->eval || !api_->destroy)
@@ -41,7 +47,8 @@ CompiledModel::CompiledModel(const std::filesystem::path& path, std::optional<Mo
             }
             batch_ = batch_api;
         }
-        char error[512]{};
+        char error[512];
+        error[0] = '\0';
         if (initialization) {
             if (api_->struct_bytes < sizeof(vzlab_model_api) || !api_->create_seeded)
                 throw Error("compiled model does not support seeded creation");
@@ -58,7 +65,8 @@ CompiledModel::~CompiledModel() {
     if (library_) dlclose(library_);
 }
 vzlab_model_outputs CompiledModel::eval(uint64_t time, const vzlab_model_inputs& inputs) {
-    char error[512]{};
+    char error[512];
+    error[0] = '\0';
     vzlab_model_outputs out{};
     if (api_->eval(instance_, time, &inputs, &out, error, sizeof(error)))
         throw Error("compiled model evaluation failed: " + std::string(error));
@@ -70,7 +78,8 @@ void CompiledModel::eval_ext(uint64_t time_ps,
                              vzlab_model_outputs& out,
                              vzlab_model_ext_outputs& ext_out) const {
     if (ext_ && ext_->eval_ext) {
-        char error[512]{};
+        char error[512];
+        error[0] = '\0';
         if (ext_->eval_ext(instance_, time_ps, &in, &ext_in, &out, &ext_out, error, sizeof(error)) != 0)
             throw Error("compiled model evaluation failed: " + std::string(error));
     }
@@ -92,7 +101,8 @@ void CompiledModel::step_batch(uint64_t t_start_ps,
     if (!batch_ || !batch_->step_batch) {
         throw Error("compiled model does not support batch evaluation");
     }
-    char error[512]{};
+    char error[512];
+    error[0] = '\0';
     const int rc = batch_->step_batch(instance_, t_start_ps, half_period_ps, max_cycles, flags,
                                       &in, ext_in, &out, ext_out, vga_bulk, vga_cb, vga_ctx,
                                       pmod_cb, pmod_ctx, &result, error, sizeof(error));

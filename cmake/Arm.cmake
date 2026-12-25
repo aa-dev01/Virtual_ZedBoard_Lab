@@ -16,14 +16,14 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${arm_inputs} "${
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/designs/arm/lab_axil.vhd" "${CMAKE_SOURCE_DIR}/designs/arm/registers.json"
   "${CMAKE_SOURCE_DIR}/designs/arm/contracts.json"
-  "${CMAKE_SOURCE_DIR}/tools/arm_model.py" "${CMAKE_SOURCE_DIR}/tools/arm_registers.py")
+  "${CMAKE_SOURCE_DIR}/tools/_gen_common.py")
 foreach(variant native broken)
   set(extra)
   if(variant STREQUAL "broken")
     set(extra --broken)
   endif()
   set(output "${CMAKE_BINARY_DIR}/arm_generated/${variant}")
-  execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/arm_model.py" --output "${output}" ${extra}
+  execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" model arm --output "${output}" ${extra}
     COMMAND_ERROR_IS_FATAL ANY)
   add_library(vzlab_arm_${variant} MODULE src/arm/model.cpp)
   target_include_directories(vzlab_arm_${variant} PRIVATE "${CMAKE_SOURCE_DIR}/src")
@@ -43,7 +43,7 @@ target_compile_definitions(vzlab_remote_port PRIVATE _DEFAULT_SOURCE _POSIX_C_SO
 target_link_libraries(vzlab_remote_port PUBLIC SystemC::systemc pthread)
 add_library(vzlab_arm_platform STATIC src/arm/platform.cpp)
 target_include_directories(vzlab_arm_platform PUBLIC "${CMAKE_SOURCE_DIR}/src")
-target_link_libraries(vzlab_arm_platform PUBLIC vzlab_remote_port ${CMAKE_DL_LIBS})
+target_link_libraries(vzlab_arm_platform PUBLIC vzlab_remote_port vzlab_vga_capture ${CMAKE_DL_LIBS})
 target_sources(vzlab-plsim PRIVATE src/arm/worker.cpp)
 target_link_libraries(vzlab-plsim PRIVATE vzlab_arm_platform)
 target_compile_definitions(vzlab-plsim PRIVATE VZLAB_ARM_ENABLED=1)
@@ -139,7 +139,7 @@ if(BUILD_TESTING)
   set_tests_properties(arm.detect-upstream-reset-hang PROPERTIES TIMEOUT 10)
 endif()
 
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/arm_provenance.py" inputs --build "${CMAKE_BINARY_DIR}"
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance arm inputs --build "${CMAKE_BINARY_DIR}"
   --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}" --setting "cxx=${CMAKE_CXX_COMPILER}"
   --setting "bench=${VZLAB_BENCH}"
   --setting "linux=${VZLAB_LINUX}"
@@ -151,9 +151,9 @@ endif()
 foreach(target IN LISTS arm_receipt_targets)
   target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/arm_receipts/identity.cpp")
 endforeach()
-add_custom_target(vzlab-arm-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/arm_provenance.py" seal --build "${CMAKE_BINARY_DIR}"
+add_custom_target(vzlab-arm-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance arm seal --build "${CMAKE_BINARY_DIR}"
   DEPENDS ${arm_receipt_targets} vzlab-arm-firmware VERBATIM)
 if(BUILD_TESTING)
-  add_test(NAME arm.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/arm_provenance.py" verify --build "${CMAKE_BINARY_DIR}")
+  add_test(NAME arm.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance arm verify --build "${CMAKE_BINARY_DIR}")
   set_tests_properties(arm.build-provenance PROPERTIES TIMEOUT 30)
 endif()

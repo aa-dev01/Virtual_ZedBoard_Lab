@@ -6,11 +6,11 @@ file(READ "${CMAKE_SOURCE_DIR}/.deps/phase2d/receipt.json" smp_kernel_receipt)
 string(JSON smp_image GET "${smp_kernel_receipt}" image)
 set(smp_out "${CMAKE_BINARY_DIR}/smp_generated")
 file(GLOB smp_inputs CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/guest/smp/*" "${CMAKE_SOURCE_DIR}/boards/zedboard/phase2d/*")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${smp_inputs} "${CMAKE_SOURCE_DIR}/.deps/phase2d/receipt.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${smp_inputs} "${CMAKE_SOURCE_DIR}/.deps/phase2d/receipt.json" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py")
 add_custom_command(OUTPUT "${smp_out}/receipt.json"
   BYPRODUCTS "${smp_out}/init" "${smp_out}/initramfs.cpio.gz" "${smp_out}/hardware.dtb" "${smp_out}/guest.dtb" "${smp_out}/guest-no-secondary.dtb" "${smp_out}/guest-corrupt.dtb" "${smp_out}/init-corrupt" "${smp_out}/initramfs-corrupt.cpio.gz" "${smp_out}/boot.elf"
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/smp_image.py" --output "${smp_out}"
-  DEPENDS ${smp_inputs} guest/linux/init.c guest/linux/boot.S guest/linux/boot.c guest/linux/boot.ld guest/dma/driver.c guest/dma/uapi.h tools/smp_image.py tools/dma_image.py tools/arm_registers.py tools/dma_registers.py designs/dma/registers.json designs/arm/registers.json "${CMAKE_SOURCE_DIR}/.deps/phase2d/receipt.json" VERBATIM)
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" image smp --output "${smp_out}"
+  DEPENDS ${smp_inputs} guest/linux/init.c guest/linux/boot.S guest/linux/boot.c guest/linux/boot.ld guest/dma/driver.c guest/dma/uapi.h tools/_gen_common.py designs/dma/registers.json designs/arm/registers.json "${CMAKE_SOURCE_DIR}/.deps/phase2d/receipt.json" VERBATIM)
 add_custom_target(vzlab-smp-images ALL DEPENDS "${smp_out}/receipt.json")
 add_dependencies(vzlabctl vzlab-smp-images)
 target_compile_definitions(vzlabctl PRIVATE VZLAB_SMP_ENABLED=1 VZLAB_SMP_HARDWARE="${smp_out}/hardware.dtb"
@@ -30,7 +30,7 @@ if(BUILD_TESTING)
     set_tests_properties(smp.${case} PROPERTIES TIMEOUT 60)
   endforeach()
 endif()
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/smp_provenance.py" inputs --build "${CMAKE_BINARY_DIR}"
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance smp inputs --build "${CMAKE_BINARY_DIR}"
   --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}" --setting "bench=${VZLAB_BENCH}"
   COMMAND_ERROR_IS_FATAL ANY)
 set(smp_receipt_targets vzlabctl vzlab-plsim vzlab_dma_native vzlab_dma_premature vzlab_dma_corrupt)
@@ -40,10 +40,10 @@ endif()
 foreach(target IN LISTS smp_receipt_targets)
   target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/smp_receipts/identity.cpp")
 endforeach()
-add_custom_target(vzlab-smp-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/smp_provenance.py" seal --build "${CMAKE_BINARY_DIR}"
+add_custom_target(vzlab-smp-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance smp seal --build "${CMAKE_BINARY_DIR}"
   DEPENDS ${smp_receipt_targets} vzlab-smp-images vzlab-dma-probe VERBATIM)
 if(BUILD_TESTING)
-  add_test(NAME smp.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/smp_provenance.py" verify --build "${CMAKE_BINARY_DIR}")
+  add_test(NAME smp.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance smp verify --build "${CMAKE_BINARY_DIR}")
   set_tests_properties(smp.build-provenance PROPERTIES TIMEOUT 120)
 endif()
 

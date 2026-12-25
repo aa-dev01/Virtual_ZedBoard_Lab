@@ -3,7 +3,7 @@ if(NOT VZLAB_ARM OR NOT VZLAB_LINUX)
 endif()
 file(GLOB dma_hdl CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/designs/dma/*")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dma_hdl}
-  "${CMAKE_SOURCE_DIR}/tools/dma_registers.py" "${CMAKE_SOURCE_DIR}/tools/dma_model.py")
+  "${CMAKE_SOURCE_DIR}/tools/_gen_common.py")
 foreach(variant native premature corrupt)
   set(defect 0)
   if(variant STREQUAL "premature")
@@ -12,7 +12,7 @@ foreach(variant native premature corrupt)
     set(defect 2)
   endif()
   set(output "${CMAKE_BINARY_DIR}/dma_generated/${variant}")
-  execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/dma_model.py" --output "${output}" --defect ${defect} COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" model dma --output "${output}" --defect ${defect} COMMAND_ERROR_IS_FATAL ANY)
   add_library(vzlab_dma_${variant} MODULE src/dma/model.cpp)
   target_include_directories(vzlab_dma_${variant} PRIVATE "${CMAKE_SOURCE_DIR}/src")
   set_target_properties(vzlab_dma_${variant} PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON PREFIX "")
@@ -67,13 +67,13 @@ file(READ "${CMAKE_SOURCE_DIR}/.deps/phase2c/receipt.json" dma_kernel_receipt)
 string(JSON dma_image GET "${dma_kernel_receipt}" image)
 file(GLOB dma_guest_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/guest/dma/*" "${CMAKE_SOURCE_DIR}/boards/zedboard/phase2c/*")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dma_guest_sources}
-  "${CMAKE_SOURCE_DIR}/.deps/phase2c/receipt.json" "${CMAKE_SOURCE_DIR}/tools/dma_image.py")
+  "${CMAKE_SOURCE_DIR}/.deps/phase2c/receipt.json" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py")
 set(dma_out "${CMAKE_BINARY_DIR}/dma_generated/linux")
 add_custom_command(OUTPUT "${dma_out}/receipt.json"
   BYPRODUCTS "${dma_out}/init" "${dma_out}/initramfs.cpio.gz" "${dma_out}/guest.dtb" "${dma_out}/hardware.dtb" "${dma_out}/boot.elf"
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/dma_image.py" --output "${dma_out}"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" image dma --output "${dma_out}"
   DEPENDS ${dma_guest_sources} guest/linux/init.c guest/linux/boot.S guest/linux/boot.c guest/linux/boot.ld
-    tools/dma_image.py tools/linux_image.py tools/dma_registers.py tools/arm_registers.py designs/dma/registers.json
+    tools/_gen_common.py designs/dma/registers.json
     "${CMAKE_SOURCE_DIR}/.deps/phase2c/receipt.json" VERBATIM)
 add_custom_target(vzlab-dma-images ALL DEPENDS "${dma_out}/receipt.json")
 add_dependencies(vzlabctl vzlab-dma-images)
@@ -110,7 +110,7 @@ if(BUILD_TESTING)
   add_test(NAME dma.range-boundaries COMMAND vzlab-dma-range)
   set_tests_properties(dma.range-boundaries PROPERTIES TIMEOUT 10)
 endif()
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/dma_provenance.py" inputs --build "${CMAKE_BINARY_DIR}"
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance dma inputs --build "${CMAKE_BINARY_DIR}"
   --setting "build_type=${CMAKE_BUILD_TYPE}" --setting "ubsan=${VZLAB_UBSAN}" --setting "bench=${VZLAB_BENCH}"
   COMMAND_ERROR_IS_FATAL ANY)
 set(dma_receipt_targets vzlabctl vzlab-plsim vzlab_dma_native vzlab_dma_premature vzlab_dma_corrupt)
@@ -120,10 +120,10 @@ endif()
 foreach(target IN LISTS dma_receipt_targets)
   target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/dma_receipts/identity.cpp")
 endforeach()
-add_custom_target(vzlab-dma-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/dma_provenance.py" seal --build "${CMAKE_BINARY_DIR}"
+add_custom_target(vzlab-dma-provenance ALL COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance dma seal --build "${CMAKE_BINARY_DIR}"
   DEPENDS ${dma_receipt_targets} vzlab-dma-images vzlab-dma-probe VERBATIM)
 if(BUILD_TESTING)
-  add_test(NAME dma.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/dma_provenance.py" verify --build "${CMAKE_BINARY_DIR}")
+  add_test(NAME dma.build-provenance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/_gen_common.py" provenance dma verify --build "${CMAKE_BINARY_DIR}")
   set_tests_properties(dma.build-provenance PROPERTIES TIMEOUT 120)
 endif()
 if(BUILD_TESTING)

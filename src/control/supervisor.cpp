@@ -127,24 +127,38 @@ private:
         if(visual_src_fd>=0) {args.push_back(const_cast<char*>("--visual-fd"));args.push_back(const_cast<char*>("200"));}
         if(vga_src_fd>=0) {args.push_back(const_cast<char*>("--vga-fd"));args.push_back(const_cast<char*>("201"));}
         args.push_back(nullptr);
-        std::vector<std::string> env_storage;for(char** e=environ;*e;++e)if(!std::string(*e).starts_with("VZLAB_ARM_BUS_LOG=") && !std::string(*e).starts_with("VZLAB_DMA_MODEL=") && !std::string(*e).starts_with("VZLAB_ARM_CPUS=") && !std::string(*e).starts_with("VZLAB_SPI_MODEL=") && !std::string(*e).starts_with("VZLAB_SPI_DEVICE=") && !std::string(*e).starts_with("VZLAB_I2C_MODEL=") && !std::string(*e).starts_with("VZLAB_I2C_DEVICE=") && !std::string(*e).starts_with("VZLAB_GEM_ENABLE=") && !std::string(*e).starts_with("VZLAB_GEM_MODE=") && !std::string(*e).starts_with("VZLAB_GEM_ECHO="))env_storage.emplace_back(*e);
-        if(arm_ && !arm_->bus_log().empty())env_storage.emplace_back("VZLAB_ARM_BUS_LOG="+arm_->bus_log().string());
-        if(arm_)env_storage.emplace_back("VZLAB_ARM_CPUS="+std::to_string(arm_->cpus()));
+        static constexpr std::array<std::string_view, 10> kFilteredEnv{{
+            "VZLAB_ARM_BUS_LOG=", "VZLAB_DMA_MODEL=", "VZLAB_ARM_CPUS=",
+            "VZLAB_SPI_MODEL=", "VZLAB_SPI_DEVICE=", "VZLAB_I2C_MODEL=",
+            "VZLAB_I2C_DEVICE=", "VZLAB_GEM_ENABLE=", "VZLAB_GEM_MODE=", "VZLAB_GEM_ECHO="
+        }};
+        std::vector<char*> env;
+        std::vector<std::string> env_overrides;
+        env_overrides.reserve(12);
+        for(char** e=environ;*e;++e) {
+            const std::string_view sv(*e);
+            const bool drop=std::any_of(kFilteredEnv.begin(),kFilteredEnv.end(),
+                [sv](std::string_view p){return sv.starts_with(p);});
+            if(!drop) env.push_back(*e);
+        }
+        if(arm_ && !arm_->bus_log().empty())env_overrides.emplace_back("VZLAB_ARM_BUS_LOG="+arm_->bus_log().string());
+        if(arm_)env_overrides.emplace_back("VZLAB_ARM_CPUS="+std::to_string(arm_->cpus()));
         if(arm_ && !arm_->i2c_model().empty()){
-            env_storage.emplace_back("VZLAB_I2C_MODEL="+arm_->i2c_model().string());
-            env_storage.emplace_back("VZLAB_I2C_DEVICE="+arm_->i2c_device().string());
+            env_overrides.emplace_back("VZLAB_I2C_MODEL="+arm_->i2c_model().string());
+            env_overrides.emplace_back("VZLAB_I2C_DEVICE="+arm_->i2c_device().string());
         }
         if(arm_ && !arm_->spi_model().empty()){
-            env_storage.emplace_back("VZLAB_SPI_MODEL="+arm_->spi_model().string());
-            env_storage.emplace_back("VZLAB_SPI_DEVICE="+arm_->spi_device().string());
+            env_overrides.emplace_back("VZLAB_SPI_MODEL="+arm_->spi_model().string());
+            env_overrides.emplace_back("VZLAB_SPI_DEVICE="+arm_->spi_device().string());
         }
-        if(arm_ && !arm_->dma_model().empty())env_storage.emplace_back("VZLAB_DMA_MODEL="+arm_->dma_model().string());
+        if(arm_ && !arm_->dma_model().empty())env_overrides.emplace_back("VZLAB_DMA_MODEL="+arm_->dma_model().string());
         if(arm_ && arm_->gem_profile()){
-            env_storage.emplace_back("VZLAB_GEM_ENABLE=1");
-            env_storage.emplace_back("VZLAB_GEM_MODE="+(arm_->gem_mode().empty()?"auto":arm_->gem_mode()));
-            if(arm_->gem_echo())env_storage.emplace_back("VZLAB_GEM_ECHO=1");
+            env_overrides.emplace_back("VZLAB_GEM_ENABLE=1");
+            env_overrides.emplace_back("VZLAB_GEM_MODE="+(arm_->gem_mode().empty()?"auto":arm_->gem_mode()));
+            if(arm_->gem_echo())env_overrides.emplace_back("VZLAB_GEM_ECHO=1");
         }
-        std::vector<char*> env;for(auto& e:env_storage)env.push_back(e.data());env.push_back(nullptr);
+        for(auto& e:env_overrides)env.push_back(e.data());
+        env.push_back(nullptr);
         const int result=posix_spawn(&pid_,worker_.c_str(),&actions,&attr,args.data(),env.data());
         posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attr);
         if(result) { pid_=-1; throw Error("cannot spawn simulation worker: "+std::to_string(result)); }
@@ -162,20 +176,32 @@ private:
 public:
     int run() {
         start(); bool finish=false;
+        int held_poll_ms=1;
         while(!finish) {
-            std::vector<pollfd> pollers{{listener_.value,POLLIN,0},{signals_.value,POLLIN,0},
-                {pidfd_.value,POLLIN,0},{shared_.response.value,POLLIN,0},{log_.value,POLLIN,0},
-                {arm_?arm_->event():-1,POLLIN,0},{arm_?arm_->uart_event():-1,POLLIN,0},{arm_?arm_->log_event():-1,POLLIN,0},{arm_?arm_->terminal_event():-1,arm_?arm_->terminal_events():short(0),0},
-                {arm_?arm_->input_event():-1,POLLOUT,0}};
-            for(auto& peer:peers_) pollers.push_back({peer?peer->socket.value:-1,static_cast<short>(peer?((peer->output.size()+peer->held_acks.size()+2*peer->pending<62?POLLIN:0)|(!peer->output.empty()?POLLOUT:0)):0),0});
+            std::array<pollfd,32> pollers{};
+            pollers[0]={listener_.value,POLLIN,0};
+            pollers[1]={signals_.value,POLLIN,0};
+            pollers[2]={pidfd_.value,POLLIN,0};
+            pollers[3]={shared_.response.value,POLLIN,0};
+            pollers[4]={log_.value,POLLIN,0};
+            pollers[5]={arm_?arm_->event():-1,POLLIN,0};
+            pollers[6]={arm_?arm_->uart_event():-1,POLLIN,0};
+            pollers[7]={arm_?arm_->log_event():-1,POLLIN,0};
+            pollers[8]={arm_?arm_->terminal_event():-1,arm_?arm_->terminal_events():short(0),0};
+            pollers[9]={arm_?arm_->input_event():-1,POLLOUT,0};
+            nfds_t nfds=10;
+            for(auto& peer:peers_) {
+                pollers[nfds++]={peer?peer->socket.value:-1,static_cast<short>(peer?((peer->output.size()+peer->held_acks.size()+2*peer->pending<62?POLLIN:0)|(!peer->output.empty()?POLLOUT:0)):0),0};
+            }
             const bool holding = pid_ > 0 && has_held_acks();
-            int rc; do { rc=poll(pollers.data(),pollers.size(),holding?1:-1); } while(rc<0 && errno==EINTR);
+            if(!holding) held_poll_ms=1;
+            int rc; do { rc=poll(pollers.data(),nfds,holding?held_poll_ms:-1); } while(rc<0 && errno==EINTR);
             if(rc<0) throw Error("supervisor poll failed");
             if(pollers[1].revents) { finish=true; continue; }
             if(pollers[4].revents) collect_log();
             if(arm_) arm_->collect();
-            if(pollers[3].revents) { ipc::drain(shared_.response.value); collect(); }
-            else if(holding) { collect(); }
+            if(pollers[3].revents) { held_poll_ms=1; ipc::drain(shared_.response.value); collect(); }
+            else if(holding) { collect(); if(has_held_acks()) held_poll_ms=std::min(held_poll_ms*2,20); }
             if(pid_>0 && pollers[2].revents) { collect(); exited_child(); }
             if(arm_ && pid_>0 && pollers[5].revents) {
                 const auto why="QEMU peer exited; whole platform lost; "+arm_->diagnostic();
@@ -189,7 +215,7 @@ public:
                     if(events&(POLLERR|POLLHUP)) { close_peer(i); continue; }
                     if(events&POLLOUT) flush(*peers_[i]);
                     if(events&POLLIN) {
-                        if(!try_handle_visual_attach(i) && !try_handle_vga_attach(i)) {
+                        if(!try_handle_attach(i)) {
                             Message request;
                             if(ipc::receive(peers_[i]->socket.value,request)) finish=handle(i,request)||finish;
                         }
@@ -203,35 +229,46 @@ private:
 #ifdef VZLAB_CONTROL_TESTS
     friend struct SupervisorTest;
 #endif
-    void flush(Peer& peer) { while(!peer.output.empty() && ipc::send(peer.socket.value,peer.output.front())) peer.output.pop_front(); }
-    bool try_handle_visual_attach(size_t n) {
-        if(!peers_[n]) return false;
-        auto& peer=*peers_[n];
-        BoardVisualAttachRequest peek{};
-        ssize_t peek_n=-1;
-        do {
-            peek_n=recv(peer.socket.value,&peek,sizeof(peek),MSG_PEEK|MSG_TRUNC|MSG_DONTWAIT);
-        } while(peek_n<0 && errno==EINTR);
-        if(peek_n!=static_cast<ssize_t>(sizeof(BoardVisualAttachRequest)) || peek.magic_value!=kBoardVisualAttachMagic) {
-            return false;
+    static bool poll_fd_noexcept(int fd,int timeout_ms) noexcept {
+        if(fd<0) return false;
+        pollfd p{fd,POLLIN,0};
+        int r;
+        do { r=::poll(&p,1,timeout_ms); } while(r<0 && errno==EINTR);
+        return r>0;
+    }
+    template<typename SendFn>
+    static bool send_attach_reply_bounded(int sock_fd,SendFn&& send_fn) {
+        const uint64_t deadline=monotonic_ns()+50'000'000ULL;
+        for(;;) {
+            if(send_fn()) return true;
+            if(errno!=EAGAIN && errno!=EWOULDBLOCK) return false;
+            const uint64_t now=monotonic_ns();
+            if(now>=deadline) return false;
+            const int rem=std::max(1,static_cast<int>((deadline-now+999'999ULL)/1'000'000ULL));
+            pollfd p{sock_fd,POLLOUT,0};
+            int pr;
+            do { pr=::poll(&p,1,rem); } while(pr<0 && errno==EINTR);
+            if(pr<=0) return false;
         }
+    }
+    template<typename Req>
+    static bool try_recv_attach_request(int sock_fd,uint64_t expected_magic,const char* label,Req& req) {
+        Req peek{};
+        ssize_t peek_n=-1;
+        do { peek_n=recv(sock_fd,&peek,sizeof(peek),MSG_PEEK|MSG_TRUNC|MSG_DONTWAIT); } while(peek_n<0 && errno==EINTR);
+        if(peek_n!=static_cast<ssize_t>(sizeof(Req)) || peek.magic_value!=expected_magic) return false;
 
-        BoardVisualAttachRequest req{};
         iovec data{&req,sizeof(req)};
         alignas(cmsghdr) char control[CMSG_SPACE(8*sizeof(int))]{};
         msghdr packet{};
-        packet.msg_iov=&data;
-        packet.msg_iovlen=1;
-        packet.msg_control=control;
-        packet.msg_controllen=sizeof(control);
+        packet.msg_iov=&data; packet.msg_iovlen=1;
+        packet.msg_control=control; packet.msg_controllen=sizeof(control);
         ssize_t got=-1;
-        do {
-            got=recvmsg(peer.socket.value,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
-        } while(got<0 && errno==EINTR);
+        do { got=recvmsg(sock_fd,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC); } while(got<0 && errno==EINTR);
         std::vector<Fd> unexpected_fds;
         if(got>=0) {
             for(auto* c=CMSG_FIRSTHDR(&packet);c!=nullptr;c=CMSG_NXTHDR(&packet,c)) {
-                if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_RIGHTS) {
+                if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_RIGHTS && c->cmsg_len>=CMSG_LEN(0)) {
                     const size_t count=(c->cmsg_len-CMSG_LEN(0))/sizeof(int);
                     const auto* raw=reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
                     for(size_t i=0;i<count;++i) {
@@ -243,123 +280,89 @@ private:
             }
         }
         if(got!=static_cast<ssize_t>(sizeof(req)) || (packet.msg_flags&(MSG_TRUNC|MSG_CTRUNC))!=0 || !unexpected_fds.empty()) {
-            throw Error("malformed board visual attach packet");
-        }
-
-        const uint32_t expected_gen=visual_generation_tag(generation_);
-        BoardVisualAttachReply reply{};
-        reply.magic_value=kBoardVisualAttachMagic;
-        reply.visual_version=kBoardVisualVersion;
-        reply.generation=expected_gen;
-        std::string err;
-
-        if(req.visual_version!=kBoardVisualVersion) {
-            reply.status=static_cast<uint32_t>(-Status::invalid);
-            if(!send_board_visual_attach_reply(peer.socket.value,reply,-1,err)) close_peer(n);
-            return true;
-        }
-        if(expected_gen==0u || req.generation!=expected_gen) {
-            reply.status=static_cast<uint32_t>(-Status::stale);
-            if(!send_board_visual_attach_reply(peer.socket.value,reply,-1,err)) close_peer(n);
-            return true;
-        }
-        if(peer.visual_attached || pid_<0 || !worker_visual_) {
-            reply.status=static_cast<uint32_t>(-Status::invalid);
-            if(!send_board_visual_attach_reply(peer.socket.value,reply,-1,err)) close_peer(n);
-            return true;
-        }
-
-        VisualMapping vm;
-        if(!create_board_visual_shared(expected_gen,kBoardVisualRoleClient,vm,err)) {
-            reply.status=static_cast<uint32_t>(-Status::fault);
-            if(!send_board_visual_attach_reply(peer.socket.value,reply,-1,err)) close_peer(n);
-            return true;
-        }
-        if(worker_visual_.region!=nullptr) {
-            BoardVisualState seed{};
-            if(read_board_visual(*worker_visual_.region,seed)) {
-                latest_visual_=seed;
-                has_latest_visual_=true;
-            }
-        }
-        const bool seeded=(has_latest_visual_ && latest_visual_.generation==expected_gen);
-        if(seeded) {
-            publish_board_visual(*vm.region,latest_visual_,true);
-        }
-        reply.status=0u;
-        reply.reserved=worker_vga_?kBoardVisualAttachCapVga:0u;
-        if(send_board_visual_attach_reply(peer.socket.value,reply,vm.fd,err)) {
-            peer.visual_shared=std::move(vm);
-            peer.visual_attached=true;
-            peer.last_visual_epoch=seeded?latest_visual_.epoch:0u;
-        } else {
-            close_peer(n);
+            throw Error(std::string("malformed ")+label+" attach packet");
         }
         return true;
     }
-    bool try_handle_vga_attach(size_t n) {
+    void flush(Peer& peer) { while(!peer.output.empty() && ipc::send(peer.socket.value,peer.output.front())) peer.output.pop_front(); }
+    bool try_handle_attach(size_t n) {
         if(!peers_[n]) return false;
         auto& peer=*peers_[n];
-        VgaVisualAttachRequest peek{};
-        ssize_t peek_n=-1;
-        do {
-            peek_n=recv(peer.socket.value,&peek,sizeof(peek),MSG_PEEK|MSG_TRUNC|MSG_DONTWAIT);
-        } while(peek_n<0 && errno==EINTR);
-        if(peek_n!=static_cast<ssize_t>(sizeof(VgaVisualAttachRequest)) || peek.magic_value!=kVgaAttachMagic) {
-            return false;
-        }
-        VgaVisualAttachRequest req{};
-        iovec data{&req,sizeof(req)};
-        alignas(cmsghdr) char control[CMSG_SPACE(8*sizeof(int))]{};
-        msghdr packet{};
-        packet.msg_iov=&data;
-        packet.msg_iovlen=1;
-        packet.msg_control=control;
-        packet.msg_controllen=sizeof(control);
-        ssize_t got=-1;
-        do {
-            got=recvmsg(peer.socket.value,&packet,MSG_DONTWAIT|MSG_CMSG_CLOEXEC);
-        } while(got<0 && errno==EINTR);
-        std::vector<Fd> unexpected_fds;
-        if(got>=0) {
-            for(auto* c=CMSG_FIRSTHDR(&packet);c!=nullptr;c=CMSG_NXTHDR(&packet,c)) {
-                if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_RIGHTS) {
-                    const size_t count=(c->cmsg_len-CMSG_LEN(0))/sizeof(int);
-                    const auto* raw=reinterpret_cast<const unsigned char*>(CMSG_DATA(c));
-                    for(size_t i=0;i<count;++i) {
-                        int rfd=-1;
-                        std::memcpy(&rfd,raw+i*sizeof(int),sizeof(int));
-                        if(rfd>=0) unexpected_fds.emplace_back(rfd);
-                    }
+        const uint32_t expected_gen=visual_generation_tag(generation_);
+        std::string err;
+
+        BoardVisualAttachRequest vreq{};
+        if(try_recv_attach_request(peer.socket.value,kBoardVisualAttachMagic,"board visual",vreq)) {
+            BoardVisualAttachReply reply{};
+            reply.magic_value=kBoardVisualAttachMagic;
+            reply.visual_version=kBoardVisualVersion;
+            reply.generation=expected_gen;
+            auto send_reply=[&](int fd) {
+                return send_attach_reply_bounded(peer.socket.value,[&]{
+                    return send_board_visual_attach_reply(peer.socket.value,reply,fd,err);
+                });
+            };
+            auto reject=[&](Status s) {
+                reply.status=static_cast<uint32_t>(-s);
+                if(!send_reply(-1)) close_peer(n);
+                return true;
+            };
+            if(vreq.visual_version!=kBoardVisualVersion) return reject(Status::invalid);
+            if(expected_gen==0u || vreq.generation!=expected_gen) return reject(Status::stale);
+            if(peer.visual_attached || pid_<0 || !worker_visual_) return reject(Status::invalid);
+            VisualMapping vm;
+            if(!create_board_visual_shared(expected_gen,kBoardVisualRoleClient,vm,err)) return reject(Status::fault);
+            if(worker_visual_.region!=nullptr) {
+                BoardVisualState seed{};
+                if(read_board_visual(*worker_visual_.region,seed)) {
+                    latest_visual_=seed;
+                    has_latest_visual_=true;
                 }
             }
-        }
-        if(got!=static_cast<ssize_t>(sizeof(req)) || (packet.msg_flags&(MSG_TRUNC|MSG_CTRUNC))!=0 || !unexpected_fds.empty()) {
-            throw Error("malformed VGA attach packet");
-        }
-        const uint32_t expected_gen=visual_generation_tag(generation_);
-        VgaVisualAttachReply reply{};
-        reply.generation=expected_gen;
-        std::string err;
-        auto reject=[&](Status status) {
-            reply.status=static_cast<uint32_t>(-status);
-            if(!send_vga_visual_attach_reply(peer.socket.value,reply,-1,err)) close_peer(n);
+            const bool seeded=(has_latest_visual_ && latest_visual_.generation==expected_gen);
+            if(seeded) publish_board_visual(*vm.region,latest_visual_,true);
+            reply.status=0u;
+            reply.reserved=worker_vga_?kBoardVisualAttachCapVga:0u;
+            if(send_reply(vm.fd)) {
+                peer.visual_shared=std::move(vm);
+                peer.visual_attached=true;
+                peer.last_visual_epoch=seeded?latest_visual_.epoch:0u;
+            } else {
+                close_peer(n);
+            }
             return true;
-        };
-        if(req.version!=kVgaVisualVersion) return reject(Status::invalid);
-        if(expected_gen==0u || req.generation!=expected_gen) return reject(Status::stale);
-        if(peer.vga_attached || pid_<0 || !worker_vga_) return reject(Status::invalid);
-        Status seal_fail=Status::fault;
-        if(!ensure_worker_vga_sealed(seal_fail,err)) return reject(seal_fail);
-        Fd read_only;
-        if(!reopen_vga_fd_readonly(worker_vga_.fd,read_only,err)) return reject(Status::fault);
-        reply.status=0u;
-        if(send_vga_visual_attach_reply(peer.socket.value,reply,read_only.value,err)) {
-            peer.vga_attached=true;
-        } else {
-            close_peer(n);
         }
-        return true;
+
+        VgaVisualAttachRequest greq{};
+        if(try_recv_attach_request(peer.socket.value,kVgaAttachMagic,"VGA",greq)) {
+            VgaVisualAttachReply reply{};
+            reply.generation=expected_gen;
+            auto send_reply=[&](int fd) {
+                return send_attach_reply_bounded(peer.socket.value,[&]{
+                    return send_vga_visual_attach_reply(peer.socket.value,reply,fd,err);
+                });
+            };
+            auto reject=[&](Status s) {
+                reply.status=static_cast<uint32_t>(-s);
+                if(!send_reply(-1)) close_peer(n);
+                return true;
+            };
+            if(greq.version!=kVgaVisualVersion) return reject(Status::invalid);
+            if(expected_gen==0u || greq.generation!=expected_gen) return reject(Status::stale);
+            if(peer.vga_attached || pid_<0 || !worker_vga_) return reject(Status::invalid);
+            Status seal_fail=Status::fault;
+            if(!ensure_worker_vga_sealed(seal_fail,err)) return reject(seal_fail);
+            Fd read_only;
+            if(!reopen_vga_fd_readonly(worker_vga_.fd,read_only,err)) return reject(Status::fault);
+            reply.status=0u;
+            if(send_reply(read_only.value)) {
+                peer.vga_attached=true;
+            } else {
+                close_peer(n);
+            }
+            return true;
+        }
+        return false;
     }
     bool ensure_worker_vga_sealed(Status& fail_status,std::string& err) {
         if(worker_vga_sealed_) return true;
@@ -409,24 +412,7 @@ private:
         peers_[n]->output.push_back(reply); flush(*peers_[n]);
     }
     bool read_analyzer_slot(uint64_t ord, EventSlot& out_slot) const {
-        auto& slot = shared_.region().analyzer.events[ord % analyzer_capacity];
-        std::atomic_ref<uint64_t> seq(const_cast<uint64_t&>(slot.write_seq));
-        const uint64_t seq1 = seq.load(std::memory_order_acquire);
-        if (seq1 % 2 != 0) return false;
-        EventSlot copy;
-        copy.write_seq = seq1;
-        copy.time_ps = slot.time_ps;
-        copy.local_delta = slot.local_delta;
-        copy.sequence = slot.sequence;
-        copy.net_id = slot.net_id;
-        copy.flags = slot.flags;
-        copy.value = slot.value;
-        const uint64_t seq2 = seq.load(std::memory_order_acquire);
-        if (seq1 == seq2 && seq1 == 2 * (ord + 1)) {
-            out_slot = copy;
-            return true;
-        }
-        return false;
+        return ipc::read_event_slot(shared_.region().analyzer.events[ord % analyzer_capacity], ord, out_slot);
     }
     bool has_held_acks() const noexcept {
         for(const auto& peer:peers_) if(peer && !peer->held_acks.empty()) return true;
@@ -712,9 +698,9 @@ private:
             }
         } catch(...) {}
         if(!graceful) kill(pid_,SIGTERM);
-        if(!pidfd_ || !ipc::wait(pidfd_.value,graceful?500:100)) {
+        if(!poll_fd_noexcept(pidfd_.value,graceful?500:100)) {
             kill(pid_,SIGTERM);
-            if(!pidfd_ || !ipc::wait(pidfd_.value,100)) kill(pid_,SIGKILL);
+            if(!poll_fd_noexcept(pidfd_.value,100)) kill(pid_,SIGKILL);
         }
         int status{}; while(waitpid(pid_,&status,0)<0 && errno==EINTR) {}
         std::cout<<"worker_reaped pid="<<pid_<<" wait_status="<<status<<" graceful="<<graceful<<std::endl;

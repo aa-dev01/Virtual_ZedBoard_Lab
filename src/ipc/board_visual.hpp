@@ -83,66 +83,51 @@ struct PmodAclCommand {
     uint32_t shock_dur_ms{0};// [0, 5000]
 };
 
+namespace detail {
+template <Op OpCode, typename Cmd>
+inline void pack_diag_cmd(Message& msg, const Cmd& cmd) noexcept {
+    static_assert(sizeof(Cmd) <= sizeof(Message::diagnostic));
+    msg.op = OpCode;
+    msg.value = 0u;
+    msg.extra = 0u;
+    std::memset(msg.diagnostic, 0, sizeof(msg.diagnostic));
+    std::memcpy(msg.diagnostic, &cmd, sizeof(Cmd));
+}
+template <Op OpCode, typename Cmd>
+inline Message make_diag_cmd(const Cmd& cmd) noexcept {
+    Message msg{};
+    pack_diag_cmd<OpCode>(msg, cmd);
+    return msg;
+}
+template <Op OpCode, typename Cmd>
+inline bool unpack_diag_raw(const Message& msg, Cmd& out) noexcept {
+    if (msg.op != OpCode) return false;
+    std::memcpy(&out, msg.diagnostic, sizeof(Cmd));
+    return true;
+}
+} // namespace detail
+
 inline constexpr bool is_valid_pmod_port_cmd(uint8_t port) noexcept {
     return port <= 3u || port == kPmodPortDetached || port == kPmodPortUnchanged;
 }
 
 inline void pack_pmod_acl_set(Message& msg, const PmodAclCommand& cmd) noexcept {
-    msg.op = kOpPmodAclSet;
-    msg.value = 0u;
-    msg.extra = 0u;
-    std::memset(msg.diagnostic, 0, sizeof(msg.diagnostic));
-    std::memcpy(msg.diagnostic, &cmd, sizeof(PmodAclCommand));
+    detail::pack_diag_cmd<kOpPmodAclSet>(msg, cmd);
 }
-
 inline Message pack_pmod_acl_set(const PmodAclCommand& cmd) noexcept {
-    Message msg{};
-    pack_pmod_acl_set(msg, cmd);
-    return msg;
+    return detail::make_diag_cmd<kOpPmodAclSet>(cmd);
 }
 
 inline bool unpack_pmod_acl_set(const Message& msg, PmodAclCommand& out) noexcept {
-    if (msg.op != kOpPmodAclSet) {
-        return false;
-    }
     PmodAclCommand tmp{};
-    std::memcpy(&tmp, msg.diagnostic, sizeof(PmodAclCommand));
-    if (tmp.version != kPmodAclCmdVersion) {
-        return false;
-    }
-    if ((tmp.flags & ~kPmodAclCmdKnownMask) != 0u) {
-        return false;
-    }
-    if (tmp.reserved0 != 0u) {
-        return false;
-    }
-    if (!is_valid_pmod_port_cmd(tmp.acl_port) || !is_valid_pmod_port_cmd(tmp.oled_port)) {
-        return false;
-    }
-    if (tmp.acl_port <= 3u && tmp.oled_port <= 3u && tmp.acl_port == tmp.oled_port) {
-        return false;
-    }
-    if (tmp.pitch_mdeg < -90000 || tmp.pitch_mdeg > 90000) {
-        return false;
-    }
-    if (tmp.roll_mdeg < -90000 || tmp.roll_mdeg > 90000) {
-        return false;
-    }
-    if (tmp.yaw_mdeg < -180000 || tmp.yaw_mdeg > 180000) {
-        return false;
-    }
-    if (tmp.vib_amp_mg < 0 || tmp.vib_amp_mg > 16000) {
-        return false;
-    }
-    if (tmp.vib_freq_mhz < 0 || tmp.vib_freq_mhz > 500000) {
-        return false;
-    }
-    if (tmp.shock_mg < 0 || tmp.shock_mg > 16000) {
-        return false;
-    }
-    if (tmp.shock_dur_ms > 5000u) {
-        return false;
-    }
+    if (!detail::unpack_diag_raw<kOpPmodAclSet>(msg, tmp)) return false;
+    if (tmp.version != kPmodAclCmdVersion || (tmp.flags & ~kPmodAclCmdKnownMask) != 0u || tmp.reserved0 != 0u) return false;
+    if (!is_valid_pmod_port_cmd(tmp.acl_port) || !is_valid_pmod_port_cmd(tmp.oled_port)) return false;
+    if (tmp.acl_port <= 3u && tmp.oled_port <= 3u && tmp.acl_port == tmp.oled_port) return false;
+    if (tmp.pitch_mdeg < -90000 || tmp.pitch_mdeg > 90000 || tmp.roll_mdeg < -90000 || tmp.roll_mdeg > 90000 ||
+        tmp.yaw_mdeg < -180000 || tmp.yaw_mdeg > 180000) return false;
+    if (tmp.vib_amp_mg < 0 || tmp.vib_amp_mg > 16000 || tmp.vib_freq_mhz < 0 || tmp.vib_freq_mhz > 500000 ||
+        tmp.shock_mg < 0 || tmp.shock_mg > 16000 || tmp.shock_dur_ms > 5000u) return false;
     out = tmp;
     return true;
 }
@@ -173,55 +158,34 @@ struct PmodSsdCommand {
 };
 
 inline constexpr bool is_valid_pmod_ssd_ports(uint8_t port, uint8_t dual_port) noexcept {
-    if (port == kPmodPortDetached) {
-        return dual_port == kPmodPortDetached;
-    }
-    if (port > 3u) {
-        return false;
-    }
-    if (dual_port == kPmodPortDetached) {
-        return true;
-    }
+    if (port == kPmodPortDetached) return dual_port == kPmodPortDetached;
+    if (port > 3u) return false;
+    if (dual_port == kPmodPortDetached) return true;
     return (port == 0u && dual_port == 1u) || (port == 2u && dual_port == 3u);
 }
 
 inline void pack_pmod_ssd_set(Message& msg, const PmodSsdCommand& cmd) noexcept {
-    msg.op = kOpPmodSsdSet;
-    msg.value = 0u;
-    msg.extra = 0u;
-    std::memset(msg.diagnostic, 0, sizeof(msg.diagnostic));
-    std::memcpy(msg.diagnostic, &cmd, sizeof(PmodSsdCommand));
+    detail::pack_diag_cmd<kOpPmodSsdSet>(msg, cmd);
 }
-
 inline Message pack_pmod_ssd_set(const PmodSsdCommand& cmd) noexcept {
-    Message msg{};
-    pack_pmod_ssd_set(msg, cmd);
-    return msg;
+    return detail::make_diag_cmd<kOpPmodSsdSet>(cmd);
 }
 
 inline bool unpack_pmod_ssd_set(const Message& msg, PmodSsdCommand& out) noexcept {
-    if (msg.op != kOpPmodSsdSet) {
-        return false;
-    }
     PmodSsdCommand tmp{};
-    std::memcpy(&tmp, msg.diagnostic, sizeof(PmodSsdCommand));
-    if (tmp.version != kPmodSsdCmdVersion || tmp.flags != 0u) {
-        return false;
-    }
+    if (!detail::unpack_diag_raw<kOpPmodSsdSet>(msg, tmp)) return false;
+    if (tmp.version != kPmodSsdCmdVersion || tmp.flags != 0u) return false;
     for (uint8_t b : tmp.reserved) {
-        if (b != 0u) {
-            return false;
-        }
+        if (b != 0u) return false;
     }
-    if (!is_valid_pmod_ssd_ports(tmp.port, tmp.dual_port)) {
-        return false;
-    }
+    if (!is_valid_pmod_ssd_ports(tmp.port, tmp.dual_port)) return false;
     out = tmp;
     return true;
 }
 
 inline constexpr Op kOpSimPacingSet = static_cast<Op>(16u);
 inline constexpr uint16_t kSimPacingCmdVersion = 1u;
+inline constexpr uint64_t kMaxSimPacingHz = 10'000'000'000ULL;
 
 enum class SimPacingMode : uint8_t {
     MaxSpeed = 0u,
@@ -242,32 +206,19 @@ inline constexpr bool is_valid_sim_pacing_mode(uint8_t mode) noexcept {
 }
 
 inline void pack_sim_pacing_set(Message& msg, const SimPacingCommand& cmd) noexcept {
-    msg.op = kOpSimPacingSet;
-    msg.value = 0u;
-    msg.extra = 0u;
-    std::memset(msg.diagnostic, 0, sizeof(msg.diagnostic));
-    std::memcpy(msg.diagnostic, &cmd, sizeof(SimPacingCommand));
+    detail::pack_diag_cmd<kOpSimPacingSet>(msg, cmd);
 }
-
 inline Message pack_sim_pacing_set(const SimPacingCommand& cmd) noexcept {
-    Message msg{};
-    pack_sim_pacing_set(msg, cmd);
-    return msg;
+    return detail::make_diag_cmd<kOpSimPacingSet>(cmd);
 }
 
 inline bool unpack_sim_pacing_set(const Message& msg, SimPacingCommand& out) noexcept {
-    if (msg.op != kOpSimPacingSet) {
-        return false;
-    }
     SimPacingCommand tmp{};
-    std::memcpy(&tmp, msg.diagnostic, sizeof(SimPacingCommand));
-    if (tmp.version != kSimPacingCmdVersion || tmp.reserved0 != 0u || tmp.reserved1 != 0u) {
-        return false;
-    }
-    if (!is_valid_sim_pacing_mode(tmp.mode)) {
-        return false;
-    }
-    if (tmp.mode == static_cast<uint8_t>(SimPacingMode::TargetHz) && tmp.target_hz == 0u) {
+    if (!detail::unpack_diag_raw<kOpSimPacingSet>(msg, tmp)) return false;
+    if (tmp.version != kSimPacingCmdVersion || tmp.reserved0 != 0u || tmp.reserved1 != 0u) return false;
+    if (!is_valid_sim_pacing_mode(tmp.mode)) return false;
+    if (tmp.mode == static_cast<uint8_t>(SimPacingMode::TargetHz) &&
+        (tmp.target_hz == 0u || tmp.target_hz > kMaxSimPacingHz)) {
         return false;
     }
     out = tmp;
@@ -503,35 +454,24 @@ inline bool visual_payload_equal(const BoardVisualState& a, const BoardVisualSta
     return std::memcmp(pa, pb, kPayloadBytes) == 0;
 }
 
-inline bool publish_board_visual(
+namespace detail {
+inline void pack_visual_words(
+    const BoardVisualState& state,
+    uint64_t epoch,
+    uint32_t gen,
+    std::array<uint64_t, kBoardVisualStateWords>& out) noexcept {
+    std::memcpy(out.data(), &state, sizeof(BoardVisualState));
+    auto* bytes = reinterpret_cast<uint8_t*>(out.data());
+    std::memcpy(bytes + offsetof(BoardVisualState, epoch), &epoch, sizeof(epoch));
+    std::memcpy(bytes + offsetof(BoardVisualState, generation), &gen, sizeof(gen));
+}
+
+inline void commit_board_visual_words(
     BoardVisualRegion& region,
-    const BoardVisualState& next,
-    bool force = false) noexcept {
-    const uint64_t cur_epoch = region.published_epoch.load(std::memory_order_acquire);
-    const uint32_t cur_slot = region.active_slot.load(std::memory_order_relaxed) % kBoardVisualSlotCount;
-
-    BoardVisualState candidate = next;
-    candidate.generation = region.header.generation;
-
-    if (!force && cur_epoch > 0u) {
-        uint64_t prev_buf[kBoardVisualStateWords]{};
-        const auto& prev_slot = region.slots[cur_slot];
-        for (std::size_t i = 0u; i < kBoardVisualStateWords; ++i) {
-            prev_buf[i] = prev_slot.words[i].load(std::memory_order_relaxed);
-        }
-        BoardVisualState prev{};
-        std::memcpy(&prev, prev_buf, sizeof(BoardVisualState));
-        if (visual_payload_equal(prev, candidate)) {
-            return false;
-        }
-    }
-
+    uint64_t cur_epoch,
+    uint32_t cur_slot,
+    const std::array<uint64_t, kBoardVisualStateWords>& next_buf) noexcept {
     const uint32_t next_slot = (cur_epoch == 0u) ? 0u : ((cur_slot + 1u) % kBoardVisualSlotCount);
-    candidate.epoch = cur_epoch + 1u;
-
-    uint64_t next_buf[kBoardVisualStateWords]{};
-    std::memcpy(next_buf, &candidate, sizeof(BoardVisualState));
-
     auto& slot = region.slots[next_slot];
     const uint64_t prev_seq = slot.seq.load(std::memory_order_relaxed);
     const uint64_t odd_seq = (prev_seq + 1u) | 1ULL;
@@ -544,7 +484,72 @@ inline bool publish_board_visual(
     slot.seq.store(odd_seq + 1u, std::memory_order_release);
 
     region.active_slot.store(next_slot, std::memory_order_release);
-    region.published_epoch.store(candidate.epoch, std::memory_order_release);
+    region.published_epoch.store(cur_epoch + 1u, std::memory_order_release);
+}
+} // namespace detail
+
+inline bool publish_board_visual(
+    BoardVisualRegion& region,
+    const BoardVisualState& next,
+    bool force = false) noexcept {
+    constexpr std::size_t kPayloadWordStart = offsetof(BoardVisualState, generation) / sizeof(uint64_t);
+    static_assert(offsetof(BoardVisualState, generation) % sizeof(uint64_t) == 0u);
+
+    const uint64_t cur_epoch = region.published_epoch.load(std::memory_order_acquire);
+    const uint32_t cur_slot = region.active_slot.load(std::memory_order_relaxed) % kBoardVisualSlotCount;
+    std::array<uint64_t, kBoardVisualStateWords> next_buf;
+    detail::pack_visual_words(next, cur_epoch + 1u, region.header.generation, next_buf);
+
+    if (!force && cur_epoch > 0u) {
+        const auto& prev_slot = region.slots[cur_slot];
+        bool equal = true;
+        for (std::size_t i = kPayloadWordStart; i < kBoardVisualStateWords; ++i) {
+            if (prev_slot.words[i].load(std::memory_order_relaxed) != next_buf[i]) {
+                equal = false;
+                break;
+            }
+        }
+        if (equal) {
+            return false;
+        }
+    }
+
+    detail::commit_board_visual_words(region, cur_epoch, cur_slot, next_buf);
+    return true;
+}
+
+inline bool publish_board_visual(
+    BoardVisualRegion& region,
+    const BoardVisualState& candidate,
+    BoardVisualState& cached_last,
+    bool& has_cached,
+    bool force = false) noexcept {
+    const uint64_t cur_epoch = region.published_epoch.load(std::memory_order_acquire);
+    const uint32_t gen = region.header.generation;
+    if (!force && has_cached && cur_epoch > 0u && cached_last.generation == gen) {
+        bool equal = false;
+        if (candidate.generation == gen) {
+            equal = visual_payload_equal(cached_last, candidate);
+        } else {
+            constexpr std::size_t kAfterGen = offsetof(BoardVisualState, generation) + sizeof(candidate.generation);
+            constexpr std::size_t kAfterGenBytes = sizeof(BoardVisualState) - kAfterGen;
+            equal = std::memcmp(reinterpret_cast<const uint8_t*>(&cached_last) + kAfterGen,
+                                reinterpret_cast<const uint8_t*>(&candidate) + kAfterGen,
+                                kAfterGenBytes) == 0;
+        }
+        if (equal) {
+            return false;
+        }
+    }
+
+    const uint32_t cur_slot = region.active_slot.load(std::memory_order_relaxed) % kBoardVisualSlotCount;
+    std::array<uint64_t, kBoardVisualStateWords> next_buf;
+    detail::pack_visual_words(candidate, cur_epoch + 1u, gen, next_buf);
+    detail::commit_board_visual_words(region, cur_epoch, cur_slot, next_buf);
+    cached_last = candidate;
+    cached_last.epoch = cur_epoch + 1u;
+    cached_last.generation = gen;
+    has_cached = true;
     return true;
 }
 

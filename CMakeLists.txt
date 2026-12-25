@@ -78,6 +78,12 @@ add_library(vzlab_sim STATIC src/sim/net.cpp src/sim/session.cpp)
 vzlab_library(vzlab_sim)
 target_link_libraries(vzlab_sim PUBLIC vzlab_common vzlab_trace vzlab_model_adapter vzlab_plugin_host SystemC::systemc)
 
+add_library(vzlab_vga_capture STATIC src/worker/vga_capture.cpp)
+vzlab_library(vzlab_vga_capture)
+add_library(vzlab_pmod_card_runtime STATIC src/worker/pmod_card_runtime.cpp)
+vzlab_library(vzlab_pmod_card_runtime)
+target_link_libraries(vzlab_pmod_card_runtime PUBLIC vzlab_sim vzlab_plugin_api PRIVATE ${CMAKE_DL_LIBS})
+
 add_library(vzlab_semantic_model MODULE src/model/fixture.cpp)
 target_include_directories(vzlab_semantic_model PRIVATE "${CMAKE_SOURCE_DIR}/src")
 set_target_properties(vzlab_semantic_model PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON PREFIX "")
@@ -87,7 +93,7 @@ verilate(vzlab_semantic_model SOURCES designs/semantic_top.sv PREFIX Vsemantic_t
   VERILATOR_ARGS --assert --threads 1 --x-assign unique --x-initial unique -Wall)
 
 add_executable(vzlab-plsim apps/plsim/main.cpp)
-target_link_libraries(vzlab-plsim PRIVATE vzlab_sim ${CMAKE_DL_LIBS})
+target_link_libraries(vzlab-plsim PRIVATE vzlab_sim vzlab_vga_capture vzlab_pmod_card_runtime ${CMAKE_DL_LIBS})
 vzlab_library(vzlab-plsim)
 target_compile_definitions(vzlab-plsim PRIVATE VZLAB_DEFAULT_MODEL="$<TARGET_FILE:vzlab_semantic_model>")
 add_dependencies(vzlab-plsim vzlab_semantic_model)

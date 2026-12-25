@@ -9,6 +9,7 @@ using namespace sc_dt;
 #include "i2c/model_abi.h"
 #include "i2c_registers.h"
 #include <fstream>
+#include <memory>
 namespace vzlab::i2c {
 class Engine:public sc_module {
 public:
@@ -49,9 +50,14 @@ public:
   }
  }
 private:
+ struct ModelDeleter {
+  void (*destroy)(void*){nullptr};
+  void operator()(void* p) const noexcept { if (p && destroy) destroy(p); }
+ };
  void evaluate();void observe();
  DriverHandle scl_driver_,sda_driver_,reset_driver_;
- void* library_{};void* model_{};const vzlab_i2c_api* api_{};
+ void* library_{};const vzlab_i2c_api* api_{};
+ std::unique_ptr<void, ModelDeleter> model_{nullptr, ModelDeleter{}};
  std::ofstream* log_{};bool faulted_{},previous_clk_{},last_scl_{true},last_sda_{true};std::string diagnostic_;
  uint64_t byte_rises_{},byte_falls_{};
 };

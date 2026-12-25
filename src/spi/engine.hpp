@@ -9,6 +9,7 @@ using namespace sc_dt;
 #include "spi/model_abi.h"
 #include "spi_registers.h"
 #include <fstream>
+#include <memory>
 namespace vzlab::spi {
 class Engine:public sc_core::sc_module {
 public:
@@ -57,9 +58,14 @@ public:
   }
  }
 private:
+ struct ModelDeleter {
+  void (*destroy)(void*){nullptr};
+  void operator()(void* p) const noexcept { if (p && destroy) destroy(p); }
+ };
  void evaluate();
  DriverHandle clock_driver_,reset_driver_,cs_driver_,mosi_driver_;
- void* library_{};void* model_{};const vzlab_spi_api* api_{};
+ void* library_{};const vzlab_spi_api* api_{};
+ std::unique_ptr<void, ModelDeleter> model_{nullptr, ModelDeleter{}};
  std::ofstream* log_{};bool faulted_{};std::string diagnostic_;
  bool previous_clk_{};unsigned rises_{},falls_{};uint64_t records_{};
 };

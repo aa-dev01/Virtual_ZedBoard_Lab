@@ -54,6 +54,7 @@ inline bool latest_analyzer_status(Region& r, AnalyzerStatus& out) {
     return latest_analyzer_status(r, r.header.generation, out);
 }
 void append_analyzer_event(Region&, const EventSlot&);
+bool read_event_slot(const EventSlot& slot, uint64_t ord, EventSlot& copy, uint64_t* seq_seen = nullptr) noexcept;
 size_t read_analyzer_events(Region&, std::vector<EventSlot>& out, size_t max_count = analyzer_capacity);
 // Incremental reader cursor. `next_ord` is the next ring ordinal to read; the last consumed
 // event's identity lets the reader detect a Clear / worker restart that refilled the ring past

@@ -65,10 +65,32 @@ void Router::transport(tlm::tlm_generic_payload& tr,sc_time& delay) {
             <<" addr="<<std::hex<<address<<" data="<<data<<std::dec<<" size="<<size<<" status="<<tr.get_response_status()<<'\n';
     }) && log && log->is_open())++trace_dropped;
 }
+namespace {
+void apply_fault_to_logic(Logic& v, const ipc::FaultConfig& f, uint64_t width_mask) noexcept {
+    const uint64_t mask = f.bit_mask & width_mask;
+    switch (f.kind) {
+    case ipc::FaultKind::stuck_0:
+        v.bits &= ~mask; v.x &= ~mask; v.z &= ~mask; break;
+    case ipc::FaultKind::stuck_1:
+        v.bits |= mask; v.x &= ~mask; v.z &= ~mask; break;
+    case ipc::FaultKind::force_x:
+        v.bits &= ~mask; v.z &= ~mask; v.x |= mask; break;
+    case ipc::FaultKind::open_z:
+        v.bits &= ~mask; v.x &= ~mask; v.z |= mask; break;
+    case ipc::FaultKind::invert: {
+        const uint64_t known = ~(v.x | v.z) & mask;
+        v.bits ^= known;
+        break;
+    }
+    default: break;
+    }
+}
+} // namespace
+
 Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& model,const std::filesystem::path& log,unsigned mode,unsigned seed,const std::filesystem::path& dma_model,const std::filesystem::path& spi_model,const std::filesystem::path& spi_device,const std::filesystem::path& i2c_model,const std::filesystem::path& i2c_device,Capture* external_capture,bool gem_enabled,const std::string& gem_mode,bool enable_gem_echo)
     :sc_module(name),rp("remote_port",socket),irq_wires("irqf2p",dma_model.empty()?1:2,0),capture_(external_capture) {
     library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);
-    if(!library_) throw std::runtime_error(dlerror());
+    if(!library_) { const char* err=dlerror(); throw std::runtime_error(err?err:"dlopen failed"); }
     auto entry=reinterpret_cast<const vzlab_arm_api*(*)()>(dlsym(library_,"vzlab_arm_model_entry_v1"));
     if(!entry || !(api_=entry()) || api_->version!=1 || api_->bytes!=sizeof(vzlab_arm_api) || !api_->create || !api_->destroy || !api_->eval) throw std::runtime_error("incompatible private ARM model");
     if(auto ext_entry=reinterpret_cast<const vzlab_arm_ext_api*(*)()>(dlsym(library_,"vzlab_arm_model_ext_entry_v1"))) {
@@ -76,7 +98,8 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
         if(ext && ext->version==VZLAB_ARM_EXT_VERSION && ext->bytes>=sizeof(vzlab_arm_ext_api) &&
            (ext->capabilities&VZLAB_ARM_CAP_VGA)!=0u && ext->read_vga) ext_=ext;
     }
-    if(!(model_=api_->create(mode,seed))) throw std::runtime_error("ARM model creation failed");
+    model_={api_->create(mode,seed),ModelDeleter{api_->destroy}};
+    if(!model_) throw std::runtime_error("ARM model creation failed");
     if(!log.empty()) {log_.open(log);if(!log_) throw std::runtime_error("cannot open ARM bus evidence");router.log=&log_;}
     #ifdef VZLAB_I2C_ENABLED
     if(!i2c_model.empty()){
@@ -187,14 +210,14 @@ Platform::Platform(sc_module_name name,int socket,const std::filesystem::path& m
     for(unsigned i=0;i<17;++i)reset_wires.wires_out[i](fabric_reset[i]);
     gp0.sk.bind(router.target);router.initiator.bind(bridge.tgt_socket);irq_wires.wires_in[0](irq);
     // Establish an actual high->low reset edge in the binary backend at cold setup.
-    vzlab_arm_pins setup{};setup.reset_n=1;char error[256]{};
-    if(api_->eval(model_,0,&setup,&values,error,sizeof(error))) throw std::runtime_error(error);
+    vzlab_arm_pins setup{};setup.reset_n=1;char error[256];error[0]='\0';
+    if(api_->eval(model_.get(),0,&setup,&values,error,sizeof(error))) throw std::runtime_error(error);
     SC_METHOD(evaluate);
     sensitive<<fclk0<<fabric_reset[0]<<pins.awvalid<<pins.awaddr<<pins.wvalid<<pins.wdata<<pins.wstrb
              <<pins.bready<<pins.arvalid<<pins.araddr<<pins.rready<<switches<<buttons;
     SC_METHOD(observe_irq);sensitive<<irq;
 }
-Platform::~Platform() {if(model_)api_->destroy(model_); /* process exit owns DSO mapping */}
+Platform::~Platform() = default; /* model_ RAII destroys instance; process exit owns DSO mapping */
 void Platform::evaluate() {
     const bool reset_n=fabric_reset[0].read();
     if((!reset_observed && !reset_n) || (reset_observed && !release_observed && reset_n)) {
@@ -206,56 +229,25 @@ void Platform::evaluate() {
         switches.read().to_uint(),buttons.read().to_uint(),fclk0.read(),reset_n,pins.awvalid.read(),pins.wvalid.read(),pins.bready.read(),pins.arvalid.read(),pins.rready.read()};
     // AXI bus addresses are byte addresses; AXI-Lite registers decode words.
     in.awaddr&=~3u;in.araddr&=~3u;
-    char error[256]{};
-    if(api_->eval(model_,sc_time_stamp().value(),&in,&values,error,sizeof(error))) throw std::runtime_error(error);
+    char error[256];error[0]='\0';
+    if(api_->eval(model_.get(),sc_time_stamp().value(),&in,&values,error,sizeof(error))) throw std::runtime_error(error);
     if(vga_ && ext_) {
         vzlab_arm_vga_values v{};
-        if(ext_->read_vga(model_,&v)==0) vga_->on_eval(fclk0.read(),v.rgb12,v.hsync,v.vsync,sc_time_stamp().value());
+        if(ext_->read_vga(model_.get(),&v)==0) vga_->on_eval(fclk0.read(),v.rgb12,v.hsync,v.vsync,sc_time_stamp().value());
     }
     ++evaluations;
     pins.awready=bool(values.awready);pins.wready=bool(values.wready);pins.bvalid=bool(values.bvalid);pins.bresp=values.bresp;
-    pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;irq=bool(values.irq);
+    pins.arready=bool(values.arready);pins.rvalid=bool(values.rvalid);pins.rresp=values.rresp;pins.rdata=values.rdata;
+    Logic cur_irq = Logic::known(values.irq ? 1u : 0u, 1);
+    if (faults_[12].kind != ipc::FaultKind::none) {
+        apply_fault_to_logic(cur_irq, faults_[12], 1u);
+    }
+    irq = (cur_irq.bits & 1u) != 0u;
     if(capture_) {
         const uint64_t t = sc_time_stamp().value();
-        Logic cur_irq = Logic::known(values.irq ? 1 : 0, 1);
         Logic cur_gpio = Logic::known(values.gpio & 0xFFu, 8);
         if (faults_[18].kind != ipc::FaultKind::none) {
-            const uint64_t mask = faults_[18].bit_mask & 0xFFu;
-            switch (faults_[18].kind) {
-            case ipc::FaultKind::stuck_0:
-                cur_gpio.bits &= ~mask; cur_gpio.x &= ~mask; cur_gpio.z &= ~mask; break;
-            case ipc::FaultKind::stuck_1:
-                cur_gpio.bits |= mask; cur_gpio.x &= ~mask; cur_gpio.z &= ~mask; break;
-            case ipc::FaultKind::force_x:
-                cur_gpio.bits &= ~mask; cur_gpio.z &= ~mask; cur_gpio.x |= mask; break;
-            case ipc::FaultKind::open_z:
-                cur_gpio.bits &= ~mask; cur_gpio.x &= ~mask; cur_gpio.z |= mask; break;
-            case ipc::FaultKind::invert: {
-                uint64_t known = ~(cur_gpio.x | cur_gpio.z) & mask;
-                cur_gpio.bits ^= known;
-                break;
-            }
-            default: break;
-            }
-        }
-        if (faults_[12].kind != ipc::FaultKind::none) {
-            const uint64_t mask = faults_[12].bit_mask & 1u;
-            switch (faults_[12].kind) {
-            case ipc::FaultKind::stuck_0:
-                cur_irq.bits &= ~mask; cur_irq.x &= ~mask; cur_irq.z &= ~mask; break;
-            case ipc::FaultKind::stuck_1:
-                cur_irq.bits |= mask; cur_irq.x &= ~mask; cur_irq.z &= ~mask; break;
-            case ipc::FaultKind::force_x:
-                cur_irq.bits &= ~mask; cur_irq.z &= ~mask; cur_irq.x |= mask; break;
-            case ipc::FaultKind::open_z:
-                cur_irq.bits &= ~mask; cur_irq.x &= ~mask; cur_irq.z |= mask; break;
-            case ipc::FaultKind::invert: {
-                uint64_t known = ~(cur_irq.x | cur_irq.z) & mask;
-                cur_irq.bits ^= known;
-                break;
-            }
-            default: break;
-            }
+            apply_fault_to_logic(cur_gpio, faults_[18], 0xFFu);
         }
         if(!init_tracked_ || reset_n != prev_fabric_reset_) {
             capture_->record(t, 0, 1, "fabric_reset", Logic::known(reset_n ? 1 : 0, 1));
@@ -278,16 +270,21 @@ void Platform::observe_irq() {
 #ifdef VZLAB_GEM_ENABLED
 void Platform::gem_service_loop() {
     while (true) {
-        if (gem_echo) (void)gem_echo->poll();
+        bool active = false;
+        if (gem_echo && gem_echo->poll() > 0u) active = true;
         if (gem0) {
-            if (gem0->rx_enabled()) (void)gem0->poll_host_rx();
+            if (gem0->rx_enabled() && gem0->poll_host_rx() > 0u) active = true;
+            if (gem0->has_pending_work()) active = true;
             gem0->kick_pending();
+            if (gem0->has_pending_work()) active = true;
         }
         if (gem1) {
-            if (gem1->rx_enabled()) (void)gem1->poll_host_rx();
+            if (gem1->rx_enabled() && gem1->poll_host_rx() > 0u) active = true;
+            if (gem1->has_pending_work()) active = true;
             gem1->kick_pending();
+            if (gem1->has_pending_work()) active = true;
         }
-        wait(sc_time(100, SC_NS));
+        wait(active ? sc_time(100, SC_NS) : sc_time(10, SC_US));
     }
 }
 #endif

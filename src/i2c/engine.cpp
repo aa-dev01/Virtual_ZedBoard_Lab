@@ -5,20 +5,20 @@
 namespace vzlab::i2c {
 Engine::Engine(sc_module_name name,const std::filesystem::path& model,const std::filesystem::path& device,std::ofstream* log,unsigned mode,unsigned seed):sc_module(name),
  devices("devices",plugin::Host::Graph{{&scl,&reset,&sda},[this]{return faulted_;},[this](std::string d){faulted_=true;diagnostic_=std::move(d);},[this]{return diagnostic_;}},4096),log_(log){
- library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);if(!library_)throw Error(dlerror());
+ library_=dlopen(model.c_str(),RTLD_NOW|RTLD_LOCAL);if(!library_){const char* err=dlerror();throw Error(err?err:"dlopen failed");}
  auto entry=reinterpret_cast<const vzlab_i2c_api*(*)()>(dlsym(library_,"vzlab_i2c_model_entry_v1"));
  if(!entry || !(api_=entry()) || api_->version!=1 || api_->bytes!=sizeof(*api_) || !api_->create || !api_->destroy || !api_->eval)throw Error("incompatible private I2C model");
- model_=api_->create(mode,seed);if(!model_)throw Error("I2C create failed");
+ model_={api_->create(mode,seed),ModelDeleter{api_->destroy}};if(!model_)throw Error("I2C create failed");
  bridge.clk(clk);bridge.resetn(reset_n);pins.bind(bridge);
  scl_driver_=scl.bind(3,DriveMode::open_drain,Logic::released());sda_driver_=sda.bind(3,DriveMode::open_drain,Logic::released());reset_driver_=reset.bind(3,DriveMode::push_pull,Logic::known(0));
  devices.add(device,"",{{"reset_n",NetId::reset_n,VZLAB_READ|VZLAB_SUBSCRIBE},
  {"scl",static_cast<NetId>(0),VZLAB_READ|VZLAB_SUBSCRIBE|VZLAB_DRIVE,VZLAB_OPEN_DRAIN},
  {"sda",static_cast<NetId>(2),VZLAB_READ|VZLAB_SUBSCRIBE|VZLAB_DRIVE,VZLAB_OPEN_DRAIN}});
- vzlab_i2c_pins cold{};cold.reset_n=1;char error[256]{};if(api_->eval(model_,0,&cold,&values,error,sizeof(error)))throw Error(error);
+ vzlab_i2c_pins cold{};cold.reset_n=1;char error[256];error[0]='\0';if(api_->eval(model_.get(),0,&cold,&values,error,sizeof(error)))throw Error(error);
  SC_METHOD(evaluate);sensitive<<clk<<reset_n<<pins.awvalid<<pins.awaddr<<pins.wvalid<<pins.wdata<<pins.wstrb<<pins.bready<<pins.arvalid<<pins.araddr<<pins.rready<<scl.changed_event()<<sda.changed_event();
  SC_METHOD(observe);sensitive<<scl.changed_event()<<sda.changed_event();dont_initialize();
 }
-Engine::~Engine(){devices.shutdown();if(model_)api_->destroy(model_);}
+Engine::~Engine(){devices.shutdown();}
 void Engine::observe(){
  const auto c=scl.read(),d=sda.read();
  if(c.x||c.z||d.x||d.z){last_scl_=bool(c.bits);last_sda_=bool(d.bits);return;}
@@ -35,7 +35,7 @@ void Engine::evaluate(){
  vzlab_i2c_pins in{pins.awaddr.read().to_uint(),pins.wdata.read().to_uint(),pins.wstrb.read().to_uint(),pins.araddr.read().to_uint(),
  uint8_t(clk.read()),uint8_t(reset_n.read()),uint8_t(pins.awvalid.read()),uint8_t(pins.wvalid.read()),uint8_t(pins.bready.read()),uint8_t(pins.arvalid.read()),uint8_t(pins.rready.read()),
  uint8_t(c.bits),uint8_t(d.bits),uint8_t(!c.x&&!c.z),uint8_t(!d.x&&!d.z)};
- char error[256]{};if(api_->eval(model_,now_ps(),&in,&values,error,sizeof(error)))throw Error(error);
+ char error[256];error[0]='\0';if(api_->eval(model_.get(),now_ps(),&in,&values,error,sizeof(error)))throw Error(error);
  if(values.scl_o||values.sda_o)throw Error("ASSERT I2C open-drain output must be zero");
  if(reset_n.read()&&edge){
   if(!(old.status&I2C_BUSY)&&(values.status&I2C_BUSY))byte_rises_=byte_falls_=0;

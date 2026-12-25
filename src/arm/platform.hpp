@@ -133,7 +133,12 @@ private:
     std::array<ipc::FaultConfig, ipc::analyzer_max_nets> faults_{};
     Net* sw_net_{nullptr};
     Net* btn_net_{nullptr};
-    void* library_{}; void* model_{}; const vzlab_arm_api* api_{};
+    struct ModelDeleter {
+        void (*destroy)(void*){nullptr};
+        void operator()(void* p) const noexcept { if (p && destroy) destroy(p); }
+    };
+    void* library_{}; const vzlab_arm_api* api_{};
+    std::unique_ptr<void, ModelDeleter> model_{nullptr, ModelDeleter{}};
     const vzlab_arm_ext_api* ext_{};
     worker::VgaCapture* vga_{};
     std::ofstream log_;

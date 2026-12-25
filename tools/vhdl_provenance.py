@@ -8,7 +8,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
+from _build_common import (
+    ROOT,
+    probe_tool_version,
+    write_if_changed,
+    write_json_atomic,
+)
+
 REGISTRY = ROOT / 'designs/vhdl/contracts.json'
 GHDL = ROOT / '.deps/install/ghdl/bin/ghdl'
 
@@ -22,21 +28,7 @@ def identity(data):
 
 
 def atomic_json(path, data):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            stream.write(json.dumps(data, indent=2) + '\n')
-            stream.flush()
-            os.fsync(stream.fileno())
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
-    try:
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    write_json_atomic(path, data, sort_keys=False)
 
 
 def require_equal(actual, expected, field):
@@ -46,8 +38,7 @@ def require_equal(actual, expected, field):
 
 def tool(path):
     path = Path(path).resolve()
-    return dict(path=str(path), sha256=digest(path),
-                version=subprocess.check_output([str(path), '--version'], text=True, timeout=10).strip())
+    return dict(path=str(path), sha256=digest(path), version=probe_tool_version(path))
 
 
 def ghdl_identity():
@@ -149,9 +140,7 @@ def create_inputs(model, build, compiler, verilator, settings):
     if not path.exists() or json.loads(path.read_text()) != data:
         atomic_json(path, data)
     source = path.with_name('build-identity.cpp')
-    text = identity_source(data['inputs_id'])
-    if not source.exists() or source.read_text() != text:
-        source.write_text(text)
+    write_if_changed(source, identity_source(data['inputs_id']))
     return data['inputs_id']
 
 

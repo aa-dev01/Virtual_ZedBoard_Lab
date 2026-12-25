@@ -10,6 +10,7 @@ using namespace sc_dt;
 #include "dma/range.hpp"
 #include <filesystem>
 #include <fstream>
+#include <memory>
 namespace vzlab::dma {
 class Engine : public sc_module {
 public:
@@ -25,10 +26,15 @@ public:
     ~Engine();
     bool active() const {return active_.read();}
 private:
+    struct ModelDeleter {
+        void (*destroy)(void*){nullptr};
+        void operator()(void* p) const noexcept { if (p && destroy) destroy(p); }
+    };
     void evaluate();void transport();void reset_epoch();void reset_drained();
     sc_signal<bool> req_valid_,req_write_,req_ready_,rsp_valid_,rsp_ready_,active_;
     sc_signal<uint32_t> address_,data_,src_,dst_,length_,offset_,tag_,rsp_data_,rsp_error_;
-    void* library_{};void* model_{};const vzlab_dma_api* api_{};
+    void* library_{};const vzlab_dma_api* api_{};
+    std::unique_ptr<void, ModelDeleter> model_{nullptr, ModelDeleter{}};
     std::ofstream* log_{};
     uint64_t epoch_{},completed_bytes_{};
     bool job_active_{},reset_pending_{};

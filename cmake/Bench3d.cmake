@@ -1,3 +1,22 @@
+# Pure C++20 3D workbench core library (zero SDL3/OpenGL/ImGui/SystemC dependencies).
+add_library(vzlab_bench_3d_core STATIC
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/board_model.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/control_client.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/deck_layout.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/hud_layout.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/label_layout.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/meshgen.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/pmod_cards.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/png_writer.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/scene.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/silkscreen.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/studio_misc.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/top_bar_plan.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/workbench_layout.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/workspace3d.cpp")
+vzlab_library(vzlab_bench_3d_core)
+target_link_libraries(vzlab_bench_3d_core PUBLIC vzlab_ipc vzlab_common)
+
 if(BUILD_TESTING)
   add_executable(vzlab-bench3d-tests
     "${CMAKE_CURRENT_LIST_DIR}/../tests/bench3d/test_bench3d_headless.cpp"
@@ -7,7 +26,7 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/project_launcher.cpp")
   vzlab_library(vzlab-bench3d-tests)
   target_include_directories(vzlab-bench3d-tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d")
-  target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_ipc vzlab_trace vzlab_sim vzlab_plugin_api vzlab_common ${CMAKE_DL_LIBS})
+  target_link_libraries(vzlab-bench3d-tests PRIVATE vzlab_bench_3d_core vzlab_ipc vzlab_trace vzlab_sim vzlab_pmod_card_runtime vzlab_plugin_api vzlab_common ${CMAKE_DL_LIBS})
   add_dependencies(vzlab-bench3d-tests vzlabctl vzlab-plsim)
   if(TARGET vzlab_pmod_oled AND TARGET vzlab_pmod_acl)
     add_dependencies(vzlab-bench3d-tests vzlab_pmod_oled vzlab_pmod_acl)
@@ -89,7 +108,7 @@ if(VZLAB_BENCH)
     "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/gl_renderer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/bench/3d/vga_texture.cpp")
   vzlab_library(vzlab_bench_3d_gl)
-  target_link_libraries(vzlab_bench_3d_gl PUBLIC SDL3::SDL3 OpenGL::GL vzlab_common)
+  target_link_libraries(vzlab_bench_3d_gl PUBLIC vzlab_bench_3d_core SDL3::SDL3 OpenGL::GL vzlab_common)
 
   add_executable(vzlab-bench-3d
     "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d/main.cpp"
@@ -111,6 +130,7 @@ if(VZLAB_BENCH)
   vzlab_library(vzlab-bench-3d)
   target_include_directories(vzlab-bench-3d PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../apps/bench3d")
   target_link_libraries(vzlab-bench-3d PRIVATE
+    vzlab_bench_3d_core
     vzlab_ipc
     vzlab_imgui
     vzlab_trace
