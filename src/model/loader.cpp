@@ -45,18 +45,24 @@ CompiledModel::~CompiledModel() {
     if (library_) dlclose(library_);
 }
 vzlab_model_outputs CompiledModel::eval(uint64_t time, const vzlab_model_inputs& inputs) {
-    char error[512]{};
+    char error[512];
+    error[0] = '\0';
     vzlab_model_outputs out{};
-    if (api_->eval(instance_, time, &inputs, &out, error, sizeof(error)))
+    if (api_->eval(instance_, time, &inputs, &out, error, sizeof(error))) {
+        error[sizeof(error) - 1] = '\0';
         throw Error("compiled model evaluation failed: " + std::string(error));
+    }
     return out;
 }
 void CompiledModel::eval_ext(uint64_t time_ps, const vzlab_model_inputs& in, const vzlab_model_ext_inputs& ext_in,
                              vzlab_model_outputs& out, vzlab_model_ext_outputs& ext_out) const {
     if (!ext_ || !ext_->eval_ext) return;
-    char error[512]{};
-    if (ext_->eval_ext(instance_, time_ps, &in, &ext_in, &out, &ext_out, error, sizeof(error)) != 0)
+    char error[512];
+    error[0] = '\0';
+    if (ext_->eval_ext(instance_, time_ps, &in, &ext_in, &out, &ext_out, error, sizeof(error)) != 0) {
+        error[sizeof(error) - 1] = '\0';
         throw Error("compiled model evaluation failed: " + std::string(error));
+    }
 }
 void CompiledModel::step_batch(uint64_t t_start_ps, uint64_t half_period_ps, uint64_t max_cycles, uint32_t flags,
                                const vzlab_model_inputs& in, const vzlab_model_ext_inputs* ext_in,

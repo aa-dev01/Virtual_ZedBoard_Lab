@@ -29,6 +29,7 @@ Host::Host(sc_core::sc_module_name name, Graph graph, uint64_t activity_budget)
         throw Error("invalid cold plugin graph");
     for (auto* pin : graph_.nets) if (!pin) throw Error("null plugin graph pin");
     instances_.reserve(32);
+    invalidate_rom_cache();
     SC_METHOD(wakeup); sensitive << deadline_event_; dont_initialize();
 }
 void Host::before_end_of_elaboration() {
@@ -112,6 +113,7 @@ void Host::rollback(Instance& i) {
 void Host::cold_start() {
     if (cold_started_) throw Error("plugin cold setup already completed");
     if (net(NetId::reset_n).binary() != 0) throw Error("plugin cold setup requires asserted RTL reset");
+    invalidate_rom_cache();
     cold_started_ = true;
     for (auto& owned : instances_) {
         auto& i = *owned; if (!i.connected || i.destroyed) continue;
@@ -181,12 +183,126 @@ void Host::stop(size_t id) {
         try { invoke(i, Phase::stop, [&] { return i.library.api().stop(i.state); }, false); }
         catch (const std::exception& e) { failure = e.what(); }
     }
-    rollback(i); rearm();
+    rollback(i); rearm(); invalidate_rom_cache();
     if (i.state) i.library.api().destroy(i.state);
     i.state = nullptr; i.destroyed = true;
     if (!failure.empty()) throw Error(failure);
 }
-void Host::shutdown() noexcept { for (size_t n = instances_.size(); n > 0; --n) try { stop(n - 1); } catch (...) {} }
+void Host::shutdown() noexcept {
+    invalidate_rom_cache();
+    for (size_t n = instances_.size(); n > 0; --n) try { stop(n - 1); } catch (...) {}
+}
+bool Host::direct_batch_compatible(bool builtin_rom) const noexcept {
+    if (!cold_started_ || current_ != nullptr || has_active_timers_) return false;
+    auto is_const_net = [](NetId n) noexcept {
+        return n == NetId::reset_n || n == NetId::stimulus || n == NetId::pull_low ||
+               n == NetId::switches || n == NetId::buttons || n == NetId::sda;
+    };
+    auto is_forbidden_drive = [](NetId n) noexcept {
+        return n == NetId::addr || n == NetId::rom_data || n == NetId::external_ff ||
+               n == NetId::clk || n == NetId::skew_clk;
+    };
+    size_t rom_count = 0u;
+    for (const auto& owned : instances_) {
+        const auto& i = *owned;
+        if (!i.started || i.stopped || i.destroyed) continue;
+        size_t sub_count = 0u, drv_count = 0u;
+        bool sub_only_addr = true, drv_only_rom_pp = true, all_subs_const = true, any_forbidden_drv = false;
+        for (const auto& b : bindings_) {
+            if (!b.active || b.owner != i.id) continue;
+            if (b.driver) {
+                ++drv_count;
+                if (b.net != NetId::rom_data || b.mode != VZLAB_PUSH_PULL) drv_only_rom_pp = false;
+                if (is_forbidden_drive(b.net)) any_forbidden_drv = true;
+            } else if (b.rights & VZLAB_SUBSCRIBE) {
+                ++sub_count;
+                if (b.net != NetId::addr) sub_only_addr = false;
+                if (!is_const_net(b.net)) all_subs_const = false;
+            }
+        }
+        const bool is_rom = !builtin_rom &&
+                            std::strcmp(i.library.api().identity, "vzlab.sample.rom/1") == 0 &&
+                            sub_count == 1u && sub_only_addr && drv_count == 1u && drv_only_rom_pp;
+        if (is_rom) {
+            if (++rom_count > 1u) return false;
+            continue;
+        }
+        if (all_subs_const && !any_forbidden_drv) continue;
+        return false;
+    }
+    return true;
+}
+bool Host::has_rom_plugin() const noexcept {
+    if (!cold_started_) return false;
+    for (const auto& owned : instances_) {
+        const auto& i = *owned;
+        if (!i.started || i.stopped || i.destroyed) continue;
+        if (std::strcmp(i.library.api().identity, "vzlab.sample.rom/1") != 0) continue;
+        size_t sub_count = 0u, drv_count = 0u;
+        bool ok = true;
+        for (const auto& b : bindings_) {
+            if (!b.active || b.owner != i.id) continue;
+            if (b.driver) { ++drv_count; if (b.net != NetId::rom_data || b.mode != VZLAB_PUSH_PULL) ok = false; }
+            else if (b.rights & VZLAB_SUBSCRIBE) { ++sub_count; if (b.net != NetId::addr) ok = false; }
+        }
+        if (ok && sub_count == 1u && drv_count == 1u) return true;
+    }
+    return false;
+}
+bool Host::probe_rom_output_miss(uint8_t addr, uint8_t reset_n, uint64_t time_ps, uint8_t& out) {
+    if (std::this_thread::get_id() != owner_ || current_ != nullptr || graph_.faulted() || !cold_started_) return false;
+    if (!rom_instance_) {
+        for (auto& owned : instances_) {
+            auto& i = *owned;
+            if (!i.started || i.stopped || i.destroyed) continue;
+            if (std::strcmp(i.library.api().identity, "vzlab.sample.rom/1") != 0) continue;
+            size_t sub_count = 0u, drv_count = 0u;
+            uint64_t addr_handle = 0u;
+            bool ok = true;
+            for (size_t n = 0; n < bindings_.size(); ++n) {
+                const auto& b = bindings_[n];
+                if (!b.active || b.owner != i.id) continue;
+                if (b.driver) { ++drv_count; if (b.net != NetId::rom_data || b.mode != VZLAB_PUSH_PULL) ok = false; }
+                else if (b.rights & VZLAB_SUBSCRIBE) {
+                    ++sub_count;
+                    if (b.net != NetId::addr) ok = false;
+                    else addr_handle = (uint64_t{b.generation} << 32) | (n + 1u);
+                }
+            }
+            if (ok && sub_count == 1u && drv_count == 1u && addr_handle != 0u) {
+                if (rom_instance_) { rom_instance_ = nullptr; rom_addr_handle_ = 0u; return false; }
+                rom_instance_ = &i;
+                rom_addr_handle_ = addr_handle;
+            }
+        }
+        if (!rom_instance_) return false;
+    }
+    auto& i = *rom_instance_;
+    current_ = &i;
+    phase_ = Phase::dispatch;
+    tx_.operations = tx_.drive_count = tx_.message_count = 0u;
+    tx_.timers_dirty = false;
+    tx_.sequence = sequence_;
+    const Logic addr_logic = Logic::known(addr, 8u);
+    for (uint8_t idx : i.readable_nets) {
+        if (idx == static_cast<uint8_t>(NetId::addr)) tx_.reads[idx] = addr_logic;
+        else if (idx == static_cast<uint8_t>(NetId::reset_n)) tx_.reads[idx] = Logic::known(reset_n & 1u, 1u);
+        else tx_.reads[idx] = graph_.nets[idx]->read();
+    }
+    vzlab_event ev{time_ps, 0u, sequence_ + 1u, rom_addr_handle_, VZLAB_EVENT_PIN, 0u, 0u, {external(addr_logic)}};
+    vzlab_batch_v1 batch{VZLAB_HEADER(vzlab_batch_v1), &ev, 1u, sizeof(vzlab_event)};
+    vzlab_status status = VZLAB_E_PLUGIN;
+    try { status = i.library.api().dispatch(i.state, &batch); }
+    catch (...) { current_ = nullptr; phase_ = Phase::none; return false; }
+    current_ = nullptr;
+    phase_ = Phase::none;
+    if (status != VZLAB_OK || tx_.drive_count != 1u || tx_.message_count != 0u || tx_.timers_dirty) return false;
+    const auto& drv = tx_.drives[0];
+    if (!drv.binding || drv.binding->net != NetId::rom_data || drv.value.width != 8u || drv.value.x || drv.value.z) return false;
+    out = static_cast<uint8_t>(drv.value.bits & 0xFFu);
+    rom_cache_[addr] = out;
+    return true;
+}
 size_t Host::active_bindings() const { return std::count_if(bindings_.begin(), bindings_.end(), [](const auto& b) { return b.active; }); }
 size_t Host::timer_count() const {
     return !has_active_timers_ ? 0 : std::count_if(timers_.begin(), timers_.end(), [&](const auto& t) {

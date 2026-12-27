@@ -1288,6 +1288,18 @@ def _width_mask_u32(width: int) -> str:
     return "0xFFFFFFFFu" if width >= 32 else f"0x{(1 << width) - 1:X}u"
 
 
+def _coalesce_bit_runs(items: list[tuple[str, int, int]]) -> list[tuple[str, int, int, int]]:
+    """Merge consecutive (key, src_bit, dst_bit) triples into (key, src_lo, dst_lo, width) runs."""
+    runs: list[tuple[str, int, int, int]] = []
+    for key, sb, db in sorted(items, key=lambda x: (x[0], x[2], x[1])):
+        if runs and runs[-1][0] == key and runs[-1][1] + runs[-1][3] == sb and runs[-1][2] + runs[-1][3] == db:
+            k, slo, dlo, w = runs[-1]
+            runs[-1] = (k, slo, dlo, w + 1)
+        else:
+            runs.append((key, sb, db, 1))
+    return runs
+
+
 def _emit_shim_cpp(
     top_module: str, ports: list[RtlPort], bindings: list[PinBinding], has_pmod: bool, has_vga: bool,
     plan: BatchCodegenPlan, unity_header: str,
@@ -1297,38 +1309,47 @@ def _emit_shim_cpp(
         if b.direction == "INPUT":
             in_by_port.setdefault(b.port_cxx, []).append(b)
 
-    def _in_expr(b: PinBinding) -> str:
-        if b.signal == "clk": return "static_cast<uint64_t>(in->clk & 1u)"
-        if b.signal == "reset_n": return f"static_cast<uint64_t>((in->reset_n & 1u){' ^ 1u' if b.inverted else ''})"
-        if b.signal in ("switches", "buttons"): return f"static_cast<uint64_t>((in->{b.signal} >> {b.index}u) & 1u)"
-        if b.signal == "pmod": return f"static_cast<uint64_t>(ext_in ? ((ext_in->pmod_in >> {b.index}u) & 1u) : 0u)"
-        return "0ULL"
-
     in_lines: list[str] = []
     for port in (p for p in ports if p.direction == "INPUT"):
         if not (pb := in_by_port.get(port.cxx_name)):
             in_lines.append(f"        r.{port.cxx_name} = 0;")
         else:
-            in_lines.append("        { uint64_t acc = 0ULL;")
-            in_lines.extend(f"          acc |= ({_in_expr(b)} << {b.port_bit}u);" for b in pb)
-            in_lines.append(f"          r.{port.cxx_name} = static_cast<std::decay_t<decltype(r.{port.cxx_name})>>(acc); }}")
+            runs = _coalesce_bit_runs([(f"{b.signal}:{int(b.inverted)}", b.index, b.port_bit) for b in pb])
+            terms: list[str] = []
+            for tag, src_lo, dst_lo, width in runs:
+                sig, inv = tag.split(":", 1)
+                mask_hex = f"0x{(1 << width) - 1:X}ULL"
+                if sig == "clk":
+                    term = "(static_cast<uint64_t>(in->clk) & 1ULL)"
+                elif sig == "reset_n":
+                    term = f"((static_cast<uint64_t>(in->reset_n) & 1ULL){' ^ 1ULL' if inv == '1' else ''})"
+                elif sig in ("switches", "buttons"):
+                    src = f"(static_cast<uint64_t>(in->{sig}) >> {src_lo}u)" if src_lo else f"static_cast<uint64_t>(in->{sig})"
+                    term = f"({src} & {mask_hex})"
+                elif sig == "pmod":
+                    src = f"(static_cast<uint64_t>(ext_in->pmod_in) >> {src_lo}u)" if src_lo else "static_cast<uint64_t>(ext_in->pmod_in)"
+                    term = f"(ext_in ? ({src} & {mask_hex}) : 0ULL)"
+                else:
+                    term = "0ULL"
+                terms.append(f"({term} << {dst_lo}u)" if dst_lo else term)
+            expr = " | ".join(terms) if terms else "0ULL"
+            in_lines.append(f"        r.{port.cxx_name} = static_cast<std::decay_t<decltype(r.{port.cxx_name})>>({expr});")
 
-    out_lists: dict[str, list[str]] = {k: [] for k in ("leds", "pmod", "rgb", "hs", "vs")}
+    out_bits: dict[str, list[tuple[str, int, int]]] = {k: [] for k in ("leds", "pmod", "rgb", "hs", "vs")}
     rgb_shift = {"vga_r": 8, "vga_g": 4, "vga_b": 0}
     pmod_oe_mask = 0
     for b in (x for x in bindings if x.direction == "OUTPUT"):
-        bit = f"((static_cast<uint64_t>(s.{b.port_cxx}) >> {b.port_bit}u) & 1ULL)"
         if b.signal == "leds":
-            out_lists["leds"].append(f"        val = static_cast<uint8_t>(val | ({bit} << {b.index}u));")
+            out_bits["leds"].append((b.port_cxx, b.port_bit, b.index))
         elif b.signal == "pmod":
-            out_lists["pmod"].append(f"        val |= static_cast<uint32_t>({bit} << {b.index}u);")
+            out_bits["pmod"].append((b.port_cxx, b.port_bit, b.index))
             pmod_oe_mask |= 1 << b.index
         elif b.signal in rgb_shift:
-            out_lists["rgb"].append(f"        val |= static_cast<uint32_t>({bit} << {rgb_shift[b.signal] + b.index}u);")
+            out_bits["rgb"].append((b.port_cxx, b.port_bit, rgb_shift[b.signal] + b.index))
         elif b.signal == "vga_hs":
-            out_lists["hs"].append(f"        val = static_cast<uint8_t>({bit});")
+            out_bits["hs"].append((b.port_cxx, b.port_bit, 0))
         elif b.signal == "vga_vs":
-            out_lists["vs"].append(f"        val = static_cast<uint8_t>({bit});")
+            out_bits["vs"].append((b.port_cxx, b.port_bit, 0))
 
     identity = f"{top_module}/user-rtl/verilator-5.052/private-v2".replace("\\", "\\\\").replace('"', '\\"')
     clk, tier = plan.clk_port_cxx, plan.tier_code
@@ -1344,6 +1365,10 @@ def _emit_shim_cpp(
         hooks.append(f"    VZLAB_ALWAYS_INLINE static void step_nba(RootT& s) noexcept {{ s.__VnbaTriggered[0U] = 0x{plan.nba_mask:X}ULL; Vvzlab_user___024root___eval_nba(&s); }}")
         if tier == 31:
             hooks.append(f"    VZLAB_ALWAYS_INLINE static void copy_sra_state(RootT& dst, const RootT& src) noexcept {{ {' '.join(f'dst.{f} = src.{f};' for f in plan.sra_fields)} }}")
+            snap_fields = " ".join(f"std::decay_t<decltype(RootT::{f})> {f};" for f in plan.sra_fields)
+            hooks.append(f"    struct SraSnap {{ {snap_fields} }};")
+            hooks.append(f"    VZLAB_ALWAYS_INLINE static void save_sra(SraSnap& dst, const RootT& src) noexcept {{ {' '.join(f'dst.{f} = src.{f};' for f in plan.sra_fields)} }}")
+            hooks.append(f"    VZLAB_ALWAYS_INLINE static void load_sra(RootT& dst, const SraSnap& src) noexcept {{ {' '.join(f'dst.{f} = src.{f};' for f in plan.sra_fields)} }}")
         prev_rst = " ".join(f"rp->{tp} = 0u;" for tp in plan.clk_trig_prev_fields)
         hooks.append(f"    VZLAB_ALWAYS_INLINE static void sync_tier3_exit(RootT* const rp) noexcept {{ rp->{clk} = 0u; {prev_rst} rp->__VnbaTriggered[0U] = 0ULL; rp->__VactTriggered[0U] = 0ULL; }}")
     elif tier == 15:
@@ -1360,9 +1385,18 @@ def _emit_shim_cpp(
             "    }"
         )
 
-    def _reader(name: str, ret: str, lines: list[str]) -> list[str]:
+    def _reader(name: str, ret: str, items: list[tuple[str, int, int]]) -> list[str]:
+        if not items:
+            return [f"    template <typename S> VZLAB_ALWAYS_INLINE static {ret} {name}(const S& s) noexcept {{ (void)s; return 0u; }}"]
+        terms: list[str] = []
+        for port_cxx, src_lo, dst_lo, width in _coalesce_bit_runs(items):
+            mask_hex = f"0x{(1 << width) - 1:X}ULL"
+            base = f"static_cast<uint64_t>(s.{port_cxx})"
+            shifted = f"({base} >> {src_lo}u)" if src_lo else base
+            masked = f"({shifted} & {mask_hex})"
+            terms.append(f"({masked} << {dst_lo}u)" if dst_lo else masked)
         return [f"    template <typename S> VZLAB_ALWAYS_INLINE static {ret} {name}(const S& s) noexcept {{",
-                f"        (void)s; {ret} val = 0u;", *lines, "        return val; }"]
+                f"        (void)s; return static_cast<{ret}>({' | '.join(terms)}); }}"]
 
     return "\n".join([
         f'#include "{unity_header}"', "#define VZLAB_SHIM_DEFINE_VL_FATAL 1", '#include "model/user_rtl_shim_common.hpp"', "",
@@ -1370,12 +1404,12 @@ def _emit_shim_cpp(
         "namespace {", "struct DesignPolicy {",
         "    using ContextT = VerilatedContext; using TopT = Vvzlab_user; using RootT = Vvzlab_user___024root;",
         f"    static constexpr uint32_t kTier = {tier}u, kPmodOeMask = 0x{pmod_oe_mask:08X}u;",
-        f"    static constexpr bool kHasLeds = {str(bool(out_lists['leds'])).lower()}, kHasPmod = {str(has_pmod).lower()}, kHasPmodOut = {str(bool(out_lists['pmod'])).lower()}, kHasVga = {str(has_vga).lower()};",
-        *_reader("read_leds", "uint8_t", out_lists["leds"]),
-        *_reader("read_pmod_out", "uint32_t", out_lists["pmod"]),
-        *_reader("read_vga_rgb", "uint32_t", out_lists["rgb"]),
-        *_reader("read_vga_hs", "uint8_t", out_lists["hs"]),
-        *_reader("read_vga_vs", "uint8_t", out_lists["vs"]),
+        f"    static constexpr bool kHasLeds = {str(bool(out_bits['leds'])).lower()}, kHasPmod = {str(has_pmod).lower()}, kHasPmodOut = {str(bool(out_bits['pmod'])).lower()}, kHasVga = {str(has_vga).lower()};",
+        *_reader("read_leds", "uint8_t", out_bits["leds"]),
+        *_reader("read_pmod_out", "uint32_t", out_bits["pmod"]),
+        *_reader("read_vga_rgb", "uint32_t", out_bits["rgb"]),
+        *_reader("read_vga_hs", "uint8_t", out_bits["hs"]),
+        *_reader("read_vga_vs", "uint8_t", out_bits["vs"]),
         "    VZLAB_ALWAYS_INLINE static void apply_inputs(Vvzlab_user& r, const vzlab_model_inputs* in, const vzlab_model_ext_inputs* ext_in) noexcept {",
         "        (void)r; (void)in; (void)ext_in;", *in_lines, "    }",
         *hooks, "};", "using Shim = vzlab::user_shim::PlShim<DesignPolicy>;", "} // namespace", "",
@@ -1385,7 +1419,7 @@ def _emit_shim_cpp(
     ])
 
 
-def _emit_arm_shim_cpp(ports: list[RtlPort], port_map: dict[str, RtlPort]) -> str:
+def _emit_arm_shim_cpp(ports: list[RtlPort], port_map: dict[str, RtlPort], unity_header: str) -> str:
     bound_in = {p.cxx_name for p in port_map.values() if p.direction == "INPUT"}
     in_lines = [
         f"        r.{port_map[s].cxx_name} = static_cast<std::decay_t<decltype(r.{port_map[s].cxx_name})>>(static_cast<uint32_t>(in->{s}) & {_width_mask_u32(port_map[s].width)});"
@@ -1413,7 +1447,7 @@ def _emit_arm_shim_cpp(ports: list[RtlPort], port_map: dict[str, RtlPort]) -> st
     u32_f = ", ".join(_out(s) for s in ("rdata", "gpio", "count", "ticks"))
     u8_f = ", ".join(_out(s, "uint8_t") for s in ("awready", "wready", "bvalid", "bresp", "arready", "rvalid", "rresp", "irq"))
     return "\n".join([
-        '#include "Vvzlab_user.h"', '#include "verilated.h"', "#define VZLAB_SHIM_DEFINE_VL_FATAL 1",
+        f'#include "{unity_header}"', "#define VZLAB_SHIM_DEFINE_VL_FATAL 1",
         '#include "model/user_rtl_shim_common.hpp"', "", "namespace {", "struct ArmPolicy {",
         "    using ContextT = VerilatedContext; using TopT = Vvzlab_user;",
         "    VZLAB_ALWAYS_INLINE static void apply_inputs(Vvzlab_user& r, const vzlab_arm_pins* in) noexcept {", *in_lines, "    }",
@@ -1434,7 +1468,7 @@ def _detect_cxx_profile(cxx: Path, env: dict[str, str]) -> tuple[str, bool]:
 
 def _cxx_opt_flags(is_clang: bool) -> list[str]:
     flags = ["-std=c++20", "-O3", "-march=native", "-fno-plt"]
-    return flags if is_clang else [*flags, "-fno-store-merging", "-fno-tree-slp-vectorize"]
+    return flags if is_clang else [*flags, "-fno-store-merging", "-fno-tree-slp-vectorize", "-falign-loops=32"]
 
 
 def _global_rt_cache_root(fallback_root: Path) -> Path:
@@ -1695,7 +1729,7 @@ def build_user_rtl(
                 assert arm_port_map is not None
                 arm_exp = "vzlab_arm_model_entry_v1; vzlab_arm_model_ext_entry_v1;" if has_vga else "vzlab_arm_model_entry_v1;"
                 exports_map.write_text(f"{{ global: {arm_exp} local: *; }};\n", encoding="utf-8")
-                fixture_cpp.write_text(_emit_arm_shim_cpp(ports, arm_port_map), encoding="utf-8")
+                fixture_cpp.write_text(_emit_arm_shim_cpp(ports, arm_port_map, unity_h), encoding="utf-8")
             else:
                 plan = _analyze_verilated_root(mdir, ports, bindings)
                 batch_tier = plan.tier_name
@@ -1712,9 +1746,7 @@ def build_user_rtl(
             common_flags = [*rt_flags, f"-I{ROOT / 'src'}", "-isystem", str(mdir)]
             obj_dir = tmp_dir / "obj"
             obj_dir.mkdir(parents=True, exist_ok=True)
-            jobs = [(fixture_cpp, obj_dir / "user_fixture.o", True)] + (
-                [(s, obj_dir / f"v_{i}_{s.stem}.o", False) for i, s in enumerate(verilated_srcs)] if mode == "arm" else []
-            )
+            jobs = [(fixture_cpp, obj_dir / "user_fixture.o", True)]
 
             def _compile_one(job: tuple[Path, Path, bool]) -> None:
                 src, obj, strict = job

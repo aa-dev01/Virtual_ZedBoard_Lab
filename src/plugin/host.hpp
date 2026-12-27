@@ -41,6 +41,13 @@ public:
     const Library& library(size_t id) const;
     void* instance(size_t id) const;
     bool idle() const { return current_ == nullptr; }
+    bool direct_batch_compatible(bool builtin_rom) const noexcept;
+    bool has_rom_plugin() const noexcept;
+    bool probe_rom_output(uint8_t addr, uint8_t reset_n, uint64_t time_ps, uint8_t& out) {
+        const uint16_t cached = rom_cache_[addr];
+        if (cached <= 0xFFu) { out = static_cast<uint8_t>(cached); return true; }
+        return probe_rom_output_miss(addr, reset_n, time_ps, out);
+    }
 private:
     enum class Phase { none, create, connect, reset, start, dispatch, stop, destroy };
     struct Instance {
@@ -102,7 +109,12 @@ private:
     Transaction tx_{};
     bool cold_started_{};
     bool has_active_timers_{};
+    Instance* rom_instance_{};
+    uint64_t rom_addr_handle_{};
+    std::array<uint16_t, 256> rom_cache_{};
     sc_core::sc_event deadline_event_;
+    void invalidate_rom_cache() noexcept { rom_cache_.fill(0xFFFFu); rom_instance_ = nullptr; rom_addr_handle_ = 0u; }
+    bool probe_rom_output_miss(uint8_t addr, uint8_t reset_n, uint64_t time_ps, uint8_t& out);
     void rearm();
     // A callback may arm an earlier deadline while sc_start is progressing.
     // Return to the owner; it drains clock work before admitting timer effects.

@@ -19,6 +19,7 @@ namespace vzlab {
 namespace {
 constexpr uint64_t kLedCoalesceWindowNs = 1'000'000ULL, kFastChunkMinCycles = 16'384ULL,
                    kFastChunkMaxCycles = 4'000'000ULL, kFastTargetSliceNs = 2'000'000ULL,
+                   kSlowChunkMinCycles = 32ULL, kSlowChunkMaxCycles = 2048ULL,
                    kMaxPacingTargetHz = 10'000'000'000ULL;
 constexpr uint32_t kLedCoalesceEdgeThreshold = 8u;
 
@@ -175,11 +176,13 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
     };
     struct ExtIoHookGuard { Session& s; ~ExtIoHookGuard() { s.set_ext_io_hooks({}, {}); } } ext_io_hook_guard{session};
 
+    const Net& clk_net = session.net(NetId::clk);
+    const Net& leds_net = session.net(NetId::leds);
     if (rtl_pmod_active || session.has_vga()) {
         std::function<uint32_t()> read_in_hook;
         if (rtl_pmod_active) read_in_hook = [&]() -> uint32_t { return (rtl_pmod_in_cached = sample_pmod_in_bits()); };
         session.set_ext_io_hooks(std::move(read_in_hook), [&](const vzlab_model_ext_outputs& eo) {
-            if (vga_capture) vga_capture->on_eval(session.net(NetId::clk).binary() != 0u, eo.vga_rgb, eo.vga_hsync, eo.vga_vsync, now_ps());
+            if (vga_capture) vga_capture->on_eval((clk_net.read().bits & 1ULL) != 0u, eo.vga_rgb, eo.vga_hsync, eo.vga_vsync, now_ps());
             if (rtl_pmod_active) {
                 const bool changed = !rtl_pmod_have_eval || eo.pmod_out != rtl_pmod_out || eo.pmod_oe != rtl_pmod_oe;
                 rtl_pmod_out = eo.pmod_out; rtl_pmod_oe = eo.pmod_oe; rtl_pmod_have_eval = true;
@@ -189,7 +192,7 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
     }
 
     std::unique_ptr<PlLedPwmObserver> led_pwm_observer;
-    if (visual_pub.active()) led_pwm_observer = std::make_unique<PlLedPwmObserver>("pl_led_pwm_observer", session.net(NetId::leds));
+    if (visual_pub.active()) led_pwm_observer = std::make_unique<PlLedPwmObserver>("pl_led_pwm_observer", leds_net);
     trace::Analyzer analyzer;
     analyzer.bind_region(&region, &ipc::append_analyzer_event, &ipc::publish_analyzer_status);
     session.capture().attach_analyzer(&analyzer);
@@ -203,7 +206,8 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
     session.seed_analyzer(analyzer); pmod_mux.seed_analyzer(analyzer);
 
     bool running = false, in_batch_pmod_sync = false, pacing_anchor_valid = false, led_pwm_coalesce = false;
-    uint64_t serial = 0u, pacing_anchor_ns = 0u, pacing_anchor_cycles = 0u, adaptive_chunk_cycles = 250'000ULL, led_window_start_ns = 0u;
+    uint64_t serial = 0u, pacing_anchor_ns = 0u, pacing_anchor_cycles = 0u, adaptive_chunk_cycles = 250'000ULL,
+             slow_chunk_cycles = kSlowChunkMinCycles, led_window_start_ns = 0u;
     uint32_t batch_pmod_toggled_mask = 0u, led_edges_in_window = 0u;
     const uint64_t start = ipc::monotonic_ns();
     ipc::Snapshot snapshot; snapshot.generation = hello.generation; snapshot.worker_pid = ::getpid();
@@ -218,8 +222,9 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
     worker::PmodObserverGuard pmod_observer_guard{pmod_bridge};
 
     uint64_t last_visual_time_ps = boundary.stamp.time_ps, last_publish_ns = start;
-    uint64_t last_published_analyzer_seq = analyzer.status().status_seq;
-    uint8_t last_published_leds = static_cast<uint8_t>(session.net(NetId::leds).read().bits & 0xFFu);
+    auto last_published_analyzer_state = analyzer.status().state;
+    uint32_t last_published_trigger_hit = analyzer.status().trigger_hit;
+    uint8_t last_published_leds = static_cast<uint8_t>(leds_net.read().bits & 0xFFu);
     uint32_t last_published_pmod_out = rtl_pmod_out, last_published_pmod_oe = rtl_pmod_oe;
 
     auto publish = [&](bool force_visual = false) {
@@ -256,17 +261,21 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
             pmod_cards.step(pmod_mux, snapshot.time_ps); pmod_cards.populate_visual(vst);
             visual_pub.publish(vst, force_visual);
         } else batch_pmod_toggled_mask = 0u;
-        last_publish_ns = pub_now_ns; last_published_analyzer_seq = analyzer.status().status_seq;
+        last_publish_ns = pub_now_ns;
+        last_published_analyzer_state = analyzer.status().state;
+        last_published_trigger_hit = analyzer.status().trigger_hit;
         last_published_leds = static_cast<uint8_t>(snapshot.signals[18].bits & 0xFFu);
         last_published_pmod_out = rtl_pmod_out; last_published_pmod_oe = rtl_pmod_oe;
         ipc::publish(region, snapshot); ipc::notify(shared.response.value);
     };
 
     auto should_publish_live = [&](uint64_t now_ns, bool force_ev, bool pmod_chg = false) noexcept -> bool {
-        if (force_ev || !running || session.faulted() || analyzer.status().status_seq != last_published_analyzer_seq) return true;
+        if (force_ev || !running || session.faulted() ||
+            analyzer.status().state != last_published_analyzer_state ||
+            analyzer.status().trigger_hit != last_published_trigger_hit) return true;
         const uint64_t elapsed = now_ns >= last_publish_ns ? (now_ns - last_publish_ns) : 0u;
         if (elapsed >= worker::kPublishIntervalNs) return true;
-        const bool vis = static_cast<uint8_t>(session.net(NetId::leds).read().bits & 0xFFu) != last_published_leds ||
+        const bool vis = static_cast<uint8_t>(leds_net.read().bits & 0xFFu) != last_published_leds ||
                          rtl_pmod_out != last_published_pmod_out || rtl_pmod_oe != last_published_pmod_oe || pmod_chg;
         return vis && elapsed >= worker::kFastVisiblePublishNs;
     };
@@ -283,6 +292,7 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
     for (;;) {
         ipc::Message command;
         while (!ipc::full(region.acks) && ipc::pop(region.commands, command)) {
+            slow_chunk_cycles = kSlowChunkMinCycles;
             ipc::Message ack = command; ack.kind = ipc::Kind::completed; ack.status = ipc::ok;
             std::memset(ack.diagnostic, 0, sizeof(ack.diagnostic));
             bool shutdown = false;
@@ -395,11 +405,12 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
         int result; do { result = ::poll(fds, 2, timeout); } while (result < 0 && errno == EINTR);
         if (result < 0) throw ipc::Error("worker poll failed");
         if (fds[0].revents) return 2;
-        if (fds[1].revents) { ipc::drain(shared.notify.value); continue; }
+        if (fds[1].revents) { slow_chunk_cycles = kSlowChunkMinCycles; ipc::drain(shared.notify.value); continue; }
         if (vga_capture) vga_capture->poll(ipc::monotonic_ns());
-        if (!can_run) continue;
+        if (!can_run) { slow_chunk_cycles = kSlowChunkMinCycles; continue; }
 
         if (fast_ok) {
+            slow_chunk_cycles = kSlowChunkMinCycles;
             if (!cycles_to_run) { if (ipc::monotonic_ns() - last_publish_ns >= worker::kPublishIntervalNs) publish(); continue; }
             try {
                 if (!session.is_fast_batch_aligned()) boundary = session.align_fast_batch();
@@ -429,7 +440,7 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
                     rtl_pmod_active ? &fast_pmod_change_trampoline : nullptr, rtl_pmod_active ? &pmod_ctx : nullptr,
                     res, (rtl_pmod_active || vga_capture) ? &beo : nullptr);
                 const uint64_t t1 = ipc::monotonic_ns();
-                led_guard.commit(boundary.stamp.time_ps, res.cycles_run, cycle_ps, res.led_high_cycles, read_pl_led_mask(session.net(NetId::leds)));
+                led_guard.commit(boundary.stamp.time_ps, res.cycles_run, cycle_ps, res.led_high_cycles, read_pl_led_mask(leds_net));
                 if (vga_capture) { vga_capture->commit_bulk(vga_bulk); vga_capture->poll(t1); }
                 if (rtl_pmod_active && (pmod_ctx.any_changed || !rtl_pmod_have_eval || beo.pmod_out != rtl_pmod_out || beo.pmod_oe != rtl_pmod_oe)) {
                     rtl_pmod_out = beo.pmod_out; rtl_pmod_oe = beo.pmod_oe; rtl_pmod_have_eval = true;
@@ -450,12 +461,44 @@ int worker_main(int socket, const std::filesystem::path& model, const std::files
             } catch (const std::exception& e) { in_batch_pmod_sync = false; session.fail(e.what()); running = false; publish(); }
         } else {
             const bool pause_armed = analyzer.pause_on_trigger_armed();
-            if (!pause_armed && now_ps() > UINT64_MAX - worker::kSlowChunkPs) { running = false; boundary = session.pause(); publish(); continue; }
-            try { boundary = pause_armed ? session.step_edge() : session.run_until(now_ps() + worker::kSlowChunkPs); }
-            catch (const std::exception& e) { session.fail(e.what()); running = false; }
-            const bool trig = analyzer.consume_pause_trigger();
-            if (trig) { running = false; pacing_anchor_valid = false; }
-            if (should_publish_live(ipc::monotonic_ns(), trig)) publish();
+            if (pause_armed) {
+                slow_chunk_cycles = kSlowChunkMinCycles;
+                try { boundary = session.step_edge(); }
+                catch (const std::exception& e) { session.fail(e.what()); running = false; }
+                const bool trig = analyzer.consume_pause_trigger();
+                if (trig) { running = false; pacing_anchor_valid = false; }
+                if (should_publish_live(ipc::monotonic_ns(), trig)) publish();
+            } else {
+                uint64_t scyc = (pacing.mode == ipc::SimPacingMode::MaxSpeed) ? slow_chunk_cycles : kSlowChunkMinCycles;
+                uint64_t chunk_ps = scyc * cycle_ps;
+                if (now_ps() > UINT64_MAX - chunk_ps) {
+                    scyc = kSlowChunkMinCycles;
+                    chunk_ps = worker::kSlowChunkPs;
+                    if (now_ps() > UINT64_MAX - chunk_ps) { running = false; boundary = session.pause(); publish(); continue; }
+                }
+                const auto prev_state = analyzer.status().state;
+                const uint32_t prev_hit = analyzer.status().trigger_hit;
+                const uint64_t prev_faults = analyzer.active_fault_mask();
+                const uint64_t t0 = ipc::monotonic_ns();
+                try { boundary = session.run_until(now_ps() + chunk_ps); }
+                catch (const std::exception& e) { session.fail(e.what()); running = false; slow_chunk_cycles = kSlowChunkMinCycles; }
+                const uint64_t t1 = ipc::monotonic_ns();
+                const bool trig = analyzer.consume_pause_trigger();
+                if (trig || session.faulted() || analyzer.status().state != prev_state ||
+                    analyzer.status().trigger_hit != prev_hit || analyzer.active_fault_mask() != prev_faults) {
+                    slow_chunk_cycles = kSlowChunkMinCycles;
+                    if (trig) { running = false; pacing_anchor_valid = false; }
+                } else if (pacing.mode == ipc::SimPacingMode::MaxSpeed) {
+                    const uint64_t dt = t1 > t0 ? (t1 - t0) : 1u;
+                    if (dt < kFastTargetSliceNs && slow_chunk_cycles < kSlowChunkMaxCycles)
+                        slow_chunk_cycles = std::min(kSlowChunkMaxCycles, slow_chunk_cycles * 2u);
+                    else if (dt > kFastTargetSliceNs * 2u && slow_chunk_cycles > kSlowChunkMinCycles)
+                        slow_chunk_cycles = std::max(kSlowChunkMinCycles, slow_chunk_cycles / 2u);
+                } else {
+                    slow_chunk_cycles = kSlowChunkMinCycles;
+                }
+                if (should_publish_live(t1, trig)) publish();
+            }
         }
     }
 }

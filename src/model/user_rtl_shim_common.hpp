@@ -84,11 +84,12 @@ VZLAB_ALWAYS_INLINE void add_led_run(uint64_t (&lh)[8], uint8_t v, uint64_t n) n
 template <bool HasLeds, bool BreakOnLed>
 struct LedTracker {
     uint8_t init_v = 0u, cur_v = 0u;
-    uint64_t run_len = 0u;
+    uint64_t run_start = 0u;
     VZLAB_ALWAYS_INLINE void init([[maybe_unused]] uint8_t v0) noexcept {
-        if constexpr (HasLeds) { init_v = cur_v = v0; run_len = 0u; }
+        if constexpr (HasLeds) { init_v = cur_v = v0; run_start = 0u; }
     }
-    VZLAB_ALWAYS_INLINE void step([[maybe_unused]] uint8_t v, [[maybe_unused]] uint64_t (&lh)[8],
+    VZLAB_ALWAYS_INLINE void step([[maybe_unused]] uint8_t v, [[maybe_unused]] uint64_t cycle_idx,
+                                  [[maybe_unused]] uint64_t (&lh)[8],
                                   [[maybe_unused]] uint32_t& sr, [[maybe_unused]] bool& stop) noexcept {
         if constexpr (HasLeds && BreakOnLed) {
             if (VZLAB_UNLIKELY(v != init_v)) {
@@ -98,11 +99,10 @@ struct LedTracker {
             }
         } else if constexpr (HasLeds) {
             if (VZLAB_UNLIKELY(v != cur_v)) {
-                add_led_run(lh, cur_v, run_len);
+                add_led_run(lh, cur_v, cycle_idx - run_start);
                 cur_v = v;
-                run_len = 0u;
+                run_start = cycle_idx;
             }
-            ++run_len;
         }
     }
     VZLAB_ALWAYS_INLINE void flush([[maybe_unused]] uint64_t done, [[maybe_unused]] uint64_t (&lh)[8]) const noexcept {
@@ -114,7 +114,7 @@ struct LedTracker {
                 add_led_run(lh, init_v, done);
             }
         } else if constexpr (HasLeds) {
-            add_led_run(lh, cur_v, run_len);
+            add_led_run(lh, cur_v, done - run_start);
         }
     }
 };
@@ -123,7 +123,8 @@ template <bool TrackPmod, uint32_t OeMask>
 struct PmodTracker {
     uint32_t prev_out = 0u;
     VZLAB_ALWAYS_INLINE void init([[maybe_unused]] uint32_t v0) noexcept { if constexpr (TrackPmod) prev_out = v0; }
-    VZLAB_ALWAYS_INLINE bool check([[maybe_unused]] uint32_t out, [[maybe_unused]] uint64_t t,
+    VZLAB_ALWAYS_INLINE bool check([[maybe_unused]] uint32_t out, [[maybe_unused]] uint64_t t_base_ps,
+                                   [[maybe_unused]] uint64_t cyc_idx, [[maybe_unused]] uint64_t cyc_ps,
                                    [[maybe_unused]] bool brk, [[maybe_unused]] vzlab_pmod_change_cb cb,
                                    [[maybe_unused]] void* ctx, [[maybe_unused]] uint32_t& in,
                                    [[maybe_unused]] uint32_t& sr, [[maybe_unused]] bool& stop) noexcept {
@@ -131,6 +132,7 @@ struct PmodTracker {
         else {
             if (!VZLAB_UNLIKELY(out != prev_out)) return false;
             prev_out = out;
+            const uint64_t t = t_base_ps + cyc_idx * cyc_ps;
             bool in_changed = false;
             if (cb) {
                 const uint32_t old = in;
@@ -237,9 +239,13 @@ private:
 
     template <bool TrackVga, bool TrackPmod, bool BreakOnLed>
     VZLAB_HOT_KERNEL static uint64_t step_batch_impl(Holder& m, [[maybe_unused]] const vzlab_model_inputs& sync_in, BatchArgs a) {
-        a.stop_reason = VZLAB_BATCH_STOP_LIMIT;
-        a.pmod_changed = false;
+        uint64_t local_lh[8]{};
+        uint32_t local_sr = VZLAB_BATCH_STOP_LIMIT;
+        uint32_t local_pmod_in = a.cur_pmod_in;
+        bool local_pmod_chg = false;
         const uint64_t cyc_ps = 2ULL * a.half_ps;
+        const uint64_t t_rise_base = a.t_start_ps + a.half_ps;
+        const uint64_t t_fall_base = a.t_start_ps + cyc_ps;
         [[maybe_unused]] const bool brk_pmod = (a.flags & VZLAB_BATCH_FLAG_BREAK_ON_PMOD) != 0u;
 
         auto run_body = [&](auto& s) -> uint64_t {
@@ -247,50 +253,107 @@ private:
             leds.init(Policy::read_leds(s));
             PmodTracker<TrackPmod, kPmodOeMask> pmod;
             pmod.init(Policy::read_pmod_out(s));
-            auto check_pmod = [&](uint64_t t, [[maybe_unused]] uint8_t clk, bool& stop) {
+            auto check_pmod = [&](uint64_t t_base, uint64_t cyc_idx, [[maybe_unused]] uint8_t clk, bool& stop) {
                 if constexpr (!TrackPmod) {
-                    (void)t; (void)stop;
-                } else if (pmod.check(Policy::read_pmod_out(s), t, brk_pmod, a.pmod_cb, a.pmod_ctx, a.cur_pmod_in, a.stop_reason, stop)) {
+                    (void)t_base; (void)cyc_idx; (void)stop;
+                } else if (pmod.check(Policy::read_pmod_out(s), t_base, cyc_idx, cyc_ps, brk_pmod,
+                                      a.pmod_cb, a.pmod_ctx, local_pmod_in, local_sr, stop)) {
                     if constexpr (kTier == VZLAB_BATCH_TIER_1) {
-                        vzlab_model_ext_inputs ext{a.cur_pmod_in};
+                        vzlab_model_ext_inputs ext{local_pmod_in};
                         vzlab_model_inputs ein = sync_in;
                         ein.clk = clk;
                         Policy::apply_inputs(*m.rtl, &ein, &ext);
                         m.rtl->eval();
                     } else {
-                        a.pmod_changed = true;
+                        local_pmod_chg = true;
                         stop = true;
                     }
                 }
             };
             uint64_t done = 0u;
             if constexpr (kIsTier3 && !TrackVga) {
-                for (uint64_t i = 0u; i < a.max_cycles; ++i) {
-                    Policy::step_nba(s);
-                    done = i + 1u;
-                    bool stop = false;
-                    check_pmod(a.t_start_ps + i * cyc_ps + a.half_ps, 1u, stop);
-                    leds.step(Policy::read_leds(s), a.led_high, a.stop_reason, stop);
-                    if constexpr (TrackPmod || (kHasLeds && BreakOnLed))
-                        if (VZLAB_UNLIKELY(stop)) break;
+                done = a.max_cycles;
+                if (a.max_cycles) {
+                    if constexpr (kTier == VZLAB_BATCH_TIER_3B && !TrackPmod && kHasLeds && BreakOnLed) {
+                        if constexpr (sizeof(typename Policy::SraSnap) <= 256u) {
+                            const uint8_t init_v = leds.init_v;
+                            uint64_t i = 0u;
+                            for (; i + 8u <= a.max_cycles; i += 8u) {
+                                typename Policy::SraSnap snap;
+                                Policy::save_sra(snap, s);
+                                uint8_t diff = 0u;
+                                Policy::step_nba(s); diff |= static_cast<uint8_t>(Policy::read_leds(s) ^ init_v);
+                                Policy::step_nba(s); diff |= static_cast<uint8_t>(Policy::read_leds(s) ^ init_v);
+                                Policy::step_nba(s); diff |= static_cast<uint8_t>(Policy::read_leds(s) ^ init_v);
+                                Policy::step_nba(s); diff |= static_cast<uint8_t>(Policy::read_leds(s) ^ init_v);
+                                Policy::step_nba(s); diff |= static_cast<uint8_t>(Policy::read_leds(s) ^ init_v);
+                                Policy::step_nba(s); diff |= static_cast<uint8_t>(Policy::read_leds(s) ^ init_v);
+                                Policy::step_nba(s); diff |= static_cast<uint8_t>(Policy::read_leds(s) ^ init_v);
+                                Policy::step_nba(s); diff |= static_cast<uint8_t>(Policy::read_leds(s) ^ init_v);
+                                if (VZLAB_UNLIKELY(diff != 0u)) {
+                                    Policy::load_sra(s, snap);
+                                    for (uint64_t k = 0u; k < 8u; ++k) {
+                                        Policy::step_nba(s);
+                                        bool stop = false;
+                                        leds.step(Policy::read_leds(s), i + k, local_lh, local_sr, stop);
+                                        if (stop) { done = i + k + 1u; goto tier3_nonvga_done; }
+                                    }
+                                }
+                            }
+                            for (; i < a.max_cycles; ++i) {
+                                Policy::step_nba(s);
+                                bool stop = false;
+                                leds.step(Policy::read_leds(s), i, local_lh, local_sr, stop);
+                                if (VZLAB_UNLIKELY(stop)) { done = i + 1u; break; }
+                            }
+                        tier3_nonvga_done:;
+                        } else {
+                            for (uint64_t i = 0u; i < a.max_cycles; ++i) {
+                                Policy::step_nba(s);
+                                bool stop = false;
+                                leds.step(Policy::read_leds(s), i, local_lh, local_sr, stop);
+                                if (VZLAB_UNLIKELY(stop)) { done = i + 1u; break; }
+                            }
+                        }
+                    } else if constexpr (kTier == VZLAB_BATCH_TIER_3B && !TrackPmod) {
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC unroll 8
+#endif
+                        for (uint64_t i = 0u; i < a.max_cycles; ++i) {
+                            Policy::step_nba(s);
+                            bool stop = false;
+                            leds.step(Policy::read_leds(s), i, local_lh, local_sr, stop);
+                        }
+                    } else {
+                        for (uint64_t i = 0u; i < a.max_cycles; ++i) {
+                            Policy::step_nba(s);
+                            bool stop = false;
+                            check_pmod(t_rise_base, i, 1u, stop);
+                            leds.step(Policy::read_leds(s), i, local_lh, local_sr, stop);
+                            if constexpr (TrackPmod || (kHasLeds && BreakOnLed)) {
+                                if (VZLAB_UNLIKELY(stop)) { done = i + 1u; break; }
+                            }
+                        }
+                    }
                 }
             } else if constexpr (kIsTier3 && TrackVga) {
                 uint32_t s_rgb = Policy::read_vga_rgb(s);
                 uint8_t s_hs = Policy::read_vga_hs(s), s_vs = Policy::read_vga_vs(s);
                 auto edge_cycle = [&](uint32_t er, uint8_t eh, uint8_t ev) {
                     Policy::step_nba(s);
-                    const uint64_t rise_t = a.t_start_ps + done++ * cyc_ps + a.half_ps;
+                    const uint64_t cyc_idx = done++;
+                    const uint64_t rise_t = t_rise_base + cyc_idx * cyc_ps;
                     const uint32_t pr = Policy::read_vga_rgb(s);
                     const uint8_t ph = Policy::read_vga_hs(s), pv = Policy::read_vga_vs(s);
                     if (a.vga_bulk) sync_vga_bulk(a.vga_bulk, er, pr, ph, pv);
                     else { s_rgb = pr; s_hs = ph; s_vs = pv; }
                     bool stop = false;
                     if (a.vga_cb(a.vga_ctx, rise_t, er, eh, ev) != 0) {
-                        a.stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;
+                        local_sr = VZLAB_BATCH_STOP_VGA_EDGE;
                         stop = true;
                     }
-                    check_pmod(rise_t, 1u, stop);
-                    leds.step(Policy::read_leds(s), a.led_high, a.stop_reason, stop);
+                    check_pmod(t_rise_base, cyc_idx, 1u, stop);
+                    leds.step(Policy::read_leds(s), cyc_idx, local_lh, local_sr, stop);
                     return stop;
                 };
                 while (done < a.max_cycles) {
@@ -299,32 +362,54 @@ private:
                         const uint16_t* const __restrict scp = b->sample_clks;
                         const uint32_t sc = b->sample_count;
                         uint32_t px = b->px_idx, clk = b->clk_in_line, h_rgb = b->held_rgb12, p_rgb = b->prev_rgb12;
-                        uint32_t next_s = (rb && scp && px < sc) ? static_cast<uint32_t>(scp[px]) : UINT32_MAX;
-                        uint8_t h_hs = b->held_hs, h_vs = b->held_vs, nb = b->row_nonblack;
+                        uint8_t h_hs = b->held_hs, h_vs = b->held_vs;
+                        uint32_t rgb_or = b->row_nonblack ? 1u : 0u;
                         const uint8_t e_hs = b->expected_hs, e_vs = b->expected_vs;
                         const uint32_t clk_lim = (b->max_clk_in_line > clk) ? (b->max_clk_in_line - clk) : 0u;
                         const uint64_t lim = (a.max_cycles - done < clk_lim) ? (a.max_cycles - done) : uint64_t(clk_lim);
                         uint64_t steady = 0u;
                         bool stop = false;
-                        while (steady < lim && !VZLAB_UNLIKELY(h_hs != e_hs || h_vs != e_vs)) {
-                            Policy::step_nba(s);
-                            const uint32_t pr = Policy::read_vga_rgb(s);
-                            const uint8_t ph = Policy::read_vga_hs(s), pv = Policy::read_vga_vs(s);
-                            if (VZLAB_UNLIKELY(++clk == next_s)) {
-                                rb[px++] = static_cast<uint16_t>(h_rgb);
-                                if (h_rgb) nb = 1u;
-                                next_s = (px < sc) ? static_cast<uint32_t>(scp[px]) : UINT32_MAX;
+                        if (rb && scp && px < sc) {
+                            uint32_t next_s = static_cast<uint32_t>(scp[px]);
+                            while (steady < lim && !VZLAB_UNLIKELY(((h_hs ^ e_hs) | (h_vs ^ e_vs)) != 0u)) {
+                                Policy::step_nba(s);
+                                const uint32_t pr = Policy::read_vga_rgb(s);
+                                const uint8_t ph = Policy::read_vga_hs(s), pv = Policy::read_vga_vs(s);
+                                if (++clk == next_s) {
+                                    rb[px++] = static_cast<uint16_t>(h_rgb);
+                                    rgb_or |= h_rgb;
+                                    next_s = (px < sc) ? static_cast<uint32_t>(scp[px]) : UINT32_MAX;
+                                }
+                                p_rgb = h_rgb; h_rgb = pr; h_hs = ph; h_vs = pv;
+                                const uint64_t cyc_idx = done + steady;
+                                ++steady;
+                                check_pmod(t_rise_base, cyc_idx, 1u, stop);
+                                leds.step(Policy::read_leds(s), cyc_idx, local_lh, local_sr, stop);
+                                if constexpr (TrackPmod || (kHasLeds && BreakOnLed))
+                                    if (VZLAB_UNLIKELY(stop)) break;
                             }
-                            p_rgb = h_rgb; h_rgb = pr; h_hs = ph; h_vs = pv; ++steady;
-                            check_pmod(a.t_start_ps + (done + steady - 1u) * cyc_ps + a.half_ps, 1u, stop);
-                            leds.step(Policy::read_leds(s), a.led_high, a.stop_reason, stop);
-                            if (VZLAB_UNLIKELY(stop)) break;
+                        } else {
+                            while (steady < lim && !VZLAB_UNLIKELY(((h_hs ^ e_hs) | (h_vs ^ e_vs)) != 0u)) {
+                                Policy::step_nba(s);
+                                const uint32_t pr = Policy::read_vga_rgb(s);
+                                const uint8_t ph = Policy::read_vga_hs(s), pv = Policy::read_vga_vs(s);
+                                ++clk;
+                                p_rgb = h_rgb; h_rgb = pr; h_hs = ph; h_vs = pv;
+                                const uint64_t cyc_idx = done + steady;
+                                ++steady;
+                                check_pmod(t_rise_base, cyc_idx, 1u, stop);
+                                leds.step(Policy::read_leds(s), cyc_idx, local_lh, local_sr, stop);
+                                if constexpr (TrackPmod || (kHasLeds && BreakOnLed))
+                                    if (VZLAB_UNLIKELY(stop)) break;
+                            }
                         }
                         done += steady;
                         b->px_idx = px; b->clk_in_line = clk; b->held_rgb12 = h_rgb; b->prev_rgb12 = p_rgb;
-                        b->held_hs = h_hs; b->held_vs = h_vs; b->row_nonblack = nb;
-                        if (VZLAB_UNLIKELY(stop) || done >= a.max_cycles) break;
-                        if (!a.vga_cb) { a.stop_reason = VZLAB_BATCH_STOP_VGA_EDGE; break; }
+                        b->held_hs = h_hs; b->held_vs = h_vs; b->row_nonblack = rgb_or ? 1u : 0u;
+                        if constexpr (TrackPmod || (kHasLeds && BreakOnLed))
+                            if (VZLAB_UNLIKELY(stop)) break;
+                        if (done >= a.max_cycles) break;
+                        if (!a.vga_cb) { local_sr = VZLAB_BATCH_STOP_VGA_EDGE; break; }
                         if (VZLAB_UNLIKELY(edge_cycle(h_rgb, h_hs, h_vs))) break;
                     } else if (a.vga_cb) {
                         const uint32_t r0 = a.vga_bulk ? a.vga_bulk->held_rgb12 : s_rgb;
@@ -332,7 +417,7 @@ private:
                         const uint8_t vs0 = a.vga_bulk ? a.vga_bulk->held_vs : s_vs;
                         if (VZLAB_UNLIKELY(edge_cycle(r0, hs0, vs0))) break;
                     } else {
-                        a.stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;
+                        local_sr = VZLAB_BATCH_STOP_VGA_EDGE;
                         break;
                     }
                 }
@@ -356,14 +441,14 @@ private:
                     if constexpr (TrackVga)
                         if (auto* b = a.vga_bulk; b && !a.vga_cb &&
                             (!b->active || h_hs != b->expected_hs || h_vs != b->expected_vs || b->clk_in_line >= b->max_clk_in_line)) {
-                            a.stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;
+                            local_sr = VZLAB_BATCH_STOP_VGA_EDGE;
                             break;
                         }
-                    const uint64_t rise_t = a.t_start_ps + i * cyc_ps + a.half_ps;
-                    const uint64_t fall_t = a.t_start_ps + (i + 1u) * cyc_ps;
+                    const uint64_t rise_t = t_rise_base + i * cyc_ps;
+                    const uint64_t fall_t = t_fall_base + i * cyc_ps;
                     step_edge(rise_t, 1u);
                     bool stop = false;
-                    check_pmod(rise_t, 1u, stop);
+                    check_pmod(t_rise_base, i, 1u, stop);
                     step_edge(fall_t, 0u);
                     done = i + 1u;
                     if constexpr (TrackVga) {
@@ -380,37 +465,43 @@ private:
                         } else {
                             sync_vga_bulk(b, h_rgb, pr, ph, pv);
                             if ((a.vga_cb && a.vga_cb(a.vga_ctx, rise_t, h_rgb, h_hs, h_vs) != 0) || (!a.vga_cb && b)) {
-                                if (a.stop_reason == VZLAB_BATCH_STOP_LIMIT) a.stop_reason = VZLAB_BATCH_STOP_VGA_EDGE;
+                                if (local_sr == VZLAB_BATCH_STOP_LIMIT) local_sr = VZLAB_BATCH_STOP_VGA_EDGE;
                                 stop = true;
                             }
                         }
                         h_rgb = pr; h_hs = ph; h_vs = pv;
                     }
-                    check_pmod(fall_t, 0u, stop);
-                    leds.step(Policy::read_leds(s), a.led_high, a.stop_reason, stop);
+                    check_pmod(t_fall_base, i, 0u, stop);
+                    leds.step(Policy::read_leds(s), i, local_lh, local_sr, stop);
                     if (VZLAB_UNLIKELY(stop)) break;
                 }
             }
-            leds.flush(done, a.led_high);
+            leds.flush(done, local_lh);
             return done;
         };
 
+        uint64_t done = 0u;
         if constexpr (kTier == VZLAB_BATCH_TIER_3B) {
             RootT* const __restrict rp = m.rtl->rootp;
             RootT local(rp->vlSymsp, "");
             Policy::copy_sra_state(local, *rp);
             Policy::set_clk(local, 1u);
-            const uint64_t done = run_body(local);
+            done = run_body(local);
             Policy::copy_sra_state(*rp, local);
-            return done;
         } else if constexpr (kTier == VZLAB_BATCH_TIER_3A) {
             Policy::set_clk(*m.rtl->rootp, 1u);
-            return run_body(*m.rtl->rootp);
+            done = run_body(*m.rtl->rootp);
         } else if constexpr (kTier == VZLAB_BATCH_TIER_1_5) {
-            return run_body(*m.rtl->rootp);
+            done = run_body(*m.rtl->rootp);
         } else {
-            return run_body(*m.rtl);
+            done = run_body(*m.rtl);
         }
+        if constexpr (kHasLeds)
+            for (unsigned b = 0u; b < 8u; ++b) a.led_high[b] += local_lh[b];
+        a.stop_reason = local_sr;
+        a.cur_pmod_in = local_pmod_in;
+        a.pmod_changed = local_pmod_chg;
+        return done;
     }
 
     template <bool TrackVga, bool TrackPmod>

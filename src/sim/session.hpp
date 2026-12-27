@@ -89,6 +89,7 @@ public:
 private:
     struct Command { Input target; Logic value; };
     void check_live() const;
+    bool has_active_net_faults() const noexcept;
     void settle();
     void advance_to(uint64_t horizon);
     void apply(const Command& command);
