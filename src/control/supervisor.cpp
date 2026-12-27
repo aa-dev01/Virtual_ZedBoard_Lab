@@ -175,7 +175,6 @@ public:
                 std::snprintf(snapshot_.diagnostic, sizeof(snapshot_.diagnostic), "%s", why.c_str());
                 lose_clients(snapshot_.diagnostic, false);
             }
-            if (p[0].revents) accept_peer();
             for (size_t i = 0; i < peers_.size(); ++i) if (peers_[i]) {
                 try {
                     const auto ev = p[i + 10].revents;
@@ -187,6 +186,7 @@ public:
                     }
                 } catch (const std::exception& e) { std::cerr << "client_lost " << e.what() << '\n'; close_peer(i); }
             }
+            if (!finish && p[0].revents) accept_peer();
         }
         return 0;
     }
