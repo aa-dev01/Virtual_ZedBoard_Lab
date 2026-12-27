@@ -77,23 +77,23 @@ int sc_main(int argc, char** argv) {
             Session s(argv[2], cfg);
             auto st = s.initialize();
             if (t == "feedback") {
-                eq(st.comb, 7 ^ 0xa5, "init comb");
+                eq(st.comb, 7 ^ 0xa5, "comb initialization");
                 for (unsigned n = 1; n <= 300; ++n) {
                     st = s.run_until(5 + (n - 1) * 10);
                     eq(st.addr, n & 255, "addr"); eq(st.rom_data, (n * 13 + 7) & 255, "rom");
                     eq(st.comb, ((n * 13 + 7) & 255) ^ 0xa5, "comb"); eq(st.captured, ((n - 1) * 13 + 7) & 255, "cap");
-                    eq(st.external_ff, (n - 1) & 1, "ff"); eq(st.cross_capture, n < 2 ? 0 : (n - 2) & 1, "cross"); eq(st.sync_count, n & 255, "sync");
+                    eq(st.external_ff, (n - 1) & 1, "ff"); eq(st.cross_capture, n < 2 ? 0 : (n - 2) & 1, "cross_capture"); eq(st.sync_count, n & 255, "sync");
                 }
             } else if (t == "coincident") {
                 s.schedule(5, Input::stimulus, Logic::known(1)); s.schedule(15, Input::stimulus, Logic::known(0)); s.schedule(25, Input::stimulus, Logic::known(1));
-                eq(s.run_until(5).stim_capture, 0, "edge1"); eq(s.net(NetId::stimulus).binary(), 1, "admitted");
-                eq(s.run_until(15).stim_capture, 1, "edge2"); eq(s.run_until(25).stim_capture, 0, "edge3"); eq(s.run_until(35).stim_capture, 1, "edge4");
+                eq(s.run_until(5).stim_capture, 0, "post-edge stimulus at first edge"); eq(s.net(NetId::stimulus).binary(), 1, "admitted");
+                eq(s.run_until(15).stim_capture, 1, "post-edge stimulus at second edge"); eq(s.run_until(25).stim_capture, 0, "post-edge stimulus at third edge"); eq(s.run_until(35).stim_capture, 1, "post-edge stimulus eventually captured");
                 s.schedule(44, Input::stimulus, Logic::known(0)); eq(s.run_until(45).stim_capture, 0, "pre-edge");
             } else if (t == "reset") {
                 eq(st.reset_n, 0, "rst0"); eq(st.addr, 0, "addr0");
                 s.schedule(12, Input::reset_n, Logic::known(0)); s.schedule(17, Input::reset_n, Logic::known(1));
                 eq(s.run_until(5).addr, 1, "released"); st = s.run_until(12);
-                eq(st.addr, 0, "async"); eq(st.captured, 0, "cap0"); eq(st.sync_count, 1, "sync waits");
+                eq(st.addr, 0, "async reset between clock edges"); eq(st.captured, 0, "async reset captured output"); eq(st.sync_count, 1, "sync waits");
                 eq(s.run_until(15).sync_count, 0, "sync rst"); eq(s.run_until(17).addr, 0, "no fake edge");
                 st = s.run_until(25); eq(st.addr, 1, "recov"); eq(st.captured, 7, "recov rom"); eq(st.sync_count, 1, "recov sync");
             } else if (t == "oscillation" || t == "unknown-z") {

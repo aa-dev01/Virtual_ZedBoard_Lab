@@ -55,8 +55,8 @@ using ipc::VgaFrameInfo;
 using ipc::VgaVisualRegion;
 namespace pat = vzlab::bench::vga;
 
-void chk(bool ok, const std::string& msg) {
-    if (!ok) throw std::runtime_error("ASSERT FAILED: " + msg);
+void chk(bool ok, std::string_view msg) {
+    if (!ok) throw std::runtime_error("ASSERT FAILED: " + std::string(msg));
 }
 
 struct RegionBox {
@@ -282,7 +282,12 @@ void case_seqlock() {
         chk(info.width == w && info.rows_valid == h, "seqlock dims");
         const uint16_t v = dst[0];
         chk(v == 0x111u || v == 0xEEEu, "seqlock value");
-        for (uint32_t i = 0; i < w * h; ++i) chk(dst[i] == v, "torn seqlock frame");
+        const uint16_t* const ref = (v == 0x111u) ? a.get() : b.get();
+        if (std::memcmp(dst.get(), ref, std::size_t{w} * h * sizeof(uint16_t)) != 0) {
+            for (uint32_t i = 0; i < w * h; ++i)
+                if (dst[i] != v) chk(false, "torn seqlock frame at pixel " + std::to_string(i));
+            chk(false, "torn seqlock frame");
+        }
         chk(info.content_fnv1a64 == (v == 0x111u ? fa : fb) && info.epoch > last_epoch, "seqlock FNV/epoch");
         last_epoch = info.epoch;
         ++good;
