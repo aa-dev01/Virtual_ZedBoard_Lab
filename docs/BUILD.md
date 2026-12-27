@@ -8,10 +8,9 @@ cd Virtual_ZedBoard_Lab
 
 ## Dependencies
 
-SystemC **3.0.2** and Verilator **5.052** are installed under `.deps/install/`.
+SystemC **3.0.2**, Verilator **5.052**, and GHDL **6.0.0** are installed under `.deps/install/`.
 Their exact upstream commits, download URLs, and archive SHA-256 values are in
-`dependencies.lock.json`. Phase 1B now also adds local GHDL 6.0.0; see
-[VHDL.md](VHDL.md) for the new optional VHDL presets. The SystemC CMake package includes its release date:
+`dependencies.lock.json` (use `vhdl-debug`, `vhdl-release`, `vhdl-ubsan`, or `studio-release` in `CMakePresets.json` for VHDL builds). The SystemC CMake package includes its release date:
 `3.0.2.20251031`. Both the worker and SystemC use C++20 and the same host compiler;
 SystemC's API/ABI check is enabled.
 
@@ -148,17 +147,17 @@ The generated model uses Verilator's [CMake integration and plain C++ output](ht
 
 `VZLAB_SPI=ON` requires the existing ARM/Linux optional dependencies. There is
 no extra download or upstream patch. Add it to the existing full configuration,
-then launch `build/spi-debug/vzlabctl --spi --uart-pty serve` and resume through
+then launch `build/spi-debug/vzlabctl --spi --uart-pty serve` (or `scripts/lab.py --profile spi`) and resume through
 the CLI or bench. `--spi --smp` preserves the two-core profile. The controller
-and external EEPROM are compiled from project VHDL and public C11 sources;
-[PHASE3B.md](PHASE3B.md) documents the finite protocol, setup and exact gates.
+(`0x43C20000`, `designs/spi/registers.json`) and external EEPROM are compiled from project VHDL and public C11 sources;
+see [ARCHITECTURE_V2_1.md](ARCHITECTURE_V2_1.md) and [MANUAL_QUICKSTART.md](MANUAL_QUICKSTART.md).
 Keep VZLAB_SPI=OFF for independent PL-only builds; fresh caches default OFF.
 
 ## Optional I2C peripheral fixture
 
 `VZLAB_I2C=ON` requires ARM/Linux dependencies. It integrates a synthesizable
-I2C master with open-drain SCL/SDA pin resolution and the public C11 register device.
-Launch with `--profile i2c` in `scripts/lab.py`; the lower-level `vzlabctl` takes `--i2c serve` instead. See [PHASE3C.md](PHASE3C.md).
+I2C master (`0x43C30000`, `designs/i2c/registers.json`) with open-drain SCL/SDA pin resolution and the public C11 register device.
+Launch with `--profile i2c` in `scripts/lab.py`; the lower-level `vzlabctl` takes `--i2c serve` instead. See [ARCHITECTURE_V2_1.md](ARCHITECTURE_V2_1.md) and [MANUAL_QUICKSTART.md](MANUAL_QUICKSTART.md).
 
 
 ## Foreground lab launch
