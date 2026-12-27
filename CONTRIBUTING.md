@@ -2,7 +2,7 @@
 
 Repository: <https://github.com/aa-dev01/Virtual_ZedBoard_Lab> (public repository; [`AGENTS.md`](AGENTS.md) defines multi-agent orchestration and review conventions).
 Start with [`README.md`](README.md), [`IMPLEMENTATION.md`](IMPLEMENTATION.md), [`docs/INDEX.md`](docs/INDEX.md), and [`docs/PROGRESS.md`](docs/PROGRESS.md).
-Historical audit findings, early architecture drafts, and resolved review notes are preserved in [`docs/archive/`](docs/archive/).
+Sealed qualification evidence is preserved in `docs/validation/` (cryptographically verified and immutable).
 
 ---
 
@@ -41,7 +41,7 @@ When reusing an existing build cache for an earlier or narrower configuration, d
 
 ### Validation Integrity & Honest Attribution
 - Validation evidence stored in `docs/validation/**` is permanent qualification history.
-- Never overwrite existing validation evidence. Always pass a fresh, dedicated directory (e.g. `--output build/new-evidence`) when running validation scripts (`validate_launch.py`, `validate_vhdl.py`, etc.).
+- Never overwrite existing validation evidence. Always pass a fresh, dedicated directory (e.g. `--output build/new-evidence`) when running `scripts/validate.py`.
 - Maintain strict attribution: distinguish author execution and automated test suites from independent third-party reviews.
 
 ---
@@ -74,9 +74,9 @@ When reusing an existing build cache for an earlier or narrower configuration, d
 
 ---
 
-## 4. Merged Pull Request Ledger (#1 – #20 Historical; #21 – #50 in `docs/PROGRESS.md`)
+## 4. Merged Pull Request Ledger (#1 – #20 Historical; #21+ in `docs/PROGRESS.md`)
 
-Every pull request merged into `stable` has been verified with exact head-SHA guards. For PRs #21–#50 (Phase 5C provenance sealing, Phase 6 3D Studio, Phase 7 User RTL/Firmware/VGA/SSD, Phase 7.5 100 MHz PL engine, and Studio UI Slices 1–4 up to `stable @ 190265cc`), see [`docs/PROGRESS.md`](docs/PROGRESS.md) and [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
+Every pull request merged into `stable` has been verified with exact head-SHA guards. For PRs #21–#58+ (Phase 5C provenance sealing, Phase 6 3D Studio, Phase 7 User RTL/Firmware/VGA/SSD, Phase 7.5 100 MHz PL engine, Studio UI Slices 1–4, Showcase/Vivado/Redesign PRs, and the Neon architectural overhaul), see [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 | PR | Branch | Approved Head SHA | Merged Commit SHA | Milestone / Architectural Scope | Verified CTests |
 | :--- | :--- | :--- | :--- | :--- | :--- |

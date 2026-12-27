@@ -10,14 +10,16 @@ struct AxiSignals {
     sc_core::sc_signal<sc_dt::sc_bv<3>> awprot, arprot;
     sc_core::sc_signal<sc_dt::sc_bv<4>> wstrb;
     sc_core::sc_signal<sc_dt::sc_bv<2>> bresp, rresp;
-    template<class Bridge> void bind(Bridge& b) {
-#define PIN(n) b.n(n)
-        PIN(awvalid); PIN(awready); PIN(awaddr); PIN(awprot);
-        PIN(wvalid); PIN(wready); PIN(wdata); PIN(wstrb);
-        PIN(bvalid); PIN(bready); PIN(bresp);
-        PIN(arvalid); PIN(arready); PIN(araddr); PIN(arprot);
-        PIN(rvalid); PIN(rready); PIN(rdata); PIN(rresp);
-#undef PIN
+    template <class Bridge> void bind(Bridge& b) {
+        b.awvalid(awvalid); b.awready(awready); b.awaddr(awaddr); b.awprot(awprot);
+        b.wvalid(wvalid); b.wready(wready); b.wdata(wdata); b.wstrb(wstrb);
+        b.bvalid(bvalid); b.bready(bready); b.bresp(bresp);
+        b.arvalid(arvalid); b.arready(arready); b.araddr(araddr); b.arprot(arprot);
+        b.rvalid(rvalid); b.rready(rready); b.rdata(rdata); b.rresp(rresp);
+    }
+    template <class Values> void drive_responses(const Values& v) {
+        awready = bool(v.awready); wready = bool(v.wready); bvalid = bool(v.bvalid); bresp = v.bresp;
+        arready = bool(v.arready); rvalid = bool(v.rvalid); rresp = v.rresp; rdata = v.rdata;
     }
 };
 }

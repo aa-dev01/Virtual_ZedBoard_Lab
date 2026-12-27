@@ -223,12 +223,13 @@ def provenance_checks(build, root):
     # reference() checks the pinned executable independently of prepare/build.
     with read_overlay({provenance.GHDL: b'wrong executable'}):
         expect_failure(lambda: vhdl.reference('feedback', root / 'native'), 'pinned GHDL executable SHA-256')
-    real_check_output = subprocess.check_output
+    import _build_common
+    real_run = subprocess.run
     def wrong_version(command, *args, **kwargs):
-        if command == [str(provenance.GHDL.resolve()), '--version']:
-            return 'GHDL 6.0.1 (different build)'
-        return real_check_output(command, *args, **kwargs)
-    with patch.object(subprocess, 'check_output', wrong_version):
+        if list(map(str, command)) == [str(provenance.GHDL.resolve()), '--version']:
+            return subprocess.CompletedProcess(command, 0, stdout='GHDL 6.0.1 (different build)\n', stderr='')
+        return real_run(command, *args, **kwargs)
+    with patch.dict(_build_common._TOOL_VERSION_CACHE, {}, clear=True), patch.object(subprocess, 'run', wrong_version):
         expect_failure(lambda: vhdl.reference('feedback', root / 'native'), 'Pinned GHDL 6.0.0')
     print('PASS standalone native reference rejects changed executable and version')
     provenance.verify_build('core', build)

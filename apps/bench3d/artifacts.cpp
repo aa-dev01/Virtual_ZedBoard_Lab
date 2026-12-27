@@ -11,6 +11,22 @@
 
 namespace vzlab::bench3d_app {
 
+namespace {
+
+std::filesystem::path xdg_or_home(const char* env_var, const std::filesystem::path& home_sub, const char* tail) {
+    if (const char* xdg = std::getenv(env_var); xdg != nullptr && xdg[0] != '\0') {
+        const std::filesystem::path p(xdg);
+        if (p.is_absolute()) return p / "vzlab" / tail;
+    }
+    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
+        const std::filesystem::path p(home);
+        if (p.is_absolute()) return p / home_sub / "vzlab" / tail;
+    }
+    return {};
+}
+
+} // namespace
+
 std::string json_escape(std::string_view s) {
     std::string out;
     out.reserve(s.size() + 8u);
@@ -39,18 +55,10 @@ std::string json_escape(std::string_view s) {
 
 bool write_all_fd(int fd, const void* buf, std::size_t len) noexcept {
     const auto* ptr = static_cast<const uint8_t*>(buf);
-    std::size_t rem = len;
-    while (rem > 0u) {
+    for (std::size_t rem = len; rem > 0u;) {
         const ssize_t n = ::write(fd, ptr, rem);
-        if (n < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            return false;
-        }
-        if (n == 0) {
-            return false;
-        }
+        if (n < 0) { if (errno == EINTR) continue; return false; }
+        if (n == 0) return false;
         ptr += static_cast<std::size_t>(n);
         rem -= static_cast<std::size_t>(n);
     }
@@ -59,37 +67,22 @@ bool write_all_fd(int fd, const void* buf, std::size_t len) noexcept {
 
 bool write_bytes_nofollow(const std::filesystem::path& path, const void* data, std::size_t len) noexcept {
     const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (fd < 0) {
-        return false;
-    }
+    if (fd < 0) return false;
     const bool ok = (len == 0u) || write_all_fd(fd, data, len);
-    const bool closed_ok = (::close(fd) == 0);
-    return ok && closed_ok;
+    return (::close(fd) == 0) && ok;
 }
 
-bool write_ppm_fd(
-    int fd,
-    uint32_t w,
-    uint32_t h,
-    const std::vector<uint8_t>& rgba) {
-    if (fd < 0) {
-        return false;
-    }
-    if (w == 0u || h == 0u) {
-        (void)::close(fd);
-        return false;
-    }
+bool write_ppm_fd(int fd, uint32_t w, uint32_t h, const std::vector<uint8_t>& rgba) {
+    if (fd < 0) return false;
     const std::size_t pixels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
-    if (pixels / static_cast<std::size_t>(w) != static_cast<std::size_t>(h) ||
-        pixels > (std::numeric_limits<std::size_t>::max() / 4u) ||
-        rgba.size() < pixels * 4u) {
+    if (w == 0u || h == 0u || pixels / w != h ||
+        pixels > (std::numeric_limits<std::size_t>::max() / 4u) || rgba.size() < pixels * 4u) {
         (void)::close(fd);
         return false;
     }
-    char header[64];
-    const int hdr_len = std::snprintf(header, sizeof(header), "P6\n%u %u\n255\n", w, h);
-    bool ok = (hdr_len > 0 && static_cast<std::size_t>(hdr_len) < sizeof(header)) &&
-              write_all_fd(fd, header, static_cast<std::size_t>(hdr_len));
+    char hdr[64];
+    const int n = std::snprintf(hdr, sizeof(hdr), "P6\n%u %u\n255\n", w, h);
+    bool ok = (n > 0 && static_cast<std::size_t>(n) < sizeof(hdr)) && write_all_fd(fd, hdr, static_cast<std::size_t>(n));
     if (ok) {
         std::vector<uint8_t> rgb(static_cast<std::size_t>(w) * 3u);
         for (uint32_t y = 0u; y < h && ok; ++y) {
@@ -102,177 +95,87 @@ bool write_ppm_fd(
             ok = write_all_fd(fd, rgb.data(), rgb.size());
         }
     }
-    const bool closed_ok = (::close(fd) == 0);
-    return ok && closed_ok;
+    return (::close(fd) == 0) && ok;
 }
 
-bool write_ppm_from_rgba(
-    const std::filesystem::path& path,
-    uint32_t w,
-    uint32_t h,
-    const std::vector<uint8_t>& rgba) {
+bool write_ppm_from_rgba(const std::filesystem::path& path, uint32_t w, uint32_t h, const std::vector<uint8_t>& rgba) {
     const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (fd < 0) {
-        return false;
-    }
-    return write_ppm_fd(fd, w, h, rgba);
+    return fd >= 0 && write_ppm_fd(fd, w, h, rgba);
 }
 
-std::optional<std::filesystem::path> ensure_private_screenshot_dir() {
-    std::filesystem::path base;
-    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-        const std::filesystem::path p(xdg);
-        if (p.is_absolute()) {
-            base = p / "vzlab" / "screenshots";
-        }
-    }
-    if (base.empty()) {
-        if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-            const std::filesystem::path p(home);
-            if (p.is_absolute()) {
-                base = p / ".cache" / "vzlab" / "screenshots";
-            }
-        }
-    }
-    if (base.empty()) {
-        return std::nullopt;
-    }
-    return ensure_private_dir(base);
-}
-
-namespace {
-
-// Creates (if needed) and verifies an owner-only 0700 directory that is not a symlink.
-std::optional<std::filesystem::path> ensure_private_dir_impl(const std::filesystem::path& base) {
+std::optional<std::filesystem::path> ensure_private_dir(const std::filesystem::path& base) {
+    if (base.empty() || !base.is_absolute()) return std::nullopt;
     std::error_code ec;
     std::filesystem::create_directories(base, ec);
-    if (ec) {
-        return std::nullopt;
-    }
+    if (ec) return std::nullopt;
     const int dir_fd = ::open(base.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (dir_fd < 0) {
-        return std::nullopt;
-    }
-    struct stat fd_st{};
-    bool fd_ok = (::fstat(dir_fd, &fd_st) == 0 &&
-                  S_ISDIR(fd_st.st_mode) &&
-                  fd_st.st_uid == ::geteuid());
-    if (fd_ok && (fd_st.st_mode & 0077u) != 0u) {
-        fd_ok = (::fchmod(dir_fd, 0700) == 0) &&
-                (::fstat(dir_fd, &fd_st) == 0) &&
-                ((fd_st.st_mode & 0077u) == 0u);
+    if (dir_fd < 0) return std::nullopt;
+    struct stat st{};
+    const uid_t uid = ::geteuid();
+    bool ok = (::fstat(dir_fd, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == uid);
+    if (ok && (st.st_mode & 0077u) != 0u) {
+        ok = (::fchmod(dir_fd, 0700) == 0 && ::fstat(dir_fd, &st) == 0 && (st.st_mode & 0077u) == 0u);
     }
     (void)::close(dir_fd);
-    if (!fd_ok) {
-        return std::nullopt;
-    }
-    struct stat st{};
-    if (::lstat(base.c_str(), &st) != 0 ||
-        !S_ISDIR(st.st_mode) ||
-        st.st_uid != ::geteuid() ||
-        (st.st_mode & 0077u) != 0u) {
+    if (!ok || ::lstat(base.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != uid || (st.st_mode & 0077u) != 0u) {
         return std::nullopt;
     }
     return base;
 }
 
-} // namespace
-
-std::optional<std::filesystem::path> ensure_private_dir(const std::filesystem::path& base) {
-    if (base.empty() || !base.is_absolute()) {
-        return std::nullopt;
-    }
-    return ensure_private_dir_impl(base);
-}
-
-static std::filesystem::path private_state_path(const char* file_name) {
-    if (const char* xdg = std::getenv("XDG_STATE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-        const std::filesystem::path p(xdg);
-        if (p.is_absolute()) {
-            return p / "vzlab" / file_name;
-        }
-    }
-    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-        const std::filesystem::path p(home);
-        if (p.is_absolute()) {
-            return p / ".local" / "state" / "vzlab" / file_name;
-        }
-    }
-    return {};
+std::optional<std::filesystem::path> ensure_private_screenshot_dir() {
+    return ensure_private_dir(xdg_or_home("XDG_CACHE_HOME", ".cache", "screenshots"));
 }
 
 std::filesystem::path onboarding_state_path() {
-    return private_state_path("onboarding.state");
+    return xdg_or_home("XDG_STATE_HOME", std::filesystem::path(".local") / "state", "onboarding.state");
 }
 
 std::filesystem::path studio_settings_path() {
-    return private_state_path("studio.state");
+    return xdg_or_home("XDG_STATE_HOME", std::filesystem::path(".local") / "state", "studio.state");
 }
 
 std::optional<std::string> read_private_state_file(const std::filesystem::path& path) {
-    if (path.empty() || !path.is_absolute()) {
-        return std::nullopt;
-    }
-    // O_NONBLOCK: a FIFO planted at the path must not hang startup before the S_ISREG check
-    // below rejects it (no effect on regular-file reads).
+    if (path.empty() || !path.is_absolute()) return std::nullopt;
     const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0) {
-        return std::nullopt;
-    }
-    constexpr std::size_t kMaxBytes = 4096u;
+    if (fd < 0) return std::nullopt;
     struct stat st{};
     std::optional<std::string> out;
     if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == ::geteuid() &&
-        st.st_size >= 0 && static_cast<std::size_t>(st.st_size) <= kMaxBytes) {
+        st.st_size >= 0 && static_cast<std::size_t>(st.st_size) <= 4096u) {
         std::string buf(static_cast<std::size_t>(st.st_size), '\0');
         std::size_t got = 0u;
         bool ok = true;
         while (got < buf.size()) {
             const ssize_t n = ::read(fd, buf.data() + got, buf.size() - got);
-            if (n < 0 && errno == EINTR) {
-                continue;
-            }
-            if (n <= 0) {
-                ok = false;
-                break;
-            }
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) { ok = false; break; }
             got += static_cast<std::size_t>(n);
         }
-        if (ok) {
-            out = std::move(buf);
-        }
+        if (ok) out = std::move(buf);
     }
     (void)::close(fd);
     return out;
 }
 
 bool write_private_state_file(const std::filesystem::path& path, std::string_view contents) {
-    if (path.empty() || !path.is_absolute() || !path.has_parent_path() || !path.has_filename() ||
-        contents.size() > 4096u) {
+    if (path.empty() || !path.is_absolute() || !path.has_parent_path() || !path.has_filename() || contents.size() > 4096u) {
         return false;
     }
     const auto dir = ensure_private_dir(path.parent_path());
-    if (!dir.has_value()) {
-        return false;
-    }
+    if (!dir) return false;
     const int dir_fd = ::open(dir->c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (dir_fd < 0) {
-        return false;
-    }
-    const std::string filename = path.filename().string();
-    const std::string tmp_name = "." + filename + ".tmp." + std::to_string(static_cast<long long>(::getpid()));
-    (void)::unlinkat(dir_fd, tmp_name.c_str(), 0);
-    const int fd = ::openat(dir_fd, tmp_name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (fd < 0) {
-        (void)::close(dir_fd);
-        return false;
-    }
-    const bool write_ok = write_all_fd(fd, contents.data(), contents.size());
-    const bool close_ok = (::close(fd) == 0);
-    bool ok = write_ok && close_ok &&
-              ::renameat(dir_fd, tmp_name.c_str(), dir_fd, filename.c_str()) == 0;
-    if (!ok) {
-        (void)::unlinkat(dir_fd, tmp_name.c_str(), 0);
+    if (dir_fd < 0) return false;
+    const std::string fn = path.filename().string();
+    const std::string tmp = "." + fn + ".tmp." + std::to_string(static_cast<long long>(::getpid()));
+    (void)::unlinkat(dir_fd, tmp.c_str(), 0);
+    const int fd = ::openat(dir_fd, tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    bool ok = false;
+    if (fd >= 0) {
+        const bool w = write_all_fd(fd, contents.data(), contents.size());
+        const bool c = (::close(fd) == 0);
+        ok = w && c && (::renameat(dir_fd, tmp.c_str(), dir_fd, fn.c_str()) == 0);
+        if (!ok) (void)::unlinkat(dir_fd, tmp.c_str(), 0);
     }
     (void)::close(dir_fd);
     return ok;

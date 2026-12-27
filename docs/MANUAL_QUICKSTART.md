@@ -131,6 +131,6 @@ ARM-family launch profiles enable the existing local PTY. Copy the current `endp
 picocom --flow n --baud 115200 /tmp/vzarm-XXXXXX/uart
 ```
 
-Picocom is optional (`sudo dnf install picocom` if desired). Linux demo guests primarily print results; these are not shells and do not necessarily echo input. The separate UART fixture/client example is in [PHASE3A.md](PHASE3A.md). The PTY mirror may drop output under pressure, with counters; supervisor verdict parsing remains independent. Paused/debugger-stopped input follows the existing queued-input policy and is discarded on cold restart.
+Picocom is optional (`sudo dnf install picocom` if desired). Linux demo guests primarily print results; these are not shells and do not necessarily echo input. The standalone UART PTY helper lives in [`tools/uart_client.py`](../tools/uart_client.py). The PTY mirror may drop output under pressure, with counters; supervisor verdict parsing remains independent. Paused/debugger-stopped input follows the existing queued-input policy and is discarded on cold restart.
 
 Capture stays off by default. `--capture` opts into the existing ARM bus/UART capture files and their declared quotas. Direct QEMU GDB remains available at the session-owned socket printed in `supervisor.log`. See the profile contracts before halting; a GUI that renders while GDB is stopped does not itself prove platform pause.

@@ -1,68 +1,68 @@
 #!/usr/bin/env python3
-"""Capture fresh build/test logs, source identities and host provenance."""
+"""Run isolated preset configure, build, and CTest qualification into a fresh output directory."""
+from __future__ import annotations
+
 import argparse
-from datetime import datetime
-import hashlib
-import json
+from datetime import datetime, timezone
 from pathlib import Path
 import platform
+import secrets
 import subprocess
-from zoneinfo import ZoneInfo
+import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'docs/validation'
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+from _build_common import clean_env, write_json_atomic  # noqa: E402
+from phase1c_provenance import sources  # noqa: E402
 
 
-def logged(command, name, timeout=240):
-    print('+', ' '.join(command), flush=True)
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
-    (OUT / name).write_text('$ ' + ' '.join(command) + '\n' + result.stdout + result.stderr)
-    if result.returncode:
-        raise SystemExit(f'Command failed ({result.returncode}); see docs/validation/{name}')
-    return result.stdout
+def _logged(cmd: list[str], log_path: Path, *, timeout: int, env: dict[str, str]) -> str:
+    print("+", " ".join(cmd), flush=True)
+    proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=timeout)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text("$ " + " ".join(cmd) + "\n" + proc.stdout + proc.stderr, encoding="utf-8")
+    if proc.returncode != 0:
+        raise SystemExit(f"Command failed ({proc.returncode}); see {log_path}")
+    return proc.stdout
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--profiles', nargs='+', default=['headless-debug', 'release', 'ubsan'])
-    parser.add_argument('--benchmark-cycles', type=int, default=100000)
-    args = parser.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
-    results = {'timestamp': datetime.now(ZoneInfo('Europe/Berlin')).isoformat(),
-               'environment': {'platform': platform.platform(), 'architecture': platform.machine()},
-               'source_sha256': {}, 'profiles': {}, 'benchmarks': []}
-    for pattern in ['src/**/*', 'apps/**/*', 'include/**/*', 'plugins/**/*', 'cmake/**/*', 'tools/*.py', 'designs/**/*', 'tests/**/*', 'scripts/*.py', 'CMakeLists.txt', 'CMakePresets.json', 'dependencies.lock.json']:
-        for path in ROOT.glob(pattern):
-            if path.is_file() and '__pycache__' not in path.parts:
-                results['source_sha256'][str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--profiles", nargs="+", default=["headless-debug", "release", "ubsan"])
+    p.add_argument("--output", type=Path, help="Fresh dedicated output directory (never overwrites existing evidence)")
+    p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--timeout", type=int, default=600)
+    args = p.parse_args(argv)
+    if not (1 <= args.jobs <= 8):
+        p.error("--jobs must be in [1, 8]")
+
+    out = args.output.resolve() if args.output else (ROOT / "build/validation" / f"run-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{secrets.token_hex(4)}")
+    if out.exists():
+        raise SystemExit(f"Refusing to overwrite existing evidence directory: {out}")
+    out.mkdir(parents=True, exist_ok=False)
+
+    env = clean_env()
+    results: dict = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "environment": {"platform": platform.platform(), "architecture": platform.machine()},
+        "source_sha256": sources(), "profiles": {},
+    }
     for profile in args.profiles:
-        logged(['cmake', '--preset', profile], f'{profile}-configure.log')
-        logged(['cmake', '--build', '--preset', profile], f'{profile}-build.log')
-        junit = OUT / f'{profile}-tests.xml'
-        logged(['ctest', '--preset', profile, '--verbose', '--output-junit', str(junit)], f'{profile}-tests.log')
-        tree = ET.parse(junit).getroot()
-        results['profiles'][profile] = {k: tree.attrib.get(k) for k in ['tests', 'failures', 'disabled', 'time']}
-        print(profile, results['profiles'][profile], flush=True)
-    logged(['rpm', '-q', 'gcc', 'gcc-c++', 'libstdc++', 'glibc', 'cmake', 'ninja-build', 'autoconf', 'flex', 'bison',
-            'help2man', 'perl-FindBin', 'perl-Pod-Usage', 'perl-Time-HiRes', 'perl-JSON-PP', 'libubsan'], 'host-packages.log')
-    logged(['lscpu'], 'cpu.log')
-    (OUT / 'dependency-toolchain.json').write_text((ROOT / '.deps/toolchain.json').read_text())
-    demo = ROOT / 'build/headless-debug/vzlab-plsim'
-    logged([str(demo), '--cycles', '8', '--trace', str(OUT / 'demo.csv')], 'demo.log')
-    if 'release' in args.profiles:
-        for tracing in [False, True]:
-            for trial in range(1, 4):
-                command = [str(ROOT / 'build/release/vzlab-plsim'), '--cycles', str(args.benchmark_cycles), '--benchmark']
-                if tracing:
-                    command += ['--trace', str(ROOT / 'build/release/benchmark.csv')]
-                output = logged(command, f'benchmark-{"trace" if tracing else "no-trace"}-{trial}.log', timeout=60)
-                line = next(line for line in output.splitlines() if line.startswith('metrics '))
-                metrics = dict(item.split('=', 1) for item in line.split()[1:])
-                results['benchmarks'].append(dict(trial=trial, **metrics))
-    (OUT / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
-    print('Fresh evidence saved in docs/validation/', flush=True)
+        pdir, junit = out / profile, out / profile / "tests.xml"
+        _logged(["cmake", "--preset", profile], pdir / "configure.log", timeout=args.timeout, env=env)
+        _logged(["cmake", "--build", "--preset", profile, "-j", str(args.jobs)], pdir / "build.log", timeout=args.timeout, env=env)
+        _logged(["ctest", "--preset", profile, "--output-on-failure", "-j", str(args.jobs), "--output-junit", str(junit)],
+                pdir / "tests.log", timeout=args.timeout, env=env)
+        root_el = ET.parse(junit).getroot()
+        results["profiles"][profile] = {k: root_el.attrib.get(k) for k in ("tests", "failures", "disabled", "time")}
+        print(profile, results["profiles"][profile], flush=True)
+
+    write_json_atomic(out / "results.json", results)
+    print(f"Fresh qualification evidence saved in {out}", flush=True)
+    return 0
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    raise SystemExit(main())
